@@ -114,6 +114,8 @@ class OpenCodeRepository(
      * catalog stays in Settings.
      */
     val starredModels: List<OpenCodeApi.ModelRef> = emptyList(),
+    /** Token totals of each subagent's own session (child session id -> input + output), for the subagent card. */
+    val subagentTokens: Map<String, Long> = emptyMap(),
         val busy: Boolean = false,
         /** Raw upstream text of the last failed call, verbatim. */
         val error: String = "",
@@ -1430,6 +1432,29 @@ class OpenCodeRepository(
         _state.value = _state.value.copy(agentMode = mode)
     }
 
+    private val subagentUsageAsked = HashSet<String>()
+
+    /**
+     * 2026-11-28 (owner): the subagent card shows tokens. A subagent's tokens live in its own
+     * session, so each child session is read once, in the background, and its total is kept.
+     */
+    fun ensureSubagentTokens(childIDs: List<String>) {
+        val fresh = childIDs.filter { it.isNotEmpty() && subagentUsageAsked.add(it) }
+        if (fresh.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            for (id in fresh) {
+                runCatching {
+                    api.messages(id).sumOf { m ->
+                        val tokens = m.info?.optJSONObject("tokens")
+                        (tokens?.optLong("input") ?: 0L) + (tokens?.optLong("output") ?: 0L)
+                    }
+                }.onSuccess { total ->
+                    _state.update { st -> st.copy(subagentTokens = st.subagentTokens + (id to total)) }
+                }.onFailure { subagentUsageAsked.remove(id) }
+            }
+        }
+    }
+
     /**
      * Workflow mode (2026-11-27, owner): save the workers. They are checked first, then written
      * to the global config's `agents` and the server reloads, so the manager and the workers
@@ -1441,6 +1466,10 @@ class OpenCodeRepository(
             _state.value = _state.value.copy(notice = "workflow: ${problems.first()}")
             return
         }
+        // 2026-11-28 (owner): the list changes at once. The config write and the server reload run
+        // behind it; if the write fails, the list goes back to what it was.
+        val before = _state.value.workflowWorkers
+        _state.update { st -> st.copy(workflowWorkers = workers) }
         scope.launch {
             runCatching {
                 api.patchGlobalConfig(org.json.JSONObject().put("agents", WorkflowAgents.additions(workers)))
@@ -1452,10 +1481,12 @@ class OpenCodeRepository(
                     st.copy(
                         workflowWorkers = WorkflowAgents.fromConfig(cfg.optJSONObject("agents")),
                         agentMode = if (leave) AGENT_BUILD else st.agentMode,
-                        notice = "workflow: ${workers.size} worker(s) saved",
                     )
                 }
-            }.onFailure { fail("workflow save", it) }
+            }.onFailure {
+                _state.update { st -> st.copy(workflowWorkers = before) }
+                fail("workflow save", it)
+            }
         }
     }
 

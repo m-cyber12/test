@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.chat
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Button
 import ai.opencode.android.workflow.WorkflowAgents
 import ai.opencode.android.workflow.Worker
@@ -203,6 +204,8 @@ fun ChatScreen(
     onPickMode: (String) -> Unit = {},
     /** Workflow mode's workers: saved to the global config (see OpenCodeRepository.saveWorkers). */
     onSaveWorkers: (List<Worker>) -> Unit = {},
+    /** Subagent cards: asks for the token totals of these child sessions (once each). */
+    onNeedSubagentTokens: (List<String>) -> Unit = {},
     /** The reasoning-variant id for the next prompt; "" = model default. */
     onPickThinking: (String) -> Unit = {},
     /** v9.19 token saver: upstream /compact - summarize the history server-side. */
@@ -392,6 +395,13 @@ fun ChatScreen(
         // permissions. The app's only job left is cosmetic: flip the visible
         // mode chip to Build so the next prompt the USER types also builds.
         val pendingQuestion = state.pendingQuestions.firstOrNull()
+        val subagentIDs = remember(messages) {
+            messages.flatMap { it.parts }.filter { it.tool == "subagent" }.mapNotNull { subagentSessionID(it) }.distinct()
+        }
+        LaunchedEffect(subagentIDs) {
+            if (subagentIDs.isNotEmpty()) onNeedSubagentTokens(subagentIDs)
+        }
+        CompositionLocalProvider(LocalSubagentInfo provides SubagentInfo(state.workflowWorkers, state.subagentTokens)) {
         TranscriptPane(
             messages = messages,
             orphanError = orphanTurnError(state),
@@ -417,6 +427,7 @@ fun ChatScreen(
             onQuestionSkip = onQuestionSkip,
             modifier = Modifier.weight(1f),
         )
+        }
 
         // v9.42 (owner): the user's own message, in the chat, the moment they
         // send it - even though the agent is still starting. It sits directly
@@ -790,8 +801,8 @@ private fun ModeSwitch(
 
 /**
  * Workflow mode's worker editor (2026-11-27, owner): each worker has a name, a duty and a
- * model. Adding or removing saves at once; the server reloads the config. The manager uses
- * the model chosen in the model selector, not one of these.
+ * model. Add, edit and remove apply at once (the list changes first, the config is written
+ * behind it). The manager uses the model selected in the model selector, not one of these.
  */
 @Composable
 private fun WorkersSheet(
@@ -801,12 +812,6 @@ private fun WorkersSheet(
     onDismiss: () -> Unit,
 ) {
     HalfScreenSheet(tag = "workflow_workers", onDismiss = onDismiss) { _ ->
-        var name by remember { mutableStateOf("") }
-        var duty by remember { mutableStateOf("") }
-        var model by remember { mutableStateOf(modelOptions.firstOrNull().orEmpty()) }
-        var pickingModel by remember { mutableStateOf(false) }
-        val candidate = Worker(name = name.trim(), duty = duty.trim(), model = model)
-        val canAdd = WorkflowAgents.problems(workers + candidate).isEmpty()
         Column(
             Modifier
                 .fillMaxWidth()
@@ -816,68 +821,113 @@ private fun WorkersSheet(
         ) {
             Text(stringResource(R.string.workflow_workers_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.workflow_workers_body), style = MaterialTheme.typography.bodySmall)
-            if (workers.isEmpty()) {
-                Text(stringResource(R.string.workflow_workers_empty), style = MaterialTheme.typography.bodyMedium)
-            }
-            workers.forEach { w ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(w.name, style = MaterialTheme.typography.titleSmall)
-                        Text(w.duty, style = MaterialTheme.typography.bodySmall)
-                        Text(w.model, style = MaterialTheme.typography.labelSmall)
-                    }
-                    TextButton(onClick = { onSave(workers - w) }) {
-                        Text(stringResource(R.string.workflow_remove))
-                    }
+            WorkersEditor(workers = workers, modelOptions = modelOptions, onSave = onSave)
+        }
+    }
+}
+
+/** The list of workers with edit and remove, and the form that adds or edits one. */
+@Composable
+private fun WorkersEditor(
+    workers: List<Worker>,
+    modelOptions: List<String>,
+    onSave: (List<Worker>) -> Unit,
+) {
+    var editing by remember { mutableStateOf<Int?>(null) }
+    var name by remember { mutableStateOf("") }
+    var duty by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf(modelOptions.firstOrNull().orEmpty()) }
+    var pickingModel by remember { mutableStateOf(false) }
+    fun reset() {
+        editing = null
+        name = ""
+        duty = ""
+        model = modelOptions.firstOrNull().orEmpty()
+    }
+    val candidate = Worker(name = name.trim(), duty = duty.trim(), model = model)
+    val others = editing?.let { at -> workers.filterIndexed { i, _ -> i != at } } ?: workers
+    val canSave = WorkflowAgents.problems(others + candidate).isEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (workers.isEmpty()) {
+            Text(stringResource(R.string.workflow_workers_empty), style = MaterialTheme.typography.bodyMedium)
+        }
+        workers.forEachIndexed { index, w ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(w.name, style = MaterialTheme.typography.titleSmall)
+                    Text(w.duty, style = MaterialTheme.typography.bodySmall)
+                    Text(w.model, style = MaterialTheme.typography.labelSmall)
                 }
-            }
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                label = { Text(stringResource(R.string.workflow_name_hint)) },
-                modifier = Modifier.fillMaxWidth().semantics { testTag = "workflow_name" },
-            )
-            OutlinedTextField(
-                value = duty,
-                onValueChange = { duty = it },
-                label = { Text(stringResource(R.string.workflow_duty_hint)) },
-                modifier = Modifier.fillMaxWidth().semantics { testTag = "workflow_duty" },
-            )
-            if (modelOptions.isEmpty()) {
-                Text(stringResource(R.string.workflow_no_starred), style = MaterialTheme.typography.bodySmall)
-            }
-            Box {
                 TextButton(
-                    onClick = { pickingModel = true },
-                    modifier = Modifier.semantics { testTag = "workflow_model" },
-                ) {
-                    Text(model.ifEmpty { stringResource(R.string.workflow_model_pick) })
-                }
-                DropdownMenu(expanded = pickingModel, onDismissRequest = { pickingModel = false }) {
-                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                        modelOptions.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option) },
-                                onClick = {
-                                    model = option
-                                    pickingModel = false
-                                },
-                            )
-                        }
+                    onClick = {
+                        editing = index
+                        name = w.name
+                        duty = w.duty
+                        model = w.model
+                    },
+                ) { Text(stringResource(R.string.workflow_edit)) }
+                TextButton(onClick = {
+                    reset()
+                    onSave(workers - w)
+                }) { Text(stringResource(R.string.workflow_remove)) }
+            }
+        }
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            singleLine = true,
+            label = { Text(stringResource(R.string.workflow_name_hint)) },
+            modifier = Modifier.fillMaxWidth().semantics { testTag = "workflow_name" },
+        )
+        OutlinedTextField(
+            value = duty,
+            onValueChange = { duty = it },
+            label = { Text(stringResource(R.string.workflow_duty_hint)) },
+            modifier = Modifier.fillMaxWidth().semantics { testTag = "workflow_duty" },
+        )
+        if (modelOptions.isEmpty() && model.isEmpty()) {
+            Text(stringResource(R.string.workflow_no_starred), style = MaterialTheme.typography.bodySmall)
+        }
+        Box {
+            TextButton(
+                onClick = { pickingModel = true },
+                modifier = Modifier.semantics { testTag = "workflow_model" },
+            ) {
+                Text(model.ifEmpty { stringResource(R.string.workflow_model_pick) })
+            }
+            DropdownMenu(expanded = pickingModel, onDismissRequest = { pickingModel = false }) {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    // The worker's own model stays selectable even if it is no longer starred.
+                    (modelOptions + listOfNotNull(model.takeIf { it.isNotEmpty() })).distinct().forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option) },
+                            onClick = {
+                                model = option
+                                pickingModel = false
+                            },
+                        )
                     }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editing != null) {
+                TextButton(onClick = { reset() }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.workflow_cancel))
                 }
             }
             Button(
                 onClick = {
-                    onSave(workers + candidate)
-                    name = ""
-                    duty = ""
+                    val at = editing
+                    val next = if (at == null) workers + candidate
+                    else workers.mapIndexed { i, w -> if (i == at) candidate else w }
+                    reset()
+                    onSave(next)
                 },
-                enabled = canAdd,
-                modifier = Modifier.fillMaxWidth().semantics { testTag = "workflow_add" },
+                enabled = canSave,
+                modifier = Modifier.weight(1f).semantics { testTag = "workflow_add" },
             ) {
-                Text(stringResource(R.string.workflow_add))
+                Text(stringResource(if (editing == null) R.string.workflow_add else R.string.workflow_save))
             }
         }
     }

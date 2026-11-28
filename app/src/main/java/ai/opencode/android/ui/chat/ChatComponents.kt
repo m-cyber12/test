@@ -1,5 +1,8 @@
 package ai.opencode.android.ui.chat
 
+import ai.opencode.android.workflow.WorkflowAgents
+import ai.opencode.android.workflow.Worker
+import androidx.compose.runtime.compositionLocalOf
 import ai.opencode.android.R
 import ai.opencode.android.client.AgentAvailability
 import ai.opencode.android.client.OpenCodeApi
@@ -704,6 +707,88 @@ private fun RetryRow(part: Transcript.Part) {
     }
 }
 
+/** Workers and subagent token totals for the subagent cards (2026-11-28, owner). */
+internal data class SubagentInfo(val workers: List<Worker>, val tokens: Map<String, Long>)
+
+internal val LocalSubagentInfo = compositionLocalOf { SubagentInfo(emptyList(), emptyMap()) }
+
+/** The child session a subagent call ran in: from the tool metadata, else from the output tag. */
+internal fun subagentSessionID(part: Transcript.Part): String? {
+    val fromMeta = runCatching { org.json.JSONObject(part.metadata).optString("sessionID") }.getOrDefault("")
+    if (fromMeta.isNotEmpty()) return fromMeta
+    return Regex("sessionID=\"([^\"]+)\"").find(part.output)?.groupValues?.get(1)
+}
+
+/** What a subagent card shows: the worker's name and model, the manager's prompt, the answer, time and tokens. */
+internal data class SubagentView(
+    val title: String,
+    val prompt: String,
+    val answer: String,
+    val durationMs: Long,
+    val tokens: Long?,
+)
+
+internal fun subagentView(part: Transcript.Part, info: SubagentInfo): SubagentView {
+    val input = runCatching { org.json.JSONObject(part.input) }.getOrNull()
+    val agentId = input?.optString("agent").orEmpty()
+    val worker = info.workers.firstOrNull { WorkflowAgents.idFor(it.name) == agentId }
+    val title = worker?.let { "${it.name} · ${it.model}" }
+        ?: part.title.ifBlank { input?.optString("description").orEmpty() }
+    // The tool output wraps the answer in a <subagent> tag; the tag is not the answer.
+    val answer = part.output.lines()
+        .filterNot { it.trimStart().startsWith("<subagent") || it.trim() == "</subagent>" }
+        .joinToString("\n")
+        .trim()
+    val sessionID = subagentSessionID(part).orEmpty()
+    val duration = if (part.timeStart > 0L && part.timeEnd > part.timeStart) part.timeEnd - part.timeStart else 0L
+    return SubagentView(
+        title = title,
+        prompt = input?.optString("prompt").orEmpty(),
+        answer = answer,
+        durationMs = duration,
+        tokens = info.tokens[sessionID],
+    )
+}
+
+/** Collapsed subagent card body: the prompt, the answer, then time and tokens in tiny type at the bottom. */
+@Composable
+private fun SubagentCollapsed(view: SubagentView) {
+    val chat = ChatTheme.chat
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+        if (view.prompt.isNotBlank()) {
+            Text(
+                text = oneLine(view.prompt),
+                style = MonoSmall,
+                color = chat.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (view.answer.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = view.answer,
+                style = MaterialTheme.typography.bodySmall,
+                color = chat.onToolContainer,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val footer = buildList {
+            if (view.durationMs > 0L) add(stringResource(R.string.chat_subagent_time, view.durationMs / 1000.0))
+            view.tokens?.let { add(stringResource(R.string.chat_subagent_tokens, it)) }
+        }
+        if (footer.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = footer.joinToString("  ·  "),
+                style = MaterialTheme.typography.labelSmall,
+                color = chat.muted,
+            )
+        }
+    }
+}
+
 /**
  * A tool call, as the agent reported it.
  *
@@ -735,7 +820,8 @@ fun ToolCard(
         if (expanded) R.string.chat_tool_collapse else R.string.chat_tool_expand,
     )
     val headline = toolHeadline(part.tool)
-    val title = oneLine(part.title.ifBlank { primaryInputValue(part.input) })
+    val subagent = if (part.tool == "subagent") subagentView(part, LocalSubagentInfo.current) else null
+    val title = subagent?.title?.let { oneLine(it) } ?: oneLine(part.title.ifBlank { primaryInputValue(part.input) })
 
     // The reference direction for a tool card: a mono `[ category · tool ]` kind
     // line, then the command or path as the prominent line - the terminal-flavoured
@@ -868,6 +954,8 @@ fun ToolCard(
                     LiveFileContent(tool = part.tool, input = part.input, fragments = part.streamFragments, chars = part.streamChars)
                 }
             }
+
+            if (subagent != null && !expanded) SubagentCollapsed(subagent)
 
             if (expanded) {
                 HorizontalDivider(thickness = 1.dp, color = chat.toolBorder)

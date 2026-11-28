@@ -770,4 +770,9 @@
     <string name="workflow_add">Add worker</string>
     <string name="workflow_remove">Remove</string>
     <string name="workflow_no_starred">No starred models yet. Star a model in the model menu first.</string>
+    <string name="workflow_edit">Edit</string>
+    <string name="workflow_save">Save changes</string>
+    <string name="workflow_cancel">Cancel</string>
+    <string name="chat_subagent_time">%1$.1f s</string>
+    <string name="chat_subagent_tokens">%1$,d tokens</string>
 </resources>

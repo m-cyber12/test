@@ -99,6 +99,8 @@ class ModelPreferenceTest {
 
     @Test
     fun aRememberedModelThatIsNoLongerInTheCatalogIsIgnored() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         val hint = DefaultModelHint.resolve(
             persisted = OpenCodeApi.ModelRef("gone", "x/y"),
             p = snap(connected = listOf("opencode")),
@@ -125,6 +127,8 @@ class ModelPreferenceTest {
 
     @Test
     fun aRememberedModelWithNoProviderLeftAtAllGivesNoHintWhileZenIsHidden() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         // Zen is "coming soon" (ZenPolicy), so the only connected provider is never picked.
         val hint = DefaultModelHint.resolve(
             persisted = OpenCodeApi.ModelRef("9router", "my-model"),

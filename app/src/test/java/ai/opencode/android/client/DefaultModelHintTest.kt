@@ -29,6 +29,8 @@ class DefaultModelHintTest {
 
     @Test
     fun zenIsNeverChosenWhileItIsComingSoon() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         assertNull(DefaultModelHint.pick(snap(connected = listOf("opencode"), defaults = catalog)))
     }
 
@@ -62,6 +64,8 @@ class DefaultModelHintTest {
 
     @Test
     fun aSavedZenChoiceIsIgnoredAndTheConnectedProviderWins() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         val persisted = OpenCodeApi.ModelRef("opencode", "big-pickle")
         val hint = DefaultModelHint.resolve(persisted, snap(connected = listOf("opencode", "openrouter"), defaults = catalog))
         assertEquals(OpenCodeApi.ModelRef("openrouter", "openai/gpt-4o-mini"), hint)
@@ -69,6 +73,8 @@ class DefaultModelHintTest {
 
     @Test
     fun aSavedZenChoiceWithNoOtherProviderGivesNoHint() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         val persisted = OpenCodeApi.ModelRef("opencode", "big-pickle")
         assertNull(DefaultModelHint.resolve(persisted, snap(connected = listOf("opencode"), defaults = catalog)))
     }

@@ -246,7 +246,7 @@ class OpenCodeApi(
         // a missing model is refused too. The error is shown by the caller.
         if (model == null || ZenPolicy.hidden(model.providerID)) {
             throw IllegalStateException(
-                "No model is available. Connect a provider in Settings. Free Zen models are coming soon.",
+                if (ZenPolicy.COMING_SOON) "No model is available. Connect a provider in Settings. Free Zen models are coming soon." else "No model is available. Connect a provider in Settings.",
             )
         }
         // v2 keeps model, agent and variant on the session, not on each prompt, so

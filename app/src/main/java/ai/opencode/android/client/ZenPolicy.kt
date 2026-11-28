@@ -1,7 +1,8 @@
 package ai.opencode.android.client
 
 /**
- * Owner decision (2026-11-15): the free Zen models are not offered in this release.
+ * Owner decision (2026-11-15): the free Zen models were hidden for this release.
+ * 2026-11-28 (owner): Zen is back - the owner chose to show the models again and test them.
  *
  * Zen's shared free quota is blocking this build right now (HTTP 429,
  * `provider.free-limit`), and the fix is not ready for the release. While
@@ -14,7 +15,7 @@ package ai.opencode.android.client
  * Set [COMING_SOON] to false to bring Zen back everywhere at once.
  */
 object ZenPolicy {
-    const val COMING_SOON = true
+    const val COMING_SOON = false
 
     /** True when [providerID] is the Zen provider and its models must not be offered or used. */
     fun hidden(providerID: String?): Boolean =

@@ -25,6 +25,8 @@ class ProviderSetupTest {
 
     @Test
     fun aConnectedZenAloneIsNotAUsableProvider() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         // Zen is "coming soon": the agent may report it connected (keyless), but it
         // must not make the app say Connected. With nothing else, the state is "none".
         val usable = ZenPolicy.usable(listOf(OpenCodeApi.ZEN_PROVIDER_ID))
