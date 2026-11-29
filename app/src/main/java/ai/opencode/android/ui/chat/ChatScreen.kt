@@ -14,6 +14,8 @@ import ai.opencode.android.client.UiError
 import ai.opencode.android.ui.common.AvailabilityBanner
 import ai.opencode.android.ui.common.rememberLoadingPulse
 import ai.opencode.android.ui.common.RedoGlyph
+import ai.opencode.android.ui.common.SendPlaneGlyph
+import ai.opencode.android.ui.common.SquareStopGlyph
 import ai.opencode.android.ui.common.ProjectTab
 import ai.opencode.android.ui.common.ProjectTabs
 import ai.opencode.android.ui.common.RuntimeSummary
@@ -712,11 +714,6 @@ private fun ModeSwitch(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A tiny gold dot marks Plan or Workflow at a glance; Build stays a quiet word.
-            if (plan || workflowOn) {
-                Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                Spacer(Modifier.width(7.dp))
-            }
             Text(
                 text = currentLabel,
                 style = MaterialTheme.typography.labelLarge,
@@ -2321,7 +2318,8 @@ private fun Composer(
             }
             Surface(
                 color = chat.toolContainer,
-                shape = RoundedCornerShape(26.dp),
+                // 2026-11-29 (owner): the whole input is a pill, with round ends on both sides.
+                shape = RoundedCornerShape(percent = 50),
                 border = BorderStroke(1.dp, chat.toolBorder),
                 shadowElevation = 12.dp,
                 modifier = Modifier.fillMaxWidth(),
@@ -2345,8 +2343,8 @@ private fun Composer(
                             onClick = { attachOpen = true },
                             enabled = canSend,
                             modifier = Modifier
-                                .padding(bottom = 8.dp)
-                                .size(40.dp)
+                                .padding(bottom = 6.dp)
+                                .size(44.dp)
                                 .semantics {
                                     testTag = TAG_COMPOSER_ATTACH
                                     contentDescription = attachLabel
@@ -2421,22 +2419,28 @@ private fun Composer(
                     // animations only - the gates' test clock must stay idle.
                     val haptic = LocalHapticFeedback.current
                     if (busy) {
-                        TextButton(
+                        // 2026-11-29 (owner): Pause is the same gold circle as Send, with a square Stop mark.
+                        val pauseLabel = stringResource(R.string.task_action_pause)
+                        IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onStop()
                             },
                             modifier = Modifier
                                 .padding(bottom = 6.dp)
-                                .heightIn(min = 44.dp)
-                                .semantics { testTag = TAG_COMPOSER_STOP },
+                                .size(44.dp)
+                                .background(brush = goldAccentBrush(), shape = CircleShape)
+                                .semantics {
+                                    testTag = TAG_COMPOSER_STOP
+                                    contentDescription = pauseLabel
+                                },
                         ) {
-                            // 2026-11-21 (owner): the working control is Pause. It stops the turn
-                            // as before (the server keeps the session, and the user can send again).
-                            Text(
-                                text = stringResource(R.string.task_action_pause),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                            Icon(
+                                imageVector = SquareStopGlyph,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                            )
                         }
                     } else {
                         val sendEnabled = canSend && hasModel && draft.isNotBlank()
@@ -2455,8 +2459,8 @@ private fun Composer(
                             enabled = sendEnabled,
                             interactionSource = sendInteraction,
                             modifier = Modifier
-                                .padding(bottom = 7.dp)
-                                .size(42.dp)
+                                .padding(bottom = 6.dp)
+                                .size(44.dp)
                                 .graphicsLayer {
                                     scaleX = sendScale
                                     scaleY = sendScale
@@ -2472,7 +2476,7 @@ private fun Composer(
                                 .semantics { testTag = TAG_COMPOSER_SEND },
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Send,
+                                imageVector = SendPlaneGlyph,
                                 contentDescription = sendLabel,
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(20.dp),

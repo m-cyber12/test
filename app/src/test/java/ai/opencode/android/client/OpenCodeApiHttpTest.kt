@@ -543,6 +543,8 @@ class OpenCodeApiHttpTest {
         assertEquals("npx", c.getJSONArray("command").getString(0))
         assertTrue(c.getBoolean("disabled"))
         assertEquals(5000L, c.getJSONObject("timeout").getLong("execution"))
+        // Code Mode is off by default, so the server's tools are direct tools the model can call.
+        assertTrue(!c.getBoolean("codemode"))
         assertTrue(!c.has("enabled"))
         assertTrue(!c.has("unknown_key"))
     }

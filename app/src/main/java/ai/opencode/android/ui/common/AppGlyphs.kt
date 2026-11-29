@@ -482,3 +482,32 @@ val StopGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         }
     }
 }
+
+/**
+ * The send glyph (2026-11-29, owner): a paper plane whose box is centred on the 24-unit grid, so it
+ * sits exactly in the middle of the gold circle. The stock send icon is drawn off-centre.
+ */
+val SendPlaneGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    materialIcon(name = "OpenCode.SendPlane") {
+        materialPath {
+            moveTo(4.8f, 5.3f)
+            lineTo(19.2f, 12.0f)
+            lineTo(4.8f, 18.7f)
+            lineTo(7.6f, 12.0f)
+            close()
+        }
+    }
+}
+
+/** The square Stop mark (owner, 2026-11-29): a square centred in the gold circle, replacing the Pause text. */
+val SquareStopGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    materialIcon(name = "OpenCode.SquareStop") {
+        materialPath {
+            moveTo(7.0f, 7.0f)
+            lineTo(17.0f, 7.0f)
+            lineTo(17.0f, 17.0f)
+            lineTo(7.0f, 17.0f)
+            close()
+        }
+    }
+}

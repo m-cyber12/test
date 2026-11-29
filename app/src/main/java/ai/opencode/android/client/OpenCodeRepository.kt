@@ -691,7 +691,9 @@ class OpenCodeRepository(
         val current = synchronized(promptLock) { seq == promptSeq }
         if (!current) return
         _state.update { cur ->
-            val back = if (restoreText) cur.unacceptedPrompt else ""
+            // The composer takes back only what the user typed: never the workflow rules that
+            // promptText() adds for the server.
+            val back = if (restoreText) WorkflowAgents.stripBlocks(cur.unacceptedPrompt) else ""
             val draft = when {
                 back.isBlank() -> cur.draft
                 cur.draft.isBlank() -> back
@@ -1039,14 +1041,24 @@ class OpenCodeRepository(
     private fun connectDeclaredMcp() {
         val text = runCatching { api.fileContent("opencode.json") }.getOrNull()
         if (text.isNullOrBlank()) return
-        val declared = runCatching { JSONObject(text).optJSONObject("mcp") }.getOrNull() ?: return
+        val mcp = runCatching { JSONObject(text).optJSONObject("mcp") }.getOrNull() ?: return
+        // 2026-11-29 (MCP audit): upstream v2 keeps servers under `mcp.servers`, and a v1 file lists
+        // them directly under `mcp` beside `timeout`. Both are read, and upstream's own `disabled`
+        // flag is honoured (`enabled: false` still counts, from v1 files).
+        val declared = LinkedHashMap<String, JSONObject>()
+        mcp.optJSONObject("servers")?.let { servers ->
+            for (name in servers.keys()) servers.optJSONObject(name)?.let { declared[name] = it }
+        }
+        for (name in mcp.keys()) {
+            if (name == "servers" || name == "timeout") continue
+            mcp.optJSONObject(name)?.let { declared.putIfAbsent(name, it) }
+        }
         val present = _state.value.mcp.keys
         var connected = 0
         val refused = mutableListOf<String>()
-        for (name in declared.keys()) {
+        for ((name, cfg) in declared) {
             if (name in present) continue
-            val cfg = declared.optJSONObject(name) ?: continue
-            if (!cfg.optBoolean("enabled", true)) continue
+            if (cfg.optBoolean("disabled", false) || !cfg.optBoolean("enabled", true)) continue
             val body = JSONObject(cfg.toString())
             if (!body.has("type") && body.has("command")) body.put("type", "local")
             runCatching { api.addMcp(name, body) }
@@ -1816,7 +1828,7 @@ class OpenCodeRepository(
 
     /** Upstream skips `synthetic` text parts when refilling the composer. */
     private fun userText(m: Transcript.Message): String =
-        m.parts.filter { it.type == "text" && !it.synthetic }.joinToString("") { it.text }.trim()
+        WorkflowAgents.stripBlocks(m.parts.filter { it.type == "text" && !it.synthetic }.joinToString("") { it.text }).trim()
 
     private fun userFiles(m: Transcript.Message): List<OpenCodeApi.Attachment> =
         m.parts.filter { it.type == "file" && it.url.isNotEmpty() }.map {
@@ -1895,7 +1907,9 @@ class OpenCodeRepository(
     private fun confirmErrorEnded(sid: String) {
         if (sid.isEmpty()) return
         scope.launch {
-            for (waitMs in listOf(3_000L, 6_000L, 12_000L)) {
+            // Extra checks after 21 s: a final error that leaves the server busy is settled here
+            // instead of leaving the chat in Running.
+            for (waitMs in listOf(3_000L, 6_000L, 12_000L, 30_000L, 60_000L)) {
                 delay(waitMs)
                 val status = runCatching { api.sessionStatus() }.getOrNull() ?: continue
                 _state.update { st -> st.copy(sessionStatus = status) }

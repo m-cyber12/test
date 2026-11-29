@@ -300,6 +300,9 @@
 
     <!-- ============================================================ settings -->
     <string name="settings_title">Settings</string>
+    <string name="settings_nav_advanced">Advanced</string>
+    <string name="settings_nav_runtime">Runtime</string>
+    <string name="settings_nav_about_app">About app</string>
     <string name="settings_section_runtime">Agent runtime</string>
     <string name="settings_runtime_status">Status</string>
     <string name="settings_runtime_status_raw">Supervisor state</string>
@@ -792,4 +795,10 @@
     <string name="workers_activity_done">Done</string>
     <string name="workers_activity_failed">Failed</string>
     <string name="workers_remove_description">Remove this worker</string>
+    <string name="workers_task_waiting">Waiting to start</string>
+    <string name="workers_task_thinking">Thinking</string>
+    <string name="workers_task_writing">Writing the response</string>
+    <string name="workers_task_tool">Running %1$s</string>
+    <string name="workers_task_done">Finished</string>
+    <string name="workers_task_failed">Stopped with an error</string>
 </resources>

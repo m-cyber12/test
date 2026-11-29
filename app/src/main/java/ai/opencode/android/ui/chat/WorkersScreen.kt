@@ -85,6 +85,28 @@ internal data class WorkerRun(
     val messages: List<Transcript.Message>,
 )
 
+/** What a run is doing now, read from the newest part of its child session. */
+internal enum class TaskKind { Waiting, Thinking, Writing, Tool, Done, Failed }
+
+internal data class ActiveTask(val kind: TaskKind, val detail: String = "")
+
+/**
+ * The active task of a run (2026-11-29, owner): a running tool by its title, otherwise thinking or
+ * writing from the newest part, otherwise done or failed from the run's own status. Read only.
+ */
+internal fun activeTaskOf(run: WorkerRun): ActiveTask {
+    if (run.status == "completed") return ActiveTask(TaskKind.Done)
+    if (run.status == "error") return ActiveTask(TaskKind.Failed)
+    val parts = run.messages.flatMap { it.parts }
+    val tool = parts.lastOrNull { it.type == "tool" && (it.status == "running" || it.status == "pending") }
+    if (tool != null) return ActiveTask(TaskKind.Tool, tool.title.ifBlank { tool.tool })
+    return when (parts.lastOrNull()?.type) {
+        "reasoning" -> ActiveTask(TaskKind.Thinking)
+        "text" -> ActiveTask(TaskKind.Writing)
+        else -> ActiveTask(TaskKind.Waiting)
+    }
+}
+
 /** The newest subagent runs of the manager's session (at most [limit]), with their child messages. */
 internal fun workerRuns(
     snap: Transcript.Snapshot?,
@@ -323,6 +345,15 @@ private fun LiveRunCard(run: WorkerRun) {
         "pending" -> stringResource(R.string.workers_activity_pending)
         else -> stringResource(R.string.workers_activity_running)
     }
+    val task = activeTaskOf(run)
+    val taskText = when (task.kind) {
+        TaskKind.Waiting -> stringResource(R.string.workers_task_waiting)
+        TaskKind.Thinking -> stringResource(R.string.workers_task_thinking)
+        TaskKind.Writing -> stringResource(R.string.workers_task_writing)
+        TaskKind.Tool -> stringResource(R.string.workers_task_tool, task.detail)
+        TaskKind.Done -> stringResource(R.string.workers_task_done)
+        TaskKind.Failed -> stringResource(R.string.workers_task_failed)
+    }
     val scroll = rememberScrollState()
     // Follow the newest output while the run is still going.
     LaunchedEffect(run.messages) {
@@ -352,8 +383,18 @@ private fun LiveRunCard(run: WorkerRun) {
                 color = if (run.status == "error") MaterialTheme.colorScheme.error else chat.muted,
             )
         }
+        // The active task names what the run is doing right now, and updates as it changes.
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = taskText,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (task.kind == TaskKind.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (running) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         if (run.prompt.isNotBlank()) {

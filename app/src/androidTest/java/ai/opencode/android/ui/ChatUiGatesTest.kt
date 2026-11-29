@@ -2594,14 +2594,11 @@ class ChatUiGatesTest {
         // failed here: 'no existing nodes for settings_list'). v9.11.1: waiting
         // is not enough when the invalidation is lost - nudge until it lands.
         ensureShown("settings_list")
-        // v9.1: Settings is one page of accordions and the workspace section starts
-        // collapsed - the switch is one header tap away, exactly like on the phone.
-        val workspaceHeader = context.getString(R.string.settings_section_workspace)
-        rule.onAllNodesWithTag("settings_list")[0].performScrollToNode(hasText(workspaceHeader))
+        // 2026-11-29: Settings is pages. The Workspace row sits on the root page; one tap opens it,
+        // exactly like on the phone.
+        rule.onNodeWithTag("settings_nav_workspace").performClick()
         rule.waitForIdle()
-        rule.onAllNodesWithText(workspaceHeader)[0].performClick()
-        rule.waitForIdle()
-        rule.onAllNodesWithTag("settings_list")[0].performScrollToNode(hasTestTag("settings_workspace_pick"))
+        ensureShown("settings_workspace_pick")
         rule.waitForIdle()
         val settingsHasFolder = onScreenText().contains(WORKSPACE_FIXTURE_PATH)
         val settingsPicker = exists("settings_workspace_pick")

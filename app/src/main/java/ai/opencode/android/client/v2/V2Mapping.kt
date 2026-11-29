@@ -412,7 +412,17 @@ object V2Mapping {
             v1.optString("cwd").takeIf { it.isNotEmpty() }?.let { out.put("cwd", it) }
         }
         if (v1.has("enabled") && !v1.optBoolean("enabled", true)) out.put("disabled", true)
-        if (v1.has("timeout")) out.put("timeout", JSONObject().put("execution", v1.optLong("timeout")))
+        // 2026-11-29 (MCP audit): upstream's Code Mode is ON by default, which hides a server's tools
+        // behind one `execute` catalog. The model then calls `server.tool` as if it were a tool of its
+        // own, and the provider refuses it ("not in request.tools"). The app exposes each server's tools
+        // directly unless the config asks for Code Mode itself.
+        out.put("codemode", v1.optBoolean("codemode", false))
+        // A v2 timeout is already an object (startup, catalog, execution); a v1 timeout is milliseconds.
+        when (val timeout = v1.opt("timeout")) {
+            is JSONObject -> out.put("timeout", timeout)
+            null -> Unit
+            else -> out.put("timeout", JSONObject().put("execution", v1.optLong("timeout")))
+        }
         return out
     }
 

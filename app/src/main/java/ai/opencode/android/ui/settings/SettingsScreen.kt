@@ -89,6 +89,30 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 
 /**
  * Runtime status, diagnostics, model, keys, MCP servers, permission policy and
@@ -175,129 +199,297 @@ fun SettingsScreen(
     focusSection: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    // A fixed, bounded list of sections rendered by a lazy list: the diagnostics
-    // and model sections can be long, and their CONTENT scrolls inside a bounded
-    // box rather than the screen nesting a lazy list inside a scrolling column.
-    val sections = remember(
-        runtime, state, availability, diagnosticsLines, diagnosticsLoading,
-        appVersion, theme, dynamicColor, permissionPolicy, memory,
-        workspacePath, workspaceVisibleToFileManagers, workspaceCanGrantAllFilesAccess, workspacePendingMove,
-    ) {
-        // v9.1 (owner): provider management moved to its own surface behind the
-        // hamburger menu (ProvidersScreen below); Settings keeps everything else,
-        // as one page of inline accordions.
-        listOf(
-            "runtime",
-            "workspace",
-            "diagnostics",
-            "connectors",
-            "mcp",
-            "skills",
-            "permissions",
-            "memory",
-            "appearance",
-            "about",
-            "opensource",
-        )
+    // 2026-11-29 (owner): Settings is pages, not accordions. The root lists five categories; each
+    // category lists its pages; each page holds one section. The open page is saved across rotation.
+    var pageName by rememberSaveable { mutableStateOf(SettingsPage.Root.name) }
+    val page = SettingsPage.valueOf(pageName)
+    val goTo: (SettingsPage) -> Unit = { target -> pageName = target.name }
+    // A navigation that names a section (the Projects page asks for "connectors") opens that page.
+    LaunchedEffect(focusSection) {
+        val target = when (focusSection) {
+            "connectors" -> SettingsPage.Connectors
+            "mcp" -> SettingsPage.McpServers
+            "skills" -> SettingsPage.Skills
+            "permissions" -> SettingsPage.Permissions
+            else -> null
+        }
+        if (target != null) pageName = target.name
     }
+    // Back on a page steps up one level; back on the root falls through to AppRoot, which leaves Settings.
+    BackHandler(enabled = page != SettingsPage.Root) { goTo(page.parent ?: SettingsPage.Root) }
 
     Column(modifier = modifier.fillMaxSize().semantics { testTag = "settings_screen" }) {
         AppTopBar(
-            title = stringResource(R.string.settings_title),
-            subtitle = availabilityHeadline(availability),
-            onBack = onBack,
+            title = stringResource(page.titleRes),
+            subtitle = if (page == SettingsPage.Root) availabilityHeadline(availability) else "",
+            onBack = if (page == SettingsPage.Root) onBack else ({ goTo(page.parent ?: SettingsPage.Root) }),
         )
-        val listState = rememberLazyListState()
-        // v9.42 (owner): land ON the section, not above it.
-        LaunchedEffect(focusSection) {
-            val target = focusSection ?: return@LaunchedEffect
-            val index = sections.indexOf(target)
-            if (index >= 0) listState.animateScrollToItem(index)
-        }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().semantics { testTag = "settings_list" },
-            // Phase 10 polish: same one-step-of-air treatment as the transcript.
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items(items = sections, key = { it }) { section ->
-                when (section) {
-                    "runtime" -> RuntimeSection(
-                        runtime = runtime,
-                        state = state,
-                        availability = availability,
-                        onRestart = onRestartRuntime,
-                    )
-                    "workspace" -> WorkspaceSection(
-                        path = workspacePath,
-                        visibleToFileManagers = workspaceVisibleToFileManagers,
-                        canGrantAllFilesAccess = workspaceCanGrantAllFilesAccess,
-                        pendingMove = workspacePendingMove,
-                        onPick = onPickWorkspace,
-                        onGrant = onGrantAllFilesAccess,
-                        onMove = onMoveWorkspaceProjects,
-                        importing = workspaceImporting,
-                        onImport = onImportProject,
-                        knownWorkspaces = knownWorkspaces,
-                        onSwitchWorkspace = onSwitchWorkspace,
-                    )
-                    "diagnostics" -> DiagnosticsSection(
-                        lines = diagnosticsLines,
-                        loading = diagnosticsLoading,
-                        onCopy = onCopyDiagnostics,
-                        onRefresh = onRefreshDiagnostics,
-                    )
-                    "connectors" -> ConnectorsSection(
-                        githubConnected = githubConnected,
-                        onSaveGithubToken = onSaveGithubToken,
-                        onRemoveGithubToken = onRemoveGithubToken,
-                        onOpenUrl = onOpenUrl,
-                        // v9.42 (owner): a navigation that asked for this
-                        // section gets it OPEN - collapsed otherwise, as the
-                        // owner asked in v9.41.
-                        expanded = focusSection == "connectors",
-                    )
-                    "mcp" -> McpSection(
-                        entries = state.mcp,
-                        onAdd = onAddMcp,
-                        onConnect = onConnectMcp,
-                        onDisconnect = onDisconnectMcp,
-                        onRefresh = onRefreshMcp,
-                    )
-                    "skills" -> SkillsSection(
-                        skills = skills,
-                        onCreate = onCreateSkill,
-                        onImport = onImportSkill,
-                        // v11: a navigation that asked for Skills gets it open.
-                        expanded = focusSection == "skills",
-                    )
-                    "permissions" -> PermissionsSection(
-                        policy = permissionPolicy,
-                        pending = permissionPending,
-                        onPolicy = onPermissionPolicy,
-                        onBashPolicy = onBashPolicy,
-                    )
-                    "memory" -> MemorySection(
-                        memory = memory,
-                        onSave = onSaveMemory,
-                        onRemove = onRemoveMemory,
-                    )
-                    "appearance" -> AppearanceSection(
-                        theme = theme,
-                        dynamicColor = dynamicColor,
-                        onThemeChange = onThemeChange,
-                        onDynamicColorChange = onDynamicColorChange,
-                    )
-                    "about" -> AboutSection(
-                        appVersion = appVersion,
-                        serverVersion = state.serverVersion,
-                        onOpenUrl = onOpenUrl,
-                    )
-                    else -> OpenSourceSection(onOpenUrl = onOpenUrl)
+        AnimatedContent(
+            targetState = page,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                // Going deeper slides in from the right; going back slides in from the left.
+                val forward = targetState.depth > initialState.depth
+                (slideInHorizontally(tween(260)) { if (forward) it / 6 else -it / 6 } + fadeIn(tween(220))) togetherWith
+                    (slideOutHorizontally(tween(220)) { if (forward) -it / 6 else it / 6 } + fadeOut(tween(160)))
+            },
+            label = "settings-page",
+        ) { current ->
+            when (current) {
+                SettingsPage.Root -> SettingsPageList {
+                    item {
+                        SettingsNavGroup(
+                            listOf(
+                                SettingsNavItem(Icons.Filled.Info, stringResource(R.string.settings_section_about), tag = "settings_nav_about", "", { goTo(SettingsPage.About) }),
+                                SettingsNavItem(Icons.Filled.Build, stringResource(R.string.settings_nav_advanced), tag = "settings_nav_advanced", "", { goTo(SettingsPage.Advanced) }),
+                                SettingsNavItem(Icons.Filled.Home, stringResource(R.string.settings_section_workspace), tag = "settings_nav_workspace", "", { goTo(SettingsPage.Workspace) }),
+                                SettingsNavItem(Icons.Filled.Create, stringResource(R.string.settings_section_appearance), tag = "settings_nav_appearance", "", { goTo(SettingsPage.Appearance) }),
+                                SettingsNavItem(Icons.Filled.PlayArrow, stringResource(R.string.settings_nav_runtime), tag = "settings_nav_runtime", "", { goTo(SettingsPage.Runtime) }),
+                            ),
+                        )
+                    }
+                }
+                SettingsPage.About -> SettingsPageList {
+                    item {
+                        SettingsNavGroup(
+                            listOf(
+                                SettingsNavItem(Icons.Filled.Favorite, stringResource(R.string.settings_section_opensource), tag = "settings_nav_opensource", "", { goTo(SettingsPage.OpenSource) }),
+                                SettingsNavItem(Icons.Filled.Phone, stringResource(R.string.settings_nav_about_app), tag = "settings_nav_about_app", appVersion, { goTo(SettingsPage.AboutApp) }),
+                            ),
+                        )
+                    }
+                }
+                SettingsPage.AboutApp -> SettingsPageList {
+                    item { AboutSection(appVersion = appVersion, serverVersion = state.serverVersion, onOpenUrl = onOpenUrl) }
+                }
+                SettingsPage.OpenSource -> SettingsPageList {
+                    item { OpenSourceSection(onOpenUrl = onOpenUrl) }
+                }
+                SettingsPage.Advanced -> SettingsPageList {
+                    item {
+                        SettingsNavGroup(
+                            listOf(
+                                SettingsNavItem(Icons.Filled.Share, stringResource(R.string.settings_section_connectors), tag = "settings_nav_connectors", "", { goTo(SettingsPage.Connectors) }),
+                                SettingsNavItem(Icons.Filled.List, stringResource(R.string.settings_section_mcp), tag = "settings_nav_mcp", "", { goTo(SettingsPage.McpServers) }),
+                                SettingsNavItem(Icons.Filled.Star, stringResource(R.string.settings_section_skills), tag = "settings_nav_skills", "", { goTo(SettingsPage.Skills) }),
+                                SettingsNavItem(Icons.Filled.Lock, stringResource(R.string.settings_section_permissions), tag = "settings_nav_permissions", "", { goTo(SettingsPage.Permissions) }),
+                            ),
+                        )
+                    }
+                }
+                SettingsPage.Connectors -> SettingsPageList {
+                    item {
+                        ConnectorsSection(
+                            githubConnected = githubConnected,
+                            onSaveGithubToken = onSaveGithubToken,
+                            onRemoveGithubToken = onRemoveGithubToken,
+                            onOpenUrl = onOpenUrl,
+                        )
+                    }
+                }
+                SettingsPage.McpServers -> SettingsPageList {
+                    item {
+                        McpSection(
+                            entries = state.mcp,
+                            onAdd = onAddMcp,
+                            onConnect = onConnectMcp,
+                            onDisconnect = onDisconnectMcp,
+                            onRefresh = onRefreshMcp,
+                        )
+                    }
+                }
+                SettingsPage.Skills -> SettingsPageList {
+                    item { SkillsSection(skills = skills, onCreate = onCreateSkill, onImport = onImportSkill) }
+                }
+                SettingsPage.Permissions -> SettingsPageList {
+                    item {
+                        PermissionsSection(
+                            policy = permissionPolicy,
+                            pending = permissionPending,
+                            onPolicy = onPermissionPolicy,
+                            onBashPolicy = onBashPolicy,
+                        )
+                    }
+                }
+                SettingsPage.Workspace -> SettingsPageList {
+                    item {
+                        WorkspaceSection(
+                            path = workspacePath,
+                            visibleToFileManagers = workspaceVisibleToFileManagers,
+                            canGrantAllFilesAccess = workspaceCanGrantAllFilesAccess,
+                            pendingMove = workspacePendingMove,
+                            onPick = onPickWorkspace,
+                            onGrant = onGrantAllFilesAccess,
+                            onMove = onMoveWorkspaceProjects,
+                            importing = workspaceImporting,
+                            onImport = onImportProject,
+                            knownWorkspaces = knownWorkspaces,
+                            onSwitchWorkspace = onSwitchWorkspace,
+                        )
+                    }
+                    // Agent memory is a setting about the project's files, so it lives with the workspace.
+                    item {
+                        MemorySection(memory = memory, onSave = onSaveMemory, onRemove = onRemoveMemory)
+                    }
+                }
+                SettingsPage.Appearance -> SettingsPageList {
+                    item {
+                        AppearanceSection(
+                            theme = theme,
+                            dynamicColor = dynamicColor,
+                            onThemeChange = onThemeChange,
+                            onDynamicColorChange = onDynamicColorChange,
+                        )
+                    }
+                }
+                SettingsPage.Runtime -> SettingsPageList {
+                    item {
+                        SettingsNavGroup(
+                            listOf(
+                                SettingsNavItem(Icons.Filled.PlayArrow, stringResource(R.string.settings_section_runtime), tag = "settings_nav_agent_runtime", "", { goTo(SettingsPage.AgentRuntime) }),
+                                SettingsNavItem(Icons.Filled.Warning, stringResource(R.string.settings_section_diagnostics), tag = "settings_nav_diagnostics", "", { goTo(SettingsPage.Diagnostics) }),
+                            ),
+                        )
+                    }
+                }
+                SettingsPage.AgentRuntime -> SettingsPageList {
+                    item {
+                        RuntimeSection(runtime = runtime, state = state, availability = availability, onRestart = onRestartRuntime)
+                    }
+                }
+                SettingsPage.Diagnostics -> SettingsPageList {
+                    item {
+                        DiagnosticsSection(
+                            lines = diagnosticsLines,
+                            loading = diagnosticsLoading,
+                            onCopy = onCopyDiagnostics,
+                            onRefresh = onRefreshDiagnostics,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * The Settings pages (2026-11-29, owner). Each category and each page is its own screen, and a page
+ * knows its parent, so Back always steps up exactly one level.
+ */
+internal enum class SettingsPage(val parent: SettingsPage?, val titleRes: Int) {
+    Root(null, R.string.settings_title),
+    About(Root, R.string.settings_section_about),
+    AboutApp(About, R.string.settings_nav_about_app),
+    OpenSource(About, R.string.settings_section_opensource),
+    Advanced(Root, R.string.settings_nav_advanced),
+    Connectors(Advanced, R.string.settings_section_connectors),
+    McpServers(Advanced, R.string.settings_section_mcp),
+    Skills(Advanced, R.string.settings_section_skills),
+    Permissions(Advanced, R.string.settings_section_permissions),
+    Workspace(Root, R.string.settings_section_workspace),
+    Appearance(Root, R.string.settings_section_appearance),
+    Runtime(Root, R.string.settings_nav_runtime),
+    AgentRuntime(Runtime, R.string.settings_section_runtime),
+    Diagnostics(Runtime, R.string.settings_section_diagnostics);
+
+    /** Root is 0, a category is 1, a page inside a category is 2. */
+    val depth: Int get() = if (parent == null) 0 else parent.depth + 1
+}
+
+/** One row of a navigation group: an icon, a title, an optional value, and where the row goes. */
+internal class SettingsNavItem(
+    val icon: ImageVector,
+    val title: String,
+    val tag: String,
+    val value: String,
+    val onClick: () -> Unit,
+)
+
+/** A grouped card of navigation rows: icon, title, value, chevron. */
+@Composable
+private fun SettingsNavGroup(rows: List<SettingsNavItem>) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column {
+            rows.forEachIndexed { index, row ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 62.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+                SettingsNavRow(row)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavRow(row: SettingsNavItem) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clickable(onClick = row.onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) {
+                testTag = row.tag
+                role = Role.Button
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = row.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = row.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (row.value.isNotEmpty()) {
+            Text(
+                text = row.value,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Icon(
+            imageVector = Icons.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+        )
+    }
+}
+
+/** A page: one lazy list with the standard padding. The tag is what the gates look for. */
+@Composable
+private fun SettingsPageList(body: LazyListScope.() -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().semantics { testTag = "settings_list" },
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        body()
     }
 }
 
@@ -312,7 +504,7 @@ private fun RuntimeSection(
 ) {
     val chat = ChatTheme.chat
     // 2026-11-20 (owner): the first Settings accordion starts collapsed.
-    SectionCard(title = stringResource(R.string.settings_section_runtime), collapsible = true, initiallyExpanded = false) {
+    SectionCard(title = stringResource(R.string.settings_section_runtime)) {
         KeyValueRow(
             label = stringResource(R.string.settings_runtime_status),
             value = availabilityHeadline(runtime.availability),
@@ -387,8 +579,6 @@ private fun DiagnosticsSection(
     SectionCard(
         title = stringResource(R.string.settings_section_diagnostics),
         body = stringResource(R.string.settings_diagnostics_body),
-        collapsible = true,
-        initiallyExpanded = false,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(
@@ -1540,7 +1730,6 @@ private fun ConnectorsSection(
     onRemoveGithubToken: () -> Unit,
     onOpenUrl: (String) -> Unit,
     /** v9.42 (owner): opened by a navigation that asked for this section. */
-    expanded: Boolean = false,
 ) {
     var token by remember { mutableStateOf("") }
     var rejected by remember { mutableStateOf(false) }
@@ -1554,8 +1743,6 @@ private fun ConnectorsSection(
     SectionCard(
         title = stringResource(R.string.settings_section_connectors),
         body = stringResource(R.string.settings_connectors_body),
-        collapsible = true,
-        initiallyExpanded = expanded,
     ) {
         ConnectorSubsection(
             title = stringResource(R.string.connector_github_title),
@@ -1720,8 +1907,6 @@ private fun McpSection(
     SectionCard(
         title = stringResource(R.string.settings_section_mcp),
         body = stringResource(R.string.settings_mcp_body),
-        collapsible = true,
-        initiallyExpanded = false,
     ) {
         // v11 (owner, B.107): the how-to, so the owner does not have to ask the agent.
         Text(
@@ -1928,7 +2113,6 @@ private fun SkillsSection(
     skills: List<ai.opencode.android.runtime.SkillCatalog.Skill>,
     onCreate: (String, String, String) -> String?,
     onImport: (String, String) -> String?,
-    expanded: Boolean,
 ) {
     val chat = ChatTheme.chat
     val context = LocalContext.current
@@ -1958,8 +2142,6 @@ private fun SkillsSection(
     SectionCard(
         title = stringResource(R.string.settings_section_skills),
         body = stringResource(R.string.settings_skills_body),
-        collapsible = true,
-        initiallyExpanded = expanded,
         headerTag = "skills_section_header",
     ) {
         Text(
@@ -2298,8 +2480,6 @@ private fun WorkspaceSection(
     SectionCard(
         title = stringResource(R.string.settings_section_workspace),
         body = stringResource(R.string.settings_workspace_body),
-        collapsible = true,
-        initiallyExpanded = false,
     ) {
         KeyValueRow(
             label = stringResource(R.string.settings_workspace_current),
@@ -2434,8 +2614,6 @@ private fun PermissionsSection(
     SectionCard(
         title = stringResource(R.string.settings_section_permissions),
         body = stringResource(R.string.settings_permissions_body),
-        collapsible = true,
-        initiallyExpanded = false,
     ) {
         // A prompt the agent makes while it works always goes through the bottom
         // sheet; this table only sets the standing policy. An empty config does
@@ -2587,8 +2765,6 @@ private fun MemorySection(
     SectionCard(
         title = stringResource(R.string.settings_section_memory),
         body = stringResource(R.string.settings_memory_body),
-        collapsible = true,
-        initiallyExpanded = false,
     ) {
         // 2026-11-23 (owner): the project AGENTS.md is not shown here at all. The file is
         // still read by OpenCode and written by the app (GitHub block); only the Settings
@@ -2701,7 +2877,7 @@ private fun AppearanceSection(
     onThemeChange: (ThemeChoice) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
 ) {
-    SectionCard(title = stringResource(R.string.settings_section_appearance), collapsible = true, initiallyExpanded = false) {
+    SectionCard(title = stringResource(R.string.settings_section_appearance)) {
         Text(
             text = stringResource(R.string.settings_theme_label),
             style = MaterialTheme.typography.labelSmall,
@@ -2796,8 +2972,6 @@ private fun AboutSection(
     SectionCard(
         title = stringResource(R.string.settings_section_about),
         body = stringResource(R.string.settings_about_body),
-        collapsible = true,
-        initiallyExpanded = false,
     ) {
         KeyValueRow(label = stringResource(R.string.settings_about_version), value = appVersion.ifEmpty { "-" }, mono = true)
         // The application ID comes from BuildConfig, so this row cannot drift from
@@ -2880,8 +3054,6 @@ private fun OpenSourceSection(onOpenUrl: (String) -> Unit) {
     SectionCard(
         title = stringResource(R.string.settings_section_opensource),
         body = stringResource(R.string.settings_opensource_body),
-        collapsible = true,
-        initiallyExpanded = false,
     ) {
         KeyValueRow(
             label = stringResource(R.string.settings_opensource_agent),
