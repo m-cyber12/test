@@ -154,6 +154,10 @@ class OpenCodeRepository(
         val agentMode: String = AGENT_BUILD,
         /** Workflow mode's workers, read from the global config's `agents` (see WorkflowAgents). */
         val workflowWorkers: List<Worker> = emptyList(),
+        /** Workflow switch (2026-11-28, owner): on = every prompt carries the manager rules and the workers. */
+        val workflowOn: Boolean = false,
+        /** Owner option: the model may add workers itself, and the app saves them without asking. */
+        val workflowAutoAdd: Boolean = false,
         /**
          * The reasoning-variant id for the next prompt ("" = the model's own
          * default). Only sent when the current model's catalog row actually
@@ -735,7 +739,7 @@ class OpenCodeRepository(
                 val hadRevert = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID.orEmpty().isNotEmpty()
                 api.promptAsync(
                     sid,
-                    trimmed,
+                    promptText(trimmed),
                     used,
                     agent = _state.value.agentMode,
                     variant = variantFor(used),
@@ -851,7 +855,7 @@ class OpenCodeRepository(
                 val used = _state.value.model
                 api.promptAsync(
                     sid,
-                    text,
+                    promptText(text),
                     used,
                     agent = _state.value.agentMode,
                     variant = variantFor(used),
@@ -1423,13 +1427,62 @@ class OpenCodeRepository(
      * ("Agent not found"), and the switch must not be able to cause one.
      */
     fun setAgentMode(mode: String) {
-        if (mode == AGENT_WORKFLOW) {
-            // The manager needs at least one worker; without one the switch is refused.
-            if (_state.value.workflowWorkers.isEmpty()) return
-        } else if (mode != AGENT_BUILD && mode != AGENT_PLAN) {
+        if (mode != AGENT_BUILD && mode != AGENT_PLAN) return
+        _state.value = _state.value.copy(agentMode = mode)
+    }
+
+    /**
+     * Workflow on/off (2026-11-28, owner): a switch next to Build and Plan, not a mode of its own.
+     * It needs at least one worker; without one it stays off.
+     */
+    fun setWorkflowOn(on: Boolean) {
+        if (on && _state.value.workflowWorkers.isEmpty()) {
+            _state.value = _state.value.copy(notice = "workflow: add a worker first")
             return
         }
-        _state.value = _state.value.copy(agentMode = mode)
+        _state.value = _state.value.copy(workflowOn = on)
+    }
+
+    fun setWorkflowAutoAdd(on: Boolean) {
+        _state.value = _state.value.copy(workflowAutoAdd = on)
+    }
+
+    /** The prompt text as sent: the manager rules in front while workflow is on, none otherwise. */
+    private fun promptText(text: String): String {
+        val st = _state.value
+        if (!st.workflowOn || st.workflowWorkers.isEmpty()) return text
+        val models = st.starredModels.filterNot { ZenPolicy.hidden(it.providerID) }.map { "${it.providerID}/${it.modelID}" }
+        return WorkflowAgents.withRules(text, st.workflowWorkers, models)
+    }
+
+    private val proposalsApplied = HashSet<String>()
+    private var proposalsSeeded = false
+
+    /**
+     * 2026-11-28 (owner): the model adds workers itself. A reply that finished after the first
+     * look may end with a `<workers>` block; with the option on, its workers are saved at once.
+     * Messages already in the history when the app first looks are never applied.
+     */
+    private fun applyProposedWorkers(snap: Transcript.Snapshot) {
+        val messages = snap.sessions.flatMap { it.messages }
+        if (!proposalsSeeded) {
+            messages.filter { it.completed }.forEach { proposalsApplied.add(it.id) }
+            proposalsSeeded = true
+            return
+        }
+        for (m in messages) {
+            if (m.role != "assistant" || !m.completed || !proposalsApplied.add(m.id)) continue
+            if (!_state.value.workflowAutoAdd) continue
+            val text = m.parts.filter { it.type == "text" }.joinToString("") { it.text }
+            val proposed = WorkflowAgents.proposed(text)
+            if (proposed.isEmpty()) continue
+            val current = _state.value.workflowWorkers
+            val known = current.map { WorkflowAgents.idFor(it.name) }.toSet()
+            val added = proposed.filter { WorkflowAgents.idFor(it.name) !in known }.distinctBy { WorkflowAgents.idFor(it.name) }
+            if (added.isEmpty()) continue
+            saveWorkers(current + added)
+            _state.value = _state.value.copy(notice = "workflow: the model added ${added.size} worker(s)")
+        }
     }
 
     private val subagentUsageAsked = HashSet<String>()
@@ -1477,10 +1530,10 @@ class OpenCodeRepository(
                 api.globalConfig()
             }.onSuccess { cfg ->
                 _state.update { st ->
-                    val leave = workers.isEmpty() && st.agentMode == AGENT_WORKFLOW
                     st.copy(
                         workflowWorkers = WorkflowAgents.fromConfig(cfg.optJSONObject("agents")),
-                        agentMode = if (leave) AGENT_BUILD else st.agentMode,
+                        // No worker left: the switch goes off with it.
+                        workflowOn = st.workflowOn && workers.isNotEmpty(),
                     )
                 }
             }.onFailure {
@@ -1862,6 +1915,7 @@ class OpenCodeRepository(
 
     private fun publishTranscript(status: String) {
         val snap = transcript.snapshot()
+        applyProposedWorkers(snap)
         // v9.40: refresh() now runs its sections concurrently, so this write
         // is CAS-atomic (the old read-value-then-assign could drop a sibling's
         // update outright). `prev` captures the state immediately before the
@@ -1983,7 +2037,6 @@ class OpenCodeRepository(
         const val AGENT_BUILD = "build"
         const val AGENT_PLAN = "plan"
         /** Workflow mode: the manager agent WorkflowAgents writes to the config. */
-        const val AGENT_WORKFLOW = "workflow"
 
         /**
          * The permission keys the Settings table edits. Must stay in sync with

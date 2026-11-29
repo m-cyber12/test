@@ -2455,6 +2455,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // sent with the next prompt (PromptInput.agent / .variant).
                     onPickMode = { mode -> repository.setAgentMode(mode) },
                     onNeedSubagentTokens = { ids -> repository.ensureSubagentTokens(ids) },
+                    onSetWorkflow = { on -> repository.setWorkflowOn(on) },
+                    onSetAutoAdd = { on -> repository.setWorkflowAutoAdd(on) },
                     onSaveWorkers = { workers -> repository.saveWorkers(workers) },
                     onPickThinking = { variant -> repository.setThinkingVariant(variant) },
                     // v9.19 token saver: upstream /compact - the server summarizes

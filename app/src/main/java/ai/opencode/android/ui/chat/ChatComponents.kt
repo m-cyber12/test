@@ -582,7 +582,7 @@ private fun EnterFromAbove(content: @Composable () -> Unit) {
 private fun PartRow(part: Transcript.Part, streaming: Boolean) {
     when (part.type) {
         "text" -> if (part.text.isNotBlank()) {
-            MarkdownText(source = part.text)
+            MarkdownText(source = WorkflowAgents.stripBlocks(part.text))
         } else if (streaming) {
             StreamingDots()
         }

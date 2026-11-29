@@ -1,5 +1,7 @@
 package ai.opencode.android.ui.chat
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Button
 import ai.opencode.android.workflow.WorkflowAgents
@@ -206,6 +208,8 @@ fun ChatScreen(
     onSaveWorkers: (List<Worker>) -> Unit = {},
     /** Subagent cards: asks for the token totals of these child sessions (once each). */
     onNeedSubagentTokens: (List<String>) -> Unit = {},
+    onSetWorkflow: (Boolean) -> Unit = {},
+    onSetAutoAdd: (Boolean) -> Unit = {},
     /** The reasoning-variant id for the next prompt; "" = model default. */
     onPickThinking: (String) -> Unit = {},
     /** v9.19 token saver: upstream /compact - summarize the history server-side. */
@@ -334,6 +338,10 @@ fun ChatScreen(
             onPickModel = onPickModel,
             onPickMode = onPickMode,
             workflowWorkers = state.workflowWorkers,
+            workflowOn = state.workflowOn,
+            workflowAutoAdd = state.workflowAutoAdd,
+            onSetWorkflow = onSetWorkflow,
+            onSetAutoAdd = onSetAutoAdd,
             workflowModels = state.starredModels
                 .filterNot { ZenPolicy.hidden(it.providerID) }
                 .map { "${it.providerID}/${it.modelID}" },
@@ -564,7 +572,11 @@ private fun ChatHeader(
     onPickMode: (String) -> Unit,
     workflowWorkers: List<Worker> = emptyList(),
     workflowModels: List<String> = emptyList(),
+    workflowOn: Boolean = false,
+    workflowAutoAdd: Boolean = false,
     onSaveWorkers: (List<Worker>) -> Unit = {},
+    onSetWorkflow: (Boolean) -> Unit = {},
+    onSetAutoAdd: (Boolean) -> Unit = {},
     onPickThinking: (String) -> Unit,
     // v9.41 (owner item 22): the quick switch also lists the FREE models (Zen)
     // and knows each listed model's thinking variants for its inline picker.
@@ -650,10 +662,14 @@ private fun ChatHeader(
         ModeSwitch(
             agentMode = agentMode,
             workers = workflowWorkers,
+            workflowOn = workflowOn,
+            autoAdd = workflowAutoAdd,
             // Starred models only (2026-11-28, owner): the same list as the chat quick switch.
             modelOptions = workflowModels,
             onPickMode = onPickMode,
             onSaveWorkers = onSaveWorkers,
+            onSetWorkflow = onSetWorkflow,
+            onSetAutoAdd = onSetAutoAdd,
         )
         Spacer(Modifier.width(8.dp))
         StatusOrb(busy = busy, availability = availability)
@@ -665,33 +681,27 @@ private fun ChatHeader(
 // own question-tool ask now; see the AskArea wiring above.
 
 /**
- * The build/plan/workflow switch: a glass capsule to the LEFT of the status orb (the
- * owner's brief), one word - Build, Plan or Workflow (2026-11-27, owner). Tapping opens a two-row menu, each
- * row the mode's name over one line of what it really is: upstream's own
- * `build` ("executes tools based on configured permissions") and `plan`
- * ("disallows all edit tools") agents, sent verbatim as `PromptInput.agent`.
- * Workflow sends `workflow`, the manager WorkflowAgents writes to the config.
+ * The build/plan switch: a glass capsule to the LEFT of the status orb, one word - Build or Plan.
+ * Tapping opens the sheet: Build and Plan, then the Workflow switch with its workers listed right
+ * under it (2026-11-28, owner: workflow is a switch on/off that works with Build and Plan, not a
+ * mode of its own). Build and Plan go out as `agent` unchanged.
  */
 @Composable
 private fun ModeSwitch(
     agentMode: String,
     workers: List<Worker>,
+    workflowOn: Boolean,
+    autoAdd: Boolean,
     modelOptions: List<String>,
     onPickMode: (String) -> Unit,
     onSaveWorkers: (List<Worker>) -> Unit,
+    onSetWorkflow: (Boolean) -> Unit,
+    onSetAutoAdd: (Boolean) -> Unit,
 ) {
     val chat = ChatTheme.chat
     var open by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
     val plan = agentMode == OpenCodeRepository.AGENT_PLAN
-    val workflow = agentMode == OpenCodeRepository.AGENT_WORKFLOW
-    val currentLabel = stringResource(
-        when {
-            workflow -> R.string.chat_mode_workflow
-            plan -> R.string.chat_mode_plan
-            else -> R.string.chat_mode_build
-        },
-    )
+    val currentLabel = stringResource(if (plan) R.string.chat_mode_plan else R.string.chat_mode_build)
     val switchLabel = stringResource(R.string.chat_mode_switch, currentLabel)
     Box {
         Row(
@@ -709,9 +719,8 @@ private fun ModeSwitch(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A tiny gold dot marks the non-default mode at a glance; Build
-            // stays a quiet word, exactly as "standard" should look.
-            if (plan || workflow) {
+            // A tiny gold dot marks Plan or Workflow at a glance; Build stays a quiet word.
+            if (plan || workflowOn) {
                 Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                 Spacer(Modifier.width(7.dp))
             }
@@ -723,17 +732,19 @@ private fun ModeSwitch(
             )
         }
         if (open) {
-            // v11 (owner, B.107): Build/Plan slide up to about half the screen,
-            // like the model picker, instead of a small popup.
             HalfScreenSheet(tag = "mode_menu", onDismiss = { open = false }) { close ->
                 val buildTitle = stringResource(R.string.chat_mode_build)
                 val planTitle = stringResource(R.string.chat_mode_plan)
-                val workflowTitle = stringResource(R.string.chat_mode_workflow)
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 8.dp, bottom = 16.dp),
+                ) {
                     ModeRow(
                         title = buildTitle,
                         body = stringResource(R.string.chat_mode_build_body),
-                        active = !plan && !workflow,
+                        active = !plan,
                         onClick = {
                             close()
                             onPickMode(OpenCodeRepository.AGENT_BUILD)
@@ -756,73 +767,69 @@ private fun ModeSwitch(
                             contentDescription = planTitle
                         },
                     )
-                    // Workflow (2026-11-27, owner): with no worker yet, the tap opens the editor
-                    // first; with workers, it turns the manager on for the next prompt.
-                    ModeRow(
-                        title = workflowTitle,
+                    HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
+                    SwitchRow(
+                        title = stringResource(R.string.chat_mode_workflow),
                         body = stringResource(R.string.chat_mode_workflow_body),
-                        active = workflow,
-                        onClick = {
-                            if (workers.isEmpty()) {
-                                close()
-                                editing = true
-                            } else {
-                                close()
-                                onPickMode(OpenCodeRepository.AGENT_WORKFLOW)
-                            }
-                        },
-                        modifier = Modifier.semantics {
-                            testTag = "mode_pick_workflow"
-                            contentDescription = workflowTitle
-                        },
+                        checked = workflowOn,
+                        // With no worker the switch cannot go on; the editor below adds one.
+                        enabled = workers.isNotEmpty() || workflowOn,
+                        onCheckedChange = onSetWorkflow,
+                        tagName = "workflow_switch",
                     )
-                    TextButton(
-                        onClick = {
-                            close()
-                            editing = true
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp).semantics { testTag = "workflow_workers_open" },
-                    ) {
-                        Text(stringResource(R.string.workflow_workers_row, workers.size))
+                    if (workers.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.workflow_turn_on_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = chat.muted,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                        )
                     }
+                    WorkersEditor(workers = workers, modelOptions = modelOptions, onSave = onSaveWorkers)
+                    HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
+                    SwitchRow(
+                        title = stringResource(R.string.chat_mode_auto_add_title),
+                        body = stringResource(R.string.chat_mode_auto_add_body),
+                        checked = autoAdd,
+                        enabled = true,
+                        onCheckedChange = onSetAutoAdd,
+                        tagName = "workflow_auto_add",
+                    )
                 }
             }
-        }
-        if (editing) {
-            WorkersSheet(
-                workers = workers,
-                modelOptions = modelOptions,
-                onSave = onSaveWorkers,
-                onDismiss = { editing = false },
-            )
         }
     }
 }
 
-/**
- * Workflow mode's worker editor (2026-11-27, owner): each worker has a name, a duty and a
- * model. Add, edit and remove apply at once (the list changes first, the config is written
- * behind it). The manager uses the model selected in the model selector, not one of these.
- */
+/** A title, a line of body text and a switch on the right (the Workflow and auto-add rows). */
 @Composable
-private fun WorkersSheet(
-    workers: List<Worker>,
-    modelOptions: List<String>,
-    onSave: (List<Worker>) -> Unit,
-    onDismiss: () -> Unit,
+private fun SwitchRow(
+    title: String,
+    body: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    tagName: String,
 ) {
-    HalfScreenSheet(tag = "workflow_workers", onDismiss = onDismiss) { _ ->
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(stringResource(R.string.workflow_workers_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.workflow_workers_body), style = MaterialTheme.typography.bodySmall)
-            WorkersEditor(workers = workers, modelOptions = modelOptions, onSave = onSave)
+    val chat = ChatTheme.chat
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = chat.muted)
         }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = Modifier.semantics { testTag = tagName },
+        )
     }
 }
 

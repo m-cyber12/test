@@ -39,26 +39,58 @@ class WorkflowAgentsTest {
     }
 
     @Test
-    fun additionsHaveAManagerAndOneSubagentPerWorker() {
+    fun additionsHaveOneSubagentPerWorkerAndNoManager() {
         val agents = WorkflowAgents.additions(listOf(tester, writer))
-        assertEquals("primary", agents.getJSONObject("workflow").getString("mode"))
+        assertFalse(agents.has("workflow"))
         val t = agents.getJSONObject("wf-tester")
         assertEquals("subagent", t.getString("mode"))
         assertEquals("Tester: Write and run the unit tests", t.getString("description"))
         assertEquals("anthropic/claude-x", t.getString("model"))
-        assertTrue(WorkflowAgents.additions(emptyList()).length() == 0)
+        assertEquals(0, WorkflowAgents.additions(emptyList()).length())
     }
 
     @Test
-    fun theManagerPromptNamesEveryWorkerAndItsDuty() {
-        val prompt = WorkflowAgents.managerPrompt(listOf(tester, writer))
-        assertTrue(prompt.contains("[wf-tester]: Write and run the unit tests"))
-        assertTrue(prompt.contains("[wf-writer]: Update the docs"))
-        assertTrue(prompt.contains("Rules:"))
+    fun theRulesNameEveryWorkerRunInParallelAndShowTheProposalBlock() {
+        val rules = WorkflowAgents.managerRules(listOf(tester, writer), listOf("openrouter/some-model"))
+        assertTrue(rules.contains("- Tester [wf-tester]: Write and run the unit tests"))
+        assertTrue(rules.contains("- Writer [wf-writer]: Update the docs"))
+        assertTrue(rules.contains("in the same reply"))
+        assertTrue(rules.contains("<workers>"))
+        assertTrue(rules.contains("openrouter/some-model"))
     }
 
     @Test
-    fun mergeKeepsHandWrittenAgentsAndDropsOldWorkers() {
+    fun withRulesPutsOneRulesBlockInFrontAndKeepsTheText() {
+        val once = WorkflowAgents.withRules("fix the bug", listOf(tester), listOf("a/b"))
+        assertTrue(once.startsWith(WorkflowAgents.RULES_OPEN))
+        assertTrue(once.endsWith("fix the bug"))
+        // Sending a retry must not stack a second rules block.
+        val twice = WorkflowAgents.withRules(once, listOf(tester), listOf("a/b"))
+        assertEquals(once, twice)
+    }
+
+    @Test
+    fun stripBlocksHidesTheRulesAndAProposalFromTheChat() {
+        val reply = "Done.\n<workers>[{\"name\":\"A\",\"duty\":\"B\",\"model\":\"x/y\"}]</workers>"
+        assertEquals("Done.", WorkflowAgents.stripBlocks(reply))
+        val withRules = WorkflowAgents.withRules("hello", listOf(tester), emptyList())
+        assertEquals("hello", WorkflowAgents.stripBlocks(withRules))
+    }
+
+    @Test
+    fun proposedWorkersAreReadFromTheLastBlockAndBadEntriesSkipped() {
+        val reply = """
+            Here is a plan.
+            <workers>[{"name":"Reviewer","duty":"Review diffs","model":"a/b"},{"name":"","duty":"x","model":"a/b"},{"name":"NoModel","duty":"y"}]</workers>
+        """.trimIndent()
+        val got = WorkflowAgents.proposed(reply)
+        assertEquals(listOf(Worker("Reviewer", "Review diffs", "a/b")), got)
+        assertTrue(WorkflowAgents.proposed("no block here").isEmpty())
+        assertTrue(WorkflowAgents.proposed("<workers>not json</workers>").isEmpty())
+    }
+
+    @Test
+    fun mergeKeepsHandWrittenAgentsAndDropsOldWorkersAndTheOldManager() {
         val existing = JSONObject()
             .put("reviewer", JSONObject().put("mode", "subagent").put("description", "Reviews code"))
             .put("wf-old", JSONObject().put("mode", "subagent").put("description", "Old: gone"))
@@ -66,15 +98,14 @@ class WorkflowAgentsTest {
         val merged = WorkflowAgents.mergeAgents(existing, WorkflowAgents.additions(listOf(tester)))
         assertTrue(merged.has("reviewer"))
         assertFalse(merged.has("wf-old"))
+        assertFalse(merged.has("workflow"))
         assertTrue(merged.has("wf-tester"))
-        assertEquals("Manager: splits the work between your workers", merged.getJSONObject("workflow").getString("description"))
     }
 
     @Test
     fun theConfigReadsBackTheSameWorkers() {
         val config = WorkflowAgents.additions(listOf(writer, tester))
-        val back = WorkflowAgents.fromConfig(config)
-        assertEquals(listOf(tester, writer), back)
+        assertEquals(listOf(tester, writer), WorkflowAgents.fromConfig(config))
     }
 
     @Test

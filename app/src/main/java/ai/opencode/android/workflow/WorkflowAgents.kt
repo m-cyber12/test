@@ -1,30 +1,41 @@
 package ai.opencode.android.workflow
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Workflow mode (2026-11-27, owner): a manager agent splits a task between workers. Each
- * worker has a name, a duty, and a model. The manager runs on the model chosen in the
- * model selector.
+ * Workflow mode (2026-11-27, owner): a switch that works with Build and Plan. When it is on,
+ * every prompt carries the manager rules and the worker list (2026-11-28, owner: "rules added to
+ * each message", and the manager runs several workers at one time). The workers themselves are
+ * `agents` entries in the global OpenCode config - subagents with id `wf-<name>`, a description
+ * `name: duty` and their own model - so OpenCode runs them through its `subagent` tool.
  *
- * Everything lives in the global OpenCode config, under `agents`, so OpenCode itself runs
- * the workers (its `subagent` tool). The app owns only the entries it writes: the manager
- * `workflow` and the `wf-*` workers. Any other agent the user wrote by hand is kept.
+ * The model may also propose workers: it ends a reply with a `<workers>` JSON list, and the app
+ * saves them when the owner's "let the model add workers" option is on. Both blocks are hidden
+ * from the chat view ([stripBlocks]).
  *
  * Pure Kotlin (org.json only) so the JVM tests can check every rule.
  */
 data class Worker(val name: String, val duty: String, val model: String)
 
 object WorkflowAgents {
-    /** The manager's agent id: a primary agent the prompt selects (`PromptInput.agent`). */
-    const val MANAGER = "workflow"
-
     /** Worker agent ids are `wf-<slug of the name>`. */
     const val PREFIX = "wf-"
+
+    /** Kept only so an older config's manager entry is removed the next time workers are saved. */
+    const val LEGACY_MANAGER = "workflow"
 
     const val MAX_WORKERS = 8
     const val NAME_MAX = 40
     const val DUTY_MAX = 600
+
+    const val RULES_OPEN = "<workflow-rules>"
+    const val RULES_CLOSE = "</workflow-rules>"
+    const val WORKERS_OPEN = "<workers>"
+    const val WORKERS_CLOSE = "</workers>"
+
+    private val rulesBlock = Regex("(?s)<workflow-rules>.*?</workflow-rules>\\s*")
+    private val workersBlock = Regex("(?s)<workers>.*?</workers>")
 
     /** The agent id a worker is registered under. Two names that map to one id are refused. */
     fun idFor(name: String): String {
@@ -67,40 +78,65 @@ object WorkflowAgents {
     /** What the manager reads in the subagent list: `name: duty`. */
     fun description(w: Worker): String = "${w.name.trim()}: ${w.duty.trim()}"
 
-    fun managerPrompt(workers: List<Worker>): String = buildString {
-        appendLine("You are the manager of a small team of workers. Understand the request, split it into parts,")
-        appendLine("give each part to the worker whose duty fits, check what comes back, and report one clear result.")
+    /**
+     * The rules sent with every prompt while workflow is on. [models] are the starred models a
+     * proposed worker may use (the owner's model menu list).
+     */
+    fun managerRules(workers: List<Worker>, models: List<String>): String = buildString {
+        appendLine("You are the manager of a team of workers. Split the request into parts and give each part")
+        appendLine("to the worker whose duty fits. Use the subagent tool for that (the agent is the id in brackets).")
+        appendLine("Several workers can run at one time: when parts do not depend on each other, start all of their")
+        appendLine("workers in the same reply. Wait for the results only when one part needs another.")
+        appendLine("Give each worker a complete task: the goal, the files, and what to report back. A worker starts")
+        appendLine("with no memory of this chat. Check each result, send back what failed, then report one clear")
+        appendLine("answer and say which worker did what.")
         appendLine()
-        appendLine("Your workers (start one with the subagent tool; the agent is the id in brackets):")
+        appendLine("Your workers:")
         for (w in workers) appendLine("- ${w.name.trim()} [${idFor(w.name)}]: ${w.duty.trim()}")
         appendLine()
-        appendLine("Rules:")
-        appendLine("- Give each worker a complete task: the goal, the files, and what to report back. A worker starts with no memory of this chat.")
-        appendLine("- Run independent parts together. Wait for the results when one part needs another.")
-        appendLine("- Do a part yourself only when no worker fits, and say so.")
-        appendLine("- Check each result. If a worker failed or the result is wrong, send it back with the problem.")
-        appendLine("- Keep changes small, and tell the user which worker did what, in plain words.")
-    }
+        appendLine("You may add workers yourself. End your reply with one block, and the app saves the workers:")
+        appendLine("$WORKERS_OPEN[{\"name\": \"...\", \"duty\": \"...\", \"model\": \"provider/model\"}]$WORKERS_CLOSE")
+        appendLine("Use a model from this list only: ${models.joinToString(", ").ifEmpty { "none (do not add workers)" }}.")
+        appendLine("Add a worker only when a part of the work keeps coming back and no worker fits it.")
+    }.trim()
 
-    fun workerPrompt(w: Worker): String =
-        "You are ${w.name.trim()}, one worker in a team. Your duty: ${w.duty.trim()}. " +
-            "Do only this duty. Use the files and tools you have, then report in a few short sentences " +
-            "what you did and what is left."
+    /** The prompt text with the rules in front. Any rules block already in [text] is replaced. */
+    fun withRules(text: String, workers: List<Worker>, models: List<String>): String =
+        "$RULES_OPEN\n${managerRules(workers, models)}\n$RULES_CLOSE\n\n${stripBlocks(text)}"
+
+    /** The text as the chat shows it: the rules and any worker block are removed. */
+    fun stripBlocks(text: String): String =
+        text.replace(rulesBlock, "").replace(workersBlock, "").trim()
 
     /**
-     * The `agents` entries the app writes for [workers]. Empty when there are no workers: then
-     * the manager is removed as well, and workflow mode cannot be chosen.
+     * The workers a reply proposes, from its last `<workers>` block. Entries missing a name, a
+     * duty or a model are skipped; the caller checks the rest with [problems].
+     */
+    fun proposed(text: String): List<Worker> {
+        val open = text.lastIndexOf(WORKERS_OPEN)
+        if (open < 0) return emptyList()
+        val close = text.indexOf(WORKERS_CLOSE, open)
+        if (close < 0) return emptyList()
+        val array = runCatching { JSONArray(text.substring(open + WORKERS_OPEN.length, close).trim()) }
+            .getOrNull() ?: return emptyList()
+        val out = ArrayList<Worker>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val name = o.optString("name").trim()
+            val duty = o.optString("duty").trim()
+            val model = o.optString("model").trim()
+            if (name.isEmpty() || duty.isEmpty() || model.isEmpty()) continue
+            out.add(Worker(name, duty, model))
+        }
+        return out
+    }
+
+    /**
+     * The `agents` entries the app writes for [workers]: one subagent per worker. Empty when there
+     * are no workers.
      */
     fun additions(workers: List<Worker>): JSONObject {
         val out = JSONObject()
-        if (workers.isEmpty()) return out
-        out.put(
-            MANAGER,
-            JSONObject()
-                .put("mode", "primary")
-                .put("description", "Manager: splits the work between your workers")
-                .put("system", managerPrompt(workers)),
-        )
         for (w in workers) {
             out.put(
                 idFor(w.name),
@@ -114,8 +150,13 @@ object WorkflowAgents {
         return out
     }
 
+    fun workerPrompt(w: Worker): String =
+        "You are ${w.name.trim()}, one worker in a team. Your duty: ${w.duty.trim()}. " +
+            "Do only this duty. Use the files and tools you have, then report in a few short sentences " +
+            "what you did and what is left."
+
     /** True for the keys the app owns. */
-    fun owned(key: String): Boolean = key == MANAGER || key.startsWith(PREFIX)
+    fun owned(key: String): Boolean = key == LEGACY_MANAGER || key.startsWith(PREFIX)
 
     /**
      * The new `agents` object: every entry the app does not own is kept as it was, then the
