@@ -784,4 +784,12 @@
     <string name="workers_field_thinking">Thinking level</string>
     <string name="workers_thinking_default">Default</string>
     <string name="workers_configure">Configure</string>
+    <string name="workers_activity_title">Live activity</string>
+    <string name="workers_activity_body">Each subagent run appears here as it works. Nothing shown here is sent to the manager.</string>
+    <string name="workers_activity_empty">No subagent has run yet. When the manager hands work to a worker, it shows here.</string>
+    <string name="workers_activity_pending">Starting</string>
+    <string name="workers_activity_running">Running</string>
+    <string name="workers_activity_done">Done</string>
+    <string name="workers_activity_failed">Failed</string>
+    <string name="workers_remove_description">Remove this worker</string>
 </resources>

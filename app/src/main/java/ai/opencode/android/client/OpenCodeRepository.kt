@@ -1486,30 +1486,34 @@ class OpenCodeRepository(
     private val forwardedSubagentCalls = HashSet<String>()
 
     /**
-     * 2026-11-29 (owner): when a Use Subagents card turns red, the exact error goes to the
-     * manager. Only a call this app watched run is forwarded, once, and only after the manager's
-     * turn has ended, so old history is never replayed.
+     * 2026-11-29 (owner): when a subagent card turns red, the exact error goes to the manager
+     * through an internal note (`/synthetic`), never as a user message, so it cannot appear in
+     * the chat or the composer. The note steers a running turn, or resumes an idle one, so the
+     * workflow carries on unless the manager itself decides to stop. Only a call this app watched
+     * run is forwarded, once, so old history is never replayed.
      */
     private fun forwardSubagentFailures(snap: Transcript.Snapshot) {
         val sid = _state.value.selectedSession
         val session = snap.sessions.firstOrNull { it.sessionID == sid } ?: return
         val calls = session.messages.flatMap { it.parts }.filter { it.tool == "subagent" && it.callID.isNotEmpty() }
         for (p in calls) if (p.status == "running" || p.status == "pending") liveSubagentCalls.add(p.callID)
-        if (session.busy) return
         val fresh = calls.filter {
             it.status == "error" && it.callID in liveSubagentCalls && forwardedSubagentCalls.add(it.callID)
         }
         if (fresh.isEmpty()) return
-        val text = fresh.joinToString("\n\n") { p ->
-            "[Forwarded by the app] The subagent \"${p.title.ifBlank { "subagent" }}\" failed with this error:\n" +
-                p.error.ifBlank { p.output }.ifBlank { "unknown error" } +
-                "\nFix the cause, or tell the user what blocks the work."
-        }
-        val used = _state.value.model
-        scope.launch {
-            runCatching {
-                api.promptAsync(sid, text, used, agent = _state.value.agentMode, variant = variantFor(used))
-            }.onFailure { fail("forward subagent error", it) }
+        val workers = _state.value.workflowWorkers
+        for (p in fresh) {
+            val input = runCatching { org.json.JSONObject(p.input) }.getOrNull()
+            val agentID = input?.optString("agent").orEmpty()
+            val name = workers.firstOrNull { WorkflowAgents.idFor(it.name) == agentID }?.name
+                ?: p.title.ifBlank { "subagent" }
+            val error = p.error.ifBlank { p.output }.ifBlank { "unknown error" }
+            val note = "A subagent \"$name\" failed with this error:\n$error\n" +
+                "The workflow continues. Fix the cause, retry, use another worker, or tell the user what blocks the work."
+            scope.launch(Dispatchers.IO) {
+                runCatching { api.sendInternalNote(sid, note, "subagent error: $name") }
+                    .onFailure { fail("forward subagent error", it) }
+            }
         }
     }
 

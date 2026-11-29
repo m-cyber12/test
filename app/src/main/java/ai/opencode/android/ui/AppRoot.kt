@@ -2063,6 +2063,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     variantsFor = uiState.starredModels.associate { ref ->
                         "${ref.providerID}/${ref.modelID}" to uiState.providers?.variantsOf(ref).orEmpty()
                     },
+                    // The live activity is read-only: it shows the transcript and never writes to it.
+                    transcript = uiState.transcript,
+                    managerSession = uiState.selectedSession,
                     onSave = { list -> repository.saveWorkers(list) },
                     onBack = { route = ROUTE_CHAT },
                 )

@@ -175,6 +175,21 @@ class OpenCodeApi(
         request("POST", "/api/session/$sessionID/interrupt", "{}")
     }
 
+    /**
+     * POST /api/session/:id/synthetic (2026-11-29, owner): an internal note for the model only.
+     * It is not a user message: the server stores it as a synthetic item, and the app's message
+     * mapping and event translation skip that type, so it never appears in the chat or the composer.
+     * `steer` puts it into a running turn; `resume` lets the manager continue when the turn is idle.
+     */
+    fun sendInternalNote(sessionID: String, text: String, description: String) {
+        val body = org.json.JSONObject()
+            .put("text", text)
+            .put("description", description)
+            .put("delivery", "steer")
+            .put("resume", true)
+        request("POST", "/api/session/$sessionID/synthetic", body.toString())
+    }
+
     /** DELETE /session/:id — upstream's `session.remove`; the server deletes. */
     fun deleteSession(sessionID: String) {
         request("DELETE", "/api/session/$sessionID")
