@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ToolInputStreamCountTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-11-29T15:55:51" hostname="runnervm0j63q" time="0.019">
+<testsuite name="ai.opencode.android.client.ToolInputStreamCountTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-11-29T18:57:14" hostname="runnervm0j63q" time="0.014">
   <properties/>
-  <testcase name="fragmentsAccumulateIntoTheInputAndCountIntoTheCounters" classname="ai.opencode.android.client.ToolInputStreamCountTest" time="0.018"/>
+  <testcase name="fragmentsAccumulateIntoTheInputAndCountIntoTheCounters" classname="ai.opencode.android.client.ToolInputStreamCountTest" time="0.013"/>
   <testcase name="aProgressFrameWithoutInputKeepsTheInputAndTheCounters" classname="ai.opencode.android.client.ToolInputStreamCountTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
