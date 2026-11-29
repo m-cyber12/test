@@ -726,6 +726,8 @@ internal data class SubagentView(
     val answer: String,
     val durationMs: Long,
     val tokens: Long?,
+    /** The exact error when the call failed (2026-11-29, owner): shown on the card and sent to the manager. */
+    val error: String = "",
 )
 
 internal fun subagentView(part: Transcript.Part, info: SubagentInfo): SubagentView {
@@ -747,31 +749,35 @@ internal fun subagentView(part: Transcript.Part, info: SubagentInfo): SubagentVi
         answer = answer,
         durationMs = duration,
         tokens = info.tokens[sessionID],
+        error = if (part.status == "error") part.error.ifBlank { part.output } else "",
     )
 }
 
-/** Collapsed subagent card body: the prompt, the answer, then time and tokens in tiny type at the bottom. */
+/**
+ * The expanded subagent card (2026-11-29, owner): the prompt and the response, then the error
+ * if the call failed, then time and tokens. No labels and no raw JSON.
+ */
 @Composable
-private fun SubagentCollapsed(view: SubagentView) {
+private fun SubagentDetails(view: SubagentView, modifier: Modifier = Modifier) {
     val chat = ChatTheme.chat
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+    Column(modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp)) {
         if (view.prompt.isNotBlank()) {
             Text(
-                text = oneLine(view.prompt),
-                style = MonoSmall,
+                text = view.prompt,
+                style = MaterialTheme.typography.bodySmall,
                 color = chat.muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         if (view.answer.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(10.dp))
+            MarkdownText(source = view.answer)
+        }
+        if (view.error.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
             Text(
-                text = view.answer,
-                style = MaterialTheme.typography.bodySmall,
-                color = chat.onToolContainer,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+                text = view.error,
+                style = MonoSmall,
+                color = MaterialTheme.colorScheme.error,
             )
         }
         val footer = buildList {
@@ -779,7 +785,7 @@ private fun SubagentCollapsed(view: SubagentView) {
             view.tokens?.let { add(stringResource(R.string.chat_subagent_tokens, it)) }
         }
         if (footer.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = footer.joinToString("  ·  "),
                 style = MaterialTheme.typography.labelSmall,
@@ -879,7 +885,8 @@ fun ToolCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    // 2026-11-29 (owner): a subagent card shows only its name and model (and the status).
+                    if (subagent == null) Text(
                         text = stringResource(R.string.chat_tool_kind_frame, headline),
                         style = MonoSmall,
                         color = when (part.status) {
@@ -955,11 +962,9 @@ fun ToolCard(
                 }
             }
 
-            if (subagent != null && !expanded) SubagentCollapsed(subagent)
-
             if (expanded) {
                 HorizontalDivider(thickness = 1.dp, color = chat.toolBorder)
-                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp)) {
+                if (subagent != null) SubagentDetails(subagent) else Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp)) {
                     if (liveFile) {
                         // Owner (2026-11-21): a write or edit shows what it is writing as it
                         // arrives, not the raw JSON of its arguments. Once the server reports

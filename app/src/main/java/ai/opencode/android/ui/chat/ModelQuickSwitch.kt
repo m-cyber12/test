@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
  * The order, top to bottom (v11, owner B.108):
  *  1. the CURRENT model, and its THINKING LEVEL as a row of chips right under it
  *     ("Model default" first, then the levels the server reports);
- *  2. "Free Models" (Zen), collapsible, expanded by default;
+ *  2. "Free Models" (Zen), collapsible, collapsed by default (2026-11-29);
  *  3. the STARRED models - the only models this menu lists. Every other model of
  *     every provider stays out of the menu (owner, 2026-11-18: "just started
  *     models, no provider models"). Stars are set in Settings' Models card;
@@ -293,7 +293,7 @@ private fun QuickModelList(
     onOpenSettings: () -> Unit,
 ) {
     val chat = ChatTheme.chat
-    var freeOpen by remember { mutableStateOf(true) } // expanded by default (owner)
+    var freeOpen by remember { mutableStateOf(false) } // collapsed by default (owner, 2026-11-29)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().semantics { testTag = "model_quick_list" },

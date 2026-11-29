@@ -166,7 +166,11 @@ class Transcript {
             SessionView(
                 sessionID = sid,
                 busy = busy[sid] == true,
-                messages = order[sid]?.mapNotNull { messages[it] } ?: emptyList(),
+                // 2026-11-29 (owner, critical): the workflow rules are sent inside the user's text, so the
+                // stored message carries them. They are removed here, so the bubble, the composer (undo,
+                // retry, Pause) and copy never show or reuse the rules.
+                messages = order[sid]?.mapNotNull { messages[it] }?.map { m -> if (m.role == "user") m.withoutWorkflowRules() else m }
+                    ?: emptyList(),
                 pending = prompts.values.filter { it.sessionID == sid },
                 questions = questions.values.filter { it.sessionID == sid },
                 error = errors[sid],
@@ -175,6 +179,9 @@ class Transcript {
             )
         },
     )
+
+    private fun Message.withoutWorkflowRules(): Message =
+        copy(parts = parts.map { if (it.type == "text") it.copy(text = ai.opencode.android.workflow.WorkflowAgents.stripBlocks(it.text)) else it })
 
     data class SessionView(
         val sessionID: String,

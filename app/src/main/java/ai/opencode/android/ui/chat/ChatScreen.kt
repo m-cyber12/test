@@ -204,8 +204,8 @@ fun ChatScreen(
     onPickModel: (String, String) -> Unit = { _, _ -> },
     /** Build/plan: which built-in agent the next prompt runs as. */
     onPickMode: (String) -> Unit = {},
-    /** Workflow mode's workers: saved to the global config (see OpenCodeRepository.saveWorkers). */
-    onSaveWorkers: (List<Worker>) -> Unit = {},
+    /** Workflow: opens the Workers page (2026-11-29, owner). */
+    onOpenWorkers: () -> Unit = {},
     /** Subagent cards: asks for the token totals of these child sessions (once each). */
     onNeedSubagentTokens: (List<String>) -> Unit = {},
     onSetWorkflow: (Boolean) -> Unit = {},
@@ -342,10 +342,7 @@ fun ChatScreen(
             workflowAutoAdd = state.workflowAutoAdd,
             onSetWorkflow = onSetWorkflow,
             onSetAutoAdd = onSetAutoAdd,
-            workflowModels = state.starredModels
-                .filterNot { ZenPolicy.hidden(it.providerID) }
-                .map { "${it.providerID}/${it.modelID}" },
-            onSaveWorkers = onSaveWorkers,
+            onOpenWorkers = onOpenWorkers,
             onPickThinking = onPickThinking,
             onOpenProjects = onOpenProjects,
             onNewSession = onNewSession,
@@ -571,10 +568,9 @@ private fun ChatHeader(
     onPickModel: (String, String) -> Unit,
     onPickMode: (String) -> Unit,
     workflowWorkers: List<Worker> = emptyList(),
-    workflowModels: List<String> = emptyList(),
     workflowOn: Boolean = false,
     workflowAutoAdd: Boolean = false,
-    onSaveWorkers: (List<Worker>) -> Unit = {},
+    onOpenWorkers: () -> Unit = {},
     onSetWorkflow: (Boolean) -> Unit = {},
     onSetAutoAdd: (Boolean) -> Unit = {},
     onPickThinking: (String) -> Unit,
@@ -664,10 +660,8 @@ private fun ChatHeader(
             workers = workflowWorkers,
             workflowOn = workflowOn,
             autoAdd = workflowAutoAdd,
-            // Starred models only (2026-11-28, owner): the same list as the chat quick switch.
-            modelOptions = workflowModels,
             onPickMode = onPickMode,
-            onSaveWorkers = onSaveWorkers,
+            onOpenWorkers = onOpenWorkers,
             onSetWorkflow = onSetWorkflow,
             onSetAutoAdd = onSetAutoAdd,
         )
@@ -682,9 +676,9 @@ private fun ChatHeader(
 
 /**
  * The build/plan switch: a glass capsule to the LEFT of the status orb, one word - Build or Plan.
- * Tapping opens the sheet: Build and Plan, then the Workflow switch with its workers listed right
- * under it (2026-11-28, owner: workflow is a switch on/off that works with Build and Plan, not a
- * mode of its own). Build and Plan go out as `agent` unchanged.
+ * Tapping opens the sheet: Build and Plan, then the Workflow switch (2026-11-28, owner: a switch
+ * that works with Build and Plan). When Workflow is on (2026-11-29, owner) the sheet shows the
+ * workers as plain name cards, a Configure button to the Workers page, and the auto-add option.
  */
 @Composable
 private fun ModeSwitch(
@@ -692,11 +686,10 @@ private fun ModeSwitch(
     workers: List<Worker>,
     workflowOn: Boolean,
     autoAdd: Boolean,
-    modelOptions: List<String>,
     onPickMode: (String) -> Unit,
-    onSaveWorkers: (List<Worker>) -> Unit,
     onSetWorkflow: (Boolean) -> Unit,
     onSetAutoAdd: (Boolean) -> Unit,
+    onOpenWorkers: () -> Unit,
 ) {
     val chat = ChatTheme.chat
     var open by remember { mutableStateOf(false) }
@@ -772,29 +765,26 @@ private fun ModeSwitch(
                         title = stringResource(R.string.chat_mode_workflow),
                         body = stringResource(R.string.chat_mode_workflow_body),
                         checked = workflowOn,
-                        // With no worker the switch cannot go on; the editor below adds one.
-                        enabled = workers.isNotEmpty() || workflowOn,
                         onCheckedChange = onSetWorkflow,
                         tagName = "workflow_switch",
                     )
-                    if (workers.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.workflow_turn_on_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = chat.muted,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    if (workflowOn) {
+                        WorkersStrip(
+                            workers = workers,
+                            onConfigure = {
+                                close()
+                                onOpenWorkers()
+                            },
+                        )
+                        HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
+                        SwitchRow(
+                            title = stringResource(R.string.chat_mode_auto_add_title),
+                            body = stringResource(R.string.chat_mode_auto_add_body),
+                            checked = autoAdd,
+                            onCheckedChange = onSetAutoAdd,
+                            tagName = "workflow_auto_add",
                         )
                     }
-                    WorkersEditor(workers = workers, modelOptions = modelOptions, onSave = onSaveWorkers)
-                    HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
-                    SwitchRow(
-                        title = stringResource(R.string.chat_mode_auto_add_title),
-                        body = stringResource(R.string.chat_mode_auto_add_body),
-                        checked = autoAdd,
-                        enabled = true,
-                        onCheckedChange = onSetAutoAdd,
-                        tagName = "workflow_auto_add",
-                    )
                 }
             }
         }
@@ -807,7 +797,6 @@ private fun SwitchRow(
     title: String,
     body: String,
     checked: Boolean,
-    enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     tagName: String,
 ) {
@@ -827,114 +816,68 @@ private fun SwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            enabled = enabled,
             modifier = Modifier.semantics { testTag = tagName },
         )
     }
 }
 
-/** The list of workers with edit and remove, and the form that adds or edits one. */
+/**
+ * The workers under the Workflow switch (2026-11-29, owner): rectangular cards with the name only,
+ * laid out two to a row, and a small Configure button that opens the Workers page.
+ */
 @Composable
-private fun WorkersEditor(
+private fun WorkersStrip(
     workers: List<Worker>,
-    modelOptions: List<String>,
-    onSave: (List<Worker>) -> Unit,
+    onConfigure: () -> Unit,
 ) {
-    var editing by remember { mutableStateOf<Int?>(null) }
-    var name by remember { mutableStateOf("") }
-    var duty by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf(modelOptions.firstOrNull().orEmpty()) }
-    var pickingModel by remember { mutableStateOf(false) }
-    fun reset() {
-        editing = null
-        name = ""
-        duty = ""
-        model = modelOptions.firstOrNull().orEmpty()
-    }
-    val candidate = Worker(name = name.trim(), duty = duty.trim(), model = model)
-    val others = editing?.let { at -> workers.filterIndexed { i, _ -> i != at } } ?: workers
-    val canSave = WorkflowAgents.problems(others + candidate).isEmpty()
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (workers.isEmpty()) {
-            Text(stringResource(R.string.workflow_workers_empty), style = MaterialTheme.typography.bodyMedium)
-        }
-        workers.forEachIndexed { index, w ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(w.name, style = MaterialTheme.typography.titleSmall)
-                    Text(w.duty, style = MaterialTheme.typography.bodySmall)
-                    Text(w.model, style = MaterialTheme.typography.labelSmall)
-                }
-                TextButton(
-                    onClick = {
-                        editing = index
-                        name = w.name
-                        duty = w.duty
-                        model = w.model
-                    },
-                ) { Text(stringResource(R.string.workflow_edit)) }
-                TextButton(onClick = {
-                    reset()
-                    onSave(workers - w)
-                }) { Text(stringResource(R.string.workflow_remove)) }
-            }
-        }
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            singleLine = true,
-            label = { Text(stringResource(R.string.workflow_name_hint)) },
-            modifier = Modifier.fillMaxWidth().semantics { testTag = "workflow_name" },
-        )
-        OutlinedTextField(
-            value = duty,
-            onValueChange = { duty = it },
-            label = { Text(stringResource(R.string.workflow_duty_hint)) },
-            modifier = Modifier.fillMaxWidth().semantics { testTag = "workflow_duty" },
-        )
-        if (modelOptions.isEmpty() && model.isEmpty()) {
-            Text(stringResource(R.string.workflow_no_starred), style = MaterialTheme.typography.bodySmall)
-        }
-        Box {
+    val chat = ChatTheme.chat
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.workflow_workers_title),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
             TextButton(
-                onClick = { pickingModel = true },
-                modifier = Modifier.semantics { testTag = "workflow_model" },
+                onClick = onConfigure,
+                modifier = Modifier.semantics { testTag = "workers_configure" },
             ) {
-                Text(model.ifEmpty { stringResource(R.string.workflow_model_pick) })
-            }
-            DropdownMenu(expanded = pickingModel, onDismissRequest = { pickingModel = false }) {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                    // The worker's own model stays selectable even if it is no longer starred.
-                    (modelOptions + listOfNotNull(model.takeIf { it.isNotEmpty() })).distinct().forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                model = option
-                                pickingModel = false
-                            },
-                        )
-                    }
-                }
+                Text(stringResource(R.string.workers_configure), style = MaterialTheme.typography.labelLarge)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (editing != null) {
-                TextButton(onClick = { reset() }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.workflow_cancel))
+        if (workers.isEmpty()) {
+            Text(
+                text = stringResource(R.string.workflow_workers_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = chat.muted,
+            )
+        } else {
+            workers.chunked(2).forEach { pair ->
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    pair.forEach { worker ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(shape)
+                                .background(chat.toolContainer)
+                                .border(1.dp, chat.toolBorder, shape)
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = worker.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = chat.onToolContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
-            }
-            Button(
-                onClick = {
-                    val at = editing
-                    val next = if (at == null) workers + candidate
-                    else workers.mapIndexed { i, w -> if (i == at) candidate else w }
-                    reset()
-                    onSave(next)
-                },
-                enabled = canSave,
-                modifier = Modifier.weight(1f).semantics { testTag = "workflow_add" },
-            ) {
-                Text(stringResource(if (editing == null) R.string.workflow_add else R.string.workflow_save))
             }
         }
     }

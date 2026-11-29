@@ -16,7 +16,8 @@ import org.json.JSONObject
  *
  * Pure Kotlin (org.json only) so the JVM tests can check every rule.
  */
-data class Worker(val name: String, val duty: String, val model: String)
+/** One worker. [variant] is the thinking level of its model ("" = the model's default). */
+data class Worker(val name: String, val duty: String, val model: String, val variant: String = "")
 
 object WorkflowAgents {
     /** Worker agent ids are `wf-<slug of the name>`. */
@@ -91,10 +92,17 @@ object WorkflowAgents {
         appendLine("with no memory of this chat. Check each result, send back what failed, then report one clear")
         appendLine("answer and say which worker did what.")
         appendLine()
-        appendLine("Your workers:")
-        for (w in workers) appendLine("- ${w.name.trim()} [${idFor(w.name)}]: ${w.duty.trim()}")
+        if (workers.isEmpty()) {
+            appendLine("You have no workers yet. Do the work yourself.")
+        } else {
+            appendLine("Your workers:")
+            for (w in workers) appendLine("- ${w.name.trim()} [${idFor(w.name)}]: ${w.duty.trim()}")
+        }
         appendLine()
-        appendLine("You may add workers yourself. End your reply with one block, and the app saves the workers:")
+        // 2026-11-29 (owner): the model used the subagent tool to "create" a worker. Creating is
+        // done only by the block below; the subagent tool runs only a worker that is listed.
+        appendLine("Never use the subagent tool to create, change or remove a worker. The subagent tool only runs a worker listed above.")
+        appendLine("To add a worker, end your reply with one block, and the app saves the workers:")
         appendLine("$WORKERS_OPEN[{\"name\": \"...\", \"duty\": \"...\", \"model\": \"provider/model\"}]$WORKERS_CLOSE")
         appendLine("Use a model from this list only: ${models.joinToString(", ").ifEmpty { "none (do not add workers)" }}.")
         appendLine("Add a worker only when a part of the work keeps coming back and no worker fits it.")
@@ -126,7 +134,7 @@ object WorkflowAgents {
             val duty = o.optString("duty").trim()
             val model = o.optString("model").trim()
             if (name.isEmpty() || duty.isEmpty() || model.isEmpty()) continue
-            out.add(Worker(name, duty, model))
+            out.add(Worker(name, duty, model, o.optString("variant").trim()))
         }
         return out
     }
@@ -146,6 +154,7 @@ object WorkflowAgents {
                     .put("model", w.model.trim())
                     .put("system", workerPrompt(w)),
             )
+            if (w.variant.isNotBlank()) out.optJSONObject(idFor(w.name))?.put("variant", w.variant.trim())
         }
         return out
     }
@@ -199,6 +208,7 @@ object WorkflowAgents {
                     name = desc.substring(0, split),
                     duty = desc.substring(split + 2),
                     model = modelOf(a),
+                    variant = a.optString("variant").trim(),
                 ),
             )
         }

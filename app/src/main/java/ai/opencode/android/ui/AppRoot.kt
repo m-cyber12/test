@@ -24,6 +24,7 @@ import ai.opencode.android.runtime.StorageChoice
 import ai.opencode.android.ui.changes.ChangesScreen
 import ai.opencode.android.ui.chat.ChatScreen
 import ai.opencode.android.ui.chat.SessionPanel
+import ai.opencode.android.ui.chat.WorkersScreen
 import ai.opencode.android.ui.files.FileNode
 import ai.opencode.android.ui.files.FilesScreen
 import ai.opencode.android.ui.files.OpenFile
@@ -131,6 +132,7 @@ private const val ROUTE_TERMINAL = "terminal"
  * write to yet).
  */
 private const val ROUTE_WORKSPACE = "workspace"
+private const val ROUTE_WORKERS = "workers"
 
 // 2026-11-20 (owner, item 6): the second onboarding screen - connect a provider, then Start.
 private const val ROUTE_ONBOARDING_PERMISSION = "onboarding_permission"
@@ -1769,7 +1771,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     val availability = UiError.combine(summary.availability, serverAvailability, turnAvailability)
 
     BackHandler(enabled = route == ROUTE_ONBOARDING_PROVIDER) { route = ROUTE_WORKSPACE }
-    BackHandler(enabled = route == ROUTE_SESSIONS || route == ROUTE_SETTINGS || route == ROUTE_PROVIDERS || route == ROUTE_PROJECTS || route == ROUTE_FILES || route == ROUTE_CHANGES || route == ROUTE_TERMINAL) {
+    BackHandler(enabled = route == ROUTE_WORKERS || route == ROUTE_SESSIONS || route == ROUTE_SETTINGS || route == ROUTE_PROVIDERS || route == ROUTE_PROJECTS || route == ROUTE_FILES || route == ROUTE_CHANGES || route == ROUTE_TERMINAL) {
         route = if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT
     }
 
@@ -2051,6 +2053,18 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // With no project open yet there is nothing to go back to except
                     // the welcome screen (where the runtime status lives).
                     onBack = { route = if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT },
+                )
+
+                ROUTE_WORKERS -> WorkersScreen(
+                    workers = uiState.workflowWorkers,
+                    modelOptions = uiState.starredModels
+                        .filterNot { ai.opencode.android.client.ZenPolicy.hidden(it.providerID) }
+                        .map { "${it.providerID}/${it.modelID}" },
+                    variantsFor = uiState.starredModels.associate { ref ->
+                        "${ref.providerID}/${ref.modelID}" to uiState.providers?.variantsOf(ref).orEmpty()
+                    },
+                    onSave = { list -> repository.saveWorkers(list) },
+                    onBack = { route = ROUTE_CHAT },
                 )
 
                 ROUTE_SESSIONS -> SessionPanel(
@@ -2457,7 +2471,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onNeedSubagentTokens = { ids -> repository.ensureSubagentTokens(ids) },
                     onSetWorkflow = { on -> repository.setWorkflowOn(on) },
                     onSetAutoAdd = { on -> repository.setWorkflowAutoAdd(on) },
-                    onSaveWorkers = { workers -> repository.saveWorkers(workers) },
+                    onOpenWorkers = { route = ROUTE_WORKERS },
                     onPickThinking = { variant -> repository.setThinkingVariant(variant) },
                     // v9.19 token saver: upstream /compact - the server summarizes
                     // the history so later turns stop resending the whole transcript.

@@ -778,4 +778,10 @@
     <string name="workflow_turn_on_hint">Add a worker below, then turn Workflow on.</string>
     <string name="chat_mode_auto_add_title">Let the model add workers</string>
     <string name="chat_mode_auto_add_body">The model can add workers itself when a part of the work keeps coming back. They are saved without asking.</string>
+    <string name="workers_page_title">Workers</string>
+    <string name="workers_page_body">Workers are specialists the manager hands work to. Each one has a duty and its own model.</string>
+    <string name="workers_field_model">Model</string>
+    <string name="workers_field_thinking">Thinking level</string>
+    <string name="workers_thinking_default">Default</string>
+    <string name="workers_configure">Configure</string>
 </resources>

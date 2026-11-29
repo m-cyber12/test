@@ -413,7 +413,6 @@ class OpenCodeRepository(
     fun refresh() {
         scope.launch {
             providersCache?.let { cached ->
-                seedFreeStars(cached)
                 _state.update { st ->
                     if (st.providers != null) st else st.copy(
                         providers = cached,
@@ -460,7 +459,6 @@ class OpenCodeRepository(
                         // (new chat, new project, fresh process), the PERSISTED
                         // last-used model is the answer - not "the first
                         // connected provider" (Phase 10 v4, item 3).
-                        seedFreeStars(p)
                         _state.update { st ->
                             st.copy(
                                 providers = p,
@@ -793,11 +791,43 @@ class OpenCodeRepository(
         }
     }
 
-    /** POST /session/:id/abort — upstream's stop. */
-    fun abort() {
-        val sid = _state.value.selectedSession
-        if (sid.isEmpty()) return
-        scope.launch { runCatching { api.abortSession(sid) }.onFailure { fail("abort", it) } }
+    /** POST /session/:id/abort — upstream's stop. Stops every running turn (see [stopTurns]). */
+    fun abort() = stopTurns()
+
+    /**
+     * Pause (2026-11-29, owner: "Pause stops working; the agent stays Running"). Interrupts every
+     * busy session, the selected one and any subagent child included. The server does not always
+     * send an idle frame after a failed or stopped turn, so the status is read back and a session
+     * the server still reports busy is settled here, so the chat leaves Running.
+     */
+    fun stopTurns() {
+        val st = _state.value
+        val sids = (
+            st.transcript.busySessions() +
+                st.sessionStatus.filterValues { it.busy }.keys +
+                listOf(st.selectedSession)
+            ).filter { it.isNotEmpty() }.distinct()
+        if (sids.isEmpty()) return
+        scope.launch {
+            for (sid in sids) {
+                runCatching { api.abortSession(sid) }.onFailure { fail("abort", it) }
+            }
+            var stillBusy = sids
+            for (waitMs in listOf(1_000L, 2_000L)) {
+                delay(waitMs)
+                val status = runCatching { api.sessionStatus() }.getOrNull() ?: continue
+                _state.update { cur -> cur.copy(sessionStatus = status) }
+                stillBusy = sids.filter { status[it]?.busy == true }
+                if (stillBusy.isEmpty()) break
+            }
+            for (sid in stillBusy) {
+                transcript.markIdle(sid)
+                _state.update { cur -> cur.copy(sessionStatus = cur.sessionStatus - sid) }
+            }
+            stopTodoPoll()
+            setBusy(_state.value.transcript.busySessions().isNotEmpty())
+            publishTranscript("stopped")
+        }
     }
 
     /**
@@ -1433,13 +1463,9 @@ class OpenCodeRepository(
 
     /**
      * Workflow on/off (2026-11-28, owner): a switch next to Build and Plan, not a mode of its own.
-     * It needs at least one worker; without one it stays off.
+     * It may be on with no workers (2026-11-29, owner); the manager then does the work itself.
      */
     fun setWorkflowOn(on: Boolean) {
-        if (on && _state.value.workflowWorkers.isEmpty()) {
-            _state.value = _state.value.copy(notice = "workflow: add a worker first")
-            return
-        }
         _state.value = _state.value.copy(workflowOn = on)
     }
 
@@ -1450,9 +1476,41 @@ class OpenCodeRepository(
     /** The prompt text as sent: the manager rules in front while workflow is on, none otherwise. */
     private fun promptText(text: String): String {
         val st = _state.value
-        if (!st.workflowOn || st.workflowWorkers.isEmpty()) return text
+        if (!st.workflowOn) return text
         val models = st.starredModels.filterNot { ZenPolicy.hidden(it.providerID) }.map { "${it.providerID}/${it.modelID}" }
         return WorkflowAgents.withRules(text, st.workflowWorkers, models)
+    }
+
+    /** Subagent calls this app saw running (live), and the ones whose error was already forwarded. */
+    private val liveSubagentCalls = HashSet<String>()
+    private val forwardedSubagentCalls = HashSet<String>()
+
+    /**
+     * 2026-11-29 (owner): when a Use Subagents card turns red, the exact error goes to the
+     * manager. Only a call this app watched run is forwarded, once, and only after the manager's
+     * turn has ended, so old history is never replayed.
+     */
+    private fun forwardSubagentFailures(snap: Transcript.Snapshot) {
+        val sid = _state.value.selectedSession
+        val session = snap.sessions.firstOrNull { it.sessionID == sid } ?: return
+        val calls = session.messages.flatMap { it.parts }.filter { it.tool == "subagent" && it.callID.isNotEmpty() }
+        for (p in calls) if (p.status == "running" || p.status == "pending") liveSubagentCalls.add(p.callID)
+        if (session.busy) return
+        val fresh = calls.filter {
+            it.status == "error" && it.callID in liveSubagentCalls && forwardedSubagentCalls.add(it.callID)
+        }
+        if (fresh.isEmpty()) return
+        val text = fresh.joinToString("\n\n") { p ->
+            "[Forwarded by the app] The subagent \"${p.title.ifBlank { "subagent" }}\" failed with this error:\n" +
+                p.error.ifBlank { p.output }.ifBlank { "unknown error" } +
+                "\nFix the cause, or tell the user what blocks the work."
+        }
+        val used = _state.value.model
+        scope.launch {
+            runCatching {
+                api.promptAsync(sid, text, used, agent = _state.value.agentMode, variant = variantFor(used))
+            }.onFailure { fail("forward subagent error", it) }
+        }
     }
 
     private val proposalsApplied = HashSet<String>()
@@ -1472,10 +1530,16 @@ class OpenCodeRepository(
         }
         for (m in messages) {
             if (m.role != "assistant" || !m.completed || !proposalsApplied.add(m.id)) continue
-            if (!_state.value.workflowAutoAdd) continue
             val text = m.parts.filter { it.type == "text" }.joinToString("") { it.text }
             val proposed = WorkflowAgents.proposed(text)
             if (proposed.isEmpty()) continue
+            if (!_state.value.workflowAutoAdd) {
+                // Not saved without the owner's option: say so, so the missing worker is explained.
+                _state.value = _state.value.copy(
+                    notice = "workflow: the model proposed ${proposed.size} worker(s). Turn on \"Let the model add workers\" to save them.",
+                )
+                continue
+            }
             val current = _state.value.workflowWorkers
             val known = current.map { WorkflowAgents.idFor(it.name) }.toSet()
             val added = proposed.filter { WorkflowAgents.idFor(it.name) !in known }.distinctBy { WorkflowAgents.idFor(it.name) }
@@ -1531,9 +1595,9 @@ class OpenCodeRepository(
             }.onSuccess { cfg ->
                 _state.update { st ->
                     st.copy(
-                        workflowWorkers = WorkflowAgents.fromConfig(cfg.optJSONObject("agents")),
-                        // No worker left: the switch goes off with it.
-                        workflowOn = st.workflowOn && workers.isNotEmpty(),
+                        // 2026-11-29 (owner): a saved worker must show. If the read-back is empty right
+                        // after a save, keep the list that was just written rather than drop it.
+                        workflowWorkers = WorkflowAgents.fromConfig(cfg.optJSONObject("agents")).ifEmpty { workers },
                     )
                 }
             }.onFailure {
@@ -1586,17 +1650,8 @@ class OpenCodeRepository(
         _state.value = _state.value.copy(starredModels = list)
     }
 
-    /**
-     * v11 (owner, B.108): the Zen "Free Models" start starred - once per install (see
-     * [ModelPreference.seedStarredOnce]); an unstar afterwards sticks.
-     */
-    private fun seedFreeStars(snap: OpenCodeApi.ProviderSnapshot) {
-        val zen = snap.entries.firstOrNull { it.id == OpenCodeApi.ZEN_PROVIDER_ID } ?: return
-        if (ZenPolicy.hidden(zen.id)) return
-        runCatching {
-            modelPreference?.seedStarredOnce(zen.models.map { OpenCodeApi.ModelRef(zen.id, it.id) })
-        }
-    }
+    // 2026-11-29 (owner): Zen models are never starred automatically. The old one-time seed of the
+    // Zen free models was removed; a star is only what the user sets.
 
     /** Clear the client-side model hint so the server applies its own default. */
     fun clearModel() {
@@ -1795,16 +1850,7 @@ class OpenCodeRepository(
      * Stops every running chat turn (POST /session/:id/abort on each busy session).
      * The sessions are kept, so the user can send again. Used by the notification's Pause.
      */
-    fun pauseAgentTurns() {
-        val st = _state.value
-        val sessions = (st.transcript.busySessions() + st.sessionStatus.filterValues { it.busy }.keys).distinct()
-        if (sessions.isEmpty()) return
-        scope.launch {
-            for (sid in sessions) {
-                runCatching { api.abortSession(sid) }.onFailure { fail("abort", it) }
-            }
-        }
-    }
+    fun pauseAgentTurns() = stopTurns()
 
     private fun fail(what: String, t: Throwable) {
         // v11 (owner, B.108): error text can carry the app-data path; scrub it on the way in.
@@ -1916,6 +1962,7 @@ class OpenCodeRepository(
     private fun publishTranscript(status: String) {
         val snap = transcript.snapshot()
         applyProposedWorkers(snap)
+        forwardSubagentFailures(snap)
         // v9.40: refresh() now runs its sections concurrently, so this write
         // is CAS-atomic (the old read-value-then-assign could drop a sibling's
         // update outright). `prev` captures the state immediately before the

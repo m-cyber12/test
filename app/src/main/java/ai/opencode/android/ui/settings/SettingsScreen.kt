@@ -713,9 +713,8 @@ private fun ModelsSection(
 ) {
     val chat = ChatTheme.chat
     var query by rememberSaveable { mutableStateOf("") }
-    // v9.41 (owner item 22): the free section is collapsed-by-NOBODY - the
-    // owner asked for it expanded by default.
-    var freeOpen by rememberSaveable { mutableStateOf(true) }
+    // 2026-11-29 (owner): every section in the Models card starts collapsed.
+    var freeOpen by rememberSaveable { mutableStateOf(false) }
 
     SectionCard(
         title = stringResource(R.string.settings_section_models),
@@ -770,7 +769,8 @@ private fun ModelsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { freeOpen = !freeOpen }
-                    .padding(vertical = 6.dp)
+                    // Same padding as the provider headers below, so the chevrons line up (2026-11-29).
+                    .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp)
                     .semantics {
                         testTag = "model_free_header"
                         role = Role.Button
@@ -782,7 +782,7 @@ private fun ModelsSection(
                     text = stringResource(R.string.chat_model_free_title),
                     style = MaterialTheme.typography.labelMedium,
                     color = chat.muted,
-                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = if (freeOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
@@ -808,10 +808,10 @@ private fun ModelsSection(
             }
         }
         // v10 (owner): every provider group folds like "Free Models" - a header
-        // row with a fold marker, expanded by default.
+        // row with a fold marker. 2026-11-29 (owner): collapsed by default.
         val groupOpen = remember { mutableStateMapOf<String, Boolean>() }
         for ((entry, list) in groups) {
-            val open = groupOpen[entry.id] ?: true
+            val open = groupOpen[entry.id] ?: false
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1137,7 +1137,10 @@ private fun ProviderRow(
                     Spacer(Modifier.width(6.dp))
                 }
                 StatusPill(text = "${provider.models.size}", color = chat.muted)
-                if (!connected) {
+                // 2026-11-29 (owner): Zen has no key, so its row has no Key button.
+                if (free) {
+                    // nothing to act on
+                } else if (!connected) {
                     Spacer(Modifier.width(6.dp))
                     // v4 item 2: the key is the only thing asked for, right here.
                     // The visible word is short ("Save key"); the accessible name says
