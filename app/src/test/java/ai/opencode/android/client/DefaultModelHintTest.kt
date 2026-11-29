@@ -48,6 +48,8 @@ class DefaultModelHintTest {
 
     @Test
     fun aPreferredProviderTheServerDoesNotReportConnectedIsNotForced() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         // The server's own check decides "connected"; we do not override it.
         assertNull(DefaultModelHint.pick(snap(connected = listOf("opencode"), defaults = catalog), prefer = "google"))
     }
@@ -59,6 +61,8 @@ class DefaultModelHintTest {
 
     @Test
     fun aConnectedProviderWithoutADefaultModelIsSkipped() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         assertNull(DefaultModelHint.pick(snap(connected = listOf("weird", "opencode"), defaults = catalog)))
     }
 
