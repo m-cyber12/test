@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.harness.sealed.SealedLayoutTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-11-29T08:28:02" hostname="runnervm0j63q" time="0.008">
+<testsuite name="ai.opencode.android.harness.sealed.SealedLayoutTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-11-29T12:14:53" hostname="runnervm0j63q" time="0.009">
   <properties/>
-  <testcase name="apply_linksExecutablesIntoTheApk" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.003"/>
+  <testcase name="apply_linksExecutablesIntoTheApk" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.004"/>
   <testcase name="apply_isIdempotent" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.0"/>
   <testcase name="readManifest_returnsNullWhenAbsent" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.0"/>
   <testcase name="toMap_preservesOrder" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.001"/>
@@ -12,8 +12,8 @@
   <testcase name="apply_withoutPrefixOrLibDirReportsIt" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.0"/>
   <testcase name="apply_rewritesALinkThatPointsSomewhereElse" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.001"/>
   <testcase name="parse_skipsCommentsAndBlankLines" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.0"/>
-  <testcase name="apply_upgradeAddsToolsMissingFromAnOlderInstalledPrefix" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.001"/>
-  <testcase name="apply_reportsAMissingLibraryInsteadOfLeavingTheOldBinary" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.001"/>
+  <testcase name="apply_upgradeAddsToolsMissingFromAnOlderInstalledPrefix" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.002"/>
+  <testcase name="apply_reportsAMissingLibraryInsteadOfLeavingTheOldBinary" classname="ai.opencode.android.harness.sealed.SealedLayoutTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

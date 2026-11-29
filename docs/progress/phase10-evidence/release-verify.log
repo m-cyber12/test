@@ -1,5 +1,5 @@
-[2026-11-29T08:34:19Z] expected identity: applicationId=io.github.NoxiferaDev.opencode versionName=0.0.1-beta versionCode=8
-[2026-11-29T08:34:19Z] === gradle :app:assembleRelease :app:bundleRelease ===
+[2026-11-29T12:22:12Z] expected identity: applicationId=<app> versionName=0.0.1-beta versionCode=8
+[2026-11-29T12:22:12Z] === gradle :app:assembleRelease :app:bundleRelease ===
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
@@ -52,37 +52,37 @@ The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml 
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease FROM-CACHE
 > Task :app:extractProguardFiles
-> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseResources
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:desugarReleaseFileDependencies
-> Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseManifestForPackage
 > Task :app:checkReleaseDuplicateClasses
 > Task :app:mergeReleaseNativeLibs
-> Task :app:mergeReleaseArtProfile
-> Task :app:processReleaseResources
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libc++_shared.so, libchildshim.so, libcrypto.so, libcurl.so, libexecshim.so, libgit.so, libgitremotehttp.so, libjq.so, libmksh.so, libnode26.so, libnpmcli.so, libocexecprobe.so, libpython3.so, librg.so, libscp.so, libseccompshim.so, libsftp.so, libsshadd.so, libsshagent.so, libsshclient.so, libsshkeygen.so, libsshkeyscan.so, libtoybox.so, libwget.so.
 
+> Task :app:processReleaseResources
+> Task :app:mergeExtDexRelease
 > Task :app:extractReleaseNativeSymbolTables
-> Task :app:mergeReleaseShaders
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets
 > Task :app:mergeReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:compressReleaseAssets
 > Task :app:collectReleaseDependencies
+> Task :app:optimizeReleaseResources
 > Task :app:sdkReleaseDependencyData
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:processApplicationManifestReleaseForBundle
-> Task :app:optimizeReleaseResources
 > Task :app:configureReleaseDependencies
 > Task :app:parseReleaseIntegrityConfig
 > Task :app:bundleReleaseResources
-> Task :app:mergeExtDexRelease
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:147:39 Parameter 'roots' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:190:45 Parameter 'providerID' is never used
@@ -99,18 +99,18 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runt
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/RuntimeProcess.kt:138:13 Variable 't' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/RuntimeService.kt:96:23 Unnecessary safe call on a non-null receiver of type Intent?
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/security/SecretStore.kt:119:54 'getter for isInsideSecureHardware: Boolean' is deprecated. Deprecated in Java
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:1609:21 Name shadowed: previous
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:1611:21 Name shadowed: previous
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:65:5 Parameter 'onBack' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatComponents.kt:221:5 Parameter 'now' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:177:5 Parameter 'onOpenSessions' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:587:5 Parameter 'onOpenProjects' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:588:5 Parameter 'onNewSession' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:589:5 Parameter 'onOpenSettings' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:595:9 Variable 'newLabel' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:602:9 Variable 'settingsLabel' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:603:9 Variable 'providersLabel' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:1197:5 Parameter 'runtime' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:2532:60 'Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Send
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:583:5 Parameter 'onOpenProjects' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:584:5 Parameter 'onNewSession' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:585:5 Parameter 'onOpenSettings' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:591:9 Variable 'newLabel' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:598:9 Variable 'settingsLabel' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:599:9 Variable 'providersLabel' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:1140:5 Parameter 'runtime' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:2475:60 'Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Send
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/LivePreviewConsole.kt:167:52 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/LivePreviewConsole.kt:211:60 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/LivePreviewConsole.kt:369:52 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
@@ -126,7 +126,7 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/p
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:979:48 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:310:5 Parameter 'availability' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:313:9 Variable 'chat' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:2932:5 Parameter 'onClearModel' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:2935:5 Parameter 'onClearModel' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/terminal/TerminalScreen.kt:58:5 Parameter 'onBack' is never used
 
 > Task :app:compileReleaseJavaWithJavac
@@ -141,27 +141,27 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/t
 > Task :app:packageReleaseBundle
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
+> Task :app:lintVitalAnalyzeRelease
 > Task :app:signReleaseBundle
 > Task :app:produceReleaseBundleIdeListingFile
 > Task :app:createReleaseBundleListingFileRedirect
 > Task :app:bundleRelease
-> Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 1m 53s
+BUILD SUCCESSFUL in 2m 35s
 60 actionable tasks: 56 executed, 4 from cache
-[2026-11-29T08:36:13Z] apk=app-release-unsigned.apk (120862612 bytes)
-[2026-11-29T08:36:13Z] aab=app-release.aab (106501262 bytes)
-[2026-11-29T08:36:13Z] RELEASE_APK PASS :: MANIFEST package=io.github.NoxiferaDev.opencode versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
-[2026-11-29T08:36:13Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=314 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-11-29T08:36:13Z] SIZE PASS :: apkMb=115.3 capMb=230 headroomMb=114.7 native=arm64-v8a(24libs,130.9MB)
-[2026-11-29T08:36:13Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
-[2026-11-29T08:36:15Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=120871032 MiB=115.3 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-11-29T08:36:16Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=120871032 MiB=115.3 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-11-29T08:36:16Z] RELEASE_AAB PASS :: CONTENTS entries=319 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-11-29T08:36:16Z] sha256:
-cc0fdc49a47f20d17d56133dc6d35db15bbc72fc4f2b6e1a11bd60035415146b  ./app-release-unsigned.apk
-84f1cf0307151ae7d1a5e280a6f7f58548a3d00caf4889d2131e7208fa835c38  ./app-release.aab
-[2026-11-29T08:36:17Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
+[2026-11-29T12:24:48Z] apk=app-release-unsigned.apk (120891684 bytes)
+[2026-11-29T12:24:48Z] aab=app-release.aab (106514487 bytes)
+[2026-11-29T12:24:48Z] RELEASE_APK PASS :: MANIFEST package=<app> versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
+[2026-11-29T12:24:48Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=314 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-11-29T12:24:48Z] SIZE PASS :: apkMb=115.3 capMb=230 headroomMb=114.7 native=arm64-v8a(24libs,130.9MB)
+[2026-11-29T12:24:48Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
+[2026-11-29T12:24:51Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=120899704 MiB=115.3 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-11-29T12:24:53Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=120899704 MiB=115.3 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-11-29T12:24:53Z] RELEASE_AAB PASS :: CONTENTS entries=319 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-11-29T12:24:53Z] sha256:
+74c486ccb2779ef058d8850ed9c5f6975fe2f2fdedfa5bca1fcc7f3042055cdc  ./app-release-unsigned.apk
+9b705bdba746fe90b57740990991fe23aa48e4eb0da5d3e754f7ad7db2419885  ./app-release.aab
+[2026-11-29T12:24:53Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
