@@ -179,7 +179,23 @@ class OpenCodeApiHttpTest {
     }
 
     @Test
-    fun zenAndMissingModelsAreRefusedBeforeAnyRequest() {
+    fun aMissingModelIsRefusedBeforeAnyRequest() {
+        responseStatus = 204
+        responseBody = ""
+        val noModelRefused = try {
+            api().promptAsync("ses_1", "hi")
+            false
+        } catch (e: IllegalStateException) {
+            true
+        }
+        assertTrue(noModelRefused)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun zenIsRefusedBeforeAnyRequestWhileItIsComingSoon() {
+        // Hidden-Zen expectation: runs only while ZenPolicy.COMING_SOON is true (2026-11-28: Zen is back).
+        org.junit.Assume.assumeTrue(ZenPolicy.COMING_SOON)
         responseStatus = 204
         responseBody = ""
         val zenRefused = try {
@@ -188,14 +204,7 @@ class OpenCodeApiHttpTest {
         } catch (e: IllegalStateException) {
             true
         }
-        val noModelRefused = try {
-            api().promptAsync("ses_1", "hi")
-            false
-        } catch (e: IllegalStateException) {
-            true
-        }
         assertTrue(zenRefused)
-        assertTrue(noModelRefused)
         assertTrue(seen.isEmpty())
     }
 
