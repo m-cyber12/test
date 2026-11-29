@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.DefaultModelHintTest" tests="8" skipped="3" failures="2" errors="0" timestamp="2026-11-28T21:28:22" hostname="runnervm0j63q" time="0.042">
+<testsuite name="ai.opencode.android.client.DefaultModelHintTest" tests="8" skipped="3" failures="2" errors="0" timestamp="2026-11-29T07:51:55" hostname="runnervm0j63q" time="0.027">
   <properties/>
-  <testcase name="nothingConnectedMeansNoHintNotAnArbitraryProvider" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.009"/>
-  <testcase name="aSavedZenChoiceIsIgnoredAndTheConnectedProviderWins" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.004">
+  <testcase name="nothingConnectedMeansNoHintNotAnArbitraryProvider" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.006"/>
+  <testcase name="aSavedZenChoiceIsIgnoredAndTheConnectedProviderWins" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.002">
     <skipped/>
   </testcase>
-  <testcase name="aConnectedThirdPartyProviderBeatsTheBundledOne" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.014"/>
+  <testcase name="aConnectedThirdPartyProviderBeatsTheBundledOne" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.01"/>
   <testcase name="theJustProvisionedProviderWinsWhenConnected" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.001"/>
-  <testcase name="aConnectedProviderWithoutADefaultModelIsSkipped" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.011">
+  <testcase name="aConnectedProviderWithoutADefaultModelIsSkipped" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.006">
     <failure message="java.lang.AssertionError: expected null, but was:&lt;ModelRef(providerID=opencode, modelID=big-pickle)&gt;" type="java.lang.AssertionError">java.lang.AssertionError: expected null, but was:&lt;ModelRef(providerID=opencode, modelID=big-pickle)&gt;
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.failNotNull(Assert.java:756)
@@ -59,7 +59,7 @@
 	at worker.org.gradle.process.internal.worker.GradleWorkerMain.main(GradleWorkerMain.java:74)
 </failure>
   </testcase>
-  <testcase name="aPreferredProviderTheServerDoesNotReportConnectedIsNotForced" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.0">
+  <testcase name="aPreferredProviderTheServerDoesNotReportConnectedIsNotForced" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.001">
     <failure message="java.lang.AssertionError: expected null, but was:&lt;ModelRef(providerID=opencode, modelID=big-pickle)&gt;" type="java.lang.AssertionError">java.lang.AssertionError: expected null, but was:&lt;ModelRef(providerID=opencode, modelID=big-pickle)&gt;
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.failNotNull(Assert.java:756)
