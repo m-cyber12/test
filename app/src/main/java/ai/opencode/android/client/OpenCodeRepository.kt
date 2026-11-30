@@ -136,6 +136,8 @@ class OpenCodeRepository(
         val awaitingAccept: Boolean = false,
         /** The text of that unaccepted prompt; the chat shows it as waiting. */
         val unacceptedPrompt: String = "",
+        /** The workflow waiting to start with the next prompt; empty when none is used (2026-11-29). */
+        val activeWorkflowName: String = "",
         /** Upstream's `GET /session/status` map (idle/busy/retry per session). */
         val sessionStatus: Map<String, OpenCodeApi.SessionStatusInfo> = emptyMap(),
         /**
@@ -672,6 +674,31 @@ class OpenCodeRepository(
         f
     }
 
+    /** A used workflow: its instructions go to [sessionID] once, before the next prompt. Empty session = a new chat. */
+    private class PendingWorkflowNote(val sessionID: String, val text: String, val name: String)
+
+    private var pendingWorkflowNote: PendingWorkflowNote? = null
+
+    /**
+     * Use Workflow (2026-11-29, owner): the template's instructions are queued for the selected chat and
+     * sent once, as system-level input, before the user's next prompt. Nothing is written to the input
+     * field, and nothing runs until the user submits.
+     */
+    fun useWorkflow(t: ai.opencode.android.workflow.WorkflowTemplate) {
+        pendingWorkflowNote = PendingWorkflowNote(
+            _state.value.selectedSession,
+            ai.opencode.android.workflow.WorkflowTemplates.instructionsFor(t),
+            t.name,
+        )
+        _state.update { it.copy(activeWorkflowName = t.name) }
+    }
+
+    /** Drops the used workflow before it starts. */
+    fun clearWorkflow() {
+        pendingWorkflowNote = null
+        _state.update { it.copy(activeWorkflowName = "") }
+    }
+
     /** Moves [text] out of the composer into the chat as waiting. Returns the prompt's sequence number. */
     fun beginPrompt(text: String): Long {
         val seq = synchronized(promptLock) { ++promptSeq }
@@ -746,6 +773,13 @@ class OpenCodeRepository(
                 // v2 commits a staged revert when a prompt runs, which clears the marker on the
                 // server. Remember whether one was set, so the session list can drop it below.
                 val hadRevert = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID.orEmpty().isNotEmpty()
+                // The used workflow reaches the session before the prompt, admitted without starting a turn.
+                val note = pendingWorkflowNote
+                if (note != null && (note.sessionID.isEmpty() || note.sessionID == sid)) {
+                    api.sendInternalNote(sid, note.text, note.name, delivery = "queue", resume = false)
+                    pendingWorkflowNote = null
+                    _state.update { it.copy(activeWorkflowName = "") }
+                }
                 api.promptAsync(
                     sid,
                     promptText(trimmed),

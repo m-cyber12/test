@@ -86,6 +86,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import ai.opencode.android.ui.workflow.WorkflowDiscoveryScreen
 
 /**
  * The only place in the UI layer that touches the process-level singletons.
@@ -134,6 +135,7 @@ private const val ROUTE_TERMINAL = "terminal"
  */
 private const val ROUTE_WORKSPACE = "workspace"
 private const val ROUTE_WORKERS = "workers"
+private const val ROUTE_WORKFLOWS = "workflows"
 
 // 2026-11-20 (owner, item 6): the second onboarding screen - connect a provider, then Start.
 private const val ROUTE_ONBOARDING_PERMISSION = "onboarding_permission"
@@ -1787,7 +1789,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     val availability = UiError.combine(summary.availability, serverAvailability, turnAvailability)
 
     BackHandler(enabled = route == ROUTE_ONBOARDING_PROVIDER) { route = ROUTE_WORKSPACE }
-    BackHandler(enabled = route == ROUTE_WORKERS || route == ROUTE_SESSIONS || route == ROUTE_SETTINGS || route == ROUTE_PROVIDERS || route == ROUTE_PROJECTS || route == ROUTE_FILES || route == ROUTE_CHANGES || route == ROUTE_TERMINAL) {
+    BackHandler(enabled = route == ROUTE_WORKFLOWS || route == ROUTE_WORKERS || route == ROUTE_SESSIONS || route == ROUTE_SETTINGS || route == ROUTE_PROVIDERS || route == ROUTE_PROJECTS || route == ROUTE_FILES || route == ROUTE_CHANGES || route == ROUTE_TERMINAL) {
         route = if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT
     }
 
@@ -2069,6 +2071,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // With no project open yet there is nothing to go back to except
                     // the welcome screen (where the runtime status lives).
                     onBack = { route = if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT },
+                )
+
+                ROUTE_WORKFLOWS -> WorkflowDiscoveryScreen(
+                    onBack = { route = ROUTE_CHAT },
+                    onUse = { template ->
+                        repository.useWorkflow(template)
+                        route = ROUTE_CHAT
+                    },
                 )
 
                 ROUTE_WORKERS -> WorkersScreen(
@@ -2496,6 +2506,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onSetWorkflow = { on -> repository.setWorkflowOn(on) },
                     onSetAutoAdd = { on -> repository.setWorkflowAutoAdd(on) },
                     onOpenWorkers = { route = ROUTE_WORKERS },
+                    onOpenWorkflows = { route = ROUTE_WORKFLOWS },
+                    activeWorkflowName = uiState.activeWorkflowName,
+                    onClearWorkflow = { repository.clearWorkflow() },
                     onPickThinking = { variant -> repository.setThinkingVariant(variant) },
                     // v9.19 token saver: upstream /compact - the server summarizes
                     // the history so later turns stop resending the whole transcript.

@@ -137,6 +137,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import ai.opencode.android.ui.workflow.WorkflowStrip
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 
 /**
  * The conversation screen: the app's main surface.
@@ -211,6 +214,10 @@ fun ChatScreen(
     onPickMode: (String) -> Unit = {},
     /** Workflow: opens the Workers page (2026-11-29, owner). */
     onOpenWorkers: () -> Unit = {},
+    /** 2026-11-29 (owner, Workflow Discovery): the workflow waiting to start, and the page that picks one. */
+    activeWorkflowName: String = "",
+    onOpenWorkflows: () -> Unit = {},
+    onClearWorkflow: () -> Unit = {},
     /** Subagent cards: asks for the token totals of these child sessions (once each). */
     onNeedSubagentTokens: (List<String>) -> Unit = {},
     onSetWorkflow: (Boolean) -> Unit = {},
@@ -473,6 +480,13 @@ fun ChatScreen(
         )
 
         AttachmentTray(attachments = state.attachments, onRemove = onRemoveAttachment)
+
+        WorkflowStrip(
+            activeName = activeWorkflowName,
+            keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0,
+            onOpen = onOpenWorkflows,
+            onClear = onClearWorkflow,
+        )
 
         Composer(
             draft = state.draft,

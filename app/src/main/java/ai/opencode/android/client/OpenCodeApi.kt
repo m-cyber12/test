@@ -181,12 +181,19 @@ class OpenCodeApi(
      * mapping and event translation skip that type, so it never appears in the chat or the composer.
      * `steer` puts it into a running turn; `resume` lets the manager continue when the turn is idle.
      */
-    fun sendInternalNote(sessionID: String, text: String, description: String) {
+    fun sendInternalNote(
+        sessionID: String,
+        text: String,
+        description: String,
+        delivery: String = "steer",
+        resume: Boolean = true,
+    ) {
+        // resume=false admits the note without starting a turn (2026-11-29, Use Workflow).
         val body = org.json.JSONObject()
             .put("text", text)
             .put("description", description)
-            .put("delivery", "steer")
-            .put("resume", true)
+            .put("delivery", delivery)
+            .put("resume", resume)
         request("POST", "/api/session/$sessionID/synthetic", body.toString())
     }
 

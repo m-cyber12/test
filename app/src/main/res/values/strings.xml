@@ -436,6 +436,16 @@
     <string name="settings_theme_dynamic">Material You colours</string>
 
     <string name="settings_section_memory">Agent memory</string>
+    <string name="workflow_discovery_title">Workflows</string>
+    <string name="workflow_use_button">Use Workflow</string>
+    <string name="workflow_section_description">Description</string>
+    <string name="workflow_section_starts">Starts when</string>
+    <string name="workflow_section_output">Expected output</string>
+    <string name="workflow_section_tasks">Tasks</string>
+    <string name="workflow_section_requirements">Requirements</string>
+    <string name="workflow_priority">Priority: %1$s</string>
+    <string name="workflow_chip_active">Workflow: %1$s</string>
+    <string name="workflow_chip_clear">Clear workflow</string>
     <string name="settings_nav_accessibility">Accessibility</string>
     <string name="settings_text_size_label">Text size</string>
     <string name="settings_text_size_default">Default</string>
