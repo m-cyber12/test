@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.ProjectStorePersistenceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-11-30T15:52:14" hostname="runnervm0j63q" time="0.011">
+<testsuite name="ai.opencode.android.projects.ProjectStorePersistenceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-11-30T18:16:53" hostname="runnervm0j63q" time="0.01">
   <properties/>
-  <testcase name="theActiveProjectSurvivesARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.002"/>
+  <testcase name="theActiveProjectSurvivesARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.001"/>
   <testcase name="theProjectListSurvivesARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.001"/>
   <testcase name="filesystemDiscoveredProjectsWithoutPreferencesStillAppear" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.0"/>
   <testcase name="timestampsSurviveARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.001"/>
