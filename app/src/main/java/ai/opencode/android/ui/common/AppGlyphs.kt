@@ -603,3 +603,24 @@ val SpeakerGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         }
     }
 }
+
+/**
+ * The upward arrow on the composer's Send (2026-11-30, owner: "a simple upward arrow"). Not in
+ * `material-icons-core`, so drawn here as a filled path: a shaft and a chevron head, on a 24-unit grid.
+ */
+val ArrowUpGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    materialIcon(name = "OpenCode.ArrowUp") {
+        materialPath {
+            moveTo(11.0f, 20.0f)
+            lineTo(13.0f, 20.0f)
+            lineTo(13.0f, 7.8f)
+            lineTo(18.4f, 13.2f)
+            lineTo(19.8f, 11.8f)
+            lineTo(12.0f, 4.0f)
+            lineTo(4.2f, 11.8f)
+            lineTo(5.6f, 13.2f)
+            lineTo(11.0f, 7.8f)
+            close()
+        }
+    }
+}

@@ -458,6 +458,7 @@ fun MessageRow(
             val dislikeLabel = stringResource(R.string.chat_dislike_response)
             val clipboard = LocalClipboardManager.current
             val readLabel = stringResource(R.string.chat_read_aloud)
+            val readUnavailable = stringResource(R.string.chat_read_aloud_unavailable)
             val appContext = androidx.compose.ui.platform.LocalContext.current
             val responseText = remember(message.parts) {
                 message.parts.filter { it.type == "text" }.joinToString("\n") { it.text }
@@ -476,7 +477,11 @@ fun MessageRow(
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 // 2026-11-29 (owner, read-aloud): the reply is read by the system voice.
                 IconButton(
-                    onClick = { ai.opencode.android.ui.common.SpeechOut.speak(appContext, responseText) },
+                    onClick = {
+                        ai.opencode.android.ui.common.SpeechOut.speak(appContext, responseText) {
+                            android.widget.Toast.makeText(appContext, readUnavailable, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
                     modifier = Modifier.size(40.dp).semantics {
                         testTag = TAG_MESSAGE_READ_ALOUD
                         contentDescription = readLabel

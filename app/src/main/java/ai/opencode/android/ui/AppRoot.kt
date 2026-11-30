@@ -2076,7 +2076,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 ROUTE_WORKFLOWS -> WorkflowDiscoveryScreen(
                     onBack = { route = ROUTE_CHAT },
                     onUse = { template ->
-                        repository.useWorkflow(template)
+                        repository.startWorkflowChat(template)
                         route = ROUTE_CHAT
                     },
                 )
@@ -2114,6 +2114,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     },
                     onDelete = { id -> repository.deleteSession(id) },
                     onRename = { id, title -> repository.renameSession(id, title) },
+                    onNewWorkflow = { route = ROUTE_WORKFLOWS },
+                    workflowChats = uiState.workflowChats,
                 )
 
                 ROUTE_FILES -> FilesScreen(
@@ -2506,9 +2508,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onSetWorkflow = { on -> repository.setWorkflowOn(on) },
                     onSetAutoAdd = { on -> repository.setWorkflowAutoAdd(on) },
                     onOpenWorkers = { route = ROUTE_WORKERS },
-                    onOpenWorkflows = { route = ROUTE_WORKFLOWS },
-                    activeWorkflowName = uiState.activeWorkflowName,
-                    onClearWorkflow = { repository.clearWorkflow() },
+                    onNewWorkflow = { route = ROUTE_WORKFLOWS },
+                    workflowChats = uiState.workflowChats,
                     onPickThinking = { variant -> repository.setThinkingVariant(variant) },
                     // v9.19 token saver: upstream /compact - the server summarizes
                     // the history so later turns stop resending the whole transcript.

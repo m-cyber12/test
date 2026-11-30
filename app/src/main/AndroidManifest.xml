@@ -19,6 +19,7 @@
          netd and connects fail with EPERM (observed in CI gate runs). The
          network security config permits cleartext for loopback ONLY. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -58,6 +59,16 @@
          app does not need it at all (the app-specific external directory is
          itself file-manager-visible there, so the fallback is not a downgrade). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <queries>
+        <!-- Android 11+ hides other apps unless named here: the speech recogniser and the text-to-speech engine. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"

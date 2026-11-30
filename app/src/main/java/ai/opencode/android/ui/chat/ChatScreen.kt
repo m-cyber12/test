@@ -14,10 +14,9 @@ import ai.opencode.android.client.UiError
 import ai.opencode.android.ui.common.AvailabilityBanner
 import ai.opencode.android.ui.common.rememberLoadingPulse
 import ai.opencode.android.ui.common.RedoGlyph
+import ai.opencode.android.ui.common.ArrowUpGlyph
 import ai.opencode.android.ui.common.AttachClipGlyph
 import ai.opencode.android.ui.common.MicGlyph
-import ai.opencode.android.ui.common.SendPlaneGlyph
-import ai.opencode.android.ui.common.SquareStopGlyph
 import ai.opencode.android.ui.common.ProjectTab
 import ai.opencode.android.ui.common.ProjectTabs
 import ai.opencode.android.ui.common.RuntimeSummary
@@ -137,9 +136,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import ai.opencode.android.ui.workflow.WorkflowStrip
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.onFocusChanged
 
 /**
  * The conversation screen: the app's main surface.
@@ -214,10 +217,9 @@ fun ChatScreen(
     onPickMode: (String) -> Unit = {},
     /** Workflow: opens the Workers page (2026-11-29, owner). */
     onOpenWorkers: () -> Unit = {},
-    /** 2026-11-29 (owner, Workflow Discovery): the workflow waiting to start, and the page that picks one. */
-    activeWorkflowName: String = "",
-    onOpenWorkflows: () -> Unit = {},
-    onClearWorkflow: () -> Unit = {},
+    /** 2026-11-30 (owner): New offers Conversation or Workflow; the map says which chats are workflow chats. */
+    onNewWorkflow: () -> Unit = {},
+    workflowChats: Map<String, ai.opencode.android.workflow.WorkflowChatRef> = emptyMap(),
     /** Subagent cards: asks for the token totals of these child sessions (once each). */
     onNeedSubagentTokens: (List<String>) -> Unit = {},
     onSetWorkflow: (Boolean) -> Unit = {},
@@ -481,13 +483,6 @@ fun ChatScreen(
 
         AttachmentTray(attachments = state.attachments, onRemove = onRemoveAttachment)
 
-        WorkflowStrip(
-            activeName = activeWorkflowName,
-            keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0,
-            onOpen = onOpenWorkflows,
-            onClear = onClearWorkflow,
-        )
-
         Composer(
             draft = state.draft,
             onDraftChange = onDraftChange,
@@ -540,6 +535,8 @@ fun ChatScreen(
         sessionsLoaded = state.sessionsLoaded,
         onOpenProjects = { drawerOpen = false; onOpenProjects() },
         onNewSession = { drawerOpen = false; onNewSession() },
+        onNewWorkflow = { drawerOpen = false; onNewWorkflow() },
+        workflowChats = workflowChats,
         onOpenProviders = { drawerOpen = false; onOpenProviders() },
         onOpenSettings = { drawerOpen = false; onOpenSettings() },
         onSelect = { id -> drawerOpen = false; onSelectSession(id) },
@@ -1922,6 +1919,8 @@ private fun ChatConversationDrawer(
     sessionsLoaded: Boolean = true,
     onOpenProjects: () -> Unit,
     onNewSession: () -> Unit,
+    onNewWorkflow: () -> Unit = {},
+    workflowChats: Map<String, ai.opencode.android.workflow.WorkflowChatRef> = emptyMap(),
     onOpenProviders: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelect: (String) -> Unit,
@@ -2013,12 +2012,27 @@ private fun ChatConversationDrawer(
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    DrawerAction(
-                        tag = "new_session",
-                        label = stringResource(R.string.chat_new_conversation),
-                        icon = Icons.Filled.Add,
-                        onClick = onNewSession,
-                    )
+                    var newMenuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        DrawerAction(
+                            tag = "new_session",
+                            label = stringResource(R.string.chat_new_action),
+                            icon = Icons.Filled.Add,
+                            onClick = { newMenuOpen = true },
+                        )
+                        NewChatMenu(
+                            expanded = newMenuOpen,
+                            onDismiss = { newMenuOpen = false },
+                            onConversation = {
+                                newMenuOpen = false
+                                onNewSession()
+                            },
+                            onWorkflow = {
+                                newMenuOpen = false
+                                onNewWorkflow()
+                            },
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = stringResource(R.string.sessions_title),
@@ -2059,6 +2073,7 @@ private fun ChatConversationDrawer(
                             onSelect = onSelect,
                             onRename = onRename,
                             onDelete = onDelete,
+                            workflowChats = workflowChats,
                             listTag = "drawer_session_list",
                             modifier = Modifier.weight(1f),
                         )
@@ -2290,18 +2305,24 @@ private fun Composer(
     canRedo: Boolean,
     onRedo: () -> Unit,
 ) {
-    // v8 redesign, after the reference: one rounded container holds the whole
-    // composer - a ghost attach button on the left, a borderless input in the
-    // middle, and a filled gold send circle (or the Stop pill while a turn
-    // runs) on the right. Same tags, same enable/disable rules as before: the
-    // container is the restyle, not the contract.
+    // 2026-11-30 (owner, Claude reference): the input is a pill while idle and a rounded rectangle
+    // once it is focused or holds text. The controls move with it (ComposerBar). The trailing slot
+    // is one circle: the microphone while the draft is empty, the up arrow once there is text, and
+    // Pause while a turn runs. The mic records in the app (VoicePanel) and fills the draft.
     val chat = ChatTheme.chat
     val blockedHint = stringResource(R.string.availability_composer_blocked)
-    val sendLabel = stringResource(R.string.chat_send)
-    val attachLabel = stringResource(R.string.chat_attach)
-    // v9.1: the composer is the primary element at the bottom - a floating
-    // capsule in the same centred column as the conversation, with clear air
-    // between it and the tab strip below.
+    val voiceLabel = stringResource(R.string.chat_voice_label)
+    var focused by remember { mutableStateOf(false) }
+    val expanded = focused || draft.isNotEmpty()
+    val voice = rememberVoiceRecorder(onText = { spoken ->
+        val before = draft.trimEnd()
+        onDraftChange(if (before.isEmpty()) spoken else "$before $spoken")
+    })
+    val corner by animateDpAsState(
+        targetValue = if (expanded) 22.dp else 28.dp,
+        animationSpec = tween(durationMillis = 260),
+        label = "composerCorner",
+    )
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
@@ -2318,12 +2339,12 @@ private fun Composer(
                 )
             }
             if (canRedo) {
-                // v9: an icon, not a word (owner's request for the turn
-                // actions). The label survives as the accessibility name.
+                // v9: an icon, not a word (owner's request for the turn actions). The label survives
+                // as the accessibility name.
                 val redoLabel = stringResource(R.string.chat_redo_turn)
                 IconButton(
                     onClick = onRedo,
-                    modifier = Modifier.size(40.dp).semantics {
+                    modifier = Modifier.size(36.dp).semantics {
                         testTag = "redo_turn"
                         contentDescription = redoLabel
                     },
@@ -2338,217 +2359,240 @@ private fun Composer(
             }
             Surface(
                 color = chat.toolContainer,
-                // 2026-11-29 (owner): the whole input is a pill, with round ends on both sides.
-                shape = RoundedCornerShape(percent = 50),
+                shape = RoundedCornerShape(corner),
                 border = BorderStroke(1.dp, chat.toolBorder),
-                shadowElevation = 12.dp,
+                shadowElevation = 8.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    // The bottom paddings below centre each control against the
-                    // single-line field (the field's intrinsic height is 56dp:
-                    // 8+20=28, 7+21=28, 6+22=28) while the Bottom alignment keeps
-                    // them anchored when the field grows to six lines. v8 fix
-                    // round: the owner saw the old 2/4dp riding visibly low.
-                    // v9.41 (owner item 16): the `+` no longer jumps straight
-                    // into the system picker. It opens a minimal menu first:
-                    // three square tiles - Camera, Pictures, Files - side by
-                    // side; only the tap on a tile opens that source.
-                    var attachOpen by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(
-                            onClick = { attachOpen = true },
-                            enabled = canSend,
-                            modifier = Modifier
-                                .padding(bottom = 6.dp)
-                                .size(44.dp)
-                                .semantics {
-                                    testTag = TAG_COMPOSER_ATTACH
-                                    contentDescription = attachLabel
-                                },
-                        ) {
-                            Icon(
-                                imageVector = AttachClipGlyph,
-                                contentDescription = null,
-                                tint = chat.muted,
-                                modifier = Modifier.clearAndSetSemantics { },
+                if (voice.active) {
+                    VoicePanel(recorder = voice)
+                } else {
+                    ComposerBar(
+                        expanded = expanded,
+                        attach = {
+                            ComposerAttach(
+                                enabled = canSend,
+                                onCamera = onAttachCamera,
+                                onPictures = onAttachPictures,
+                                onFiles = onAttach,
                             )
-                        }
-                        MaterialTheme(
-                            shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(18.dp)),
-                        ) {
-                            DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    AttachTile(
-                                        kind = AttachGlyphKind.Camera,
-                                        label = stringResource(R.string.chat_attach_camera),
-                                        tag = "attach_camera",
-                                    ) {
-                                        attachOpen = false
-                                        onAttachCamera()
-                                    }
-                                    AttachTile(
-                                        kind = AttachGlyphKind.Pictures,
-                                        label = stringResource(R.string.chat_attach_pictures),
-                                        tag = "attach_pictures",
-                                    ) {
-                                        attachOpen = false
-                                        onAttachPictures()
-                                    }
-                                    AttachTile(
-                                        kind = AttachGlyphKind.Files,
-                                        label = stringResource(R.string.chat_attach_files),
-                                        tag = "attach_files",
-                                    ) {
-                                        attachOpen = false
-                                        onAttach()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // 2026-11-29 (owner, voice typing): the system's own recognizer writes the words
-                    // into the draft. The app asks for no microphone permission of its own.
-                    val appContext = androidx.compose.ui.platform.LocalContext.current
-                    val latestDraft by androidx.compose.runtime.rememberUpdatedState(draft)
-                    val voiceLauncher = rememberLauncherForActivityResult(
-                        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
-                    ) { result ->
-                        val spoken = result.data
-                            ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
-                            ?.firstOrNull()
-                            .orEmpty()
-                        if (spoken.isNotBlank()) {
-                            val before = latestDraft.trimEnd()
-                            onDraftChange(if (before.isEmpty()) spoken else "$before $spoken")
-                        }
-                    }
-                    val voiceLabel = stringResource(R.string.chat_voice_label)
-                    val voiceUnavailable = stringResource(R.string.chat_voice_unavailable)
-                    IconButton(
-                        onClick = {
-                            val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(
-                                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                                )
-                            }
-                            runCatching { voiceLauncher.launch(intent) }.onFailure {
-                                android.widget.Toast.makeText(appContext, voiceUnavailable, android.widget.Toast.LENGTH_SHORT).show()
-                            }
                         },
-                        enabled = canSend,
-                        modifier = Modifier
-                            .padding(bottom = 6.dp)
-                            .size(44.dp)
-                            .semantics {
-                                testTag = TAG_COMPOSER_VOICE
-                                contentDescription = voiceLabel
-                            },
-                    ) {
-                        Icon(
-                            imageVector = MicGlyph,
-                            contentDescription = null,
-                            tint = chat.muted,
-                            modifier = Modifier.clearAndSetSemantics { },
-                        )
-                    }
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = onDraftChange,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .semantics { testTag = TAG_COMPOSER_INPUT },
-                        placeholder = { Text(stringResource(R.string.chat_composer_placeholder)) },
-                        maxLines = 6,
-                        enabled = canSend,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            disabledBorderColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                        ),
+                        field = {
+                            ComposerField(
+                                draft = draft,
+                                onDraftChange = onDraftChange,
+                                enabled = canSend,
+                                onFocusChange = { focused = it },
+                            )
+                        },
+                        trailing = {
+                            ComposerTrailing(
+                                busy = busy,
+                                draft = draft,
+                                sendEnabled = canSend && hasModel && draft.isNotBlank(),
+                                voiceEnabled = canSend,
+                                voiceLabel = voiceLabel,
+                                onSend = onSend,
+                                onStop = onStop,
+                                onVoice = { voice.start() },
+                            )
+                        },
                     )
-                    Spacer(Modifier.width(4.dp))
-                    // M3-expressive micro-interactions: a physical press (the send
-                    // circle shrinks under the finger, spring release) and a haptic
-                    // tick on the two actions that commit something. Finite
-                    // animations only - the gates' test clock must stay idle.
-                    val haptic = LocalHapticFeedback.current
-                    if (busy) {
-                        // 2026-11-29 (owner): Pause is the same gold circle as Send, with a square Stop mark.
-                        val pauseLabel = stringResource(R.string.task_action_pause)
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onStop()
-                            },
-                            modifier = Modifier
-                                .padding(bottom = 6.dp)
-                                .size(44.dp)
-                                .background(brush = goldAccentBrush(), shape = CircleShape)
-                                .semantics {
-                                    testTag = TAG_COMPOSER_STOP
-                                    contentDescription = pauseLabel
-                                },
-                        ) {
-                            Icon(
-                                imageVector = SquareStopGlyph,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(24.dp).clearAndSetSemantics { },
-                            )
-                        }
-                    } else {
-                        val sendEnabled = canSend && hasModel && draft.isNotBlank()
-                        val sendInteraction = remember { MutableInteractionSource() }
-                        val sendPressed by sendInteraction.collectIsPressedAsState()
-                        val sendScale by animateFloatAsState(
-                            targetValue = if (sendPressed) 0.86f else 1f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                            label = "sendScale",
-                        )
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onSend()
-                            },
-                            enabled = sendEnabled,
-                            interactionSource = sendInteraction,
-                            modifier = Modifier
-                                .padding(bottom = 6.dp)
-                                .size(44.dp)
-                                .graphicsLayer {
-                                    scaleX = sendScale
-                                    scaleY = sendScale
-                                }
-                                .background(
-                                    brush = if (sendEnabled) {
-                                        goldAccentBrush()
-                                    } else {
-                                        SolidColor(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
-                                    },
-                                    shape = CircleShape,
-                                )
-                                .semantics { testTag = TAG_COMPOSER_SEND },
-                        ) {
-                            Icon(
-                                imageVector = SendPlaneGlyph,
-                                contentDescription = sendLabel,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
+                }
+            }
+        }
+    }
+}
+
+/** What the trailing circle shows (2026-11-30, owner: mic when empty, arrow when typing, Pause while busy). */
+private enum class ComposerSlot { Voice, Send, Pause }
+
+/** The attach control: a ghost button that opens the three source tiles. */
+@Composable
+private fun ComposerAttach(
+    enabled: Boolean,
+    onCamera: () -> Unit,
+    onPictures: () -> Unit,
+    onFiles: () -> Unit,
+) {
+    val attachLabel = stringResource(R.string.chat_attach)
+    var attachOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { attachOpen = true },
+            enabled = enabled,
+            modifier = Modifier.size(36.dp).semantics {
+                testTag = TAG_COMPOSER_ATTACH
+                contentDescription = attachLabel
+            },
+        ) {
+            Icon(
+                imageVector = AttachClipGlyph,
+                contentDescription = null,
+                tint = ChatTheme.chat.muted,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
+        }
+        MaterialTheme(
+            shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(18.dp)),
+        ) {
+            DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AttachTile(
+                        kind = AttachGlyphKind.Camera,
+                        label = stringResource(R.string.chat_attach_camera),
+                        tag = "attach_camera",
+                    ) {
+                        attachOpen = false
+                        onCamera()
                     }
+                    AttachTile(
+                        kind = AttachGlyphKind.Pictures,
+                        label = stringResource(R.string.chat_attach_pictures),
+                        tag = "attach_pictures",
+                    ) {
+                        attachOpen = false
+                        onPictures()
+                    }
+                    AttachTile(
+                        kind = AttachGlyphKind.Files,
+                        label = stringResource(R.string.chat_attach_files),
+                        tag = "attach_files",
+                    ) {
+                        attachOpen = false
+                        onFiles()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The text field: borderless, with the placeholder drawn under the text. */
+@Composable
+private fun ComposerField(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    enabled: Boolean,
+    onFocusChange: (Boolean) -> Unit,
+) {
+    val placeholder = stringResource(R.string.chat_composer_placeholder)
+    val label = stringResource(R.string.chat_composer_label)
+    val muted = ChatTheme.chat.muted
+    BasicTextField(
+        value = draft,
+        onValueChange = onDraftChange,
+        enabled = enabled,
+        maxLines = 6,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .onFocusChanged { onFocusChange(it.isFocused) }
+            .semantics {
+                testTag = TAG_COMPOSER_INPUT
+                contentDescription = label
+            },
+        decorationBox = { inner ->
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (draft.isEmpty()) {
+                    Text(text = placeholder, style = MaterialTheme.typography.bodyLarge, color = muted)
+                }
+                inner()
+            }
+        },
+    )
+}
+
+/**
+ * The trailing circle. Its content changes with a short scale and fade: the mic becomes the arrow
+ * as the first character is typed, and returns to the mic when the draft is emptied.
+ */
+@Composable
+private fun ComposerTrailing(
+    busy: Boolean,
+    draft: String,
+    sendEnabled: Boolean,
+    voiceEnabled: Boolean,
+    voiceLabel: String,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    onVoice: () -> Unit,
+) {
+    val slot = when {
+        busy -> ComposerSlot.Pause
+        draft.isNotBlank() -> ComposerSlot.Send
+        else -> ComposerSlot.Voice
+    }
+    val haptic = LocalHapticFeedback.current
+    val pauseLabel = stringResource(R.string.task_action_pause)
+    val sendLabel = stringResource(R.string.chat_send)
+    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+        AnimatedContent(
+            targetState = slot,
+            transitionSpec = {
+                (fadeIn(tween(170)) + scaleIn(tween(170), initialScale = 0.6f)) togetherWith
+                    (fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.6f))
+            },
+            label = "composerTrailing",
+        ) { current ->
+            when (current) {
+                ComposerSlot.Pause -> IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onStop()
+                    },
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(brush = goldAccentBrush(), shape = CircleShape)
+                        .semantics {
+                            testTag = TAG_COMPOSER_STOP
+                            contentDescription = pauseLabel
+                        },
+                ) {
+                    PauseMark(color = MaterialTheme.colorScheme.onPrimary, size = 14.dp)
+                }
+                ComposerSlot.Send -> IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSend()
+                    },
+                    enabled = sendEnabled,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .alpha(if (sendEnabled) 1f else 0.4f)
+                        .background(brush = goldAccentBrush(), shape = CircleShape)
+                        .semantics {
+                            testTag = TAG_COMPOSER_SEND
+                            contentDescription = sendLabel
+                        },
+                ) {
+                    Icon(
+                        imageVector = ArrowUpGlyph,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(18.dp).clearAndSetSemantics { },
+                    )
+                }
+                ComposerSlot.Voice -> IconButton(
+                    onClick = onVoice,
+                    enabled = voiceEnabled,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .semantics {
+                            testTag = TAG_COMPOSER_VOICE
+                            contentDescription = voiceLabel
+                        },
+                ) {
+                    Icon(
+                        imageVector = MicGlyph,
+                        contentDescription = null,
+                        tint = ChatTheme.chat.muted,
+                        modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                    )
                 }
             }
         }

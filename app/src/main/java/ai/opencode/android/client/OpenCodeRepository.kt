@@ -42,6 +42,9 @@ import org.json.JSONObject
  * fact; `draft` and `attachments` are the only two things the client owns, and
  * they exist because a composer has to hold text before the server has it.
  */
+/** A workflow chat re-admits its instructions this often (prompts), so they stay in force (2026-11-30). */
+internal const val WORKFLOW_NOTE_EVERY = 6
+
 class OpenCodeRepository(
     baseUrl: String,
     private val username: String,
@@ -74,6 +77,12 @@ class OpenCodeRepository(
     private val transcriptDisk: TranscriptDisk? = null,
     /** OpenCode's global config folder on this device; the app writes the config file there. */
     private val globalConfigDir: java.io.File? = null,
+    /**
+     * Which chats were started as workflow chats (2026-11-30). Null-safe default: the app passes the
+     * device store; tests and one-off callers keep it in memory.
+     */
+    private val workflowChats: ai.opencode.android.workflow.WorkflowChatStore =
+        ai.opencode.android.workflow.MemoryWorkflowChatStore(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
@@ -137,7 +146,8 @@ class OpenCodeRepository(
         /** The text of that unaccepted prompt; the chat shows it as waiting. */
         val unacceptedPrompt: String = "",
         /** The workflow waiting to start with the next prompt; empty when none is used (2026-11-29). */
-        val activeWorkflowName: String = "",
+        /** Session id to the workflow it was started from; a missing id is an ordinary conversation. */
+        val workflowChats: Map<String, ai.opencode.android.workflow.WorkflowChatRef> = emptyMap(),
         /** Upstream's `GET /session/status` map (idle/busy/retry per session). */
         val sessionStatus: Map<String, OpenCodeApi.SessionStatusInfo> = emptyMap(),
         /**
@@ -225,7 +235,7 @@ class OpenCodeRepository(
         private set
 
     private val transcript = Transcript()
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(workflowChats = workflowChats.all()))
     /** v9.40: last successful provider snapshot - seeds the next refresh instantly. */
     private var providersCache: OpenCodeApi.ProviderSnapshot? = null
 
@@ -674,29 +684,47 @@ class OpenCodeRepository(
         f
     }
 
-    /** A used workflow: its instructions go to [sessionID] once, before the next prompt. Empty session = a new chat. */
-    private class PendingWorkflowNote(val sessionID: String, val text: String, val name: String)
-
-    private var pendingWorkflowNote: PendingWorkflowNote? = null
-
     /**
-     * Use Workflow (2026-11-29, owner): the template's instructions are queued for the selected chat and
-     * sent once, as system-level input, before the user's next prompt. Nothing is written to the input
-     * field, and nothing runs until the user submits.
+     * Workflow chats (2026-11-30, owner): a new conversation whose workflow is system-level
+     * configuration. The instructions go to the new session as a synthetic note that is admitted
+     * without starting a turn. They never go into the input field or into a user message.
      */
-    fun useWorkflow(t: ai.opencode.android.workflow.WorkflowTemplate) {
-        pendingWorkflowNote = PendingWorkflowNote(
-            _state.value.selectedSession,
-            ai.opencode.android.workflow.WorkflowTemplates.instructionsFor(t),
-            t.name,
-        )
-        _state.update { it.copy(activeWorkflowName = t.name) }
-    }
+    private val workflowSetup = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
+    private val promptsSinceNote = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-    /** Drops the used workflow before it starts. */
-    fun clearWorkflow() {
-        pendingWorkflowNote = null
-        _state.update { it.copy(activeWorkflowName = "") }
+    fun startWorkflowChat(t: ai.opencode.android.workflow.WorkflowTemplate) {
+        scope.launch {
+            runCatching { api.createSession(t.name) }.onSuccess { s ->
+                val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+                workflowSetup[s.id] = gate
+                workflowChats.put(s.id, ai.opencode.android.workflow.WorkflowChatRef(t.id, t.name))
+                _state.value = _state.value.copy(
+                    sessions = listOf(s) + _state.value.sessions.filterNot { it.id == s.id },
+                    selectedSession = s.id,
+                    // The draft is kept: the workflow never writes to the input, and the user's text stays.
+                    workflowChats = workflowChats.all(),
+                )
+                transcript.loadMessages(s.id, emptyList())
+                publishTranscript("workflow chat created")
+                runCatching {
+                    api.sendInternalNote(
+                        s.id,
+                        ai.opencode.android.workflow.WorkflowTemplates.instructionsFor(t),
+                        t.name,
+                        delivery = "queue",
+                        resume = false,
+                    )
+                }.onSuccess {
+                    promptsSinceNote[s.id] = 0
+                    gate.complete(Unit)
+                    workflowSetup.remove(s.id)
+                }.onFailure {
+                    // The first send waits on this gate and fails with it; later sends re-send the note.
+                    gate.completeExceptionally(it)
+                    workflowSetup.remove(s.id)
+                }
+            }.onFailure { fail("create workflow chat", it) }
+        }
     }
 
     /** Moves [text] out of the composer into the chat as waiting. Returns the prompt's sequence number. */
@@ -773,12 +801,30 @@ class OpenCodeRepository(
                 // v2 commits a staged revert when a prompt runs, which clears the marker on the
                 // server. Remember whether one was set, so the session list can drop it below.
                 val hadRevert = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID.orEmpty().isNotEmpty()
-                // The used workflow reaches the session before the prompt, admitted without starting a turn.
-                val note = pendingWorkflowNote
-                if (note != null && (note.sessionID.isEmpty() || note.sessionID == sid)) {
-                    api.sendInternalNote(sid, note.text, note.name, delivery = "queue", resume = false)
-                    pendingWorkflowNote = null
-                    _state.update { it.copy(activeWorkflowName = "") }
+                // Workflow chat: the instructions stay in force. The first send waits for the setup note,
+                // the note is re-admitted every WORKFLOW_NOTE_EVERY prompts, and the first prompt after a
+                // restart re-admits it too (the server may have dropped older notes from its context).
+                val workflowRef = workflowChats.all()[sid]
+                if (workflowRef != null) {
+                    // A setup note that failed is not shown to the user: the send path re-admits it instead.
+                    val setup = workflowSetup[sid]
+                    val setupOk = setup == null || runCatching { setup.await() }.isSuccess
+                    val since = promptsSinceNote[sid]
+                    if (!setupOk || since == null || since >= WORKFLOW_NOTE_EVERY) {
+                        ai.opencode.android.workflow.WorkflowTemplates.byId(workflowRef.templateId)?.let { t ->
+                            // runCatching: a note that will not go must not block the user's prompt (internal, never shown).
+                            runCatching {
+                                api.sendInternalNote(
+                                    sid,
+                                    ai.opencode.android.workflow.WorkflowTemplates.instructionsFor(t),
+                                    t.name,
+                                    delivery = "queue",
+                                    resume = false,
+                                )
+                            }.onSuccess { promptsSinceNote[sid] = 0 }
+                        }
+                    }
+                    promptsSinceNote[sid] = (promptsSinceNote[sid] ?: 0) + 1
                 }
                 api.promptAsync(
                     sid,
@@ -1571,7 +1617,7 @@ class OpenCodeRepository(
                 ?: p.title.ifBlank { "subagent" }
             val error = p.error.ifBlank { p.output }.ifBlank { "unknown error" }
             val note = "A subagent \"$name\" failed with this error:\n$error\n" +
-                "The Super Agent run continues. Fix the cause, retry, use another worker, or tell the user what blocks the work."
+                "The Super agent run continues. Fix the cause, retry, use another worker, or tell the user what blocks the work."
             scope.launch(Dispatchers.IO) {
                 runCatching { api.sendInternalNote(sid, note, "subagent error: $name") }
                     .onFailure { fail("forward subagent error", it) }
@@ -1602,7 +1648,7 @@ class OpenCodeRepository(
             if (!_state.value.workflowAutoAdd) {
                 // Not saved without the owner's option: say so, so the missing worker is explained.
                 _state.value = _state.value.copy(
-                    notice = "Super Agent: the model proposed ${proposed.size} worker(s). Turn on \"Let the model add workers\" to save them.",
+                    notice = "Super agent: the model proposed ${proposed.size} worker(s). Turn on \"Let the model add workers\" to save them.",
                 )
                 continue
             }
@@ -1611,7 +1657,7 @@ class OpenCodeRepository(
             val added = proposed.filter { WorkflowAgents.idFor(it.name) !in known }.distinctBy { WorkflowAgents.idFor(it.name) }
             if (added.isEmpty()) continue
             saveWorkers(current + added)
-            _state.value = _state.value.copy(notice = "Super Agent: the model added ${added.size} worker(s)")
+            _state.value = _state.value.copy(notice = "Super agent: the model added ${added.size} worker(s)")
         }
     }
 
@@ -1686,7 +1732,7 @@ class OpenCodeRepository(
     fun saveWorkers(workers: List<Worker>) {
         val problems = WorkflowAgents.problems(workers)
         if (problems.isNotEmpty()) {
-            _state.value = _state.value.copy(notice = "Super Agent: ${problems.first()}")
+            _state.value = _state.value.copy(notice = "Super agent: ${problems.first()}")
             return
         }
         // 2026-11-28 (owner): the list changes at once. The config write and the server reload run
@@ -1708,7 +1754,7 @@ class OpenCodeRepository(
                 }
             }.onFailure {
                 _state.update { st -> st.copy(workflowWorkers = before) }
-                fail("Super Agent save", it)
+                fail("Super agent save", it)
             }
         }
     }

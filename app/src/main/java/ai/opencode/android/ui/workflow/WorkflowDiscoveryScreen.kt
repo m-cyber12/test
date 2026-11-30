@@ -65,11 +65,13 @@ import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.theme.ChatTheme
 import ai.opencode.android.workflow.WorkflowTemplate
 import ai.opencode.android.workflow.WorkflowTemplates
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
- * Workflow Discovery (2026-11-29, owner): a two-column grid of the library's workflows. A card opens
- * the details page; its "Use Workflow" button returns to the chat with the workflow ready to start.
- * The page keeps its own back step: details first, then the grid, then the chat.
+ * Workflow Discovery (2026-11-29, owner; 2026-11-30 redesign): a two-column grid of the library's
+ * workflows. A card opens the details page. Its "Use Workflow" button starts a workflow chat (see
+ * WorkflowChats): the chat opens with the workflow applied as system-level configuration, and the
+ * input stays empty for the user's prompt. The page keeps its own back step: details, then the grid, then the chat.
  */
 @Composable
 fun WorkflowDiscoveryScreen(
@@ -125,10 +127,11 @@ private fun WorkflowCard(template: WorkflowTemplate, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier
             .fillMaxWidth()
+            .height(WORKFLOW_CARD_HEIGHT)
             .clickable(onClick = onClick)
             .semantics { testTag = "workflow_card_${template.id}" },
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
             Icon(
                 imageVector = iconFor(template),
                 contentDescription = null,
@@ -139,12 +142,16 @@ private fun WorkflowCard(template: WorkflowTemplate, onClick: () -> Unit) {
             Text(
                 text = template.name,
                 style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = template.category,
                 style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = chat.muted,
             )
             Spacer(Modifier.height(6.dp))
@@ -153,6 +160,7 @@ private fun WorkflowCard(template: WorkflowTemplate, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = chat.muted,
                 maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -246,10 +254,6 @@ internal fun shortDescription(template: WorkflowTemplate): String {
 
 /** One minimal icon per workflow, from the core icon set. */
 private fun iconFor(template: WorkflowTemplate): ImageVector = when (template.id) {
-    "share-anything-to-ai" -> Icons.Filled.Share
-    "screenshot-to-action" -> Icons.Filled.Info
-    "smart-file-assistant" -> Icons.Filled.List
-    "voice-to-workflow" -> Icons.Filled.Phone
     "autonomous-project-onboarding" -> Icons.Filled.Home
     "one-tap-bug-investigation" -> Icons.Filled.Warning
     "research-to-report" -> Icons.Filled.Edit
@@ -264,3 +268,6 @@ private fun iconFor(template: WorkflowTemplate): ImageVector = when (template.id
     "git-release-assistant" -> Icons.Filled.Add
     else -> Icons.Filled.Star
 }
+
+/** Every workflow card has this exact size (2026-11-30, owner): the same width and height. */
+private val WORKFLOW_CARD_HEIGHT = 196.dp

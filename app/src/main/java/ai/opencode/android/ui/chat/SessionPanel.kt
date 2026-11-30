@@ -59,6 +59,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.opencode.android.workflow.WorkflowChatRef
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.runtime.remember
 
 /**
  * The conversation list: switching, starting, renaming and deleting sessions.
@@ -86,19 +89,37 @@ fun SessionPanel(
     now: Long = System.currentTimeMillis(),
     /** 2026-11-20 (owner): the list has not come back yet - a spinner, not an empty state. */
     loading: Boolean = false,
+    /** 2026-11-30: New offers Conversation or Workflow. */
+    onNewWorkflow: () -> Unit = {},
+    workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
 ) {
     val newLabel = stringResource(R.string.sessions_new)
+    var newMenuOpen by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxSize().semantics { testTag = "sessions_screen" }) {
         AppTopBar(
             title = stringResource(R.string.sessions_title),
             subtitle = stringResource(R.string.sessions_count, sessions.size),
             onBack = onBack,
             actions = {
-                IconButton(
-                    onClick = onNew,
-                    modifier = Modifier.semantics { testTag = "session_new" },
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = newLabel)
+                Box {
+                    IconButton(
+                        onClick = { newMenuOpen = true },
+                        modifier = Modifier.semantics { testTag = "session_new" },
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = newLabel)
+                    }
+                    NewChatMenu(
+                        expanded = newMenuOpen,
+                        onDismiss = { newMenuOpen = false },
+                        onConversation = {
+                            newMenuOpen = false
+                            onNew()
+                        },
+                        onWorkflow = {
+                            newMenuOpen = false
+                            onNewWorkflow()
+                        },
+                    )
                 }
             },
         )
@@ -129,6 +150,7 @@ fun SessionPanel(
         } else {
             SessionList(
                 sessions = sessions,
+                workflowChats = workflowChats,
                 selectedSession = selectedSession,
                 transcript = transcript,
                 now = now,
@@ -157,6 +179,8 @@ fun SessionList(
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
     listTag: String = "session_list",
+    /** 2026-11-30: chats started from a workflow, by session id, get a marker. */
+    workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().semantics { testTag = listTag },
@@ -172,6 +196,7 @@ fun SessionList(
                 onSelect = { onSelect(session.id) },
                 onDelete = { onDelete(session.id) },
                 onRename = { title -> onRename(session.id, title) },
+                workflowName = workflowChats[session.id]?.name,
             )
         }
     }
@@ -186,6 +211,7 @@ private fun SessionRow(
     onSelect: () -> Unit,
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
+    workflowName: String? = null,
 ) {
     val chat = ChatTheme.chat
     var editing by rememberSaveable(session.id) { mutableStateOf(false) }
@@ -218,6 +244,15 @@ private fun SessionRow(
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (workflowName != null) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.List,
+                        contentDescription = stringResource(R.string.session_workflow_marker, workflowName),
+                        tint = chat.attention,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = title,

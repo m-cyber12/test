@@ -1,9 +1,10 @@
 package ai.opencode.android.workflow
 
 /**
- * The 16 workflows of the Android AI Workspace library (owner, 2026-11-29: the workflow.md file).
- * Generated from that file by a script; the wording is the file's own. Parts 1-4 only: the engine
- * specification (part 5) is not a workflow.
+ * The genuine Super agent workflow templates (12), taken from the workflow.md library (2026-11-29).
+ * Generated from that file by a script; the wording is the file's own. The four entries that are not
+ * workflows (Share Anything to AI, Screenshot to Action, Smart File Assistant, Voice-to-Workflow) were
+ * removed on 2026-11-30 and must not return. Parts 1-4 only: the engine specification (part 5) is not a workflow.
  */
 data class WorkflowTemplate(
     val id: String,
@@ -20,95 +21,6 @@ data class WorkflowTemplate(
 
 object WorkflowTemplates {
     val all: List<WorkflowTemplate> = listOf(
-        WorkflowTemplate(
-            id = "share-anything-to-ai",
-            name = "Share Anything to AI",
-            category = "Android Integration",
-            priority = "Critical",
-            trigger = "Android Share Sheet",
-            description = "Allow users to send content from virtually any Android application directly to their AI workspace.",
-            steps = listOf(
-                "Receive shared content through Android's sharing mechanism.",
-                "Identify the content type and extract available information.",
-                "Understand the user's intended task.",
-                "Build the necessary context.",
-                "Execute the requested operation.",
-                "Present the result in an appropriate format.",
-            ),
-            expectedOutput = listOf(
-                "A contextual AI response, generated document, or requested action.",
-            ),
-            requirements = listOf(
-                "Supported input: Text and selected passages",
-                "Supported input: Web links",
-                "Supported input: Images and screenshots",
-                "Supported input: PDF documents",
-                "Supported input: Office documents",
-                "Supported input: Multiple shared files",
-            ),
-        ),
-        WorkflowTemplate(
-            id = "screenshot-to-action",
-            name = "Screenshot to Action",
-            category = "Visual Intelligence",
-            priority = "High",
-            trigger = "Share or upload a screenshot",
-            description = "Transform screenshots into useful information and actionable results.",
-            steps = listOf(
-                "Analyze the screenshot using visual understanding and OCR.",
-                "Extract relevant text, objects, and contextual information.",
-                "Identify the user's intended outcome.",
-                "Suggest appropriate actions.",
-                "Request confirmation for actions with external or irreversible effects.",
-                "Execute the approved operation.",
-            ),
-            expectedOutput = listOf(
-                "Structured information, extracted text, actionable suggestions, or generated files.",
-            ),
-            requirements = emptyList(),
-        ),
-        WorkflowTemplate(
-            id = "smart-file-assistant",
-            name = "Smart File Assistant",
-            category = "File Intelligence",
-            priority = "Critical",
-            trigger = "Select one or multiple files through Android Storage Access Framework.",
-            description = "An AI-powered assistant that understands, analyzes, and transforms local documents.",
-            steps = listOf(
-                "Receive user-selected files.",
-                "Detect file types and available content.",
-                "Extract relevant information.",
-                "Analyze relationships between documents.",
-                "Execute the requested transformation.",
-                "Generate the resulting files.",
-                "Save outputs to a user-approved location.",
-            ),
-            expectedOutput = listOf(
-                "Organized information, summaries, comparisons, and generated documents.",
-            ),
-            requirements = emptyList(),
-        ),
-        WorkflowTemplate(
-            id = "voice-to-workflow",
-            name = "Voice-to-Workflow",
-            category = "Voice Productivity",
-            priority = "High",
-            trigger = "Voice recording or speech input",
-            description = "Allow users to control complex AI workflows using natural spoken instructions.",
-            steps = listOf(
-                "Capture the user's voice input.",
-                "Transcribe the speech.",
-                "Identify the intended task.",
-                "Break complex requests into smaller steps.",
-                "Present a plan when necessary.",
-                "Execute the workflow.",
-                "Return the final result.",
-            ),
-            expectedOutput = listOf(
-                "A completed task with a concise execution summary.",
-            ),
-            requirements = emptyList(),
-        ),
         WorkflowTemplate(
             id = "autonomous-project-onboarding",
             name = "Autonomous Project Onboarding",
