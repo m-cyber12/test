@@ -9,8 +9,8 @@
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(6862B)",
-        "dexopt/baseline.profm(324B)",
+        "dexopt/baseline.prof(6371B)",
+        "dexopt/baseline.profm(337B)",
         "node26-v2.zip(40857227B)",
         "runtime-manifest.json(290642B)",
         "runtime-payload.tar(14551040B)",
@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 121047614,
+    "compressed_bytes": 121125843,
     "entry_count": 314,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -50,7 +50,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 121096204,
+    "size_bytes": 121174436,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
@@ -66,22 +66,22 @@
       "res": 88,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 216663792
+    "uncompressed_bytes": 216742542
   },
   "findings": [],
   "kind": "apk",
   "manifest": {
     "allowBackup": "false",
     "application_attrs": {
-      "_ns_allowBackup": 75,
-      "_ns_appComponentFactory": 75,
-      "_ns_extractNativeLibs": 75,
-      "_ns_icon": 75,
-      "_ns_label": 75,
-      "_ns_networkSecurityConfig": 75,
-      "_ns_roundIcon": 75,
-      "_ns_supportsRtl": 75,
-      "_ns_theme": 75,
+      "_ns_allowBackup": 78,
+      "_ns_appComponentFactory": 78,
+      "_ns_extractNativeLibs": 78,
+      "_ns_icon": 78,
+      "_ns_label": 78,
+      "_ns_networkSecurityConfig": 78,
+      "_ns_roundIcon": 78,
+      "_ns_supportsRtl": 78,
+      "_ns_theme": 78,
       "allowBackup": "false",
       "appComponentFactory": "androidx.core.app.CoreComponentFactory",
       "extractNativeLibs": "true",
@@ -108,14 +108,15 @@
     "label_raw": "0x7f0b000a",
     "minSdk": 29,
     "networkSecurityConfig": true,
-    "package": "io.github.NoxiferaDev.opencode",
+    "package": "<app>",
     "permissions": [
       "android.permission.FOREGROUND_SERVICE",
       "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
       "android.permission.INTERNET",
       "android.permission.MANAGE_EXTERNAL_STORAGE",
       "android.permission.POST_NOTIFICATIONS",
-      "io.github.NoxiferaDev.opencode.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+      "android.permission.RECORD_AUDIO",
+      "<app>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     ],
     "platformBuildVersionCode": 36,
     "round_icon_declared": true,

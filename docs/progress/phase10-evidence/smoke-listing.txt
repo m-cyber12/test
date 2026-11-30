@@ -1,7 +1,7 @@
-total 236552
-drwxr-xr-x 2 runner runner      4096 Nov 30 08:02 .
-drwxr-xr-x 6 runner runner      4096 Nov 30 08:02 ..
--rw-r--r-- 1 runner runner       767 Nov 30 08:02 INSTALL-README.txt
--rw-r--r-- 1 runner runner 121104504 Nov 30 08:02 TEST-ONLY-debugkey-app-release-arm64-v8a.apk
--rw-r--r-- 1 runner runner 121104504 Nov 30 08:02 TEST-ONLY-debugkey-app-release-universal.apk
--rw-r--r-- 1 runner runner       226 Nov 30 08:02 sha256.txt
+total 236704
+drwxr-xr-x 2 runner runner      4096 Nov 30 12:34 .
+drwxr-xr-x 6 runner runner      4096 Nov 30 12:34 ..
+-rw-r--r-- 1 runner runner       767 Nov 30 12:34 INSTALL-README.txt
+-rw-r--r-- 1 runner runner 121182328 Nov 30 12:34 TEST-ONLY-debugkey-app-release-arm64-v8a.apk
+-rw-r--r-- 1 runner runner 121182328 Nov 30 12:34 TEST-ONLY-debugkey-app-release-universal.apk
+-rw-r--r-- 1 runner runner       226 Nov 30 12:34 sha256.txt
