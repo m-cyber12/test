@@ -9,7 +9,7 @@
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(6820B)",
+        "dexopt/baseline.prof(6038B)",
         "dexopt/baseline.profm(321B)",
         "node26-v2.zip(40857227B)",
         "runtime-manifest.json(290642B)",
@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 120928793,
+    "compressed_bytes": 120967382,
     "entry_count": 314,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -50,7 +50,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 120985720,
+    "size_bytes": 121022584,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
@@ -66,22 +66,22 @@
       "res": 88,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 216543719
+    "uncompressed_bytes": 216582953
   },
   "findings": [],
   "kind": "apk",
   "manifest": {
     "allowBackup": "false",
     "application_attrs": {
-      "_ns_allowBackup": 69,
-      "_ns_appComponentFactory": 69,
-      "_ns_extractNativeLibs": 69,
-      "_ns_icon": 69,
-      "_ns_label": 69,
-      "_ns_networkSecurityConfig": 69,
-      "_ns_roundIcon": 69,
-      "_ns_supportsRtl": 69,
-      "_ns_theme": 69,
+      "_ns_allowBackup": 75,
+      "_ns_appComponentFactory": 75,
+      "_ns_extractNativeLibs": 75,
+      "_ns_icon": 75,
+      "_ns_label": 75,
+      "_ns_networkSecurityConfig": 75,
+      "_ns_roundIcon": 75,
+      "_ns_supportsRtl": 75,
+      "_ns_theme": 75,
       "allowBackup": "false",
       "appComponentFactory": "androidx.core.app.CoreComponentFactory",
       "extractNativeLibs": "true",

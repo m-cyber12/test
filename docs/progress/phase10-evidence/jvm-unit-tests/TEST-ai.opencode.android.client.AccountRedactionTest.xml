@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.AccountRedactionTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-11-29T18:57:13" hostname="runnervm0j63q" time="0.04">
+<testsuite name="ai.opencode.android.client.AccountRedactionTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-11-30T03:41:06" hostname="runnervm0j63q" time="0.045">
   <properties/>
-  <testcase name="rejectsStringsThatAreNotLogins" classname="ai.opencode.android.client.AccountRedactionTest" time="0.022"/>
-  <testcase name="appIdShowsAsAppPlaceholder" classname="ai.opencode.android.client.AccountRedactionTest" time="0.0"/>
-  <testcase name="learnedLoginIsScrubbedCaseInsensitivelyAsAWord" classname="ai.opencode.android.client.AccountRedactionTest" time="0.016"/>
+  <testcase name="rejectsStringsThatAreNotLogins" classname="ai.opencode.android.client.AccountRedactionTest" time="0.026"/>
+  <testcase name="appIdShowsAsAppPlaceholder" classname="ai.opencode.android.client.AccountRedactionTest" time="0.001"/>
+  <testcase name="learnedLoginIsScrubbedCaseInsensitivelyAsAWord" classname="ai.opencode.android.client.AccountRedactionTest" time="0.018"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
