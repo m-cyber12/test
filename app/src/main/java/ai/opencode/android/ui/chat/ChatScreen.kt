@@ -15,6 +15,7 @@ import ai.opencode.android.ui.common.AvailabilityBanner
 import ai.opencode.android.ui.common.rememberLoadingPulse
 import ai.opencode.android.ui.common.RedoGlyph
 import ai.opencode.android.ui.common.AttachClipGlyph
+import ai.opencode.android.ui.common.MicGlyph
 import ai.opencode.android.ui.common.SendPlaneGlyph
 import ai.opencode.android.ui.common.SquareStopGlyph
 import ai.opencode.android.ui.common.ProjectTab
@@ -29,6 +30,7 @@ import ai.opencode.android.ui.theme.MonoSmall
 import ai.opencode.android.ui.theme.goldAccentBrush
 import ai.opencode.android.ui.theme.goldenBackdrop
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.slideInHorizontally
@@ -2396,6 +2398,52 @@ private fun Composer(
                                 }
                             }
                         }
+                    }
+                    // 2026-11-29 (owner, voice typing): the system's own recognizer writes the words
+                    // into the draft. The app asks for no microphone permission of its own.
+                    val appContext = androidx.compose.ui.platform.LocalContext.current
+                    val latestDraft by androidx.compose.runtime.rememberUpdatedState(draft)
+                    val voiceLauncher = rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    ) { result ->
+                        val spoken = result.data
+                            ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                            ?.firstOrNull()
+                            .orEmpty()
+                        if (spoken.isNotBlank()) {
+                            val before = latestDraft.trimEnd()
+                            onDraftChange(if (before.isEmpty()) spoken else "$before $spoken")
+                        }
+                    }
+                    val voiceLabel = stringResource(R.string.chat_voice_label)
+                    val voiceUnavailable = stringResource(R.string.chat_voice_unavailable)
+                    IconButton(
+                        onClick = {
+                            val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                                )
+                            }
+                            runCatching { voiceLauncher.launch(intent) }.onFailure {
+                                android.widget.Toast.makeText(appContext, voiceUnavailable, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = canSend,
+                        modifier = Modifier
+                            .padding(bottom = 6.dp)
+                            .size(44.dp)
+                            .semantics {
+                                testTag = TAG_COMPOSER_VOICE
+                                contentDescription = voiceLabel
+                            },
+                    ) {
+                        Icon(
+                            imageVector = MicGlyph,
+                            contentDescription = null,
+                            tint = chat.muted,
+                            modifier = Modifier.clearAndSetSemantics { },
+                        )
                     }
                     OutlinedTextField(
                         value = draft,

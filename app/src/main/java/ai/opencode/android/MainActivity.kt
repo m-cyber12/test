@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 AppExit.requested.collect { if (it) finishAndRemoveTask() }
             }
         }
+        readShare(intent)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -94,6 +95,34 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         RuntimeService.start(this)
+    }
+
+    /** singleTask: a share into a running app arrives here, not in onCreate. */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        readShare(intent)
+    }
+
+    /** Reads ACTION_SEND / ACTION_SEND_MULTIPLE into [ShareIntake]; other intents are ignored. */
+    private fun readShare(intent: android.content.Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        if (action != android.content.Intent.ACTION_SEND && action != android.content.Intent.ACTION_SEND_MULTIPLE) return
+        val text = intent.getStringExtra(android.content.Intent.EXTRA_TEXT).orEmpty()
+        val uris = if (action == android.content.Intent.ACTION_SEND_MULTIPLE) {
+            androidx.core.content.IntentCompat.getParcelableArrayListExtra(
+                intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java,
+            ).orEmpty()
+        } else {
+            listOfNotNull(
+                androidx.core.content.IntentCompat.getParcelableExtra(
+                    intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java,
+                ),
+            )
+        }
+        // The share is consumed once: a repeated intent is not offered again.
+        intent.action = null
+        ai.opencode.android.ui.ShareIntake.offer(ai.opencode.android.ui.ShareIntake.Payload(text, uris))
     }
 
     /**

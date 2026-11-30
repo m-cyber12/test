@@ -31,6 +31,7 @@ import ai.opencode.android.ui.files.OpenFile
 import ai.opencode.android.ui.common.ProjectTab
 import ai.opencode.android.ui.common.RuntimeSummary
 import ai.opencode.android.ui.common.ThemeChoice
+import ai.opencode.android.ui.common.TextSizeChoice
 import ai.opencode.android.ui.common.toSummary
 import ai.opencode.android.ui.onboarding.PermissionOnboardingScreen
 import ai.opencode.android.ui.onboarding.ProviderOnboardingScreen
@@ -201,6 +202,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var dynamicColor by remember {
         mutableStateOf(uiPrefs.getBoolean("dynamic_color", false))
     }
+    var textSizeName by remember {
+        mutableStateOf(uiPrefs.getString("text_size", TextSizeChoice.DEFAULT.name) ?: TextSizeChoice.DEFAULT.name)
+    }
+    val textSize = runCatching { TextSizeChoice.valueOf(textSizeName) }.getOrDefault(TextSizeChoice.DEFAULT)
     // v9.41 (owner item 20): the empty-chat subtitle belongs to the FIRST
     // launch after install; afterwards it returns rarely (one day in thirteen,
     // a stable rule, not dice-rolled per view). The flag flips on first send.
@@ -1407,6 +1412,17 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             if (staged != null) repository.attach(staged)
         }
     }
+    // 2026-11-29 (owner): shared items go into the prompt by themselves. Text joins the draft and
+    // files are staged like the attach menu does; the payload is taken once.
+    val sharedPayload by ShareIntake.pending.collectAsState()
+    LaunchedEffect(sharedPayload) {
+        val payload = ShareIntake.take() ?: return@LaunchedEffect
+        if (payload.text.isNotBlank()) {
+            val current = repository.state.value.draft
+            repository.setDraft(if (current.isBlank()) payload.text else current + "\n" + payload.text)
+        }
+        payload.uris.forEach { stageAttach(it) }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) stageAttach(uri)
     }
@@ -1783,7 +1799,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
     }
 
-    OpenCodeTheme(darkTheme = dark, dynamicColor = dynamicColor) {
+    OpenCodeTheme(darkTheme = dark, dynamicColor = dynamicColor, textScale = textSize.scale) {
         Surface(
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
@@ -2164,6 +2180,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onDynamicColorChange = {
                         dynamicColor = it
                         uiPrefs.edit().putBoolean("dynamic_color", it).apply()
+                    },
+                    textSize = textSize,
+                    onTextSizeChange = {
+                        textSizeName = it.name
+                        uiPrefs.edit().putString("text_size", it.name).apply()
                     },
                     workspacePath = storage.rootPath,
                     workspaceVisibleToFileManagers = storage.visibleToFileManagers,

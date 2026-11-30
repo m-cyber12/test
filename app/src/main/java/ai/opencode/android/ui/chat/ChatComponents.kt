@@ -159,6 +159,7 @@ const val TAG_TRANSCRIPT = "transcript"
 const val TAG_COMPOSER_INPUT = "composer_input"
 const val TAG_COMPOSER_SEND = "composer_send"
 const val TAG_COMPOSER_STOP = "composer_stop"
+const val TAG_COMPOSER_VOICE = "composer_voice"
 const val TAG_COMPOSER_ATTACH = "composer_attach"
 const val TAG_TURN_ERROR = "turn_error"
 const val TAG_STREAMING = "streaming_indicator"
@@ -167,6 +168,7 @@ const val TAG_MESSAGE_UNDO = "message_undo"
 
 // v9.2 (owner): Copy / Like / Dislike beside Retry and Undo.
 const val TAG_MESSAGE_COPY = "message_copy"
+const val TAG_MESSAGE_READ_ALOUD = "message_read_aloud"
 const val TAG_MESSAGE_LIKE = "message_like"
 const val TAG_MESSAGE_DISLIKE = "message_dislike"
 const val TAG_REASONING = "reasoning"
@@ -455,6 +457,8 @@ fun MessageRow(
             val likeLabel = stringResource(R.string.chat_like_response)
             val dislikeLabel = stringResource(R.string.chat_dislike_response)
             val clipboard = LocalClipboardManager.current
+            val readLabel = stringResource(R.string.chat_read_aloud)
+            val appContext = androidx.compose.ui.platform.LocalContext.current
             val responseText = remember(message.parts) {
                 message.parts.filter { it.type == "text" }.joinToString("\n") { it.text }
             }
@@ -470,6 +474,21 @@ fun MessageRow(
             // active one again clears it.
             var reaction by rememberSaveable(message.id) { mutableStateOf(0) }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                // 2026-11-29 (owner, read-aloud): the reply is read by the system voice.
+                IconButton(
+                    onClick = { ai.opencode.android.ui.common.SpeechOut.speak(appContext, responseText) },
+                    modifier = Modifier.size(40.dp).semantics {
+                        testTag = TAG_MESSAGE_READ_ALOUD
+                        contentDescription = readLabel
+                    },
+                ) {
+                    Icon(
+                        imageVector = ai.opencode.android.ui.common.SpeakerGlyph,
+                        contentDescription = null,
+                        tint = chat.muted,
+                        modifier = Modifier.size(19.dp).clearAndSetSemantics { },
+                    )
+                }
                 if (onRetry != null) {
                     IconButton(
                         onClick = onRetry,

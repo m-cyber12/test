@@ -8,3 +8,9 @@ package ai.opencode.android.ui.common
  * does not grow a state model of its own.
  */
 enum class ThemeChoice { DARK, LIGHT, SYSTEM }
+
+/**
+ * Accessibility (2026-11-29, owner): how big the text is. The factor multiplies the system font
+ * scale for every `sp` size; layout (`dp`) keeps its size.
+ */
+enum class TextSizeChoice(val scale: Float) { DEFAULT(1f), LARGE(1.15f), LARGEST(1.3f) }

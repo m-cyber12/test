@@ -547,3 +547,59 @@ val SquareStopGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         }
     }
 }
+
+/** The voice-typing glyph (2026-11-29, owner): a microphone, path from the Material set (Apache 2.0). */
+val MicGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    materialIcon(name = "OpenCode.Mic") {
+        materialPath {
+            moveTo(12f, 14f)
+            curveTo(13.66f, 14f, 15f, 12.66f, 15f, 11f)
+            lineTo(15f, 5f)
+            curveTo(15f, 3.34f, 13.66f, 2f, 12f, 2f)
+            curveTo(10.34f, 2f, 9f, 3.34f, 9f, 5f)
+            lineTo(9f, 11f)
+            curveTo(9f, 12.66f, 10.34f, 14f, 12f, 14f)
+            close()
+            moveTo(17f, 11f)
+            curveTo(17f, 13.76f, 14.76f, 16f, 12f, 16f)
+            curveTo(9.24f, 16f, 7f, 13.76f, 7f, 11f)
+            lineTo(5f, 11f)
+            curveTo(5f, 14.53f, 7.61f, 17.43f, 11f, 17.92f)
+            lineTo(11f, 21f)
+            lineTo(13f, 21f)
+            lineTo(13f, 17.92f)
+            curveTo(16.39f, 17.43f, 19f, 14.53f, 19f, 11f)
+            lineTo(17f, 11f)
+            close()
+        }
+    }
+}
+
+/** The read-aloud glyph (2026-11-29, owner): a speaker with sound waves (Material volume_up path, Apache 2.0). */
+val SpeakerGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    materialIcon(name = "OpenCode.Speaker") {
+        materialPath {
+            moveTo(3f, 9f)
+            lineTo(3f, 15f)
+            lineTo(7f, 15f)
+            lineTo(12f, 20f)
+            lineTo(12f, 4f)
+            lineTo(7f, 9f)
+            lineTo(3f, 9f)
+            close()
+            moveTo(16.5f, 12f)
+            curveTo(16.5f, 10.23f, 15.48f, 8.71f, 14f, 7.97f)
+            lineTo(14f, 16.02f)
+            curveTo(15.48f, 15.29f, 16.5f, 13.77f, 16.5f, 12f)
+            close()
+            moveTo(14f, 3.23f)
+            lineTo(14f, 5.29f)
+            curveTo(16.89f, 6.15f, 19f, 8.83f, 19f, 12f)
+            curveTo(19f, 15.17f, 16.89f, 17.85f, 14f, 18.71f)
+            lineTo(14f, 20.77f)
+            curveTo(18.01f, 19.86f, 21f, 16.28f, 21f, 12f)
+            curveTo(21f, 7.72f, 18.01f, 4.14f, 14f, 3.23f)
+            close()
+        }
+    }
+}

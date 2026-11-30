@@ -19,6 +19,7 @@ import ai.opencode.android.ui.common.RuntimeSummary
 import ai.opencode.android.ui.common.SectionCard
 import ai.opencode.android.ui.common.StatusPill
 import ai.opencode.android.ui.common.ThemeChoice
+import ai.opencode.android.ui.common.TextSizeChoice
 import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.common.availabilityHeadline
 import ai.opencode.android.ui.theme.ChatTheme
@@ -108,6 +109,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Create
@@ -149,6 +151,9 @@ fun SettingsScreen(
     dynamicColor: Boolean,
     onThemeChange: (ThemeChoice) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    /** 2026-11-29 (owner, Accessibility): the text size. Defaulted for the UI gates. */
+    textSize: TextSizeChoice = TextSizeChoice.DEFAULT,
+    onTextSizeChange: (TextSizeChoice) -> Unit = {},
     // ---- Phase 10 continuation v4 -------------------------------------------------
     // Every addition is defaulted: the Phase 6 UI gates call this screen directly
     // with the parameters they care about, and a new control must not break them.
@@ -213,6 +218,7 @@ fun SettingsScreen(
             "skills" -> SettingsPage.Skills
             "permissions" -> SettingsPage.Permissions
             "memory" -> SettingsPage.AgentMemory
+            "accessibility" -> SettingsPage.Accessibility
             else -> null
         }
         if (target != null) pageName = target.name
@@ -345,6 +351,18 @@ fun SettingsScreen(
                             onDynamicColorChange = onDynamicColorChange,
                         )
                     }
+                    item {
+                        SettingsNavGroup(
+                            rows = listOf(
+                                SettingsNavItem(icon = Icons.Filled.Person, title = stringResource(R.string.settings_nav_accessibility), tag = "settings_nav_accessibility", value = "", onClick = { goTo(SettingsPage.Accessibility) }),
+                            ),
+                        )
+                    }
+                }
+                SettingsPage.Accessibility -> SettingsPageList {
+                    item {
+                        AccessibilitySection(textSize = textSize, onTextSizeChange = onTextSizeChange)
+                    }
                 }
                 SettingsPage.Runtime -> SettingsPageList {
                     item {
@@ -391,6 +409,7 @@ internal enum class SettingsPage(val parent: SettingsPage?, val titleRes: Int) {
     Skills(Advanced, R.string.settings_section_skills),
     Permissions(Advanced, R.string.settings_section_permissions),
     AgentMemory(Advanced, R.string.settings_section_memory),
+    Accessibility(Appearance, R.string.settings_nav_accessibility),
     Workspace(Root, R.string.settings_section_workspace),
     Appearance(Root, R.string.settings_section_appearance),
     Runtime(Root, R.string.settings_nav_runtime),
@@ -2872,6 +2891,51 @@ private fun MemoryEditorCard(
                 }
             }
         }
+    }
+}
+
+/** Accessibility (2026-11-29, owner): the text size of the whole app. */
+@Composable
+private fun AccessibilitySection(
+    textSize: TextSizeChoice,
+    onTextSizeChange: (TextSizeChoice) -> Unit,
+) {
+    SectionCard(title = stringResource(R.string.settings_nav_accessibility)) {
+        Text(
+            text = stringResource(R.string.settings_text_size_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = ChatTheme.chat.muted,
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeButton(
+                label = stringResource(R.string.settings_text_size_default),
+                selected = textSize == TextSizeChoice.DEFAULT,
+                onClick = { onTextSizeChange(TextSizeChoice.DEFAULT) },
+                tag = "text_size_default",
+                modifier = Modifier.weight(1f),
+            )
+            ThemeButton(
+                label = stringResource(R.string.settings_text_size_large),
+                selected = textSize == TextSizeChoice.LARGE,
+                onClick = { onTextSizeChange(TextSizeChoice.LARGE) },
+                tag = "text_size_large",
+                modifier = Modifier.weight(1f),
+            )
+            ThemeButton(
+                label = stringResource(R.string.settings_text_size_largest),
+                selected = textSize == TextSizeChoice.LARGEST,
+                onClick = { onTextSizeChange(TextSizeChoice.LARGEST) },
+                tag = "text_size_largest",
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.settings_text_size_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = ChatTheme.chat.muted,
+        )
     }
 }
 

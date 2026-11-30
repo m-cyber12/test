@@ -249,6 +249,7 @@ private val OpenCodeShapes = Shapes(
 fun OpenCodeTheme(
     darkTheme: Boolean = true,
     dynamicColor: Boolean = true,
+    textScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -263,9 +264,17 @@ fun OpenCodeTheme(
         darkTheme -> DarkScheme
         else -> LightScheme
     }
+    // 2026-11-29 (owner, Accessibility): a text-size factor scales the font size only.
+    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+    val density = if (textScale == 1f) {
+        baseDensity
+    } else {
+        androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)
+    }
     CompositionLocalProvider(
         LocalCodePalette provides if (darkTheme) DarkCodePalette else LightCodePalette,
         LocalChatPalette provides if (darkTheme) DarkChatPalette else LightChatPalette,
+        androidx.compose.ui.platform.LocalDensity provides density,
     ) {
         MaterialTheme(
             colorScheme = scheme,
