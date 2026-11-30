@@ -1804,10 +1804,13 @@ private fun TranscriptPane(
                         modifier = Modifier.widthIn(max = 760.dp),
                     )
                 }
-                if (message.id.startsWith(STEER_PREFIX) && busy) {
+                // 2026-11-30 (owner): say plainly whether the instruction has reached the agent.
+                if (message.id.startsWith(STEER_PREFIX)) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                         Text(
-                            text = stringResource(R.string.chat_steer_queued),
+                            text = stringResource(
+                                if (message.reached) R.string.chat_steer_reached else R.string.chat_steer_waiting,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = ChatTheme.chat.muted,
                             textAlign = TextAlign.End,
@@ -2311,8 +2314,13 @@ private fun Composer(
     // whenever the keyboard is down. The shape follows focus alone, not the text.
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // 2026-11-30 (owner): the close starts after a short, deliberate pause, so the keyboard's
+    // slide-away is not chased by the input's shape. A reopened keyboard cancels the pending close.
     LaunchedEffect(imeOpen) {
-        if (!imeOpen) focusManager.clearFocus()
+        if (!imeOpen) {
+            delay(KEYBOARD_CLOSE_DELAY_MS)
+            focusManager.clearFocus()
+        }
     }
     val expanded = focused
     val voice = rememberVoiceRecorder(onText = { spoken ->
@@ -2404,6 +2412,9 @@ private fun Composer(
         }
     }
 }
+
+/** How long the keyboard must stay closed before the input returns to its pill (2026-11-30, owner). */
+private const val KEYBOARD_CLOSE_DELAY_MS = 220L
 
 /** Id of the waiting prompt's row in the transcript (2026-11-30). It exists only until the server accepts the prompt. */
 internal const val PENDING_PROMPT_ID = "pending-prompt"
@@ -2626,19 +2637,19 @@ private fun ComposerTrailing(
     ) {
         Box(
             Modifier
-                .size(24.dp)
+                .size(28.dp)
                 .alpha(if (enabled) 1f else 0.4f)
                 .drawBehind { drawCircle(brush = gradient, alpha = gold) },
             contentAlignment = Alignment.Center,
         ) {
             Crossfade(targetState = slot, animationSpec = tween(durationMillis = 180), label = "trailingIcon") { current ->
                 when (current) {
-                    ComposerSlot.Pause -> PauseMark(color = onPrimary, size = 12.dp)
+                    ComposerSlot.Pause -> PauseMark(color = onPrimary, size = 14.dp)
                     ComposerSlot.Send -> Icon(
                         imageVector = ArrowUpGlyph,
                         contentDescription = null,
                         tint = onPrimary,
-                        modifier = Modifier.size(13.dp).clearAndSetSemantics { },
+                        modifier = Modifier.size(15.dp).clearAndSetSemantics { },
                     )
                     ComposerSlot.Voice -> Icon(
                         imageVector = MicGlyph,

@@ -2113,12 +2113,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                             )
                         },
                         generate = { request, model -> repository.generateWorkflow(request, model) },
-                        onUse = { template ->
-                            // Use Workflow approves it: it is saved (and listed in Discovery) and starts a workflow chat.
+                        onSave = { template ->
+                            // 2026-11-30 (owner): only the Save button persists a custom workflow. It is kept
+                            // across restarts, listed at the top of Discovery with a Custom tag, and nothing starts.
                             CustomWorkflows.save(context, template)
-                            repository.startWorkflowChat(template)
                             builderDraft = WorkflowBuilderDraft()
-                            route = ROUTE_CHAT
+                            route = ROUTE_WORKFLOWS
                         },
                         onBack = { route = ROUTE_WORKFLOWS },
                     )

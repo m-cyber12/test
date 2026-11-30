@@ -112,6 +112,8 @@ class Transcript {
          * compaction, or the regulator would chase its own tail.
          */
         val summary: Boolean = false,
+        /** A live steering note the server has delivered to the running agent (2026-11-30, owner). */
+        val reached: Boolean = false,
     )
 
     data class Prompt(
@@ -287,6 +289,7 @@ class Transcript {
             type == "todo.updated" -> onTodos(props)
             type == "session.deleted" -> onSessionDeleted(props)
             type == "session.error" -> onSessionError(props)
+            type == "session.inbox.delivered" -> onInboxDelivered(props)
             EventFrame.isSessionStatus(type) -> onSessionStatus(props)
             EventFrame.isSessionIdle(type) -> {
                 setBusy(props.optString("sessionID"), false)
@@ -730,6 +733,19 @@ class Transcript {
     fun addSteer(sessionID: String, id: String, text: String, createdMs: Long) {
         addLocalPrompt(sessionID, id, text, createdMs)
         steers.getOrPut(sessionID) { mutableListOf() }.add(id)
+    }
+
+    /**
+     * The server delivered a steering note to the running agent (2026-11-30, owner). The note's id is
+     * `steer-` plus the inbox id the app sent, so the event names it exactly. Other inbox events are ignored.
+     */
+    private fun onInboxDelivered(props: JSONObject) {
+        val inbox = props.optString("inboxID")
+        if (inbox.isEmpty()) return
+        val noteID = "steer-$inbox"
+        val note = messages[noteID] ?: return
+        if (!note.reached) messages[noteID] = note.copy(reached = true)
+        dirty = true
     }
 
     /** Takes a steering note out again: it was not delivered, and its text goes back to the composer. */

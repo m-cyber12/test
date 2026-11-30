@@ -692,18 +692,19 @@ class OpenCodeRepository(
      * its next step; nothing is stopped. It shows in the chat in the order it was sent. If the server refuses it,
      * the note leaves the chat and the text goes back into the composer.
      */
-    private var steerSeq = 0L
-
     fun steer(text: String) {
         val trimmed = text.trim()
         val sid = _state.value.selectedSession
         if (trimmed.isEmpty() || sid.isEmpty()) return
-        val id = "steer-" + synchronized(promptLock) { ++steerSeq }
+        // 2026-11-30 (owner): the note's id is the inbox id the server echoes in `session.inbox.delivered`,
+        // so the note is marked "reached" exactly when the agent takes it.
+        val inbox = "msg_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        val id = "steer-$inbox"
         transcript.addSteer(sid, id, trimmed, System.currentTimeMillis())
         _state.update { st -> st.copy(draft = "") }
-        publishTranscript("steer queued")
+        publishTranscript("steer sent")
         scope.launch {
-            runCatching { api.steer(sid, trimmed) }.onFailure { t ->
+            runCatching { api.steer(sid, trimmed, inbox) }.onFailure { t ->
                 transcript.removeSteer(sid, id)
                 _state.update { st ->
                     st.copy(draft = if (st.draft.isBlank()) trimmed else trimmed + "\n" + st.draft)

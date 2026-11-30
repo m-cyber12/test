@@ -101,7 +101,11 @@ fun WorkflowDiscoveryScreen(
             if (page == null) {
                 WorkflowGrid(onOpen = { openId = it.id }, onCreate = onCreate)
             } else {
-                WorkflowDetails(template = page, onUse = { onUse(page) })
+                WorkflowDetails(
+                    template = page,
+                    custom = CustomWorkflows.byId(page.id) != null,
+                    onUse = { onUse(page) },
+                )
             }
         }
     }
@@ -116,9 +120,16 @@ private fun WorkflowGrid(onOpen: (WorkflowTemplate) -> Unit, onCreate: () -> Uni
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // The library first, then the workflows the user approved, then the way to make another one.
-        items(WorkflowTemplates.all + CustomWorkflows.items, key = { it.id }) { template ->
-            WorkflowCard(template = template, onClick = { onOpen(template) })
+        // 2026-11-30 (owner): the workflows the user saved come first, each with a Custom tag; then the library;
+        // then the way to make another one.
+        val custom = CustomWorkflows.items
+        val customIDs = custom.map { it.id }.toSet()
+        items(custom + WorkflowTemplates.all, key = { it.id }) { template ->
+            WorkflowCard(
+                template = template,
+                custom = template.id in customIDs,
+                onClick = { onOpen(template) },
+            )
         }
         item(key = "create_custom") {
             CreateCard(onClick = onCreate)
@@ -127,7 +138,7 @@ private fun WorkflowGrid(onOpen: (WorkflowTemplate) -> Unit, onCreate: () -> Uni
 }
 
 @Composable
-private fun WorkflowCard(template: WorkflowTemplate, onClick: () -> Unit) {
+private fun WorkflowCard(template: WorkflowTemplate, custom: Boolean, onClick: () -> Unit) {
     val chat = ChatTheme.chat
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -139,12 +150,18 @@ private fun WorkflowCard(template: WorkflowTemplate, onClick: () -> Unit) {
             .semantics { testTag = "workflow_card_${template.id}" },
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-            Icon(
-                imageVector = iconFor(template),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp).clearAndSetSemantics { },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = iconFor(template),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp).clearAndSetSemantics { },
+                )
+                if (custom) {
+                    Spacer(Modifier.weight(1f))
+                    CustomTag()
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Text(
                 text = template.name,
@@ -214,7 +231,7 @@ private fun CreateCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun WorkflowDetails(template: WorkflowTemplate, onUse: () -> Unit) {
+private fun WorkflowDetails(template: WorkflowTemplate, custom: Boolean, onUse: () -> Unit) {
     val chat = ChatTheme.chat
     Column(
         modifier = Modifier
@@ -222,6 +239,10 @@ private fun WorkflowDetails(template: WorkflowTemplate, onUse: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
+        if (custom) {
+            CustomTag()
+            Spacer(Modifier.height(8.dp))
+        }
         if (template.priority.isNotBlank()) {
             Text(
                 text = stringResource(R.string.workflow_priority, template.priority),
@@ -273,6 +294,24 @@ private fun WorkflowDetails(template: WorkflowTemplate, onUse: () -> Unit) {
 }
 
 /** One line of a list: a marker (a number or bullet) and the text. The text is catalogue copy, not UI copy. */
+@Composable
+internal fun CustomTag() {
+    Surface(
+        shape = RoundedCornerShape(percent = 50),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.semantics { testTag = TAG_WORKFLOW_CUSTOM_TAG },
+    ) {
+        Text(
+            text = stringResource(R.string.workflow_custom_tag),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
+const val TAG_WORKFLOW_CUSTOM_TAG = "workflow_custom_tag"
+
 @Composable
 internal fun ListLine(marker: String, text: String) {
     Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {

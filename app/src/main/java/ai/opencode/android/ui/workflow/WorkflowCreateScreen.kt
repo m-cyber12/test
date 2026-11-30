@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,8 +46,7 @@ import ai.opencode.android.workflow.WorkflowTemplate
 
 const val TAG_WORKFLOW_CREATE_FIELD = "workflow_create_field"
 const val TAG_WORKFLOW_CREATE_BUTTON = "workflow_create_button"
-const val TAG_WORKFLOW_REVIEW_USE = "workflow_review_use"
-const val TAG_WORKFLOW_REVIEW_EDIT = "workflow_review_edit"
+const val TAG_WORKFLOW_REVIEW_SAVE = "workflow_review_save"
 const val TAG_WORKFLOW_REVIEW_REGENERATE = "workflow_review_regenerate"
 
 /**
@@ -61,12 +59,12 @@ data class WorkflowBuilderDraft(
     val template: WorkflowTemplate? = null,
 )
 
-private enum class BuilderPage { Input, Generating, Review, Edit }
+private enum class BuilderPage { Input, Generating, Review }
 
 /**
  * Create Custom Workflow (2026-11-30, owner): a description, the model selector and "Create Workflow". The
- * reply is an executable configuration, shown on a review page with Use Workflow, Edit Workflow and Regenerate.
- * Use Workflow approves it: it is saved, listed in Discovery, and starts a workflow chat.
+ * reply is an executable configuration, shown on the Review & Edit page. That page has exactly two primary
+ * buttons, Save and Regenerate. Nothing is saved until Save is clicked; Save persists it and returns to Discovery.
  */
 @Composable
 fun WorkflowCreateScreen(
@@ -74,7 +72,7 @@ fun WorkflowCreateScreen(
     onDraftChange: (WorkflowBuilderDraft) -> Unit,
     modelPicker: @Composable (current: OpenCodeApi.ModelRef?, onPick: (OpenCodeApi.ModelRef) -> Unit) -> Unit,
     generate: suspend (String, OpenCodeApi.ModelRef) -> WorkflowTemplate,
-    onUse: (WorkflowTemplate) -> Unit,
+    onSave: (WorkflowTemplate) -> Unit,
     onBack: () -> Unit,
 ) {
     var page by remember {
@@ -102,7 +100,6 @@ fun WorkflowCreateScreen(
 
     fun back() {
         when (page) {
-            BuilderPage.Edit -> page = BuilderPage.Review
             BuilderPage.Review -> page = BuilderPage.Input
             BuilderPage.Input, BuilderPage.Generating -> onBack()
         }
@@ -112,7 +109,6 @@ fun WorkflowCreateScreen(
 
     val title = when (page) {
         BuilderPage.Review -> stringResource(R.string.workflow_review_title)
-        BuilderPage.Edit -> stringResource(R.string.workflow_edit_title)
         BuilderPage.Input, BuilderPage.Generating -> stringResource(R.string.workflow_create_title)
     }
 
@@ -141,20 +137,10 @@ fun WorkflowCreateScreen(
                 BuilderPage.Review -> draft.template?.let { t ->
                     ReviewPage(
                         template = t,
-                        onUse = { onUse(t) },
-                        onEdit = { page = BuilderPage.Edit },
+                        onSave = onSave,
                         onRegenerate = {
                             val model = draft.model
                             if (model != null) create(draft.request, model)
-                        },
-                    )
-                }
-                BuilderPage.Edit -> draft.template?.let { t ->
-                    EditPage(
-                        template = t,
-                        onSave = { edited ->
-                            onDraftChange(draft.copy(template = edited))
-                            page = BuilderPage.Review
                         },
                     )
                 }
@@ -245,96 +231,16 @@ private fun GeneratingPage() {
     }
 }
 
+/**
+ * The Review & Edit page (2026-11-30, owner). The fields are the configuration itself and can be edited in place.
+ * Exactly two primary buttons: Save persists the workflow; Regenerate asks the model again and discards the edits.
+ */
 @Composable
 private fun ReviewPage(
     template: WorkflowTemplate,
-    onUse: () -> Unit,
-    onEdit: () -> Unit,
+    onSave: (WorkflowTemplate) -> Unit,
     onRegenerate: () -> Unit,
 ) {
-    val chat = ChatTheme.chat
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-    ) {
-        Text(
-            text = template.name,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(text = template.category, style = MaterialTheme.typography.bodyMedium, color = chat.muted)
-        DetailSection(stringResource(R.string.workflow_section_description)) {
-            Text(text = template.description, style = MaterialTheme.typography.bodyMedium)
-        }
-        DetailSection(stringResource(R.string.workflow_section_steps)) {
-            template.steps.forEachIndexed { i, step ->
-                ListLine(marker = "${i + 1}.", text = step)
-            }
-        }
-        DetailSection(stringResource(R.string.workflow_section_config)) {
-            Text(
-                text = stringResource(R.string.workflow_section_starts),
-                style = MaterialTheme.typography.labelLarge,
-                color = chat.muted,
-            )
-            Text(text = template.trigger, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = stringResource(R.string.workflow_section_output),
-                style = MaterialTheme.typography.labelLarge,
-                color = chat.muted,
-            )
-            template.expectedOutput.forEach { line -> ListLine(marker = "\u2022", text = line) }
-            if (template.requirements.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.workflow_section_requirements),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = chat.muted,
-                )
-                template.requirements.forEach { line -> ListLine(marker = "\u2022", text = line) }
-            }
-        }
-        Spacer(Modifier.height(22.dp))
-        Button(
-            onClick = onUse,
-            shape = RoundedCornerShape(percent = 50),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { testTag = TAG_WORKFLOW_REVIEW_USE },
-        ) {
-            Text(stringResource(R.string.workflow_use_button))
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = onEdit,
-                shape = RoundedCornerShape(percent = 50),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { testTag = TAG_WORKFLOW_REVIEW_EDIT },
-            ) {
-                Text(stringResource(R.string.workflow_edit_button))
-            }
-            OutlinedButton(
-                onClick = onRegenerate,
-                shape = RoundedCornerShape(percent = 50),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { testTag = TAG_WORKFLOW_REVIEW_REGENERATE },
-            ) {
-                Text(stringResource(R.string.workflow_regenerate_button))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun EditPage(template: WorkflowTemplate, onSave: (WorkflowTemplate) -> Unit) {
     var name by remember(template.id) { mutableStateOf(template.name) }
     var description by remember(template.id) { mutableStateOf(template.description) }
     var trigger by remember(template.id) { mutableStateOf(template.trigger) }
@@ -375,9 +281,21 @@ private fun EditPage(template: WorkflowTemplate, onSave: (WorkflowTemplate) -> U
             },
             enabled = valid,
             shape = RoundedCornerShape(percent = 50),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { testTag = TAG_WORKFLOW_REVIEW_SAVE },
         ) {
-            Text(stringResource(R.string.workflow_save))
+            Text(stringResource(R.string.workflow_review_save))
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onRegenerate,
+            shape = RoundedCornerShape(percent = 50),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { testTag = TAG_WORKFLOW_REVIEW_REGENERATE },
+        ) {
+            Text(stringResource(R.string.workflow_regenerate_button))
         }
         Spacer(Modifier.height(16.dp))
     }

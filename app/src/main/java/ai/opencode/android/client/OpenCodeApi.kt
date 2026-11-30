@@ -186,8 +186,11 @@ class OpenCodeApi(
      * `steer` item, which the running turn takes at its next step boundary. Nothing is stopped or restarted.
      * `resume` stays on, so an idle session still starts.
      */
-    fun steer(sessionID: String, text: String) {
+    fun steer(sessionID: String, text: String, inboxID: String) {
+        // 2026-11-30 (owner): the id is the app's own, so the server's `session.inbox.delivered` event
+        // names this exact note. The server admits it only with a `msg_` prefix.
         val body = org.json.JSONObject()
+            .put("id", inboxID)
             .put("text", text)
             .put("description", "Instruction from the user while the agent works")
             .put("delivery", "steer")

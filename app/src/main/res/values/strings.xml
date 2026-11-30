@@ -438,6 +438,7 @@
     <string name="settings_section_memory">Agent memory</string>
     <string name="workflow_discovery_title">Workflows</string>
     <string name="workflow_use_button">Use Workflow</string>
+    <string name="workflow_custom_tag">Custom</string>
     <string name="workflow_create_card_title">Create Custom Workflow</string>
     <string name="workflow_create_card_body">Describe what you need. The model builds the workflow for you.</string>
     <string name="workflow_create_title">Create Custom Workflow</string>
@@ -447,9 +448,8 @@
     <string name="workflow_create_button">Create Workflow</string>
     <string name="workflow_create_busy">Creating your workflow. This can take a minute.</string>
     <string name="workflow_create_failed">The workflow could not be created. Try again, or choose another model.</string>
-    <string name="workflow_review_title">Review Workflow</string>
-    <string name="workflow_edit_title">Edit Workflow</string>
-    <string name="workflow_edit_button">Edit Workflow</string>
+    <string name="workflow_review_title">Review &amp; Edit</string>
+    <string name="workflow_review_save">Save</string>
     <string name="workflow_regenerate_button">Regenerate</string>
     <string name="workflow_edit_name">Name</string>
     <string name="workflow_edit_description">Description</string>
@@ -481,7 +481,8 @@
     <string name="new_menu_workflow">Workflow</string>
     <string name="new_menu_incognito">Incognito Chat</string>
     <string name="incognito_notice">Temporary chat. It is not saved to your chat history and is deleted when you leave it.</string>
-    <string name="chat_steer_queued">Queued for the agent</string>
+    <string name="chat_steer_waiting">Sent. Waiting for the agent to read it.</string>
+    <string name="chat_steer_reached">Reached the agent.</string>
     <string name="session_workflow_marker">Workflow chat: %1$s</string>
     <string name="voice_starting">Starting...</string>
     <string name="voice_listening">Listening...</string>
