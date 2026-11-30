@@ -409,9 +409,9 @@ internal enum class SettingsPage(val parent: SettingsPage?, val titleRes: Int) {
     Skills(Advanced, R.string.settings_section_skills),
     Permissions(Advanced, R.string.settings_section_permissions),
     AgentMemory(Advanced, R.string.settings_section_memory),
-    Accessibility(Appearance, R.string.settings_nav_accessibility),
     Workspace(Root, R.string.settings_section_workspace),
     Appearance(Root, R.string.settings_section_appearance),
+    Accessibility(Appearance, R.string.settings_nav_accessibility),
     Runtime(Root, R.string.settings_nav_runtime),
     AgentRuntime(Runtime, R.string.settings_section_runtime),
     Diagnostics(Runtime, R.string.settings_section_diagnostics);
