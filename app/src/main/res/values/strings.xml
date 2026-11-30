@@ -761,10 +761,10 @@
     <string name="settings_custom_remove_title">Remove %1$s?</string>
     <string name="settings_custom_remove_body">The provider, its key and its model list are removed from the agent. You can add it again later.</string>
     <!-- Workflow mode (2026-11-27, owner): a manager splits the work between workers. -->
-    <string name="chat_mode_workflow">Workflow</string>
+    <string name="chat_mode_workflow">Super Agent</string>
     <string name="chat_mode_workflow_body">Splits the work between your workers. Works with Build and Plan.</string>
     <string name="workflow_workers_row">Workers (%1$d)</string>
-    <string name="workflow_workers_title">Workflow workers</string>
+    <string name="workflow_workers_title">Super Agent workers</string>
     <string name="workflow_workers_body">The manager gives each part to the worker whose duty fits. Each worker runs on its own model.</string>
     <string name="workflow_workers_empty">No workers yet.</string>
     <string name="workflow_name_hint">Name, e.g. Tester</string>
@@ -778,7 +778,7 @@
     <string name="workflow_cancel">Cancel</string>
     <string name="chat_subagent_time">%1$.1f s</string>
     <string name="chat_subagent_tokens">%1$,d tokens</string>
-    <string name="workflow_turn_on_hint">Add a worker below, then turn Workflow on.</string>
+    <string name="workflow_turn_on_hint">Add a worker below, then turn Super Agent on.</string>
     <string name="chat_mode_auto_add_title">Let the model add workers</string>
     <string name="chat_mode_auto_add_body">The model can add workers itself when a part of the work keeps coming back. They are saved without asking.</string>
     <string name="workers_page_title">Workers</string>
@@ -795,10 +795,7 @@
     <string name="workers_activity_done">Done</string>
     <string name="workers_activity_failed">Failed</string>
     <string name="workers_remove_description">Remove this worker</string>
-    <string name="workers_task_waiting">Waiting to start</string>
-    <string name="workers_task_thinking">Thinking</string>
-    <string name="workers_task_writing">Writing the response</string>
-    <string name="workers_task_tool">Running %1$s</string>
+    <string name="workers_task_working">Working</string>
     <string name="workers_task_done">Finished</string>
     <string name="workers_task_failed">Stopped with an error</string>
 </resources>

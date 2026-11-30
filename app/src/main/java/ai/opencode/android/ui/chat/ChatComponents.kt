@@ -713,11 +713,8 @@ internal data class SubagentInfo(val workers: List<Worker>, val tokens: Map<Stri
 internal val LocalSubagentInfo = compositionLocalOf { SubagentInfo(emptyList(), emptyMap()) }
 
 /** The child session a subagent call ran in: from the tool metadata, else from the output tag. */
-internal fun subagentSessionID(part: Transcript.Part): String? {
-    val fromMeta = runCatching { org.json.JSONObject(part.metadata).optString("sessionID") }.getOrDefault("")
-    if (fromMeta.isNotEmpty()) return fromMeta
-    return Regex("sessionID=\"([^\"]+)\"").find(part.output)?.groupValues?.get(1)
-}
+internal fun subagentSessionID(part: Transcript.Part): String? =
+    ai.opencode.android.client.SubagentCalls.childSessionID(part)
 
 /** What a subagent card shows: the worker's name and model, the manager's prompt, the answer, time and tokens. */
 internal data class SubagentView(

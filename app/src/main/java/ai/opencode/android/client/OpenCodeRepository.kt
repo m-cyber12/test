@@ -662,6 +662,15 @@ class OpenCodeRepository(
     private var promptSeq = 0L
     private var cancelledSeq = -1L
     private var sendingSeq = -1L
+    /** 2026-11-29 (owner: Pause left the agent Running): a Pause that arrives while the prompt POST is in flight. */
+    private var stopAfterSend = false
+
+    /** Reads and clears [stopAfterSend]. */
+    private fun takeStopAfterSend(): Boolean = synchronized(promptLock) {
+        val f = stopAfterSend
+        stopAfterSend = false
+        f
+    }
 
     /** Moves [text] out of the composer into the chat as waiting. Returns the prompt's sequence number. */
     fun beginPrompt(text: String): Long {
@@ -757,6 +766,10 @@ class OpenCodeRepository(
                     )
                 }
                 publishTranscript("prompt accepted")
+                if (takeStopAfterSend()) {
+                    stopTurns()
+                    return@launch
+                }
                 if (hadRevert) refreshSessionList(sid)
                 // The user's own turn is on the server now; take it from there rather
                 // than waiting for a frame that may have been emitted before this
@@ -767,6 +780,7 @@ class OpenCodeRepository(
                 startTodoPoll(sid)
             } catch (t: Throwable) {
                 // The server never got it: the text goes back into the composer, nothing is lost.
+                takeStopAfterSend()
                 releaseUnaccepted(seq, restoreText = true)
                 fail("prompt_async", t)
             } finally {
@@ -803,6 +817,8 @@ class OpenCodeRepository(
      * the server still reports busy is settled here, so the chat leaves Running.
      */
     fun stopTurns() {
+        // A Pause during the POST: the turn may not exist yet, so the stop is repeated right after the POST.
+        synchronized(promptLock) { if (_state.value.awaitingAccept && sendingSeq == promptSeq) stopAfterSend = true }
         val st = _state.value
         val sids = (
             st.transcript.busySessions() +
@@ -1521,7 +1537,7 @@ class OpenCodeRepository(
                 ?: p.title.ifBlank { "subagent" }
             val error = p.error.ifBlank { p.output }.ifBlank { "unknown error" }
             val note = "A subagent \"$name\" failed with this error:\n$error\n" +
-                "The workflow continues. Fix the cause, retry, use another worker, or tell the user what blocks the work."
+                "The Super Agent run continues. Fix the cause, retry, use another worker, or tell the user what blocks the work."
             scope.launch(Dispatchers.IO) {
                 runCatching { api.sendInternalNote(sid, note, "subagent error: $name") }
                     .onFailure { fail("forward subagent error", it) }
@@ -1552,7 +1568,7 @@ class OpenCodeRepository(
             if (!_state.value.workflowAutoAdd) {
                 // Not saved without the owner's option: say so, so the missing worker is explained.
                 _state.value = _state.value.copy(
-                    notice = "workflow: the model proposed ${proposed.size} worker(s). Turn on \"Let the model add workers\" to save them.",
+                    notice = "Super Agent: the model proposed ${proposed.size} worker(s). Turn on \"Let the model add workers\" to save them.",
                 )
                 continue
             }
@@ -1561,11 +1577,45 @@ class OpenCodeRepository(
             val added = proposed.filter { WorkflowAgents.idFor(it.name) !in known }.distinctBy { WorkflowAgents.idFor(it.name) }
             if (added.isEmpty()) continue
             saveWorkers(current + added)
-            _state.value = _state.value.copy(notice = "workflow: the model added ${added.size} worker(s)")
+            _state.value = _state.value.copy(notice = "Super Agent: the model added ${added.size} worker(s)")
         }
     }
 
     private val subagentUsageAsked = HashSet<String>()
+
+    // ---- live subagent text (2026-11-29, owner) ----------------------------------
+    private var childPoll: kotlinx.coroutines.Job? = null
+
+    /**
+     * A subagent streams its own text in its child session. While a subagent call runs, the child's
+     * messages are read again about once a second and merged into the transcript, so the Subagents
+     * page shows the text as it is written, even when a delta frame was missed. The loop stops by
+     * itself when no subagent call is running.
+     */
+    private fun ensureChildPoll() {
+        if (childPoll?.isActive == true) return
+        childPoll = scope.launch {
+            while (true) {
+                val running = runningChildIDs()
+                if (running.isEmpty()) break
+                for (child in running.take(4)) {
+                    val list = withContext(Dispatchers.IO) { runCatching { api.messages(child) }.getOrNull() } ?: continue
+                    transcript.loadMessages(child, list)
+                }
+                publishTranscript("subagent live")
+                delay(1_000L)
+            }
+        }
+    }
+
+    private fun runningChildIDs(): List<String> {
+        val sid = _state.value.selectedSession
+        val messages = transcript.snapshot().session(sid)?.messages.orEmpty()
+        return messages.flatMap { it.parts }
+            .filter { it.tool == "subagent" && (it.status == "running" || it.status == "pending") }
+            .mapNotNull { ai.opencode.android.client.SubagentCalls.childSessionID(it) }
+            .distinct()
+    }
 
     /**
      * 2026-11-28 (owner): the subagent card shows tokens. A subagent's tokens live in its own
@@ -1576,12 +1626,18 @@ class OpenCodeRepository(
         if (fresh.isEmpty()) return
         scope.launch(Dispatchers.IO) {
             for (id in fresh) {
-                runCatching {
-                    api.messages(id).sumOf { m ->
+                runCatching { api.messages(id) }.onSuccess { list ->
+                    // 2026-11-29 (owner): a child read before its first assistant reply has no
+                    // tokens yet. Caching that zero would show 0 for good, so such a child is asked again.
+                    val assistants = list.filter { it.role == "assistant" }
+                    if (assistants.isEmpty()) {
+                        subagentUsageAsked.remove(id)
+                        return@onSuccess
+                    }
+                    val total = assistants.sumOf { m ->
                         val tokens = m.info?.optJSONObject("tokens")
                         (tokens?.optLong("input") ?: 0L) + (tokens?.optLong("output") ?: 0L)
                     }
-                }.onSuccess { total ->
                     _state.update { st -> st.copy(subagentTokens = st.subagentTokens + (id to total)) }
                 }.onFailure { subagentUsageAsked.remove(id) }
             }
@@ -1596,7 +1652,7 @@ class OpenCodeRepository(
     fun saveWorkers(workers: List<Worker>) {
         val problems = WorkflowAgents.problems(workers)
         if (problems.isNotEmpty()) {
-            _state.value = _state.value.copy(notice = "workflow: ${problems.first()}")
+            _state.value = _state.value.copy(notice = "Super Agent: ${problems.first()}")
             return
         }
         // 2026-11-28 (owner): the list changes at once. The config write and the server reload run
@@ -1618,7 +1674,7 @@ class OpenCodeRepository(
                 }
             }.onFailure {
                 _state.update { st -> st.copy(workflowWorkers = before) }
-                fail("workflow save", it)
+                fail("Super Agent save", it)
             }
         }
     }
@@ -1866,7 +1922,10 @@ class OpenCodeRepository(
      * Stops every running chat turn (POST /session/:id/abort on each busy session).
      * The sessions are kept, so the user can send again. Used by the notification's Pause.
      */
-    fun pauseAgentTurns() = stopTurns()
+    fun pauseAgentTurns() {
+        // Same rule as the chat's Pause: a prompt the server does not have yet goes back to the composer.
+        if (!cancelUnacceptedPrompt()) stopTurns()
+    }
 
     private fun fail(what: String, t: Throwable) {
         // v11 (owner, B.108): error text can carry the app-data path; scrub it on the way in.
@@ -1998,6 +2057,7 @@ class OpenCodeRepository(
         reportBusy()
         maybeFailoverKey(snap, prev)
         maybeAutoCompact(snap)
+        ensureChildPoll()
     }
 
     /**

@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ai.opencode.android.R
+import ai.opencode.android.client.TodoBoard
+import ai.opencode.android.client.TodoItem
 import ai.opencode.android.client.Transcript
 import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.theme.ChatTheme
@@ -83,28 +85,24 @@ internal data class WorkerRun(
     val status: String,
     val prompt: String,
     val messages: List<Transcript.Message>,
+    /** The child session's todo list: its in-progress step names what the run is doing. */
+    val todos: List<TodoItem> = emptyList(),
 )
 
 /** What a run is doing now, read from the newest part of its child session. */
-internal enum class TaskKind { Waiting, Thinking, Writing, Tool, Done, Failed }
+internal enum class TaskKind { Working, Step, Done, Failed }
 
 internal data class ActiveTask(val kind: TaskKind, val detail: String = "")
 
 /**
- * The active task of a run (2026-11-29, owner): a running tool by its title, otherwise thinking or
- * writing from the newest part, otherwise done or failed from the run's own status. Read only.
+ * The status line of a run (2026-11-29, owner): "Working" while the model works without a todo
+ * notification, and the step name when the run has a step in progress.
  */
 internal fun activeTaskOf(run: WorkerRun): ActiveTask {
     if (run.status == "completed") return ActiveTask(TaskKind.Done)
     if (run.status == "error") return ActiveTask(TaskKind.Failed)
-    val parts = run.messages.flatMap { it.parts }
-    val tool = parts.lastOrNull { it.type == "tool" && (it.status == "running" || it.status == "pending") }
-    if (tool != null) return ActiveTask(TaskKind.Tool, tool.title.ifBlank { tool.tool })
-    return when (parts.lastOrNull()?.type) {
-        "reasoning" -> ActiveTask(TaskKind.Thinking)
-        "text" -> ActiveTask(TaskKind.Writing)
-        else -> ActiveTask(TaskKind.Waiting)
-    }
+    val step = run.todos.firstOrNull { TodoBoard.normalize(it.status) == "in_progress" && it.content.isNotBlank() }
+    return if (step != null) ActiveTask(TaskKind.Step, step.content) else ActiveTask(TaskKind.Working)
 }
 
 /** The newest subagent runs of the manager's session (at most [limit]), with their child messages. */
@@ -128,6 +126,7 @@ internal fun workerRuns(
             status = part.status,
             prompt = view.prompt,
             messages = snap.sessions.firstOrNull { it.sessionID == child }?.messages.orEmpty(),
+            todos = snap.sessions.firstOrNull { it.sessionID == child }?.todos.orEmpty(),
         )
     }
 }
@@ -347,10 +346,8 @@ private fun LiveRunCard(run: WorkerRun) {
     }
     val task = activeTaskOf(run)
     val taskText = when (task.kind) {
-        TaskKind.Waiting -> stringResource(R.string.workers_task_waiting)
-        TaskKind.Thinking -> stringResource(R.string.workers_task_thinking)
-        TaskKind.Writing -> stringResource(R.string.workers_task_writing)
-        TaskKind.Tool -> stringResource(R.string.workers_task_tool, task.detail)
+        TaskKind.Working -> stringResource(R.string.workers_task_working)
+        TaskKind.Step -> task.detail
         TaskKind.Done -> stringResource(R.string.workers_task_done)
         TaskKind.Failed -> stringResource(R.string.workers_task_failed)
     }

@@ -14,6 +14,7 @@ import ai.opencode.android.client.UiError
 import ai.opencode.android.ui.common.AvailabilityBanner
 import ai.opencode.android.ui.common.rememberLoadingPulse
 import ai.opencode.android.ui.common.RedoGlyph
+import ai.opencode.android.ui.common.AttachClipGlyph
 import ai.opencode.android.ui.common.SendPlaneGlyph
 import ai.opencode.android.ui.common.SquareStopGlyph
 import ai.opencode.android.ui.common.ProjectTab
@@ -403,7 +404,10 @@ fun ChatScreen(
         // mode chip to Build so the next prompt the USER types also builds.
         val pendingQuestion = state.pendingQuestions.firstOrNull()
         val subagentIDs = remember(messages) {
-            messages.flatMap { it.parts }.filter { it.tool == "subagent" }.mapNotNull { subagentSessionID(it) }.distinct()
+            messages.flatMap { it.parts }
+                .filter { it.tool == "subagent" && (it.status == "completed" || it.status == "error") }
+                .mapNotNull { subagentSessionID(it) }
+                .distinct()
         }
         LaunchedEffect(subagentIDs) {
             if (subagentIDs.isNotEmpty()) onNeedSubagentTokens(subagentIDs)
@@ -2351,7 +2355,7 @@ private fun Composer(
                                 },
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                imageVector = AttachClipGlyph,
                                 contentDescription = null,
                                 tint = chat.muted,
                                 modifier = Modifier.clearAndSetSemantics { },
@@ -2439,7 +2443,7 @@ private fun Composer(
                                 imageVector = SquareStopGlyph,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                                modifier = Modifier.size(24.dp).clearAndSetSemantics { },
                             )
                         }
                     } else {
@@ -2479,7 +2483,7 @@ private fun Composer(
                                 imageVector = SendPlaneGlyph,
                                 contentDescription = sendLabel,
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(26.dp),
                             )
                         }
                     }

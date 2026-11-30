@@ -107,6 +107,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Create
@@ -211,6 +212,7 @@ fun SettingsScreen(
             "mcp" -> SettingsPage.McpServers
             "skills" -> SettingsPage.Skills
             "permissions" -> SettingsPage.Permissions
+            "memory" -> SettingsPage.AgentMemory
             else -> null
         }
         if (target != null) pageName = target.name
@@ -240,11 +242,11 @@ fun SettingsScreen(
                     item {
                         SettingsNavGroup(
                             listOf(
-                                SettingsNavItem(Icons.Filled.Info, stringResource(R.string.settings_section_about), tag = "settings_nav_about", "", { goTo(SettingsPage.About) }),
-                                SettingsNavItem(Icons.Filled.Build, stringResource(R.string.settings_nav_advanced), tag = "settings_nav_advanced", "", { goTo(SettingsPage.Advanced) }),
-                                SettingsNavItem(Icons.Filled.Home, stringResource(R.string.settings_section_workspace), tag = "settings_nav_workspace", "", { goTo(SettingsPage.Workspace) }),
-                                SettingsNavItem(Icons.Filled.Create, stringResource(R.string.settings_section_appearance), tag = "settings_nav_appearance", "", { goTo(SettingsPage.Appearance) }),
-                                SettingsNavItem(Icons.Filled.PlayArrow, stringResource(R.string.settings_nav_runtime), tag = "settings_nav_runtime", "", { goTo(SettingsPage.Runtime) }),
+                                SettingsNavItem(icon = Icons.Filled.Info, title = stringResource(R.string.settings_section_about), tag = "settings_nav_about", value = "", onClick = { goTo(SettingsPage.About) }),
+                                SettingsNavItem(icon = Icons.Filled.Build, title = stringResource(R.string.settings_nav_advanced), tag = "settings_nav_advanced", value = "", onClick = { goTo(SettingsPage.Advanced) }),
+                                SettingsNavItem(icon = Icons.Filled.Home, title = stringResource(R.string.settings_section_workspace), tag = "settings_nav_workspace", value = "", onClick = { goTo(SettingsPage.Workspace) }),
+                                SettingsNavItem(icon = Icons.Filled.Create, title = stringResource(R.string.settings_section_appearance), tag = "settings_nav_appearance", value = "", onClick = { goTo(SettingsPage.Appearance) }),
+                                SettingsNavItem(icon = Icons.Filled.PlayArrow, title = stringResource(R.string.settings_nav_runtime), tag = "settings_nav_runtime", value = "", onClick = { goTo(SettingsPage.Runtime) }),
                             ),
                         )
                     }
@@ -253,8 +255,8 @@ fun SettingsScreen(
                     item {
                         SettingsNavGroup(
                             listOf(
-                                SettingsNavItem(Icons.Filled.Favorite, stringResource(R.string.settings_section_opensource), tag = "settings_nav_opensource", "", { goTo(SettingsPage.OpenSource) }),
-                                SettingsNavItem(Icons.Filled.Phone, stringResource(R.string.settings_nav_about_app), tag = "settings_nav_about_app", appVersion, { goTo(SettingsPage.AboutApp) }),
+                                SettingsNavItem(icon = Icons.Filled.Favorite, title = stringResource(R.string.settings_section_opensource), tag = "settings_nav_opensource", value = "", onClick = { goTo(SettingsPage.OpenSource) }),
+                                SettingsNavItem(icon = Icons.Filled.Phone, title = stringResource(R.string.settings_nav_about_app), tag = "settings_nav_about_app", value = appVersion, onClick = { goTo(SettingsPage.AboutApp) }),
                             ),
                         )
                     }
@@ -269,10 +271,11 @@ fun SettingsScreen(
                     item {
                         SettingsNavGroup(
                             listOf(
-                                SettingsNavItem(Icons.Filled.Share, stringResource(R.string.settings_section_connectors), tag = "settings_nav_connectors", "", { goTo(SettingsPage.Connectors) }),
-                                SettingsNavItem(Icons.Filled.List, stringResource(R.string.settings_section_mcp), tag = "settings_nav_mcp", "", { goTo(SettingsPage.McpServers) }),
-                                SettingsNavItem(Icons.Filled.Star, stringResource(R.string.settings_section_skills), tag = "settings_nav_skills", "", { goTo(SettingsPage.Skills) }),
-                                SettingsNavItem(Icons.Filled.Lock, stringResource(R.string.settings_section_permissions), tag = "settings_nav_permissions", "", { goTo(SettingsPage.Permissions) }),
+                                SettingsNavItem(icon = Icons.Filled.Share, title = stringResource(R.string.settings_section_connectors), tag = "settings_nav_connectors", value = "", onClick = { goTo(SettingsPage.Connectors) }),
+                                SettingsNavItem(icon = Icons.Filled.List, title = stringResource(R.string.settings_section_mcp), tag = "settings_nav_mcp", value = "", onClick = { goTo(SettingsPage.McpServers) }),
+                                SettingsNavItem(icon = Icons.Filled.Star, title = stringResource(R.string.settings_section_skills), tag = "settings_nav_skills", value = "", onClick = { goTo(SettingsPage.Skills) }),
+                                SettingsNavItem(icon = Icons.Filled.Lock, title = stringResource(R.string.settings_section_permissions), tag = "settings_nav_permissions", value = "", onClick = { goTo(SettingsPage.Permissions) }),
+                                SettingsNavItem(icon = Icons.Filled.Edit, title = stringResource(R.string.settings_section_memory), tag = "settings_nav_memory", value = "", onClick = { goTo(SettingsPage.AgentMemory) }),
                             ),
                         )
                     }
@@ -327,7 +330,8 @@ fun SettingsScreen(
                             onSwitchWorkspace = onSwitchWorkspace,
                         )
                     }
-                    // Agent memory is a setting about the project's files, so it lives with the workspace.
+                }
+                SettingsPage.AgentMemory -> SettingsPageList {
                     item {
                         MemorySection(memory = memory, onSave = onSaveMemory, onRemove = onRemoveMemory)
                     }
@@ -346,8 +350,8 @@ fun SettingsScreen(
                     item {
                         SettingsNavGroup(
                             listOf(
-                                SettingsNavItem(Icons.Filled.PlayArrow, stringResource(R.string.settings_section_runtime), tag = "settings_nav_agent_runtime", "", { goTo(SettingsPage.AgentRuntime) }),
-                                SettingsNavItem(Icons.Filled.Warning, stringResource(R.string.settings_section_diagnostics), tag = "settings_nav_diagnostics", "", { goTo(SettingsPage.Diagnostics) }),
+                                SettingsNavItem(icon = Icons.Filled.PlayArrow, title = stringResource(R.string.settings_section_runtime), tag = "settings_nav_agent_runtime", value = "", onClick = { goTo(SettingsPage.AgentRuntime) }),
+                                SettingsNavItem(icon = Icons.Filled.Warning, title = stringResource(R.string.settings_section_diagnostics), tag = "settings_nav_diagnostics", value = "", onClick = { goTo(SettingsPage.Diagnostics) }),
                             ),
                         )
                     }
@@ -386,6 +390,7 @@ internal enum class SettingsPage(val parent: SettingsPage?, val titleRes: Int) {
     McpServers(Advanced, R.string.settings_section_mcp),
     Skills(Advanced, R.string.settings_section_skills),
     Permissions(Advanced, R.string.settings_section_permissions),
+    AgentMemory(Advanced, R.string.settings_section_memory),
     Workspace(Root, R.string.settings_section_workspace),
     Appearance(Root, R.string.settings_section_appearance),
     Runtime(Root, R.string.settings_nav_runtime),

@@ -483,17 +483,53 @@ val StopGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
     }
 }
 
-/**
- * The send glyph (2026-11-29, owner): a paper plane whose box is centred on the 24-unit grid, so it
- * sits exactly in the middle of the gold circle. The stock send icon is drawn off-centre.
- */
+/** The send glyph (2026-11-29 owner; Telegram-style plane): a paper plane pointing up and right. */
 val SendPlaneGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
     materialIcon(name = "OpenCode.SendPlane") {
         materialPath {
-            moveTo(4.8f, 5.3f)
-            lineTo(19.2f, 12.0f)
-            lineTo(4.8f, 18.7f)
-            lineTo(7.6f, 12.0f)
+            moveTo(21.8f, 3.4f)
+            lineTo(2.7f, 10.8f)
+            curveTo(2.1f, 11.05f, 2.15f, 11.9f, 2.75f, 12.1f)
+            lineTo(7.3f, 13.5f)
+            lineTo(9f, 19f)
+            curveTo(9.2f, 19.6f, 10f, 19.8f, 10.4f, 19.3f)
+            lineTo(13.1f, 16.6f)
+            lineTo(17.5f, 19.9f)
+            curveTo(18.1f, 20.4f, 19f, 20.1f, 19.2f, 19.4f)
+            lineTo(22.2f, 4.4f)
+            curveTo(22.4f, 3.6f, 21.9f, 3.2f, 21.8f, 3.4f)
+            close()
+        }
+    }
+}
+
+/** The attach glyph (owner, 2026-11-29): a paperclip, replacing the plus that opened the attach menu. */
+val AttachClipGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    materialIcon(name = "OpenCode.AttachClip") {
+        materialPath {
+            moveTo(16.5f, 6f)
+            lineTo(16.5f, 17.5f)
+            curveTo(16.5f, 19.71f, 14.71f, 21.5f, 12.5f, 21.5f)
+            curveTo(10.29f, 21.5f, 8.5f, 19.71f, 8.5f, 17.5f)
+            lineTo(8.5f, 5f)
+            curveTo(8.5f, 3.62f, 9.62f, 2.5f, 11f, 2.5f)
+            curveTo(12.38f, 2.5f, 13.5f, 3.62f, 13.5f, 5f)
+            lineTo(13.5f, 15.5f)
+            curveTo(13.5f, 16.05f, 13.05f, 16.5f, 12.5f, 16.5f)
+            curveTo(11.95f, 16.5f, 11.5f, 16.05f, 11.5f, 15.5f)
+            lineTo(11.5f, 6f)
+            lineTo(10f, 6f)
+            lineTo(10f, 15.5f)
+            curveTo(10f, 16.88f, 11.12f, 18f, 12.5f, 18f)
+            curveTo(13.88f, 18f, 15f, 16.88f, 15f, 15.5f)
+            lineTo(15f, 5f)
+            curveTo(15f, 2.79f, 13.21f, 1f, 11f, 1f)
+            curveTo(8.79f, 1f, 7f, 2.79f, 7f, 5f)
+            lineTo(7f, 17.5f)
+            curveTo(7f, 20.54f, 9.46f, 23f, 12.5f, 23f)
+            curveTo(15.54f, 23f, 18f, 20.54f, 18f, 17.5f)
+            lineTo(18f, 6f)
+            lineTo(16.5f, 6f)
             close()
         }
     }
@@ -503,10 +539,10 @@ val SendPlaneGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
 val SquareStopGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
     materialIcon(name = "OpenCode.SquareStop") {
         materialPath {
-            moveTo(7.0f, 7.0f)
-            lineTo(17.0f, 7.0f)
-            lineTo(17.0f, 17.0f)
-            lineTo(7.0f, 17.0f)
+            moveTo(6.5f, 6.5f)
+            lineTo(17.5f, 6.5f)
+            lineTo(17.5f, 17.5f)
+            lineTo(6.5f, 17.5f)
             close()
         }
     }
