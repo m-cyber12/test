@@ -1,5 +1,5 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:412:19 Enum entry 'Appearance' is uninitialized here
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/workflow/WorkflowDiscoveryScreen.kt:17:43 Cannot access 'weight': it is internal in 'androidx.compose.foundation.layout'
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 1m 36s
+BUILD FAILED in 1m 54s
