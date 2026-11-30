@@ -1,5 +1,0 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/workflow/WorkflowDiscoveryScreen.kt:23:46 Unresolved reference: item
-> Task :app:compileDebugKotlin FAILED
-FAILURE: Build failed with an exception.
-* What went wrong:
-BUILD FAILED in 2m 2s
