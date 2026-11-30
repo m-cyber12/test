@@ -86,7 +86,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import ai.opencode.android.ui.workflow.WorkflowBuilderDraft
+import ai.opencode.android.ui.workflow.WorkflowCreateScreen
 import ai.opencode.android.ui.workflow.WorkflowDiscoveryScreen
+import ai.opencode.android.workflow.CustomWorkflows
+import ai.opencode.android.ui.chat.ModelQuickSwitch
+import ai.opencode.android.ui.chat.quickCatalogOf
 
 /**
  * The only place in the UI layer that touches the process-level singletons.
@@ -136,6 +141,7 @@ private const val ROUTE_TERMINAL = "terminal"
 private const val ROUTE_WORKSPACE = "workspace"
 private const val ROUTE_WORKERS = "workers"
 private const val ROUTE_WORKFLOWS = "workflows"
+private const val ROUTE_WORKFLOW_CREATE = "workflow_create"
 
 // 2026-11-20 (owner, item 6): the second onboarding screen - connect a provider, then Start.
 private const val ROUTE_ONBOARDING_PERMISSION = "onboarding_permission"
@@ -184,6 +190,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // Once the workspace is confirmed and a project exists, the FIRST frame is
     // the chat; the runtime status lives inside it (gold while starting). The
     // welcome screen stays exactly where setup is genuinely unfinished.
+    // The Create Custom Workflow draft survives leaving its page (2026-11-30).
+    var builderDraft by remember { mutableStateOf(WorkflowBuilderDraft()) }
     var route by rememberSaveable {
         mutableStateOf(
             if (ai.opencode.android.runtime.StorageChoice.workspaceConfirmed(context) &&
@@ -2084,7 +2092,37 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         repository.startWorkflowChat(template)
                         route = ROUTE_CHAT
                     },
+                    onCreate = { route = ROUTE_WORKFLOW_CREATE },
                 )
+
+                ROUTE_WORKFLOW_CREATE -> {
+                    val quick = remember(uiState.providers) { quickCatalogOf(uiState.providers) }
+                    WorkflowCreateScreen(
+                        draft = builderDraft,
+                        onDraftChange = { builderDraft = it },
+                        modelPicker = { current, onPick ->
+                            ModelQuickSwitch(
+                                current = current,
+                                starred = uiState.starredModels.filterNot { ai.opencode.android.client.ZenPolicy.hidden(it.providerID) },
+                                onPick = { providerID, modelID -> onPick(OpenCodeApi.ModelRef(providerID, modelID)) },
+                                onOpenSettings = { route = ROUTE_PROVIDERS },
+                                freeModels = quick.free,
+                                providerGroups = quick.groups,
+                                variantsOf = quick.variantsOf,
+                                modelsLoading = uiState.providers == null,
+                            )
+                        },
+                        generate = { request, model -> repository.generateWorkflow(request, model) },
+                        onUse = { template ->
+                            // Use Workflow approves it: it is saved (and listed in Discovery) and starts a workflow chat.
+                            CustomWorkflows.save(context, template)
+                            repository.startWorkflowChat(template)
+                            builderDraft = WorkflowBuilderDraft()
+                            route = ROUTE_CHAT
+                        },
+                        onBack = { route = ROUTE_WORKFLOWS },
+                    )
+                }
 
                 ROUTE_WORKERS -> WorkersScreen(
                     workers = uiState.workflowWorkers,

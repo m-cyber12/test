@@ -80,6 +80,21 @@ class TranscriptDisk(
         }.getOrNull()
     }
 
+    /**
+     * Removes the file when it holds [sessionID]'s conversation. Used when an Incognito Chat ends (2026-11-30:
+     * an Incognito Chat leaves nothing on the device). A file for another session is kept.
+     */
+    fun delete(sessionID: String) {
+        if (sessionID.isEmpty()) return
+        runCatching {
+            val f = file() ?: return
+            File(f.path + ".tmp").delete()
+            if (!f.isFile) return
+            val owner = runCatching { JSONObject(f.readText()).optString("sessionID") }.getOrNull()
+            if (owner == null || owner == sessionID) f.delete()
+        }
+    }
+
     companion object {
         /** One instance per project directory, in the app's cache. */
         fun get(context: android.content.Context, workspaceDir: String?): TranscriptDisk =

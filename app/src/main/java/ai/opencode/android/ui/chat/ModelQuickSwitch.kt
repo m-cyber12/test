@@ -567,3 +567,46 @@ private fun ModelLineRow(
         }
     }
 }
+
+/**
+ * The lists the model quick switch shows, built from one catalog snapshot. The chat header and the
+ * Create Custom Workflow page use the same lists (2026-11-30).
+ */
+class QuickCatalog(
+    val free: List<QuickModel>,
+    val groups: List<QuickProvider>,
+    val variantsOf: (String, String) -> List<String>,
+)
+
+fun quickCatalogOf(providers: OpenCodeApi.ProviderSnapshot?): QuickCatalog {
+    // ZenPolicy: while Zen is "coming soon" the quick switch lists no Zen model.
+    val free = if (ai.opencode.android.client.ZenPolicy.hidden(OpenCodeApi.ZEN_PROVIDER_ID)) {
+        emptyList<QuickModel>()
+    } else {
+        providers?.entries?.firstOrNull { it.id == OpenCodeApi.ZEN_PROVIDER_ID }
+            ?.models
+            ?.map { m -> QuickModel(OpenCodeApi.ModelRef(OpenCodeApi.ZEN_PROVIDER_ID, m.id), m.name, m.variants) }
+            ?: emptyList()
+    }
+    // Every provider except Zen, connected ones first.
+    val groups = if (providers == null) {
+        emptyList<QuickProvider>()
+    } else {
+        val connected = providers.connected.toSet()
+        providers.entries
+            .filter { it.id != OpenCodeApi.ZEN_PROVIDER_ID && it.models.isNotEmpty() }
+            .map { e ->
+                QuickProvider(
+                    id = e.id,
+                    name = e.name,
+                    models = e.models.map { m -> QuickModel(OpenCodeApi.ModelRef(e.id, m.id), m.name, m.variants) },
+                    connected = e.id in connected,
+                )
+            }
+            .sortedBy { !it.connected }
+    }
+    val index = HashMap<String, List<String>>()
+    providers?.entries?.forEach { e -> e.models.forEach { m -> index["${e.id}/${m.id}"] = m.variants } }
+    return QuickCatalog(free, groups) { pid, mid -> index["$pid/$mid"] ?: emptyList() }
+}
+

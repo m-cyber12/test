@@ -300,48 +300,11 @@ fun ChatScreen(
         // variants lookup answers for ANY listed model from the same catalog
         // snapshot the repository already holds.
         // ZenPolicy: while Zen is "coming soon" the quick switch lists no Zen model.
-        val freeQuick = remember(state.providers) {
-            if (ZenPolicy.hidden(OpenCodeApi.ZEN_PROVIDER_ID)) {
-                emptyList<QuickModel>()
-            } else {
-                state.providers?.entries
-                    ?.firstOrNull { it.id == OpenCodeApi.ZEN_PROVIDER_ID }
-                    ?.models
-                    ?.map { m -> QuickModel(OpenCodeApi.ModelRef(OpenCodeApi.ZEN_PROVIDER_ID, m.id), m.name, m.variants) }
-                    ?: emptyList()
-            }
-        }
-        // v11 (owner, B.107): one pass over the catalog per snapshot, not a scan
-        // per row per frame. Every provider except Zen, connected ones first.
-        val providerGroups = remember(state.providers) {
-            val snap = state.providers
-            if (snap == null) {
-                emptyList<QuickProvider>()
-            } else {
-                val connected = snap.connected.toSet()
-                snap.entries
-                    .filter { it.id != OpenCodeApi.ZEN_PROVIDER_ID && it.models.isNotEmpty() }
-                    .map { e ->
-                        QuickProvider(
-                            id = e.id,
-                            name = e.name,
-                            models = e.models.map { m ->
-                                QuickModel(OpenCodeApi.ModelRef(e.id, m.id), m.name, m.variants)
-                            },
-                            connected = e.id in connected,
-                        )
-                    }
-                    .sortedBy { !it.connected }
-            }
-        }
-        val variantIndex = remember(state.providers) {
-            val index = HashMap<String, List<String>>()
-            state.providers?.entries?.forEach { e ->
-                e.models.forEach { m -> index["${e.id}/${m.id}"] = m.variants }
-            }
-            index
-        }
-        fun variantsOf(pid: String, mid: String): List<String> = variantIndex["$pid/$mid"] ?: emptyList()
+        // 2026-11-30: the lists come from quickCatalogOf, shared with Create Custom Workflow.
+        val quick = remember(state.providers) { quickCatalogOf(state.providers) }
+        val freeQuick = quick.free
+        val providerGroups = quick.groups
+        val variantsOf = quick.variantsOf
         ChatHeader(
             onOpenMenu = { drawerOpen = true },
             busy = state.busy && !turnFailed(state.turnError),
@@ -367,7 +330,7 @@ fun ChatScreen(
             modelsLoading = state.providers == null,
             freeModels = freeQuick,
             providerGroups = providerGroups,
-            variantsOf = ::variantsOf,
+            variantsOf = variantsOf,
         )
 
         StatusArea(state = state, runtime = runtime, availability = availability, onDismissBanner = onDismissBanner)

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.item
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import ai.opencode.android.R
 import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.theme.ChatTheme
+import ai.opencode.android.workflow.CustomWorkflows
 import ai.opencode.android.workflow.WorkflowTemplate
 import ai.opencode.android.workflow.WorkflowTemplates
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 fun WorkflowDiscoveryScreen(
     onBack: () -> Unit,
     onUse: (WorkflowTemplate) -> Unit,
+    onCreate: () -> Unit = {},
 ) {
     var openId by rememberSaveable { mutableStateOf("") }
     val open = WorkflowTemplates.byId(openId)
@@ -96,7 +100,7 @@ fun WorkflowDiscoveryScreen(
             label = "workflow discovery page",
         ) { page ->
             if (page == null) {
-                WorkflowGrid(onOpen = { openId = it.id })
+                WorkflowGrid(onOpen = { openId = it.id }, onCreate = onCreate)
             } else {
                 WorkflowDetails(template = page, onUse = { onUse(page) })
             }
@@ -105,7 +109,7 @@ fun WorkflowDiscoveryScreen(
 }
 
 @Composable
-private fun WorkflowGrid(onOpen: (WorkflowTemplate) -> Unit) {
+private fun WorkflowGrid(onOpen: (WorkflowTemplate) -> Unit, onCreate: () -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
@@ -113,8 +117,12 @@ private fun WorkflowGrid(onOpen: (WorkflowTemplate) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(WorkflowTemplates.all, key = { it.id }) { template ->
+        // The library first, then the workflows the user approved, then the way to make another one.
+        items(WorkflowTemplates.all + CustomWorkflows.items, key = { it.id }) { template ->
             WorkflowCard(template = template, onClick = { onOpen(template) })
+        }
+        item(key = "create_custom") {
+            CreateCard(onClick = onCreate)
         }
     }
 }
@@ -166,6 +174,46 @@ private fun WorkflowCard(template: WorkflowTemplate, onClick: () -> Unit) {
     }
 }
 
+/** The last card of the grid: the same size as every workflow card (2026-11-30, owner). */
+@Composable
+private fun CreateCard(onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(WORKFLOW_CARD_HEIGHT)
+            .clickable(onClick = onClick)
+            .semantics { testTag = "workflow_card_create" },
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp).clearAndSetSemantics { },
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.workflow_create_card_title),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.workflow_create_card_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = ChatTheme.chat.muted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @Composable
 private fun WorkflowDetails(template: WorkflowTemplate, onUse: () -> Unit) {
     val chat = ChatTheme.chat
@@ -175,12 +223,14 @@ private fun WorkflowDetails(template: WorkflowTemplate, onUse: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
-        Text(
-            text = stringResource(R.string.workflow_priority, template.priority),
-            style = MaterialTheme.typography.labelLarge,
-            color = chat.muted,
-        )
-        Spacer(Modifier.height(4.dp))
+        if (template.priority.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.workflow_priority, template.priority),
+                style = MaterialTheme.typography.labelLarge,
+                color = chat.muted,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
         Text(
             text = template.category,
             style = MaterialTheme.typography.bodyMedium,
@@ -225,7 +275,7 @@ private fun WorkflowDetails(template: WorkflowTemplate, onUse: () -> Unit) {
 
 /** One line of a list: a marker (a number or bullet) and the text. The text is catalogue copy, not UI copy. */
 @Composable
-private fun ListLine(marker: String, text: String) {
+internal fun ListLine(marker: String, text: String) {
     Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Text(text = marker, style = MaterialTheme.typography.bodyMedium, color = ChatTheme.chat.muted)
         Spacer(Modifier.width(8.dp))
@@ -234,7 +284,7 @@ private fun ListLine(marker: String, text: String) {
 }
 
 @Composable
-private fun DetailSection(title: String, content: @Composable () -> Unit) {
+internal fun DetailSection(title: String, content: @Composable () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 18.dp)) {
         Text(
             text = title,

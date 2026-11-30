@@ -340,7 +340,7 @@ object WorkflowTemplates {
     )
 
     /** The template with [id], or null. */
-    fun byId(id: String): WorkflowTemplate? = all.firstOrNull { it.id == id }
+    fun byId(id: String): WorkflowTemplate? = all.firstOrNull { it.id == id } ?: CustomWorkflows.byId(id)
 
     /**
      * The instructions a chat session receives when the workflow is used. They go to the session as

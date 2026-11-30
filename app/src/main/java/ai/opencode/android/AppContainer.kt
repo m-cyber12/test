@@ -50,6 +50,8 @@ class AppContainer private constructor(private val context: Context) {
         cached?.takeIf { it.first == key && password.isNotEmpty() }?.let { return it.second }
         cached?.let { runCatching { it.second.stopStream() } }
         cached = null
+        // 2026-11-30: approved custom workflows are read before any chat can need them (after a restart).
+        ai.opencode.android.workflow.CustomWorkflows.load(context)
         val repo = OpenCodeRepository(
             baseUrl = "http://${LoopbackGuard.SERVER_BIND_HOSTNAME}:${RuntimeEnv.SERVER_PORT}",
             username = RuntimeEnv.SERVER_USER,

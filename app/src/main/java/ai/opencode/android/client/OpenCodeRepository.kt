@@ -45,6 +45,9 @@ import org.json.JSONObject
 /** A workflow chat re-admits its instructions this often (prompts), so they stay in force (2026-11-30). */
 internal const val WORKFLOW_NOTE_EVERY = 6
 
+/** How long the workflow builder may take to answer (Create Custom Workflow, 2026-11-30). */
+private const val BUILDER_TIMEOUT_MS = 240_000L
+
 class OpenCodeRepository(
     baseUrl: String,
     private val username: String,
@@ -626,6 +629,8 @@ class OpenCodeRepository(
         transcript.forget(sessionID)
         _state.update { st -> st.copy(incognitoSessions = st.incognitoSessions - sessionID) }
         scope.launch {
+            // The local copy goes first and whatever the server says: an Incognito Chat keeps nothing on the device.
+            withContext(Dispatchers.IO) { runCatching { transcriptDisk?.delete(sessionID) } }
             runCatching { api.deleteSession(sessionID) }.onSuccess { incognitoMarks.remove(sessionID) }
         }
     }
@@ -635,6 +640,7 @@ class OpenCodeRepository(
         val left = incognitoMarks.all() - _state.value.incognitoSessions
         for (id in left) {
             scope.launch {
+                withContext(Dispatchers.IO) { runCatching { transcriptDisk?.delete(id) } }
                 runCatching { api.deleteSession(id) }.onSuccess { incognitoMarks.remove(id) }
             }
         }
@@ -643,7 +649,42 @@ class OpenCodeRepository(
     /** The chats the list shows: every server chat except the Incognito Chats, which are never listed. */
     private fun listed(list: List<OpenCodeApi.SessionInfo>): List<OpenCodeApi.SessionInfo> {
         val hidden = incognitoMarks.all()
-        return if (hidden.isEmpty()) list else list.filterNot { it.id in hidden }
+        return list.filterNot { it.id in hidden || it.title == ai.opencode.android.workflow.WorkflowBuilder.SESSION_TITLE }
+    }
+
+    /**
+     * Create Custom Workflow (2026-11-30, owner): the model turns the user's request into an executable workflow
+     * configuration. It runs in a throwaway session, hidden from the list, which is deleted after the reply. The
+     * reply is checked by [ai.opencode.android.workflow.WorkflowBuilder.parse]. A failure throws, and the page says so.
+     */
+    suspend fun generateWorkflow(request: String, model: OpenCodeApi.ModelRef): ai.opencode.android.workflow.WorkflowTemplate =
+        withContext(Dispatchers.IO) {
+            val sid = api.createSession(ai.opencode.android.workflow.WorkflowBuilder.SESSION_TITLE).id
+            try {
+                api.promptAsync(sid, ai.opencode.android.workflow.WorkflowBuilder.promptFor(request), model = model)
+                ai.opencode.android.workflow.WorkflowBuilder.parse(awaitBuilderReply(sid))
+            } finally {
+                runCatching { api.deleteSession(sid) }
+            }
+        }
+
+    /** The builder's answer: the first completed assistant reply. Waits up to [BUILDER_TIMEOUT_MS]. */
+    private suspend fun awaitBuilderReply(sid: String): String {
+        val deadline = System.currentTimeMillis() + BUILDER_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            val reply = api.messages(sid, limit = 10).lastOrNull { it.role == "assistant" }
+            if (reply != null) {
+                val info = reply.info
+                if (info?.optJSONObject("error") != null) throw IllegalStateException("the builder model reported an error")
+                if (info?.optJSONObject("time")?.has("completed") == true) {
+                    return reply.parts
+                        .filter { it.optString("type") == "text" }
+                        .joinToString("\n") { it.optString("text") }
+                }
+            }
+            delay(1500)
+        }
+        throw IllegalStateException("the builder model did not answer in time")
     }
 
     /**
@@ -673,7 +714,7 @@ class OpenCodeRepository(
         }
     }
 
-    /** DELETE /session/:id — the server deletes; the client only asks. */
+/** DELETE /session/:id — the server deletes; the client only asks. */
     fun deleteSession(sessionID: String) {
         scope.launch {
             runCatching { api.deleteSession(sessionID) }.onSuccess {

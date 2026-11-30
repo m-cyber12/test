@@ -32,6 +32,9 @@ import org.json.JSONObject
  */
 class Transcript {
 
+    /** How far apart the device and the server clock may be and still count a server message as the same prompt. */
+    private val COPY_WINDOW_MS = 60_000L
+
     data class Part(
         val id: String,
         val messageID: String,
@@ -237,10 +240,29 @@ class Transcript {
             )
             ids.add(m.id)
         }
-        // Steering notes are not on the server's list: keep them, placed by their time among the server's messages.
-        for (sid in steers[sessionID].orEmpty()) {
-            val at = messages[sid]?.createdMs ?: 0L
-            val pos = ids.indexOfFirst { (messages[it]?.createdMs ?: 0L) > at }
+        // Accepted prompts and steering notes (2026-11-30) are not on the server's list yet: an accepted prompt
+        // is listed once it is promoted into the conversation, and a steering note (a synthetic item) is never
+        // listed by the server (V2Mapping.message keeps only user and assistant). Each stand-in stays, placed by
+        // its time among the server's messages. An accepted prompt is dropped when its server user copy arrives,
+        // so it is never shown twice. A steering note stays for the session, as before.
+        val served = ids.mapNotNull { messages[it] }
+            .filter { it.role == "user" }
+            .map { Served(userTextOf(it), it.createdMs) }
+            .toMutableList()
+        val standIns = (order[sessionID].orEmpty() + steers[sessionID].orEmpty())
+            .distinct()
+            .filter { isStandIn(it) && it !in ids }
+        for (sid in standIns) {
+            val m = messages[sid] ?: continue
+            val text = userTextOf(m)
+            val copy = served.indexOfFirst { it.text == text && it.at >= m.createdMs - COPY_WINDOW_MS }
+            if (copy >= 0) {
+                served.removeAt(copy)
+                messages.remove(sid)
+                steers[sessionID]?.remove(sid)
+                continue
+            }
+            val pos = ids.indexOfFirst { (messages[it]?.createdMs ?: 0L) > m.createdMs }
             if (pos < 0) ids.add(sid) else ids.add(pos, sid)
         }
         order[sessionID] = ids
@@ -680,6 +702,15 @@ class Transcript {
         id = "$id-text", messageID = id, sessionID = sessionID, type = "text", text = text,
         tool = "", callID = "", status = "", input = "", output = "", title = "",
     )
+
+    private class Served(val text: String, val at: Long)
+
+    /** A stand-in: the app's own copy of a user prompt, not yet the server's (`local-` accepted, `steer-` note). */
+    private fun isStandIn(id: String): Boolean = id.startsWith("local-") || id.startsWith("steer-")
+
+    /** The user text as the chat shows it: the server's copy carries workflow rules that the chat hides. */
+    private fun userTextOf(m: Message): String =
+        m.withoutWorkflowRules().parts.filter { it.type == "text" }.joinToString("") { it.text }.trim()
 
     /**
      * A prompt the app has just had accepted (2026-11-30). It stands in the chat until the
