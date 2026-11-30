@@ -391,11 +391,7 @@ fun ChatScreen(
         CompositionLocalProvider(LocalSubagentInfo provides SubagentInfo(state.workflowWorkers, state.subagentTokens)) {
         if (state.selectedSession.isNotEmpty() && state.selectedSession in state.incognitoSessions) IncognitoNotice()
         TranscriptPane(
-            messages = withPendingPrompt(
-                messages,
-                pendingMessage,
-                if (state.unacceptedSession == state.selectedSession) state.selectedSession else "",
-            ),
+            messages = messages,
             orphanError = orphanTurnError(state),
             // v9.35 (owner): the typed subtitle belongs ONLY to the first chat
             // of a freshly created project - later chats go straight to tips.
@@ -421,31 +417,6 @@ fun ChatScreen(
         )
         }
 
-        // v9.42 (owner): the user's own message, in the chat, the moment they
-        // send it - even though the agent is still starting. It sits directly
-        // under the conversation (always composed, never below an empty-state
-        // spacer), becomes the real prompt when the runtime is ready, and says
-        // so in one quiet line instead of pretending the send did not happen.
-        // 2026-11-23 (owner): Pause takes this row away and the text goes back into the
-        // composer - the row eases out (the last text stays while it leaves, so it does not
-        // blank before it collapses).
-        var shownPending by remember { mutableStateOf("") }
-        if (!pendingMessage.isNullOrBlank() && pendingMessage != shownPending) shownPending = pendingMessage
-        AnimatedVisibility(
-            visible = !pendingMessage.isNullOrBlank(),
-            enter = fadeIn(tween(220)) + expandVertically(tween(220)),
-            exit = fadeOut(tween(220)) + shrinkVertically(tween(220)),
-        ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                PendingSendRow(
-                    text = shownPending,
-                    modifier = Modifier
-                        .widthIn(max = 760.dp)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-        }
-
         AskArea(
             asks = state.pendingAsks,
             onPermissionReply = onPermissionReply,
@@ -454,6 +425,7 @@ fun ChatScreen(
         AttachmentTray(attachments = state.attachments, onRemove = onRemoveAttachment)
 
         Composer(
+            pending = pendingMessage.orEmpty(),
             draft = state.draft,
             onDraftChange = onDraftChange,
             onSend = { onSend(state.draft) },
@@ -1535,40 +1507,6 @@ private fun EmptyChatTypewriter(firstChat: Boolean) {
  * The scrolling transcript, with pin-to-bottom while streaming and a "N new"
  * affordance once the user has scrolled away.
  */
-/**
- * v9.42 (owner): a sent message that is still waiting for the agent. Rendered
- * as the user's own bubble - same shape, same side - with one quiet line under
- * it, because "your message is here and will go out" is the honest statement.
- * It is never presented as an answer, and it disappears the moment the real
- * turn starts (the queued text becomes the actual user message).
- */
-@Composable
-private fun PendingSendRow(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp)
-            .semantics { testTag = "pending_send_row" },
-        horizontalAlignment = Alignment.End,
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.widthIn(max = 620.dp),
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-    }
-}
-
 @Composable
 private fun TranscriptPane(
     messages: List<Transcript.Message>,
@@ -1774,7 +1712,7 @@ private fun TranscriptPane(
                     index == messages.indexOfLast { it.role == "user" }
                 Column(Modifier.fillMaxWidth()) {
                 Box(
-                    Modifier.fillMaxWidth().alpha(if (message.id == PENDING_PROMPT_ID) 0.55f else 1f),
+                    Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     MessageRow(
@@ -2288,6 +2226,7 @@ private fun AskArea(
 
 @Composable
 private fun Composer(
+    pending: String,
     draft: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -2376,6 +2315,8 @@ private fun Composer(
                 if (voice.active) {
                     VoicePanel(recorder = voice)
                 } else {
+                    Column {
+                    PendingInInput(text = pending)
                     ComposerBar(
                         expanded = expanded,
                         attach = {
@@ -2392,6 +2333,7 @@ private fun Composer(
                                 onDraftChange = onDraftChange,
                                 enabled = canSend,
                                 onFocusChange = { focused = it },
+                                showPlaceholder = pending.isBlank(),
                             )
                         },
                         trailing = {
@@ -2407,6 +2349,7 @@ private fun Composer(
                             )
                         },
                     )
+                    }
                 }
             }
         }
@@ -2416,46 +2359,8 @@ private fun Composer(
 /** How long the keyboard must stay closed before the input returns to its pill (2026-11-30, owner). */
 private const val KEYBOARD_CLOSE_DELAY_MS = 220L
 
-/** Id of the waiting prompt's row in the transcript (2026-11-30). It exists only until the server accepts the prompt. */
-internal const val PENDING_PROMPT_ID = "pending-prompt"
-
 /** Id prefix of a live steering note in the transcript (2026-11-30). */
 internal const val STEER_PREFIX = "steer-"
-
-/**
- * The waiting prompt as the chat's last user message (2026-11-30, owner): it shows while it waits and leaves
- * the list when the server accepts it, since the accepted copy takes its place. Nothing is added for an empty prompt.
- */
-private fun withPendingPrompt(
-    messages: List<Transcript.Message>,
-    pending: String?,
-    sessionID: String,
-): List<Transcript.Message> {
-    val text = pending?.trim().orEmpty()
-    if (text.isEmpty() || sessionID.isEmpty()) return messages
-    val row = Transcript.Message(
-        id = PENDING_PROMPT_ID,
-        sessionID = sessionID,
-        role = "user",
-        parts = listOf(
-            Transcript.Part(
-                id = "$PENDING_PROMPT_ID-text",
-                messageID = PENDING_PROMPT_ID,
-                sessionID = sessionID,
-                type = "text",
-                text = text,
-                tool = "",
-                callID = "",
-                status = "",
-                input = "",
-                output = "",
-                title = "",
-            ),
-        ),
-        completed = true,
-    )
-    return messages + row
-}
 
 /** What the trailing circle shows (2026-11-30, owner: mic when empty, arrow when typing, Pause while busy). */
 private enum class ComposerSlot { Voice, Send, Pause }
@@ -2526,11 +2431,34 @@ private fun ComposerAttach(
 
 /** The text field: borderless, with the placeholder drawn under the text. */
 @Composable
+private fun PendingInInput(text: String) {
+    // 2026-11-30 (owner): the prompt waits inside the input, in the input's own shape and background. It eases
+    // in when sent and out when the server accepts it or Pause takes it back. The last text stays while it leaves.
+    var shown by remember { mutableStateOf("") }
+    if (text.isNotBlank() && text != shown) shown = text
+    AnimatedVisibility(
+        visible = text.isNotBlank(),
+        enter = fadeIn(tween(220)) + expandVertically(tween(220)),
+        exit = fadeOut(tween(220)) + shrinkVertically(tween(220)),
+    ) {
+        Text(
+            text = shown,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp)
+                .semantics { testTag = TAG_COMPOSER_PENDING },
+        )
+    }
+}
+
 private fun ComposerField(
     draft: String,
     onDraftChange: (String) -> Unit,
     enabled: Boolean,
     onFocusChange: (Boolean) -> Unit,
+    showPlaceholder: Boolean = true,
 ) {
     val placeholder = stringResource(R.string.chat_composer_placeholder)
     val label = stringResource(R.string.chat_composer_label)
@@ -2551,7 +2479,7 @@ private fun ComposerField(
             },
         decorationBox = { inner ->
             Box(contentAlignment = Alignment.CenterStart) {
-                if (draft.isEmpty()) {
+                if (draft.isEmpty() && showPlaceholder) {
                     Text(text = placeholder, style = MaterialTheme.typography.bodyLarge, color = muted)
                 }
                 inner()

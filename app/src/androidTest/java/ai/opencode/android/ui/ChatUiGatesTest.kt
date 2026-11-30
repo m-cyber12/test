@@ -1385,7 +1385,7 @@ class ChatUiGatesTest {
         // moving dots, and no red banner anywhere in the conversation.
         val dLoadingRow = exists("chat_loading_row")
         val dNoErrorBanner = !exists("availability_banner")
-        // v9.42 (owner): a message sent while the agent starts is IN the chat
+        // 2026-11-30 (owner): a message sent while the agent starts waits INSIDE the input
         // (the user's own words, visible) and waits for the app, not the user.
         renderChat(
             uiState(serverReachable = false, draft = ""),
@@ -1395,7 +1395,7 @@ class ChatUiGatesTest {
         )
         // the draft is empty (the message was sent) - so the honest probe is
         // the composer field being usable, not the send button.
-        val queuedShown = exists("pending_send_row") &&
+        val queuedShown = exists("composer_pending") &&
             onScreenText().contains("build me a landing page") &&
             composerUsable()
         shot("13b-chat-starting-and-queued.png")

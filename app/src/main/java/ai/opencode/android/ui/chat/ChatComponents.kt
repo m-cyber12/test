@@ -162,6 +162,8 @@ const val TAG_COMPOSER_SEND = "composer_send"
 const val TAG_COMPOSER_STOP = "composer_stop"
 const val TAG_COMPOSER_VOICE = "composer_voice"
 const val TAG_COMPOSER_ATTACH = "composer_attach"
+/** The prompt waiting inside the input while the agent starts (2026-11-30). */
+const val TAG_COMPOSER_PENDING = "composer_pending"
 const val TAG_TURN_ERROR = "turn_error"
 const val TAG_STREAMING = "streaming_indicator"
 const val TAG_MESSAGE_RETRY = "message_retry"
