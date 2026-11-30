@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.task.AcceptanceCheckTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-11-30T03:41:12" hostname="runnervm0j63q" time="0.005">
+<testsuite name="ai.opencode.android.task.AcceptanceCheckTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-11-30T07:53:22" hostname="ip-10-0-136-85" time="0.005">
   <properties/>
   <testcase name="rejectsBadSheets" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.002"/>
   <testcase name="invalidReportsTheReason" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.0"/>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.UiErrorOfflineTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-11-30T03:41:07" hostname="runnervm0j63q" time="0.002">
+<testsuite name="ai.opencode.android.client.UiErrorOfflineTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-11-30T07:53:16" hostname="ip-10-0-136-85" time="0.002">
   <properties/>
-  <testcase name="apiError5xxIsAProviderReachabilityFailure" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
+  <testcase name="apiError5xxIsAProviderReachabilityFailure" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.001"/>
   <testcase name="a429WithAuthSoundingTextIsStillUnreachable" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
   <testcase name="networkTextIsRecognisedFromTheKnownHintVocabulary" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
   <testcase name="authHintsInTheTextAreRecognisedWhenThereIsNoStatus" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
@@ -12,8 +12,8 @@
   <testcase name="aNamedProviderErrorWithNoRecognisableTextIsProviderOther" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
   <testcase name="aRetryableApiErrorIsProviderReachability" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
   <testcase name="anAbortIsNeverAServerProblem" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
-  <testcase name="structuralFailuresAreNotNetworkProblems" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
-  <testcase name="sendIsBlockedOnlyInTheServerErrorState" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.001"/>
+  <testcase name="structuralFailuresAreNotNetworkProblems" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.001"/>
+  <testcase name="sendIsBlockedOnlyInTheServerErrorState" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
   <testcase name="theRuntimeStateAlwaysWinsOverEverything" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
   <testcase name="anUnrecognisedNameWithNoTextIsUnknown" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
   <testcase name="apiError403IsAProviderAuthFailure" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
