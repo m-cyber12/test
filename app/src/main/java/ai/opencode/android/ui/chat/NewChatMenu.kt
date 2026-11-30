@@ -16,15 +16,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import ai.opencode.android.R
+import ai.opencode.android.ui.common.IncognitoGlyph
 import ai.opencode.android.ui.theme.ChatTheme
 
 const val TAG_NEW_MENU_CONVERSATION = "new_menu_conversation"
 const val TAG_NEW_MENU_WORKFLOW = "new_menu_workflow"
+const val TAG_NEW_MENU_INCOGNITO = "new_menu_incognito"
 
 /**
- * The small menu behind New (2026-11-30, owner): exactly two options. A conversation is an ordinary
- * chat; a workflow starts a chat that carries the chosen workflow as system-level instructions.
- * The workflow icon is a list (the steps), so a workflow chat is recognisable in the session list.
+ * The small menu behind New (2026-11-30, owner): three options. A Chat is an ordinary chat. A
+ * Workflow starts a chat that carries the chosen workflow as system-level instructions. An
+ * Incognito Chat works like a Chat but is never saved, listed or kept after it ends.
  */
 @Composable
 fun NewChatMenu(
@@ -32,6 +34,7 @@ fun NewChatMenu(
     onDismiss: () -> Unit,
     onConversation: () -> Unit,
     onWorkflow: () -> Unit,
+    onIncognito: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(
@@ -59,6 +62,19 @@ fun NewChatMenu(
             },
             onClick = onWorkflow,
             modifier = Modifier.semantics { testTag = TAG_NEW_MENU_WORKFLOW },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.new_menu_incognito)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = IncognitoGlyph,
+                    contentDescription = null,
+                    tint = ChatTheme.chat.muted,
+                    modifier = Modifier.size(18.dp).clearAndSetSemantics { },
+                )
+            },
+            onClick = onIncognito,
+            modifier = Modifier.semantics { testTag = TAG_NEW_MENU_INCOGNITO },
         )
     }
 }

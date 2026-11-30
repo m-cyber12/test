@@ -2120,6 +2120,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onDelete = { id -> repository.deleteSession(id) },
                     onRename = { id, title -> repository.renameSession(id, title) },
                     onNewWorkflow = { route = ROUTE_WORKFLOWS },
+                    onNewIncognito = {
+                        githubClone.ensureProjectBranch(projectDir)
+                        repository.newIncognitoChat()
+                        route = ROUTE_CHAT
+                    },
                     workflowChats = uiState.workflowChats,
                 )
 
@@ -2454,6 +2459,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onSend = { text ->
                         markEmptyChatSeen()
                         scope.launch {
+                            // 2026-11-30 (owner, live steering): while the agent works, typed text is an
+                            // instruction for the running turn. Nothing is stopped or restarted.
+                            val now = repository.state.value
+                            if (now.busy && !now.awaitingAccept && now.attachments.isEmpty() &&
+                                text.isNotBlank() && now.selectedSession.isNotEmpty()
+                            ) {
+                                repository.steer(text)
+                                return@launch
+                            }
                             // v9.41 (owner item 6): one unaccepted send at a time -
                             // a second tap while one waits must not double-send
                             // the first. The text moves into the chat as waiting
@@ -2514,6 +2528,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onSetAutoAdd = { on -> repository.setWorkflowAutoAdd(on) },
                     onOpenWorkers = { route = ROUTE_WORKERS },
                     onNewWorkflow = { route = ROUTE_WORKFLOWS },
+                    onNewIncognito = {
+                        githubClone.ensureProjectBranch(projectDir)
+                        repository.newIncognitoChat()
+                        route = ROUTE_CHAT
+                    },
                     workflowChats = uiState.workflowChats,
                     onPickThinking = { variant -> repository.setThinkingVariant(variant) },
                     // v9.19 token saver: upstream /compact - the server summarizes

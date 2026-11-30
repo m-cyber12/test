@@ -91,6 +91,7 @@ fun SessionPanel(
     loading: Boolean = false,
     /** 2026-11-30: New offers Conversation or Workflow. */
     onNewWorkflow: () -> Unit = {},
+    onNewIncognito: () -> Unit = {},
     workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
 ) {
     val newLabel = stringResource(R.string.sessions_new)
@@ -118,6 +119,10 @@ fun SessionPanel(
                         onWorkflow = {
                             newMenuOpen = false
                             onNewWorkflow()
+                        },
+                        onIncognito = {
+                            newMenuOpen = false
+                            onNewIncognito()
                         },
                     )
                 }

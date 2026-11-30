@@ -83,6 +83,8 @@ class OpenCodeRepository(
      */
     private val workflowChats: ai.opencode.android.workflow.WorkflowChatStore =
         ai.opencode.android.workflow.MemoryWorkflowChatStore(),
+    /** Incognito Chats still on the server (2026-11-30). A chat a killed process left is deleted at the next start. */
+    private val incognitoMarks: IncognitoMarks = MemoryIncognitoMarks(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
@@ -148,6 +150,10 @@ class OpenCodeRepository(
         /** The workflow waiting to start with the next prompt; empty when none is used (2026-11-29). */
         /** Session id to the workflow it was started from; a missing id is an ordinary conversation. */
         val workflowChats: Map<String, ai.opencode.android.workflow.WorkflowChatRef> = emptyMap(),
+        /** Incognito Chats open on this device (2026-11-30). Never listed, saved, or kept after they end. */
+        val incognitoSessions: Set<String> = emptySet(),
+        /** The session the waiting prompt was sent from; the chat shows the waiting prompt only there. */
+        val unacceptedSession: String = "",
         /** Upstream's `GET /session/status` map (idle/busy/retry per session). */
         val sessionStatus: Map<String, OpenCodeApi.SessionStatusInfo> = emptyMap(),
         /**
@@ -333,7 +339,7 @@ class OpenCodeRepository(
      * never briefly replaced by an older copy.
      */
     private fun paintCachedSession(sid: String): Boolean {
-        if (sid.isEmpty() || hasRows(sid)) return false
+        if (sid.isEmpty() || hasRows(sid) || sid in _state.value.incognitoSessions) return false
         val cached = runCatching { transcriptDisk?.load(sid) }.getOrNull()
         if (cached.isNullOrEmpty()) return false
         transcript.loadMessages(sid, cached)
@@ -354,7 +360,7 @@ class OpenCodeRepository(
                 // late answer for a session the user left must not yank the
                 // conversation they are reading.
                 if (_state.value.selectedSession == sid) publishTranscript(status)
-                withContext(Dispatchers.IO) { runCatching { transcriptDisk?.save(sid, list) } }
+                if (sid !in _state.value.incognitoSessions) withContext(Dispatchers.IO) { runCatching { transcriptDisk?.save(sid, list) } }
             }
             .onFailure { t ->
                 // v9.42 (owner): a cold-open fetch happens while the agent may
@@ -396,7 +402,7 @@ class OpenCodeRepository(
                     publishTranscript(status)
                     // v9.42: the finished turn is what a cold restart should
                     // paint first, so the disk copy follows every turn end.
-                    withContext(Dispatchers.IO) { runCatching { transcriptDisk?.save(sid, list) } }
+                    if (sid !in _state.value.incognitoSessions) withContext(Dispatchers.IO) { runCatching { transcriptDisk?.save(sid, list) } }
                 }
             } catch (t: Throwable) {
                 // Keep it quiet: the stream is the primary path and will report a real
@@ -423,6 +429,7 @@ class OpenCodeRepository(
      * replaces it (stale-while-revalidate; never invented by the client).
      */
     fun refresh() {
+        clearLeftoverIncognito()
         scope.launch {
             providersCache?.let { cached ->
                 _state.update { st ->
@@ -498,7 +505,7 @@ class OpenCodeRepository(
                         // one. Only a chat already selected in this process is kept. The first
                         // prompt creates the session, and it then shows in the list.
                         val keep = if (sel.isNotEmpty() && list.any { it.id == sel }) sel else ""
-                        _state.update { st -> st.copy(sessions = list, selectedSession = keep, sessionsLoaded = true) }
+                        _state.update { st -> st.copy(sessions = listed(list), selectedSession = keep, sessionsLoaded = true) }
                         // v9.42 (owner): the conversation shows FIRST from the
                         // disk cache (cold open) and is then confirmed by the
                         // server - an empty chat screen is no longer the first
@@ -560,7 +567,7 @@ class OpenCodeRepository(
             runCatching { api.listSessions() }.onSuccess { list ->
                 val sel = _state.value.selectedSession
                 _state.value = _state.value.copy(
-                    sessions = list,
+                    sessions = listed(list),
                     sessionsLoaded = true,
                     selectedSession = if (sel.isNotEmpty() && list.any { it.id == sel }) sel else _state.value.selectedSession,
                 )
@@ -570,6 +577,7 @@ class OpenCodeRepository(
 
     fun selectSession(sessionID: String) {
         if (sessionID.isEmpty()) return
+        if (sessionID != _state.value.selectedSession) endIncognito(_state.value.selectedSession)
         // v9.42 (owner: switching sessions showed an empty chat first): the
         // transcript already holds every session this process has seen, and
         // the disk holds yesterday's - either is on screen in the same frame
@@ -580,6 +588,7 @@ class OpenCodeRepository(
     }
 
     fun newSession(title: String?) {
+        endIncognito(_state.value.selectedSession)
         scope.launch {
             runCatching { api.createSession(title) }.onSuccess { s ->
                 _state.value = _state.value.copy(
@@ -590,6 +599,77 @@ class OpenCodeRepository(
                 transcript.loadMessages(s.id, emptyList())
                 publishTranscript("session created")
             }.onFailure { fail("create session", it) }
+        }
+    }
+
+    /** Incognito Chat (2026-11-30, owner): a chat that is never saved, listed, or kept after it ends. */
+    fun newIncognitoChat() {
+        endIncognito(_state.value.selectedSession)
+        scope.launch {
+            runCatching { api.createSession(INCOGNITO_SESSION_TITLE) }.onSuccess { s ->
+                incognitoMarks.add(s.id)
+                _state.update { st ->
+                    st.copy(incognitoSessions = st.incognitoSessions + s.id, selectedSession = s.id, draft = "")
+                }
+                transcript.loadMessages(s.id, emptyList())
+                publishTranscript("incognito chat created")
+            }.onFailure { fail("create incognito chat", it) }
+        }
+    }
+
+    /**
+     * Ends an Incognito Chat: its data leaves the app now, and the server copy is deleted. If that delete
+     * fails, the id stays marked and the next start deletes it.
+     */
+    private fun endIncognito(sessionID: String) {
+        if (sessionID.isEmpty() || sessionID !in _state.value.incognitoSessions) return
+        transcript.forget(sessionID)
+        _state.update { st -> st.copy(incognitoSessions = st.incognitoSessions - sessionID) }
+        scope.launch {
+            runCatching { api.deleteSession(sessionID) }.onSuccess { incognitoMarks.remove(sessionID) }
+        }
+    }
+
+    /** Incognito Chats a killed process left on the server are deleted at the next start. */
+    private fun clearLeftoverIncognito() {
+        val left = incognitoMarks.all() - _state.value.incognitoSessions
+        for (id in left) {
+            scope.launch {
+                runCatching { api.deleteSession(id) }.onSuccess { incognitoMarks.remove(id) }
+            }
+        }
+    }
+
+    /** The chats the list shows: every server chat except the Incognito Chats, which are never listed. */
+    private fun listed(list: List<OpenCodeApi.SessionInfo>): List<OpenCodeApi.SessionInfo> {
+        val hidden = incognitoMarks.all()
+        return if (hidden.isEmpty()) list else list.filterNot { it.id in hidden }
+    }
+
+    /**
+     * Live steering (2026-11-30, owner): an instruction sent while the agent works. The running turn takes it at
+     * its next step; nothing is stopped. It shows in the chat in the order it was sent. If the server refuses it,
+     * the note leaves the chat and the text goes back into the composer.
+     */
+    private var steerSeq = 0L
+
+    fun steer(text: String) {
+        val trimmed = text.trim()
+        val sid = _state.value.selectedSession
+        if (trimmed.isEmpty() || sid.isEmpty()) return
+        val id = "steer-" + synchronized(promptLock) { ++steerSeq }
+        transcript.addSteer(sid, id, trimmed, System.currentTimeMillis())
+        _state.update { st -> st.copy(draft = "") }
+        publishTranscript("steer queued")
+        scope.launch {
+            runCatching { api.steer(sid, trimmed) }.onFailure { t ->
+                transcript.removeSteer(sid, id)
+                _state.update { st ->
+                    st.copy(draft = if (st.draft.isBlank()) trimmed else trimmed + "\n" + st.draft)
+                }
+                publishTranscript("steer refused")
+                fail("steer", t)
+            }
         }
     }
 
@@ -693,6 +773,7 @@ class OpenCodeRepository(
     private val promptsSinceNote = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     fun startWorkflowChat(t: ai.opencode.android.workflow.WorkflowTemplate) {
+        endIncognito(_state.value.selectedSession)
         scope.launch {
             runCatching { api.createSession(t.name) }.onSuccess { s ->
                 val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -730,7 +811,7 @@ class OpenCodeRepository(
     /** Moves [text] out of the composer into the chat as waiting. Returns the prompt's sequence number. */
     fun beginPrompt(text: String): Long {
         val seq = synchronized(promptLock) { ++promptSeq }
-        _state.update { st -> st.copy(awaitingAccept = true, unacceptedPrompt = text.trim(), draft = "") }
+        _state.update { st -> st.copy(awaitingAccept = true, unacceptedPrompt = text.trim(), draft = "", unacceptedSession = st.selectedSession) }
         return seq
     }
 
@@ -795,6 +876,7 @@ class OpenCodeRepository(
                     _state.value = _state.value.copy(
                         sessions = listOf(s) + _state.value.sessions,
                         selectedSession = sid,
+                        unacceptedSession = sid,
                     )
                 }
                 val used = _state.value.model
@@ -834,6 +916,8 @@ class OpenCodeRepository(
                     variant = variantFor(used),
                     attachments = files,
                 )
+                // Accepted (2026-11-30): the prompt stays in the chat until the server's own copy replaces it.
+                if (trimmed.isNotEmpty()) transcript.addLocalPrompt(sid, "local-$seq", trimmed, System.currentTimeMillis())
                 rememberUsedModel(used)
                 _state.update { st ->
                     st.copy(
@@ -1949,7 +2033,7 @@ class OpenCodeRepository(
     private suspend fun refreshSessionList(sessionID: String) {
         runCatching { api.listSessions() }.onSuccess { list ->
             _state.value = _state.value.copy(
-                sessions = list,
+                sessions = listed(list),
                 selectedSession = if (list.any { it.id == sessionID }) sessionID else _state.value.selectedSession,
             )
         }

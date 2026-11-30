@@ -220,6 +220,7 @@ fun ChatScreen(
     onOpenWorkers: () -> Unit = {},
     /** 2026-11-30 (owner): New offers Conversation or Workflow; the map says which chats are workflow chats. */
     onNewWorkflow: () -> Unit = {},
+    onNewIncognito: () -> Unit = {},
     workflowChats: Map<String, ai.opencode.android.workflow.WorkflowChatRef> = emptyMap(),
     /** Subagent cards: asks for the token totals of these child sessions (once each). */
     onNeedSubagentTokens: (List<String>) -> Unit = {},
@@ -425,8 +426,13 @@ fun ChatScreen(
             if (subagentIDs.isNotEmpty()) onNeedSubagentTokens(subagentIDs)
         }
         CompositionLocalProvider(LocalSubagentInfo provides SubagentInfo(state.workflowWorkers, state.subagentTokens)) {
+        if (state.selectedSession.isNotEmpty() && state.selectedSession in state.incognitoSessions) IncognitoNotice()
         TranscriptPane(
-            messages = messages,
+            messages = withPendingPrompt(
+                messages,
+                pendingMessage,
+                if (state.unacceptedSession == state.selectedSession) state.selectedSession else "",
+            ),
             orphanError = orphanTurnError(state),
             // v9.35 (owner): the typed subtitle belongs ONLY to the first chat
             // of a freshly created project - later chats go straight to tips.
@@ -537,6 +543,7 @@ fun ChatScreen(
         onOpenProjects = { drawerOpen = false; onOpenProjects() },
         onNewSession = { drawerOpen = false; onNewSession() },
         onNewWorkflow = { drawerOpen = false; onNewWorkflow() },
+        onNewIncognito = { drawerOpen = false; onNewIncognito() },
         workflowChats = workflowChats,
         onOpenProviders = { drawerOpen = false; onOpenProviders() },
         onOpenSettings = { drawerOpen = false; onOpenSettings() },
@@ -1803,7 +1810,10 @@ private fun TranscriptPane(
                 val failureUnderPrompt = orphanError != null && message.role == "user" &&
                     index == messages.indexOfLast { it.role == "user" }
                 Column(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Box(
+                    Modifier.fillMaxWidth().alpha(if (message.id == PENDING_PROMPT_ID) 0.55f else 1f),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
                     MessageRow(
                         message = message,
                         now = now,
@@ -1830,6 +1840,17 @@ private fun TranscriptPane(
                         groupElapsedMs = elapsedMs,
                         modifier = Modifier.widthIn(max = 760.dp),
                     )
+                }
+                if (message.id.startsWith(STEER_PREFIX) && busy) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        Text(
+                            text = stringResource(R.string.chat_steer_queued),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChatTheme.chat.muted,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.widthIn(max = 760.dp).padding(horizontal = 16.dp),
+                        )
+                    }
                 }
                 orphanError?.takeIf { failureUnderPrompt }?.let { err ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -1924,6 +1945,7 @@ private fun ChatConversationDrawer(
     onOpenProjects: () -> Unit,
     onNewSession: () -> Unit,
     onNewWorkflow: () -> Unit = {},
+    onNewIncognito: () -> Unit = {},
     workflowChats: Map<String, ai.opencode.android.workflow.WorkflowChatRef> = emptyMap(),
     onOpenProviders: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -2034,6 +2056,10 @@ private fun ChatConversationDrawer(
                             onWorkflow = {
                                 newMenuOpen = false
                                 onNewWorkflow()
+                            },
+                            onIncognito = {
+                                newMenuOpen = false
+                                onNewIncognito()
                             },
                         )
                     }
@@ -2416,6 +2442,47 @@ private fun Composer(
     }
 }
 
+/** Id of the waiting prompt's row in the transcript (2026-11-30). It exists only until the server accepts the prompt. */
+internal const val PENDING_PROMPT_ID = "pending-prompt"
+
+/** Id prefix of a live steering note in the transcript (2026-11-30). */
+internal const val STEER_PREFIX = "steer-"
+
+/**
+ * The waiting prompt as the chat's last user message (2026-11-30, owner): it shows while it waits and leaves
+ * the list when the server accepts it, since the accepted copy takes its place. Nothing is added for an empty prompt.
+ */
+private fun withPendingPrompt(
+    messages: List<Transcript.Message>,
+    pending: String?,
+    sessionID: String,
+): List<Transcript.Message> {
+    val text = pending?.trim().orEmpty()
+    if (text.isEmpty() || sessionID.isEmpty()) return messages
+    val row = Transcript.Message(
+        id = PENDING_PROMPT_ID,
+        sessionID = sessionID,
+        role = "user",
+        parts = listOf(
+            Transcript.Part(
+                id = "$PENDING_PROMPT_ID-text",
+                messageID = PENDING_PROMPT_ID,
+                sessionID = sessionID,
+                type = "text",
+                text = text,
+                tool = "",
+                callID = "",
+                status = "",
+                input = "",
+                output = "",
+                title = "",
+            ),
+        ),
+        completed = true,
+    )
+    return messages + row
+}
+
 /** What the trailing circle shows (2026-11-30, owner: mic when empty, arrow when typing, Pause while busy). */
 private enum class ComposerSlot { Voice, Send, Pause }
 
@@ -2540,8 +2607,9 @@ private fun ComposerTrailing(
     onVoice: () -> Unit,
 ) {
     val slot = when {
-        busy -> ComposerSlot.Pause
+        // 2026-11-30 (owner, live steering): typed text is sent while the agent works, without a Stop.
         draft.isNotBlank() -> ComposerSlot.Send
+        busy -> ComposerSlot.Pause
         else -> ComposerSlot.Voice
     }
     val haptic = LocalHapticFeedback.current

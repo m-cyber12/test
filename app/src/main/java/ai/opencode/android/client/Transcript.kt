@@ -237,6 +237,12 @@ class Transcript {
             )
             ids.add(m.id)
         }
+        // Steering notes are not on the server's list: keep them, placed by their time among the server's messages.
+        for (sid in steers[sessionID].orEmpty()) {
+            val at = messages[sid]?.createdMs ?: 0L
+            val pos = ids.indexOfFirst { (messages[it]?.createdMs ?: 0L) > at }
+            if (pos < 0) ids.add(sid) else ids.add(pos, sid)
+        }
         order[sessionID] = ids
         // The server's own history is authoritative: whatever error it carries is
         // the one to show, and one it does not carry is gone.
@@ -665,6 +671,56 @@ class Transcript {
     private fun firstString(o: JSONObject, vararg keys: String): String {
         for (k in keys) (o.opt(k) as? String)?.takeIf { it.isNotEmpty() }?.let { return it }
         return ""
+    }
+
+    /** Live steering notes (2026-11-30): shown in the chat, never on the server's list, so a reload keeps them. */
+    private val steers = HashMap<String, MutableList<String>>()
+
+    private fun textPart(id: String, sessionID: String, text: String) = Part(
+        id = "$id-text", messageID = id, sessionID = sessionID, type = "text", text = text,
+        tool = "", callID = "", status = "", input = "", output = "", title = "",
+    )
+
+    /**
+     * A prompt the app has just had accepted (2026-11-30). It stands in the chat until the
+     * server's own copy replaces it on the next load.
+     */
+    fun addLocalPrompt(sessionID: String, id: String, text: String, createdMs: Long) {
+        touch(sessionID)
+        messages[id] = Message(
+            id = id, sessionID = sessionID, role = "user", parts = listOf(textPart(id, sessionID, text)),
+            completed = true, createdMs = createdMs,
+        )
+        idsFor(sessionID).add(id)
+        dirty = true
+    }
+
+    /** A live steering note (2026-11-30): kept through reloads, because the server does not list it. */
+    fun addSteer(sessionID: String, id: String, text: String, createdMs: Long) {
+        addLocalPrompt(sessionID, id, text, createdMs)
+        steers.getOrPut(sessionID) { mutableListOf() }.add(id)
+    }
+
+    /** Takes a steering note out again: it was not delivered, and its text goes back to the composer. */
+    fun removeSteer(sessionID: String, id: String) {
+        steers[sessionID]?.remove(id)
+        messages.remove(id)
+        order[sessionID]?.remove(id)
+        dirty = true
+    }
+
+    /** Drops everything held for one session. An Incognito Chat ends this way. */
+    fun forget(sessionID: String) {
+        order.remove(sessionID)?.forEach { messages.remove(it) }
+        steers.remove(sessionID)
+        sessionOrder.remove(sessionID)
+        todoLists.remove(sessionID)
+        busy.remove(sessionID)
+        errors.remove(sessionID)
+        retries.remove(sessionID)
+        prompts.values.removeAll { it.sessionID == sessionID }
+        questions.values.removeAll { it.sessionID == sessionID }
+        dirty = true
     }
 
     private fun touch(sid: String) {

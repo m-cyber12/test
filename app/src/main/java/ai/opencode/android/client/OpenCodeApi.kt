@@ -181,6 +181,21 @@ class OpenCodeApi(
      * mapping and event translation skip that type, so it never appears in the chat or the composer.
      * `steer` puts it into a running turn; `resume` lets the manager continue when the turn is idle.
      */
+    /**
+     * Live steering (2026-11-30, owner): an instruction sent while the agent works. The server admits it as a
+     * `steer` item, which the running turn takes at its next step boundary. Nothing is stopped or restarted.
+     * `resume` stays on, so an idle session still starts.
+     */
+    fun steer(sessionID: String, text: String) {
+        val body = org.json.JSONObject()
+            .put("text", text)
+            .put("description", "Instruction from the user while the agent works")
+            .put("delivery", "steer")
+            .put("resume", true)
+        val code = request("POST", "/api/session/$sessionID/synthetic", body.toString()).status
+        if (code !in 200..299) throw IllegalStateException("steer refused ($code)")
+    }
+
     fun sendInternalNote(
         sessionID: String,
         text: String,

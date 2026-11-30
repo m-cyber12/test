@@ -624,3 +624,53 @@ val ArrowUpGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         }
     }
 }
+
+/**
+ * The Incognito Chat mark (2026-11-30): a spy hat over a pair of glasses. Not in `material-icons-core`,
+ * so drawn here as filled paths on a 24-unit grid. It reads as "private" at 16-18 dp.
+ */
+val IncognitoGlyph: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    materialIcon(name = "OpenCode.Incognito") {
+        // Hat crown and brim.
+        materialPath {
+            moveTo(7.0f, 3.0f)
+            lineTo(17.0f, 3.0f)
+            lineTo(17.0f, 9.0f)
+            lineTo(7.0f, 9.0f)
+            close()
+        }
+        materialPath {
+            moveTo(3.0f, 9.0f)
+            lineTo(21.0f, 9.0f)
+            lineTo(21.0f, 11.0f)
+            lineTo(3.0f, 11.0f)
+            close()
+        }
+        // Left lens, bridge and right lens.
+        materialPath {
+            moveTo(4.0f, 12.5f)
+            lineTo(10.5f, 12.5f)
+            lineTo(10.5f, 15.0f)
+            quadTo(10.5f, 16.5f, 9.0f, 16.5f)
+            lineTo(5.5f, 16.5f)
+            quadTo(4.0f, 16.5f, 4.0f, 15.0f)
+            close()
+        }
+        materialPath {
+            moveTo(10.5f, 13.0f)
+            lineTo(13.5f, 13.0f)
+            lineTo(13.5f, 14.5f)
+            lineTo(10.5f, 14.5f)
+            close()
+        }
+        materialPath {
+            moveTo(20.0f, 12.5f)
+            lineTo(13.5f, 12.5f)
+            lineTo(13.5f, 15.0f)
+            quadTo(13.5f, 16.5f, 15.0f, 16.5f)
+            lineTo(18.5f, 16.5f)
+            quadTo(20.0f, 16.5f, 20.0f, 15.0f)
+            close()
+        }
+    }
+}
