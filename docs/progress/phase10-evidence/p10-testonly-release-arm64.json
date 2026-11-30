@@ -9,7 +9,7 @@
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(7031B)",
+        "dexopt/baseline.prof(7015B)",
         "dexopt/baseline.profm(325B)",
         "node26-v2.zip(40857227B)",
         "runtime-manifest.json(290642B)",
@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 121277066,
+    "compressed_bytes": 121271363,
     "entry_count": 314,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -50,7 +50,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 121333880,
+    "size_bytes": 121325688,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
@@ -66,7 +66,7 @@
       "res": 88,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 216893218
+    "uncompressed_bytes": 216887526
   },
   "findings": [],
   "kind": "apk",
@@ -108,7 +108,7 @@
     "label_raw": "0x7f0b000a",
     "minSdk": 29,
     "networkSecurityConfig": true,
-    "package": "io.github.NoxiferaDev.opencode",
+    "package": "<app>",
     "permissions": [
       "android.permission.FOREGROUND_SERVICE",
       "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
@@ -116,7 +116,7 @@
       "android.permission.MANAGE_EXTERNAL_STORAGE",
       "android.permission.POST_NOTIFICATIONS",
       "android.permission.RECORD_AUDIO",
-      "io.github.NoxiferaDev.opencode.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+      "<app>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     ],
     "platformBuildVersionCode": 36,
     "round_icon_declared": true,
