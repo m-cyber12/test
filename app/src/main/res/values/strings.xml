@@ -59,11 +59,11 @@
     <string name="projects_history_hint">Other folders that hold your projects. Tap one to switch to it.</string>
     <string name="projects_history_project_count">%1$d project(s)</string>
     <string name="projects_session_new">New session</string>
-    <string name="projects_sessions_empty">No conversations in this project yet.</string>
+    <string name="projects_sessions_empty">No chats in this project yet.</string>
     <string name="projects_session_rename">Rename session</string>
     <string name="projects_session_delete">Delete session</string>
-    <string name="projects_session_delete_title">Delete this conversation in %1$s?</string>
-    <string name="projects_session_delete_body">The conversation history is removed from the server; the project\'s files are untouched.</string>
+    <string name="projects_session_delete_title">Delete this chat in %1$s?</string>
+    <string name="projects_session_delete_body">The chat history is removed from the server; the project\'s files are untouched.</string>
     <string name="projects_session_delete_confirm">Delete</string>
 <string name="projects_title">Projects</string>
     <string name="projects_subtitle">A project is a folder the agent works in. Everything it reads and writes stays inside that folder on this device.</string>
@@ -96,7 +96,7 @@
     <string name="projects_rename_label">New name</string>
     <string name="projects_rename_save">Save name</string>
     <string name="projects_delete_title">Delete %1$s?</string>
-    <string name="projects_delete_body">This removes the project folder and its conversations on this device. It cannot be undone.</string>
+    <string name="projects_delete_body">This removes the project folder and its chats on this device. It cannot be undone.</string>
     <string name="projects_delete_confirm">Delete project</string>
 
     <!-- ============================================================ availability -->
@@ -117,7 +117,7 @@
     <string name="availability_server_unreachable_body">The agent is running but did not answer. Give it a moment and try again.</string>
     <string name="availability_server_auth_body">The agent refused this app. Restarting it from Settings usually fixes this.</string>
     <string name="availability_request_rejected_body">The detail below is the agent reporting why, in its own words.</string>
-    <string name="availability_provider_unreachable_body">The agent itself is fine: the model service or the network to it is not. Nothing was sent twice and your conversation is intact.</string>
+    <string name="availability_provider_unreachable_body">The agent itself is fine: the model service or the network to it is not. Nothing was sent twice and your chat is intact.</string>
     <string name="availability_provider_auth_body">The model service rejected the stored key. Add or replace it under Settings, Provider keys.</string>
     <string name="availability_provider_other_body">The model service reported an error for this turn. The agent is still running, so you can retry or reword.</string>
     <string name="availability_aborted_body">This turn was stopped. You can send again or retry the last turn.</string>
@@ -130,16 +130,16 @@
     <string name="availability_provider_not_set_up_body">Pick a model from a provider you have connected, or connect this provider under Settings, Providers.</string>
     <string name="availability_content_filtered">The model blocked this reply</string>
     <string name="availability_content_filtered_body">The provider\'s content filter refused the answer. Reword the request and send again.</string>
-    <string name="availability_context_too_long">The conversation is too long for this model</string>
-    <string name="availability_context_too_long_body">Start a new conversation, or let the agent shorten this one, then send again.</string>
+    <string name="availability_context_too_long">The chat is too long for this model</string>
+    <string name="availability_context_too_long_body">Start a new chat, or let the agent shorten this one, then send again.</string>
     <string name="availability_output_too_long">The reply ran out of room</string>
     <string name="availability_output_too_long_body">The model hit its output limit. Ask for a shorter answer, or ask it to continue.</string>
     <string name="availability_tool_failed">A tool step failed</string>
     <string name="availability_tool_failed_body">The agent ran a tool and it failed. The agent is still running and may try another way.</string>
     <string name="availability_permission_rejected">A step needed permission</string>
     <string name="availability_permission_rejected_body">The step was not allowed, so it did not run. Approve it next time, or ask the agent to take another route.</string>
-    <string name="availability_compaction_failed">Shortening the conversation failed</string>
-    <string name="availability_compaction_failed_body">Your messages are intact. Try again, or start a new conversation.</string>
+    <string name="availability_compaction_failed">Shortening the chat failed</string>
+    <string name="availability_compaction_failed_body">Your messages are intact. Try again, or start a new chat.</string>
     <string name="error_copy">Copy</string>
     <string name="error_copied">Copied</string>
     <string name="error_raw_label">Raw message from the agent</string>
@@ -147,17 +147,17 @@
     <string name="availability_provider_note">The agent is running; only the model call failed.</string>
 
     <!-- ============================================================ chat -->
-    <string name="chat_conversations">Conversations</string>
-    <string name="chat_new_conversation">New conversation</string>
+    <string name="chat_conversations">Chats</string>
+    <string name="chat_new_conversation">New chat</string>
     <string name="chat_open_settings">Settings and diagnostics</string>
     <string name="chat_open_menu">Menu</string>
     <!-- v9.19/v9.20 token saver: upstream /compact. The menu entry is the
          manual override; the heavy-turn case is handled automatically by the
          repository's token regulator, nothing for the user to operate. -->
-    <string name="chat_compact_session">Compact conversation</string>
+    <string name="chat_compact_session">Compact chat</string>
     <string name="chat_open_projects">Projects</string>
     <string name="chat_open_files">Project files</string>
-    <string name="chat_untitled">New conversation</string>
+    <string name="chat_untitled">New chat</string>
     <!-- v9.35: the empty-chat copy moved to EmptyChatCopy.kt - a daily
          headline from the owner's 30 messages plus the typewriter line. -->
     <string name="chat_composer_label">Message</string>
@@ -280,23 +280,23 @@
     <string name="ask_question_next">Next</string>
 
     <!-- ============================================================ sessions -->
-    <string name="sessions_title">Conversations</string>
-    <string name="sessions_subtitle">Every conversation belongs to the project you opened it in.</string>
-    <string name="sessions_empty_title">No conversations yet</string>
+    <string name="sessions_title">Chats</string>
+    <string name="sessions_subtitle">Every chat belongs to the project you opened it in.</string>
+    <string name="sessions_empty_title">No chats yet</string>
     <string name="sessions_empty_body">Start one from the chat screen, or send a first message and it is created for you.</string>
-    <string name="sessions_new">New conversation</string>
-    <string name="sessions_delete">Delete conversation %1$s</string>
-    <string name="sessions_rename">Rename conversation %1$s</string>
+    <string name="sessions_new">New chat</string>
+    <string name="sessions_delete">Delete chat %1$s</string>
+    <string name="sessions_rename">Rename chat %1$s</string>
     <string name="sessions_busy">Running</string>
     <string name="sessions_pending">Waiting for you</string>
-    <string name="sessions_untitled">Untitled conversation</string>
+    <string name="sessions_untitled">Untitled chat</string>
     <string name="sessions_updated">Updated %1$s</string>
     <string name="sessions_selected">Selected</string>
-    <string name="sessions_count">%1$d conversations</string>
-    <string name="sessions_rename_label">Conversation name</string>
+    <string name="sessions_count">%1$d chats</string>
+    <string name="sessions_rename_label">Chat name</string>
     <string name="sessions_rename_save">Save name</string>
     <string name="sessions_reverted">Reverted to %1$s</string>
-    <string name="sessions_undo_available">Undo is available for this conversation</string>
+    <string name="sessions_undo_available">Undo is available for this chat</string>
 
     <!-- ============================================================ settings -->
     <string name="settings_title">Settings</string>
@@ -432,7 +432,7 @@
     <string name="settings_theme_label">Theme</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_light">Light</string>
-    <string name="settings_theme_system">Match the system</string>
+    <string name="settings_theme_system">System default</string>
     <string name="settings_theme_dynamic">Material You colours</string>
 
     <string name="settings_section_memory">Agent memory</string>
@@ -447,15 +447,16 @@
     <string name="settings_nav_accessibility">Accessibility</string>
     <string name="settings_text_size_label">Text size</string>
     <string name="settings_text_size_default">Default</string>
+    <string name="settings_text_size_medium">Medium</string>
     <string name="settings_text_size_large">Large</string>
-    <string name="settings_text_size_largest">Largest</string>
     <string name="settings_text_size_hint">Makes the text in the app bigger. Buttons and layout keep their size.</string>
     <string name="chat_voice_label">Voice typing</string>
     <string name="chat_voice_unavailable">Voice typing is not available on this device.</string>
     <string name="chat_read_aloud">Read aloud</string>
+    <string name="chat_read_aloud_stop">Stop reading aloud</string>
     <string name="chat_read_aloud_unavailable">Read aloud needs a text-to-speech voice. Install one in Android settings, then try again.</string>
     <string name="chat_new_action">New</string>
-    <string name="new_menu_conversation">Conversation</string>
+    <string name="new_menu_conversation">Chat</string>
     <string name="new_menu_workflow">Workflow</string>
     <string name="session_workflow_marker">Workflow chat: %1$s</string>
     <string name="voice_starting">Starting...</string>
@@ -471,7 +472,7 @@
     <string name="voice_problem_busy">Speech recognition is busy. Try again in a moment.</string>
     <string name="voice_problem_audio">The microphone could not record. Check that no other app is using it.</string>
     <string name="voice_problem_generic">Voice input stopped. Try again.</string>
-    <string name="settings_memory_body">OpenCode reads these files into every conversation. They are plain text stored inside this app and only ever used on this device. Edit or delete them at any time.</string>
+    <string name="settings_memory_body">OpenCode reads these files into every chat. They are plain text stored inside this app and only ever used on this device. Edit or delete them at any time.</string>
     <string name="settings_memory_project">Project instructions</string>
     <string name="settings_memory_project_hint">Apply to this project only.</string>
     <string name="settings_memory_project_none">No project is open, so there is nothing to edit here.</string>
@@ -668,7 +669,7 @@
 
     <string name="changes_title">Diff</string>
     <string name="changes_empty_title">No file changes yet</string>
-    <string name="changes_empty_body">When the agent writes or edits files in this conversation, every stage shows up here with its diff.</string>
+    <string name="changes_empty_body">When the agent writes or edits files in this chat, every stage shows up here with its diff.</string>
     <string name="changes_turn_label">Stage %1$d</string>
     <string name="changes_turn_files">Files changed: %1$d</string>
     <string name="changes_additions">+%1$d</string>
@@ -677,7 +678,7 @@
 
     <string name="terminal_title">Terminal</string>
     <string name="terminal_empty_title">Nothing has run yet</string>
-    <string name="terminal_empty_body">Every shell command the agent runs in this conversation appears here, with its output and exit code.</string>
+    <string name="terminal_empty_body">Every shell command the agent runs in this chat appears here, with its output and exit code.</string>
     <string name="terminal_prompt_symbol">$</string>
     <string name="terminal_running">running</string>
     <string name="terminal_failed">failed</string>
@@ -705,8 +706,8 @@
     <string name="chat_camera_unavailable">No camera app answered the capture request.</string>
     <string name="chat_model_free_title">Free Models</string>
     <string name="chat_thinking_expand">Thinking level</string>
-    <string name="drawer_sessions_starting">Conversations appear as soon as the agent is up.</string>
-    <string name="drawer_sessions_loading">Loading your conversations\u2026</string>
+    <string name="drawer_sessions_starting">Chats appear as soon as the agent is up.</string>
+    <string name="drawer_sessions_loading">Loading your chats\u2026</string>
     <string name="sessions_actions">Actions for %1$s</string>
     <string name="sessions_action_delete">Delete</string>
     <string name="sessions_action_rename">Rename</string>
@@ -823,8 +824,8 @@
     <string name="workers_thinking_default">Default</string>
     <string name="workers_configure">Configure</string>
     <string name="workers_activity_title">Live activity</string>
-    <string name="workers_activity_body">Each subagent run appears here as it works. Nothing shown here is sent to the manager.</string>
-    <string name="workers_activity_empty">No subagent has run yet. When the manager hands work to a worker, it shows here.</string>
+    <string name="workers_activity_body">Each worker run appears here as it works. Nothing shown here is sent to the manager.</string>
+    <string name="workers_activity_empty">No worker has run yet. When the manager hands work to a worker, it shows here.</string>
     <string name="workers_activity_pending">Starting</string>
     <string name="workers_activity_running">Running</string>
     <string name="workers_activity_done">Done</string>

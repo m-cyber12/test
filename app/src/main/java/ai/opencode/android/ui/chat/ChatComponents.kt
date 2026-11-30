@@ -115,6 +115,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import android.widget.Toast
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.runtime.collectAsState
 
 /**
  * The pieces a conversation is made of: turns, tool calls, blocking asks.
@@ -458,7 +459,12 @@ fun MessageRow(
             val dislikeLabel = stringResource(R.string.chat_dislike_response)
             val clipboard = LocalClipboardManager.current
             val readLabel = stringResource(R.string.chat_read_aloud)
+            val stopLabel = stringResource(R.string.chat_read_aloud_stop)
             val readUnavailable = stringResource(R.string.chat_read_aloud_unavailable)
+            // 2026-11-30 (owner): this reply's button shows Play, and Pause while this reply is being read.
+            val speakKey = "reply-${message.id}"
+            val speakingKey by ai.opencode.android.ui.common.SpeechOut.speakingKey.collectAsState()
+            val speaking = speakingKey == speakKey
             val appContext = androidx.compose.ui.platform.LocalContext.current
             val responseText = remember(message.parts) {
                 message.parts.filter { it.type == "text" }.joinToString("\n") { it.text }
@@ -478,20 +484,23 @@ fun MessageRow(
                 // 2026-11-29 (owner, read-aloud): the reply is read by the system voice.
                 IconButton(
                     onClick = {
-                        ai.opencode.android.ui.common.SpeechOut.speak(appContext, responseText) {
-                            android.widget.Toast.makeText(appContext, readUnavailable, android.widget.Toast.LENGTH_LONG).show()
+                        if (speaking) {
+                            ai.opencode.android.ui.common.SpeechOut.stop()
+                        } else {
+                            ai.opencode.android.ui.common.SpeechOut.speak(appContext, speakKey, responseText) {
+                                android.widget.Toast.makeText(appContext, readUnavailable, android.widget.Toast.LENGTH_LONG).show()
+                            }
                         }
                     },
                     modifier = Modifier.size(40.dp).semantics {
                         testTag = TAG_MESSAGE_READ_ALOUD
-                        contentDescription = readLabel
+                        contentDescription = if (speaking) stopLabel else readLabel
                     },
                 ) {
-                    Icon(
-                        imageVector = ai.opencode.android.ui.common.SpeakerGlyph,
-                        contentDescription = null,
+                    ai.opencode.android.ui.common.PlayPauseMorph(
+                        playing = speaking,
                         tint = chat.muted,
-                        modifier = Modifier.size(19.dp).clearAndSetSemantics { },
+                        iconSize = 19.dp,
                     )
                 }
                 if (onRetry != null) {

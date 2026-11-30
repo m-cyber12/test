@@ -95,7 +95,7 @@ object EmptyChatCopy {
         "Rubber-duck the agent: explaining the bug often reveals the fix.",
         "Each project keeps its own chats - switch projects without losing work.",
         "Prefer boring technology; excitement belongs in the product.",
-        "Undo and redo work on whole turns - rewind a conversation like code.",
+        "Undo and redo work on whole turns - rewind a chat like code.",
         "Say the goal, not the steps - the agent is better at steps than you think.",
         "Measure before you optimize - the slow part is never where you think.",
         "Like or dislike a reply - it sharpens what you ask for next.",

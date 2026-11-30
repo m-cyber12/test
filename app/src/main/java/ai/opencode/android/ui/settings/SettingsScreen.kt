@@ -2908,25 +2908,25 @@ private fun AccessibilitySection(
         )
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemeButton(
+            ChoiceButton(
                 label = stringResource(R.string.settings_text_size_default),
                 selected = textSize == TextSizeChoice.DEFAULT,
                 onClick = { onTextSizeChange(TextSizeChoice.DEFAULT) },
                 tag = "text_size_default",
                 modifier = Modifier.weight(1f),
             )
-            ThemeButton(
+            ChoiceButton(
+                label = stringResource(R.string.settings_text_size_medium),
+                selected = textSize == TextSizeChoice.MEDIUM,
+                onClick = { onTextSizeChange(TextSizeChoice.MEDIUM) },
+                tag = "text_size_medium",
+                modifier = Modifier.weight(1f),
+            )
+            ChoiceButton(
                 label = stringResource(R.string.settings_text_size_large),
                 selected = textSize == TextSizeChoice.LARGE,
                 onClick = { onTextSizeChange(TextSizeChoice.LARGE) },
                 tag = "text_size_large",
-                modifier = Modifier.weight(1f),
-            )
-            ThemeButton(
-                label = stringResource(R.string.settings_text_size_largest),
-                selected = textSize == TextSizeChoice.LARGEST,
-                onClick = { onTextSizeChange(TextSizeChoice.LARGEST) },
-                tag = "text_size_largest",
                 modifier = Modifier.weight(1f),
             )
         }
@@ -2953,26 +2953,27 @@ private fun AppearanceSection(
             color = ChatTheme.chat.muted,
         )
         Spacer(Modifier.height(4.dp))
+        ChoiceButton(
+            label = stringResource(R.string.settings_theme_system),
+            selected = theme == ThemeChoice.SYSTEM,
+            onClick = { onThemeChange(ThemeChoice.SYSTEM) },
+            tag = "theme_system",
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemeButton(
+            ChoiceButton(
                 label = stringResource(R.string.settings_theme_dark),
                 selected = theme == ThemeChoice.DARK,
                 onClick = { onThemeChange(ThemeChoice.DARK) },
                 tag = "theme_dark",
                 modifier = Modifier.weight(1f),
             )
-            ThemeButton(
+            ChoiceButton(
                 label = stringResource(R.string.settings_theme_light),
                 selected = theme == ThemeChoice.LIGHT,
                 onClick = { onThemeChange(ThemeChoice.LIGHT) },
                 tag = "theme_light",
-                modifier = Modifier.weight(1f),
-            )
-            ThemeButton(
-                label = stringResource(R.string.settings_theme_system),
-                selected = theme == ThemeChoice.SYSTEM,
-                onClick = { onThemeChange(ThemeChoice.SYSTEM) },
-                tag = "theme_system",
                 modifier = Modifier.weight(1f),
             )
         }
@@ -3001,7 +3002,7 @@ private fun AppearanceSection(
 }
 
 @Composable
-private fun ThemeButton(
+private fun ChoiceButton(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -3013,7 +3014,7 @@ private fun ThemeButton(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, if (selected) ChatTheme.chat.attention else ChatTheme.chat.toolBorder),
         modifier = modifier
-            .height(46.dp)
+            .heightIn(min = 46.dp)
             .clickable(onClick = onClick)
             .semantics {
                 testTag = tag

@@ -136,13 +136,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalFocusManager
 
 /**
  * The conversation screen: the app's main surface.
@@ -1688,7 +1689,10 @@ private fun TranscriptPane(
 
     val unseen = if (pinned) 0 else (count - seenCount).coerceAtLeast(0)
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // 2026-11-30 (owner, text size): a fixed fraction clipped the empty state at the larger sizes.
+        // It is now a minimum, so the block grows with the text and is never cut off.
+        val emptyMinHeight = maxHeight * 0.68f
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -1710,7 +1714,7 @@ private fun TranscriptPane(
                 // navigates by the `chat_screen`/`composer_input` tags.
                 item(key = "empty") {
                     Box(
-                        modifier = Modifier.fillParentMaxHeight(0.68f).fillMaxWidth(),
+                        modifier = Modifier.heightIn(min = emptyMinHeight).fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
@@ -2313,7 +2317,15 @@ private fun Composer(
     val blockedHint = stringResource(R.string.availability_composer_blocked)
     val voiceLabel = stringResource(R.string.chat_voice_label)
     var focused by remember { mutableStateOf(false) }
-    val expanded = focused || draft.isNotEmpty()
+    // 2026-11-30 (owner): closing the keyboard returns the input to its pill, and the caret goes.
+    // The field keeps focus when the keyboard is dismissed with Back, so focus is cleared here
+    // whenever the keyboard is down. The shape follows focus alone, not the text.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(imeOpen) {
+        if (!imeOpen) focusManager.clearFocus()
+    }
+    val expanded = focused
     val voice = rememberVoiceRecorder(onText = { spoken ->
         val before = draft.trimEnd()
         onDraftChange(if (before.isEmpty()) spoken else "$before $spoken")
@@ -2508,8 +2520,13 @@ private fun ComposerField(
 }
 
 /**
- * The trailing circle. Its content changes with a short scale and fade: the mic becomes the arrow
- * as the first character is typed, and returns to the mic when the draft is emptied.
+ * The trailing control (2026-11-30, owner: the microphone becomes the arrow on the first character
+ * and returns to the microphone when the input is empty; Pause while a turn runs).
+ *
+ * One fixed box and one circle for all three states. Only the gold fill fades and the icon
+ * cross-fades, so the control never turns into a square or changes size on the way. The Send circle
+ * is small (24 dp, owner: significantly smaller), with the arrow kept at its proportion to it. The
+ * tap target is the larger 36 dp box, clipped to a circle, so the ripple stays round.
  */
 @Composable
 private fun ComposerTrailing(
@@ -2528,69 +2545,74 @@ private fun ComposerTrailing(
         else -> ComposerSlot.Voice
     }
     val haptic = LocalHapticFeedback.current
+    val gradient = goldAccentBrush()
     val pauseLabel = stringResource(R.string.task_action_pause)
     val sendLabel = stringResource(R.string.chat_send)
-    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-        AnimatedContent(
-            targetState = slot,
-            transitionSpec = {
-                (fadeIn(tween(170)) + scaleIn(tween(170), initialScale = 0.6f)) togetherWith
-                    (fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.6f))
-            },
-            label = "composerTrailing",
-        ) { current ->
-            when (current) {
-                ComposerSlot.Pause -> IconButton(
-                    onClick = {
+    val gold by animateFloatAsState(
+        targetValue = if (slot == ComposerSlot.Voice) 0f else 1f,
+        animationSpec = tween(durationMillis = 200),
+        label = "trailingGold",
+    )
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val muted = ChatTheme.chat.muted
+    val enabled = when (slot) {
+        ComposerSlot.Send -> sendEnabled
+        ComposerSlot.Voice -> voiceEnabled
+        ComposerSlot.Pause -> true
+    }
+    val tag = when (slot) {
+        ComposerSlot.Pause -> TAG_COMPOSER_STOP
+        ComposerSlot.Send -> TAG_COMPOSER_SEND
+        ComposerSlot.Voice -> TAG_COMPOSER_VOICE
+    }
+    val label = when (slot) {
+        ComposerSlot.Pause -> pauseLabel
+        ComposerSlot.Send -> sendLabel
+        ComposerSlot.Voice -> voiceLabel
+    }
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button) {
+                when (slot) {
+                    ComposerSlot.Pause -> {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onStop()
-                    },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(brush = goldAccentBrush(), shape = CircleShape)
-                        .semantics {
-                            testTag = TAG_COMPOSER_STOP
-                            contentDescription = pauseLabel
-                        },
-                ) {
-                    PauseMark(color = MaterialTheme.colorScheme.onPrimary, size = 14.dp)
-                }
-                ComposerSlot.Send -> IconButton(
-                    onClick = {
+                    }
+                    ComposerSlot.Send -> {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onSend()
-                    },
-                    enabled = sendEnabled,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .alpha(if (sendEnabled) 1f else 0.4f)
-                        .background(brush = goldAccentBrush(), shape = CircleShape)
-                        .semantics {
-                            testTag = TAG_COMPOSER_SEND
-                            contentDescription = sendLabel
-                        },
-                ) {
-                    Icon(
+                    }
+                    ComposerSlot.Voice -> onVoice()
+                }
+            }
+            .semantics {
+                testTag = tag
+                contentDescription = label
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(24.dp)
+                .alpha(if (enabled) 1f else 0.4f)
+                .drawBehind { drawCircle(brush = gradient, alpha = gold) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Crossfade(targetState = slot, animationSpec = tween(durationMillis = 180), label = "trailingIcon") { current ->
+                when (current) {
+                    ComposerSlot.Pause -> PauseMark(color = onPrimary, size = 12.dp)
+                    ComposerSlot.Send -> Icon(
                         imageVector = ArrowUpGlyph,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(18.dp).clearAndSetSemantics { },
+                        tint = onPrimary,
+                        modifier = Modifier.size(13.dp).clearAndSetSemantics { },
                     )
-                }
-                ComposerSlot.Voice -> IconButton(
-                    onClick = onVoice,
-                    enabled = voiceEnabled,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .semantics {
-                            testTag = TAG_COMPOSER_VOICE
-                            contentDescription = voiceLabel
-                        },
-                ) {
-                    Icon(
+                    ComposerSlot.Voice -> Icon(
                         imageVector = MicGlyph,
                         contentDescription = null,
-                        tint = ChatTheme.chat.muted,
+                        tint = muted,
                         modifier = Modifier.size(20.dp).clearAndSetSemantics { },
                     )
                 }

@@ -205,7 +205,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         mutableStateOf(uiPrefs.getBoolean("dynamic_color", false))
     }
     var textSizeName by remember {
-        mutableStateOf(uiPrefs.getString("text_size", TextSizeChoice.DEFAULT.name) ?: TextSizeChoice.DEFAULT.name)
+        mutableStateOf(
+            TextSizeChoice.restore(
+                current = uiPrefs.getString("text_size_v2", null),
+                legacy = uiPrefs.getString("text_size", null),
+            ).name,
+        )
     }
     val textSize = runCatching { TextSizeChoice.valueOf(textSizeName) }.getOrDefault(TextSizeChoice.DEFAULT)
     // v9.41 (owner item 20): the empty-chat subtitle belongs to the FIRST
@@ -2196,7 +2201,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     textSize = textSize,
                     onTextSizeChange = {
                         textSizeName = it.name
-                        uiPrefs.edit().putString("text_size", it.name).apply()
+                        uiPrefs.edit().putString("text_size_v2", it.name).apply()
                     },
                     workspacePath = storage.rootPath,
                     workspaceVisibleToFileManagers = storage.visibleToFileManagers,

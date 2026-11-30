@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +55,10 @@ import java.util.Locale
 import ai.opencode.android.R
 import ai.opencode.android.ui.theme.ChatTheme
 import ai.opencode.android.ui.theme.goldAccentBrush
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 
 const val TAG_VOICE_PANEL = "voice_panel"
 const val TAG_VOICE_CANCEL = "voice_cancel"
@@ -271,6 +274,10 @@ fun rememberVoiceRecorder(onText: (String) -> Unit): VoiceRecorder {
 /**
  * The in-app recording state that replaces the input row while the mic is listening: a level
  * indicator, the words as they arrive, and Cancel / Done. Errors show their own message and a retry.
+ *
+ * Sized to sit inside the capsule (2026-11-30, owner: the check button was too large and reached
+ * past the container). The row is a fixed 56 dp, the same height as the collapsed input, and both
+ * round buttons are 28 dp, centred vertically with the same margin on each side.
  */
 @Composable
 fun VoicePanel(recorder: VoiceRecorder, modifier: Modifier = Modifier) {
@@ -278,28 +285,35 @@ fun VoicePanel(recorder: VoiceRecorder, modifier: Modifier = Modifier) {
     val cancelLabel = stringResource(R.string.voice_cancel_label)
     val doneLabel = stringResource(R.string.voice_done_label)
     val retryLabel = stringResource(R.string.voice_retry)
+    val gradient = goldAccentBrush()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .height(56.dp)
+            .padding(start = 8.dp, end = 12.dp)
             .semantics { testTag = TAG_VOICE_PANEL },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            onClick = { recorder.cancel() },
-            modifier = Modifier.size(36.dp).semantics {
-                testTag = TAG_VOICE_CANCEL
-                contentDescription = cancelLabel
-            },
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button) { recorder.cancel() }
+                .semantics {
+                    testTag = TAG_VOICE_CANCEL
+                    contentDescription = cancelLabel
+                },
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = null,
                 tint = chat.muted,
-                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                modifier = Modifier.size(16.dp).clearAndSetSemantics { },
             )
         }
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (recorder.phase == VoicePhase.Listening) {
                     LevelDot(level = recorder.level)
@@ -308,6 +322,8 @@ fun VoicePanel(recorder: VoiceRecorder, modifier: Modifier = Modifier) {
                 Text(
                     text = voiceStatus(recorder),
                     style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = if (recorder.phase == VoicePhase.Error) {
                         MaterialTheme.colorScheme.error
                     } else {
@@ -318,29 +334,32 @@ fun VoicePanel(recorder: VoiceRecorder, modifier: Modifier = Modifier) {
             if (recorder.partial.isNotBlank()) {
                 Text(
                     text = recorder.partial,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = chat.muted,
-                    maxLines = 3,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        Spacer(Modifier.width(8.dp))
         when (recorder.phase) {
-            VoicePhase.Listening -> IconButton(
-                onClick = { recorder.finish() },
+            VoicePhase.Listening -> Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .background(brush = goldAccentBrush(), shape = CircleShape)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(brush = gradient, shape = CircleShape)
+                    .clickable(role = Role.Button) { recorder.finish() }
                     .semantics {
                         testTag = TAG_VOICE_DONE
                         contentDescription = doneLabel
                     },
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                    modifier = Modifier.size(16.dp).clearAndSetSemantics { },
                 )
             }
             VoicePhase.Error -> TextButton(

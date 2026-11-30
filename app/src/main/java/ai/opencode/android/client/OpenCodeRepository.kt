@@ -2174,7 +2174,7 @@ class OpenCodeRepository(
             runCatching { api.summarizeSession(sid, model.providerID, model.modelID, auto = true) }
                 .onSuccess {
                     _state.value = _state.value.copy(
-                        notice = "that turn re-sent ~${kTokens}k tokens - compacting the conversation automatically so the next ones stay cheap",
+                        notice = "that turn re-sent ~${kTokens}k tokens - compacting the chat automatically so the next ones stay cheap",
                     )
                 }
                 .onFailure { fail("auto-compact", it) }
