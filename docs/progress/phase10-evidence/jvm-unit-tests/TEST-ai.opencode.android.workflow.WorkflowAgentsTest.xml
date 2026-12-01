@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.workflow.WorkflowAgentsTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-01T13:10:07" hostname="runnervm0j63q" time="0.003">
+<testsuite name="ai.opencode.android.workflow.WorkflowAgentsTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-01T15:27:54" hostname="ip-10-0-138-92" time="0.005">
   <properties/>
-  <testcase name="stripBlocksHidesTheRulesAndAProposalFromTheChat" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.001"/>
+  <testcase name="stripBlocksHidesTheRulesAndAProposalFromTheChat" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
   <testcase name="mergeKeepsHandWrittenAgentsAndDropsOldWorkersAndTheOldManager" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
   <testcase name="handWrittenAgentsAreNeverShownAsWorkers" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
   <testcase name="theConfigReadsBackTheSameWorkers" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
-  <testcase name="idsAreSlugsWithThePrefix" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.001"/>
+  <testcase name="idsAreSlugsWithThePrefix" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
   <testcase name="withRulesPutsOneRulesBlockInFrontAndKeepsTheText" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
   <testcase name="additionsHaveOneSubagentPerWorkerAndNoManager" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
-  <testcase name="aGoodWorkerHasNoProblems" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
-  <testcase name="badWorkersAreRefused" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
+  <testcase name="aGoodWorkerHasNoProblems" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.001"/>
+  <testcase name="badWorkersAreRefused" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.002"/>
   <testcase name="proposedWorkersAreReadFromTheLastBlockAndBadEntriesSkipped" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
-  <testcase name="aModelWrittenAsAnObjectIsStillRead" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.001"/>
-  <testcase name="theRulesNameEveryWorkerRunInParallelAndShowTheProposalBlock" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
+  <testcase name="aModelWrittenAsAnObjectIsStillRead" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
+  <testcase name="theRulesNameEveryWorkerRunInParallelAndShowTheProposalBlock" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

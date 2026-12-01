@@ -9,7 +9,7 @@
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(7014B)",
+        "dexopt/baseline.prof(7010B)",
         "dexopt/baseline.profm(325B)",
         "node26-v2.zip(40857227B)",
         "runtime-manifest.json(290642B)",
@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 121406838,
+    "compressed_bytes": 121431112,
     "entry_count": 314,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -50,7 +50,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 121460856,
+    "size_bytes": 121485432,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
@@ -66,7 +66,7 @@
       "res": 88,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 217022957
+    "uncompressed_bytes": 217047389
   },
   "findings": [],
   "kind": "apk",
@@ -86,7 +86,7 @@
       "appComponentFactory": "androidx.core.app.CoreComponentFactory",
       "extractNativeLibs": "true",
       "icon": 2131296256,
-      "label": 2131427338,
+      "label": 2131427342,
       "networkSecurityConfig": 2131623937,
       "roundIcon": 2131296257,
       "supportsRtl": "true",
@@ -105,7 +105,7 @@
     "extractNativeLibs": "true",
     "icon_declared": true,
     "label_is_resource": true,
-    "label_raw": "0x7f0b000a",
+    "label_raw": "0x7f0b000e",
     "minSdk": 29,
     "networkSecurityConfig": true,
     "package": "<app>",
