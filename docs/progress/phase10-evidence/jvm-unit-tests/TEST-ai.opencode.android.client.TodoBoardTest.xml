@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.TodoBoardTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-01T04:19:55" hostname="runnervm0j63q" time="0.007">
+<testsuite name="ai.opencode.android.client.TodoBoardTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-01T05:09:31" hostname="ip-10-0-136-144" time="0.005">
   <properties/>
   <testcase name="theListCarriesNormalisedStatuses" classname="ai.opencode.android.client.TodoBoardTest" time="0.001"/>
   <testcase name="otherToolsAreIgnored" classname="ai.opencode.android.client.TodoBoardTest" time="0.001"/>
-  <testcase name="aRejectedCallIsSkippedSoTheLastAppliedListStays" classname="ai.opencode.android.client.TodoBoardTest" time="0.001"/>
+  <testcase name="aRejectedCallIsSkippedSoTheLastAppliedListStays" classname="ai.opencode.android.client.TodoBoardTest" time="0.0"/>
   <testcase name="noAppliedListMeansNoList" classname="ai.opencode.android.client.TodoBoardTest" time="0.0"/>
-  <testcase name="theNewestAppliedListWins" classname="ai.opencode.android.client.TodoBoardTest" time="0.0"/>
-  <testcase name="commonSpellingsOfAStatusReadAsTheSameStatus" classname="ai.opencode.android.client.TodoBoardTest" time="0.001"/>
+  <testcase name="theNewestAppliedListWins" classname="ai.opencode.android.client.TodoBoardTest" time="0.001"/>
+  <testcase name="commonSpellingsOfAStatusReadAsTheSameStatus" classname="ai.opencode.android.client.TodoBoardTest" time="0.0"/>
   <testcase name="aFailedSecondCallThroughTheTranscriptKeepsTheFirstList" classname="ai.opencode.android.client.TodoBoardTest" time="0.001"/>
   <testcase name="aSecondTodowriteCallSupersedesTheFirstThroughTheTranscript" classname="ai.opencode.android.client.TodoBoardTest" time="0.001"/>
   <testcase name="aHalfStreamedCallDoesNotBlankTheList" classname="ai.opencode.android.client.TodoBoardTest" time="0.0"/>
