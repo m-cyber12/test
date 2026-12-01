@@ -12,7 +12,7 @@ ship a voice and does not call a voice service. Consequently:
   speech service; Samsung and other vendors may ship their own. Extra voices are installed in Android's
   text-to-speech settings. The Voice Options page lists exactly what the phone reports.
 - **Offline voices first.** A voice that needs a network connection is listed after the offline ones. A network voice
-  sends the reply text to its provider; the Voice Options page does not hide that.
+  sends the reply text to its provider. When the listed voices include one, the Voice Options page says so under the voice squares.
 
 ## Privacy note (open)
 

@@ -70,6 +70,7 @@ import ai.opencode.android.ui.theme.ChatTheme
 const val TAG_VOICE_SQUARE_PREFIX = "voice_square_"
 const val TAG_VOICE_LANGUAGE_TOGGLE = "voice_language_toggle"
 const val TAG_VOICE_SPEED = "voice_speed"
+const val TAG_VOICE_NETWORK_NOTICE = "voice_network_notice"
 const val TAG_VOICE_TYPING_TOGGLE = "voice_typing_toggle"
 
 /**
@@ -188,6 +189,15 @@ fun VoiceOptionsSection() {
                 style = MaterialTheme.typography.bodySmall,
                 color = ChatTheme.chat.muted,
             )
+            if (voices.any { it.isNetworkConnectionRequired }) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.voice_network_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ChatTheme.chat.muted,
+                    modifier = Modifier.semantics { testTag = TAG_VOICE_NETWORK_NOTICE },
+                )
+            }
         }
 
         Spacer(Modifier.height(16.dp))
