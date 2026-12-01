@@ -206,7 +206,7 @@ note "=== [3/6] Git $GIT_PIN per ABI (Android/Bionic, NO_PERL recipe) ==="
 # stay inside the app policy and no external shell/package is required at run
 # time. Local Git operations remain fully enabled; network/curl helpers remain
 # disabled exactly as in the Phase 3 recipe.
-curl -fsSL --retry 3 --max-time 180 -o "$WORK/zlib.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 180 -o "$WORK/zlib.tgz" \
   "https://github.com/madler/zlib/archive/refs/tags/${ZLIB_PIN}.tar.gz"
 rm -rf "$WORK/zlib-src" && mkdir -p "$WORK/zlib-src"
 tar xzf "$WORK/zlib.tgz" -C "$WORK/zlib-src" --strip-components=1
@@ -217,11 +217,11 @@ note "git source: $(cat "$ENGINE/git.upstream.commit.txt")"
 
 # v9.28: TLS + http sources for git's remote-https helper (release tarballs,
 # self-contained - the mbedTLS git tree needs submodules, its tarball does not).
-curl -fsSL --retry 3 --max-time 180 -o "$WORK/mbedtls.tar.bz2" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 180 -o "$WORK/mbedtls.tar.bz2" \
   "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${MBEDTLS_PIN}/mbedtls-${MBEDTLS_PIN}.tar.bz2"
 rm -rf "$WORK/mbedtls-src" && mkdir -p "$WORK/mbedtls-src"
 tar xjf "$WORK/mbedtls.tar.bz2" -C "$WORK/mbedtls-src" --strip-components=1
-curl -fsSL --retry 3 --max-time 180 -o "$WORK/curl.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 180 -o "$WORK/curl.tgz" \
   "https://github.com/curl/curl/releases/download/curl-${CURL_PIN//./_}/curl-${CURL_PIN}.tar.gz"
 rm -rf "$WORK/curl-src" && mkdir -p "$WORK/curl-src"
 tar xzf "$WORK/curl.tgz" -C "$WORK/curl-src" --strip-components=1
@@ -234,11 +234,11 @@ tar xzf "$WORK/curl.tgz" -C "$WORK/curl-src" --strip-components=1
 # Pointing jq at a prefix we built ourselves makes the answer independent of
 # that, and keeps regex support (test/match/sub) instead of shipping a jq
 # that errors on the regex functions.
-curl -fsSL --retry 3 --max-time 180 -o "$WORK/jq.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 180 -o "$WORK/jq.tgz" \
   "https://github.com/jqlang/jq/releases/download/jq-${JQ_PIN}/jq-${JQ_PIN}.tar.gz"
 rm -rf "$WORK/jq-src" && mkdir -p "$WORK/jq-src"
 tar xzf "$WORK/jq.tgz" -C "$WORK/jq-src" --strip-components=1
-curl -fsSL --retry 3 --max-time 180 -o "$WORK/oniguruma.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 180 -o "$WORK/oniguruma.tgz" \
   "https://github.com/kkos/oniguruma/releases/download/v${ONIGURUMA_PIN}/onig-${ONIGURUMA_PIN}.tar.gz"
 rm -rf "$WORK/oniguruma-src" && mkdir -p "$WORK/oniguruma-src"
 tar xzf "$WORK/oniguruma.tgz" -C "$WORK/oniguruma-src" --strip-components=1
@@ -246,7 +246,7 @@ tar xzf "$WORK/oniguruma.tgz" -C "$WORK/oniguruma-src" --strip-components=1
 # v9.42 step 1: CPython. The repo tarball, not a release asset: cpython
 # commits its generated `configure`, so no autotools are needed on the host,
 # and the same URL is verifiable outside CI.
-curl -fsSL --retry 3 --max-time 300 -o "$WORK/cpython.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 300 -o "$WORK/cpython.tgz" \
   "https://codeload.github.com/python/cpython/tar.gz/refs/tags/v${PYTHON_PIN}"
 rm -rf "$WORK/cpython-src" && mkdir -p "$WORK/cpython-src"
 tar xzf "$WORK/cpython.tgz" -C "$WORK/cpython-src" --strip-components=1
@@ -255,9 +255,9 @@ tar xzf "$WORK/cpython.tgz" -C "$WORK/cpython-src" --strip-components=1
 # GitHub release-asset hosts are not reachable in the reproducible build
 # environment, while tag/commit archives are. The Node archive is kept packed
 # and extracted fresh per ABI so two V8 output trees do not exhaust runner disk.
-curl -fsSL --retry 3 --max-time 600 -o "$WORK/node.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 600 -o "$WORK/node.tgz" \
   "https://codeload.github.com/nodejs/node/tar.gz/refs/tags/v${NODE_PIN}"
-curl -fsSL --retry 3 --max-time 300 -o "$WORK/termux-node-patches.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 300 -o "$WORK/termux-node-patches.tgz" \
   "https://codeload.github.com/termux/termux-packages/tar.gz/${NODE_TERMUX_PATCH_PIN}"
 rm -rf "$WORK/termux-node-patches" && mkdir -p "$WORK/termux-node-patches"
 tar xzf "$WORK/termux-node-patches.tgz" -C "$WORK/termux-node-patches" \
@@ -268,11 +268,11 @@ tar xzf "$WORK/termux-node-patches.tgz" -C "$WORK/termux-node-patches" \
 
 # OpenSSH's portable source and the crypto library its complete algorithm set
 # needs. Both archives come from pinned GitHub tags (not mutable package repos).
-curl -fsSL --retry 3 --max-time 300 -o "$WORK/openssl.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 300 -o "$WORK/openssl.tgz" \
   "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/openssl-${OPENSSL_PIN}"
 rm -rf "$WORK/openssl-src" && mkdir -p "$WORK/openssl-src"
 tar xzf "$WORK/openssl.tgz" -C "$WORK/openssl-src" --strip-components=1
-curl -fsSL --retry 3 --max-time 300 -o "$WORK/openssh.tgz" \
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 300 -o "$WORK/openssh.tgz" \
   "https://codeload.github.com/openssh/openssh-portable/tar.gz/refs/tags/${OPENSSH_TAG}"
 rm -rf "$WORK/openssh-src" && mkdir -p "$WORK/openssh-src"
 tar xzf "$WORK/openssh.tgz" -C "$WORK/openssh-src" --strip-components=1
