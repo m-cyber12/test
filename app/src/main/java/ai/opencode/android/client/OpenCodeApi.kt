@@ -176,12 +176,6 @@ class OpenCodeApi(
     }
 
     /**
-     * POST /api/session/:id/synthetic (2026-11-29, owner): an internal note for the model only.
-     * It is not a user message: the server stores it as a synthetic item, and the app's message
-     * mapping and event translation skip that type, so it never appears in the chat or the composer.
-     * `steer` puts it into a running turn; `resume` lets the manager continue when the turn is idle.
-     */
-    /**
      * Live steering (2026-11-30, owner): an instruction sent while the agent works. The server admits it as a
      * `steer` item, which the running turn takes at its next step boundary. Nothing is stopped or restarted.
      * `resume` stays on, so an idle session still starts.
@@ -199,6 +193,12 @@ class OpenCodeApi(
         if (code !in 200..299) throw IllegalStateException("steer refused ($code)")
     }
 
+    /**
+     * POST /api/session/:id/synthetic (2026-11-29, owner): an internal note for the model only.
+     * It is not a user message: the server stores it as a synthetic item, and the app's message
+     * mapping and event translation skip that type, so it never appears in the chat or the composer.
+     * `steer` puts it into a running turn; `resume` lets the manager continue when the turn is idle.
+     */
     fun sendInternalNote(
         sessionID: String,
         text: String,
