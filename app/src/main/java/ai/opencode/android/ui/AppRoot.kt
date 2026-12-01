@@ -2592,7 +2592,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // v9.42 (owner): the queued message rides the
                     // conversation itself - the user sees their own words the
                     // instant they send, whether or not the agent is up yet.
-                    pendingMessage = uiState.unacceptedPrompt.takeIf { uiState.awaitingAccept },
+                    pendingMessage = uiState.unacceptedPrompt.takeIf { uiState.awaitingAccept }
+                        ?: uiState.pendingSteer.takeIf { it.isNotBlank() },
                     // v9.41 (owner item 20): the "Say what should exist…" line
                     // belongs to the install's first launch; afterwards it
                     // returns only on one day in thirteen.

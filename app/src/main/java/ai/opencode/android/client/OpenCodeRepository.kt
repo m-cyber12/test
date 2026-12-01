@@ -137,6 +137,8 @@ class OpenCodeRepository(
          * they appear only once the prompt has really reached the agent (2026-12-01, owner).
          */
         val agentRunning: Boolean = false,
+        /** Steering notes the agent has not read yet: they wait in the input and join the chat when read. */
+        val pendingSteer: String = "",
         /** Raw upstream text of the last failed call, verbatim. */
         val error: String = "",
         /** What kind of "not working" that is; the UI maps it onto copy. */
@@ -1120,6 +1122,7 @@ class OpenCodeRepository(
         synchronized(promptLock) { if (_state.value.awaitingAccept && sendingSeq == promptSeq) stopAfterSend = true }
         takeBackUndeliveredSteers()
         val st = _state.value
+        val stoppedSid = st.selectedSession
         val sids = (
             st.transcript.busySessions() +
                 st.sessionStatus.filterValues { it.busy }.keys +
@@ -1142,6 +1145,9 @@ class OpenCodeRepository(
                 transcript.markIdle(sid)
                 _state.update { cur -> cur.copy(sessionStatus = cur.sessionStatus - sid) }
             }
+            // 2026-12-01 (owner): a turn stopped before the model received or produced anything is not kept in the chat.
+            // Its prompt goes back into the input, and the turn is reverted the way Undo reverts it.
+            if (stoppedSid.isNotEmpty() && untouchedTurn(stoppedSid)) revertUntouchedTurn(stoppedSid)
             stopTodoPoll()
             setBusy(_state.value.transcript.busySessions().isNotEmpty())
             publishTranscript("stopped")
@@ -2200,6 +2206,47 @@ class OpenCodeRepository(
         _state.value = _state.value.copy(draft = userText(m), attachments = userFiles(m))
     }
 
+    /**
+     * True when nothing reached the model in the newest turn: no text, reasoning or tool output, and no tokens.
+     * A turn that began with a steering note is never restored, because the note was already part of a running turn.
+     */
+    private fun untouchedTurn(sessionID: String): Boolean {
+        val all = transcript.snapshot().session(sessionID)?.messages ?: return false
+        val lastUser = all.lastOrNull { it.role == "user" } ?: return false
+        if (lastUser.id.startsWith("steer-")) return false
+        val after = all.dropWhile { it.id != lastUser.id }.drop(1)
+        return after.all { m ->
+            m.role != "assistant" ||
+                (m.tokensInput == 0L && m.tokensOutput == 0L && m.parts.none { p ->
+                    p.text.isNotBlank() || p.tool.isNotBlank() || p.url.isNotEmpty()
+                })
+        }
+    }
+
+    /**
+     * Reverts the untouched turn (as Undo does) and puts its prompt back into the input. The text joins whatever
+     * the user has already typed, so nothing is overwritten.
+     */
+    private suspend fun revertUntouchedTurn(sessionID: String) {
+        val target = lastUserBeforeRevert(sessionID) ?: return
+        val text = userText(target)
+        val files = userFiles(target)
+        abortUnlessIdle(sessionID)
+        runCatching { api.revert(sessionID, target.id) }.onFailure { fail("revert", it); return }
+        _state.update { st ->
+            st.copy(
+                draft = when {
+                    text.isBlank() -> st.draft
+                    st.draft.isBlank() -> text
+                    else -> text + "\n" + st.draft
+                },
+                attachments = files + st.attachments,
+            )
+        }
+        refreshSessionList(sessionID)
+        publishTranscript("stopped before the model: prompt restored")
+    }
+
     private fun titleFor(text: String, files: List<OpenCodeApi.Attachment>): String? = when {
         text.isNotBlank() -> text.take(40)
         files.isNotEmpty() -> files.first().filename.take(40)
@@ -2354,6 +2401,7 @@ class OpenCodeRepository(
                 transcript = snap,
                 busy = serverBusy || optimisticBusy,
                 agentRunning = serverBusy,
+                pendingSteer = transcript.pendingSteerText(st.selectedSession),
                 streamStatus = status,
             )
         }

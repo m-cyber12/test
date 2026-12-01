@@ -112,8 +112,6 @@ class Transcript {
          * compaction, or the regulator would chase its own tail.
          */
         val summary: Boolean = false,
-        /** A live steering note the server has delivered to the running agent (2026-11-30, owner). */
-        val reached: Boolean = false,
     )
 
     data class Prompt(
@@ -729,46 +727,53 @@ class Transcript {
         dirty = true
     }
 
-    /** A live steering note (2026-11-30): kept through reloads, because the server does not list it. */
+    /**
+     * A live steering note the agent has not read yet (2026-12-01, owner). It is held here and not in the chat: the
+     * input shows it while it waits, and it joins the chat only once the agent takes it.
+     */
+    private class PendingSteer(val sessionID: String, val id: String, val text: String, val createdMs: Long)
+    private val pendingSteers = LinkedHashMap<String, PendingSteer>()
+
+    /** A steering note the app has just sent (2026-11-30). Its id is `steer-` plus the inbox id. */
     fun addSteer(sessionID: String, id: String, text: String, createdMs: Long) {
-        addLocalPrompt(sessionID, id, text, createdMs)
-        steers.getOrPut(sessionID) { mutableListOf() }.add(id)
+        pendingSteers[id] = PendingSteer(sessionID, id, text, createdMs)
     }
 
     /**
-     * The server delivered a steering note to the running agent (2026-11-30, owner). The note's id is
-     * `steer-` plus the inbox id the app sent, so the event names it exactly. Other inbox events are ignored.
+     * The server took a steering note into the running agent (2026-11-30, owner). The note's id is `steer-` plus the
+     * inbox id the app sent, so the event names it exactly. Other inbox events are ignored.
      */
     private fun onInboxDelivered(props: JSONObject) {
         markSteerDelivered(props.optString("inboxID"))
     }
 
     /**
-     * Marks the steering note for inbox item [inbox] as reached. True when that changed something, so a caller
-     * can publish. Used by the live event and by the inbox read-back, which can see a delivery the stream missed.
+     * The agent took the steering note for inbox item [inbox]: it joins the chat now, after what the agent has
+     * produced so far. True when that changed something, so a caller can publish. Used by the live event and by
+     * the inbox read-back, which can see a delivery the stream missed.
      */
     fun markSteerDelivered(inbox: String): Boolean {
         if (inbox.isEmpty()) return false
-        val noteID = "steer-$inbox"
-        val note = messages[noteID] ?: return false
-        if (note.reached) return false
-        messages[noteID] = note.copy(reached = true)
-        dirty = true
+        val note = pendingSteers.remove("steer-$inbox") ?: return false
+        addLocalPrompt(note.sessionID, note.id, note.text, note.createdMs)
+        steers.getOrPut(note.sessionID) { mutableListOf() }.add(note.id)
         return true
     }
 
-    /** The text of one steering note, by its message id (`steer-` plus the inbox id). */
-    fun steerText(id: String): String = messages[id]?.let { userTextOf(it) }.orEmpty()
+    /** The texts of the steering notes of [sessionID] still waiting, one per line. */
+    fun pendingSteerText(sessionID: String): String =
+        pendingSteers.values.filter { it.sessionID == sessionID }.joinToString("\n") { it.text }
+
+    /** The text of one waiting steering note, by its message id (`steer-` plus the inbox id). */
+    fun steerText(id: String): String = pendingSteers[id]?.text.orEmpty()
 
     /** The steering notes of [sessionID] the agent has not taken yet, as inbox ids (without the `steer-` prefix). */
     fun unreachedSteers(sessionID: String): List<String> =
-        (steers[sessionID].orEmpty()).mapNotNull { id ->
-            val m = messages[id] ?: return@mapNotNull null
-            if (m.reached) null else id.removePrefix("steer-")
-        }
+        pendingSteers.values.filter { it.sessionID == sessionID }.map { it.id.removePrefix("steer-") }
 
-    /** Takes a steering note out again: it was not delivered, and its text goes back to the composer. */
+    /** Takes a steering note back: it was not taken, and its text goes back to the composer. */
     fun removeSteer(sessionID: String, id: String) {
+        pendingSteers.remove(id)
         steers[sessionID]?.remove(id)
         messages.remove(id)
         order[sessionID]?.remove(id)
@@ -777,6 +782,7 @@ class Transcript {
 
     /** Drops everything held for one session. An Incognito Chat ends this way. */
     fun forget(sessionID: String) {
+        pendingSteers.values.removeAll { it.sessionID == sessionID }
         order.remove(sessionID)?.forEach { messages.remove(it) }
         steers.remove(sessionID)
         sessionOrder.remove(sessionID)

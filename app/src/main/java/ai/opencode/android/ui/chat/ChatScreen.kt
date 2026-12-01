@@ -1680,12 +1680,8 @@ private fun TranscriptPane(
                     }
                 }
             }
-            // 2026-12-01 (owner): until a steering note has reached the agent, the agent's reply to it has no
-            // header and no dots. The first note still waiting marks where that starts.
-            val firstUnreached = messages.indexOfFirst { it.id.startsWith(STEER_PREFIX) && !it.reached }
             itemsIndexed(items = messages, key = { _, m -> m.id }, contentType = { _, m -> m.role }) { index, message ->
                 val isLast = message.id == messages.lastOrNull()?.id
-                val heldForSteer = message.role != "user" && firstUnreached >= 0 && index > firstUnreached
                 // v8 beauty pass: consecutive assistant messages from the same
                 // model read as ONE turn - the model name appears once above the
                 // group and the token/cost footer once below it (summed over the
@@ -1744,7 +1740,7 @@ private fun TranscriptPane(
                     MessageRow(
                         message = message,
                         now = now,
-                        streaming = busy && isLast && !heldForSteer,
+                        streaming = busy && isLast,
                         onRetry = if (isLast && message.role != "user") onRetry else null,
                         onUndo = if (isLast && message.role != "user") onUndo else null,
                         // v9.4 (owner's bug 3): Copy/Like/Dislike live under EVERY
@@ -1759,7 +1755,7 @@ private fun TranscriptPane(
                         showActions = assistant && footerShown && !failedTurn &&
                             (next == null || next.role == "user") &&
                             message.completed && !(busy && isLast),
-                        showHeader = headerShown && !failedTurn && !heldForSteer,
+                        showHeader = headerShown && !failedTurn,
                         showFooter = footerShown && !failedTurn,
                         groupTokensIn = tokensIn,
                         groupTokensOut = tokensOut,
@@ -1767,20 +1763,6 @@ private fun TranscriptPane(
                         groupElapsedMs = elapsedMs,
                         modifier = Modifier.widthIn(max = 760.dp),
                     )
-                }
-                // 2026-11-30 (owner): say plainly whether the instruction has reached the agent.
-                if (message.id.startsWith(STEER_PREFIX)) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        Text(
-                            text = stringResource(
-                                if (message.reached) R.string.chat_steer_reached else R.string.chat_steer_waiting,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ChatTheme.chat.muted,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.widthIn(max = 760.dp).padding(horizontal = 16.dp),
-                        )
-                    }
                 }
                 orphanError?.takeIf { failureUnderPrompt }?.let { err ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -2371,6 +2353,7 @@ private fun Composer(
                                 enabled = canSend,
                                 onFocusChange = { focused = it },
                                 showPlaceholder = pending.isBlank(),
+                                busy = busy,
                             )
                         },
                         trailing = {
@@ -2397,9 +2380,6 @@ private fun Composer(
 private object ImeHeight {
     @Volatile var fullPx: Int = 0
 }
-
-/** Id prefix of a live steering note in the transcript (2026-11-30). */
-internal const val STEER_PREFIX = "steer-"
 
 /** What the trailing circle shows (2026-11-30, owner: mic when empty, arrow when typing, Pause while busy). */
 private enum class ComposerSlot { Voice, Send, Pause }
@@ -2501,8 +2481,13 @@ private fun ComposerField(
     enabled: Boolean,
     onFocusChange: (Boolean) -> Unit,
     showPlaceholder: Boolean = true,
+    busy: Boolean = false,
 ) {
-    val placeholder = stringResource(R.string.chat_composer_placeholder)
+    // 2026-12-01 (owner): while the agent runs and the field is empty, the placeholder says a message can be sent
+    // without stopping it.
+    val placeholder = stringResource(
+        if (busy) R.string.chat_composer_placeholder_running else R.string.chat_composer_placeholder,
+    )
     val label = stringResource(R.string.chat_composer_label)
     val muted = ChatTheme.chat.muted
     BasicTextField(

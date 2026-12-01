@@ -506,8 +506,7 @@
     <string name="new_menu_workflow">Workflow</string>
     <string name="new_menu_incognito">Incognito Chat</string>
     <string name="incognito_notice">Temporary chat. It is not saved to your chat history and is deleted when you leave it.</string>
-    <string name="chat_steer_waiting">Sent. Waiting for the agent to read it.</string>
-    <string name="chat_steer_reached">Reached the agent.</string>
+    <string name="chat_composer_placeholder_running">Sub-message without stopping</string>
     <string name="session_workflow_marker">Workflow chat: %1$s</string>
     <string name="voice_starting">Starting...</string>
     <string name="voice_listening">Listening...</string>
