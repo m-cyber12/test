@@ -889,4 +889,6 @@
     <string name="workers_task_working">Working</string>
     <string name="workers_task_done">Finished</string>
     <string name="workers_task_failed">Stopped with an error</string>
+    <!-- 2026-12-01 (owner): Workflow Mode's heading; %1$s is the workflow's name. -->
+    <string name="chat_empty_workflow_headline">How can I help you with %1$s?</string>
 </resources>

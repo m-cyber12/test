@@ -55,6 +55,46 @@ object EmptyChatCopy {
         "Today is a good day to build.",
     )
 
+    /** 2026-12-01 (owner): Chat Mode's heading - a creative question, new each day. */
+    val CHAT_QUESTIONS: List<String> = listOf(
+        "What do you want to ask today?",
+        "What's on your mind today?",
+        "What would you like to know?",
+        "What shall we explore today?",
+        "What question is keeping you curious?",
+        "What can I help you figure out?",
+        "What are you wondering about today?",
+        "Where should we start today?",
+        "What idea would you like to talk through?",
+        "What's the question of the day?",
+        "What do you want to learn today?",
+        "What puzzle can we untangle together?",
+        "What would you like to find out?",
+        "What's something you've been curious about?",
+        "What topic should we dig into?",
+        "What can I explain for you today?",
+        "What do you need help understanding?",
+        "What would make your day easier to ask about?",
+        "What are you curious about right now?",
+        "Which question shall we answer first?",
+        "What do you want to think through today?",
+        "What should we look into next?",
+        "What have you been meaning to ask?",
+        "What can I clarify for you today?",
+        "What would you like to explore together?",
+        "What's a question worth asking today?",
+        "What shall we figure out today?",
+        "What's a good question to start with?",
+        "What's the one thing you want to know?",
+        "What would you like to ask first?",
+    )
+
+    /** One Chat Mode question per day: stable all day, different the next. */
+    fun questionFor(epochDay: Long): String {
+        val index = ((epochDay % CHAT_QUESTIONS.size) + CHAT_QUESTIONS.size) % CHAT_QUESTIONS.size
+        return CHAT_QUESTIONS[index.toInt()]
+    }
+
     /** One headline per day: stable all day, different the next. */
     fun headlineFor(epochDay: Long): String {
         val index = ((epochDay % HEADLINES.size) + HEADLINES.size) % HEADLINES.size

@@ -412,6 +412,9 @@ fun ChatScreen(
             // v9.35 (owner): the typed subtitle belongs ONLY to the first chat
             // of a freshly created project - later chats go straight to tips.
             chatMode = state.appMode == AppMode.CHAT,
+            workflowName = if (state.appMode == AppMode.WORKFLOW) state.workflowChats[state.selectedSession]?.name else null,
+            fallbackModel = state.model?.let { "${it.providerID}/${it.bareModelID}" }.orEmpty(),
+            robotGlyph = state.appMode != AppMode.AGENT,
             firstChatOfProject = emptyChatSubtitle ?: (state.sessions.size <= 1),
             busy = state.agentRunning && !turnFailed(state.turnError),
             now = now,
@@ -1539,6 +1542,12 @@ private fun EmptyChatTypewriter(firstChat: Boolean) {
 private fun TranscriptPane(
     messages: List<Transcript.Message>,
     firstChatOfProject: Boolean,
+    /** 2026-12-01 (owner): the workflow's name, for the Workflow heading. Null outside a workflow chat. */
+    workflowName: String? = null,
+    /** 2026-12-01 (owner): the current model's name, shown when a reply reports no model. */
+    fallbackModel: String = "",
+    /** 2026-12-01 (owner): Chat and Workflow use the smiling robot. */
+    robotGlyph: Boolean = false,
     busy: Boolean,
     now: Long,
     listState: LazyListState,
@@ -1654,6 +1663,14 @@ private fun TranscriptPane(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // 2026-11-30 (owner, text size): a fixed fraction clipped the empty state at the larger sizes.
         // It is now a minimum, so the block grows with the text and is never cut off.
+        // 2026-12-01 (owner): a live clock while a turn runs, so the elapsed time counts up.
+        var liveTick by remember { mutableStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(busy) {
+            while (busy) {
+                liveTick = System.currentTimeMillis()
+                delay(250L)
+            }
+        }
         val emptyMinHeight = maxHeight * 0.68f
         LazyColumn(
             state = listState,
@@ -1689,25 +1706,40 @@ private fun TranscriptPane(
                                     .background(goldAccentBrush(), RoundedCornerShape(15.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = stringResource(R.string.project_glyph),
-                                    style = MonoSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
+                                if (robotGlyph) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_smiling_robot),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(28.dp).clearAndSetSemantics { },
+                                    )
+                                } else {
+                                    Text(
+                                        text = stringResource(R.string.project_glyph),
+                                        style = MonoSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(16.dp))
+                            val emptyDay = remember { java.time.LocalDate.now().toEpochDay() }
                             Text(
-                                text = EmptyChatCopy.headlineFor(
-                                    remember { java.time.LocalDate.now().toEpochDay() },
-                                ),
+                                text = when {
+                                    workflowName != null -> stringResource(R.string.chat_empty_workflow_headline, workflowName)
+                                    chatMode -> EmptyChatCopy.questionFor(emptyDay)
+                                    else -> EmptyChatCopy.headlineFor(emptyDay)
+                                },
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.semantics { testTag = "chat_empty_headline" },
                             )
-                            Spacer(Modifier.height(8.dp))
-                            EmptyChatTypewriter(firstChat = firstChatOfProject)
+                            // 2026-12-01 (owner): Chat and Workflow show no rotating line under the heading.
+                            if (!chatMode && workflowName == null) {
+                                Spacer(Modifier.height(8.dp))
+                                EmptyChatTypewriter(firstChat = firstChatOfProject)
+                            }
                         }
                     }
                 }
@@ -1750,11 +1782,13 @@ private fun TranscriptPane(
                 // Only at the real end of a turn (the next row is the user or
                 // nothing), and only once the response is complete.
                 var elapsedMs = -1L
-                if (assistant && footerShown && (next == null || next.role == "user") && message.completedMs > 0L) {
+                // 2026-12-01 (owner): the elapsed time shows while the turn runs too, on the live clock.
+                val endMs = if (message.completedMs > 0L) message.completedMs else if (busy && isLast) liveTick else 0L
+                if (assistant && footerShown && (next == null || next.role == "user") && endMs > 0L) {
                     var j = index
                     while (j >= 0 && messages[j].role != "user") j--
                     val askedMs = if (j >= 0) messages[j].createdMs else 0L
-                    if (askedMs in 1 until message.completedMs) elapsedMs = message.completedMs - askedMs
+                    if (askedMs in 1 until endMs) elapsedMs = endMs - askedMs
                 }
                 // v9.1: the conversation lives in a centred column with a
                 // comfortable maximum width - unchanged on phones, intentional
@@ -1793,6 +1827,9 @@ private fun TranscriptPane(
                         groupTokensOut = tokensOut,
                         groupCost = cost,
                         groupElapsedMs = elapsedMs,
+                        showUsage = !chatMode,
+                        fallbackModel = fallbackModel,
+                        robotGlyph = robotGlyph,
                         modifier = Modifier.widthIn(max = 760.dp),
                     )
                 }

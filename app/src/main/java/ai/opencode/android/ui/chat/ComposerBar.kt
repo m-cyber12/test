@@ -55,8 +55,9 @@ internal fun ComposerBar(
         val rightPad = endPad.roundToPx()
         val gap = 6.dp.roundToPx()
         val padTop = 10.dp.roundToPx()
-        val padBottom = 8.dp.roundToPx()
-        // 2026-12-01 (owner): Attach and Send/Pause sit slightly further left in both states, and slightly lower
+        // 2026-12-01 (owner): the Send/Pause control keeps the same gap on the right, top and bottom.
+        val padBottom = 10.dp.roundToPx()
+        // 2026-12-01 (owner): Attach sits slightly further left in both states, and slightly lower
         // only in the rectangle. The text keeps a little more air from both edges of the rectangle.
         val nudgeLeft = 4.dp.roundToPx()
         val nudgeDown = 3.dp.roundToPx()
@@ -87,8 +88,8 @@ internal fun ComposerBar(
         val attachX = startPad - nudgeLeft
         val attachY = lerpPx((inlineH - attachP.height) / 2, bottomRowTop + (controlsH - attachP.height) / 2, t) + down
 
-        val trailX = width - rightPad - trailingP.width - nudgeLeft
-        val trailY = lerpPx((inlineH - trailingP.height) / 2, bottomRowTop + (controlsH - trailingP.height) / 2, t) + down
+        val trailX = width - padTop - trailingP.width
+        val trailY = lerpPx((inlineH - trailingP.height) / 2, expandedH - padBottom - trailingP.height, t)
 
         layout(width, height) {
             attachP.placeRelative(attachX, attachY)

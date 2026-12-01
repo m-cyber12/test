@@ -89,6 +89,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.Role
@@ -241,6 +242,12 @@ fun MessageRow(
     groupCost: Double = -1.0,
     /** v9.1: wall-clock span of the whole turn (user message -> final response), or -1 to hide. */
     groupElapsedMs: Long = -1L,
+    /** 2026-12-01 (owner): Chat Mode shows no tokens, cost or time. */
+    showUsage: Boolean = true,
+    /** 2026-12-01 (owner): the label when the server reported no model - the current model's name. */
+    fallbackModel: String = "",
+    /** 2026-12-01 (owner): Chat and Workflow carry the smiling robot; Agent keeps the code glyph. */
+    robotGlyph: Boolean = false,
 ) {
     val chat = ChatTheme.chat
     val tag = "${TAG_MESSAGE}_${message.id}"
@@ -332,16 +339,25 @@ fun MessageRow(
                         .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(R.string.project_glyph),
-                        style = MonoSmall.copy(fontSize = 9.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                    if (robotGlyph) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_smiling_robot),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp).clearAndSetSemantics { },
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.project_glyph),
+                            style = MonoSmall.copy(fontSize = 9.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = modelLabel(message).ifEmpty { stringResource(R.string.chat_role_agent) },
+                    text = modelLabel(message).ifEmpty { fallbackModel.ifEmpty { stringResource(R.string.chat_role_agent) } },
                     style = MaterialTheme.typography.labelSmall,
                     color = chat.muted,
                     maxLines = 1,
@@ -414,7 +430,7 @@ fun MessageRow(
             // v9.1 (owner): the turn's true duration, precise to the
             // hundredth of a second, joins the quiet footer line.
             val elapsedText = if (groupElapsedMs > 0L) elapsedLabel(groupElapsedMs) else ""
-            val footer = listOf(base, elapsedText).filter { it.isNotEmpty() }.joinToString("  \u00b7  ")
+            val footer = if (!showUsage) "" else listOf(base, elapsedText).filter { it.isNotEmpty() }.joinToString("  \u00b7  ")
             if (footer.isNotEmpty()) {
                 Text(
                     text = footer,
