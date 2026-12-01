@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.task.BackgroundTaskTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-01T12:22:51" hostname="ip-10-0-130-54" time="0.903">
+<testsuite name="ai.opencode.android.task.BackgroundTaskTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-01T13:10:06" hostname="runnervm0j63q" time="0.932">
   <properties/>
   <testcase name="doneFileMustBeNonEmptyInsideTheProject" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.002"/>
-  <testcase name="pausedTimeDoesNotCountTowardTheTimeLimit" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.838"/>
-  <testcase name="pendingPicksTheFirstSpecWithoutAResult" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.001"/>
-  <testcase name="abortsAtTheTimeLimitAndReportsTimeout" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.03"/>
+  <testcase name="pausedTimeDoesNotCountTowardTheTimeLimit" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.864"/>
+  <testcase name="pendingPicksTheFirstSpecWithoutAResult" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.002"/>
+  <testcase name="abortsAtTheTimeLimitAndReportsTimeout" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.032"/>
   <testcase name="parsesASpecWithDefaultsAndRejectsUnsafeOnes" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.002"/>
   <testcase name="pauseAbortsTheTurnKeepsTheSessionAndResumeContinuesIt" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.007"/>
   <testcase name="runsToDoneWhenTheFileAppearsAndTheTurnEnds" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.003"/>
-  <testcase name="decideLetsTheCompletionFileWinAndAnErrorBeatEverything" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.001"/>
-  <testcase name="failsWhenTheSessionCannotBeCreated" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.0"/>
+  <testcase name="decideLetsTheCompletionFileWinAndAnErrorBeatEverything" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.0"/>
+  <testcase name="failsWhenTheSessionCannotBeCreated" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.001"/>
   <testcase name="statusesOfferTheTapsThatFitThemAndSayWhetherTheyAreActive" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.001"/>
-  <testcase name="cancelWithNothingQueuedDoesNothing" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.001"/>
-  <testcase name="cancelBeforeStartCreatesNothing" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.0"/>
-  <testcase name="theHubKeepsAnActiveTaskOnTheBarAndClearsAFinishedOne" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.001"/>
+  <testcase name="cancelWithNothingQueuedDoesNothing" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.002"/>
+  <testcase name="cancelBeforeStartCreatesNothing" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.001"/>
+  <testcase name="theHubKeepsAnActiveTaskOnTheBarAndClearsAFinishedOne" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.0"/>
   <testcase name="controlAcceptsOnlyTheTapsThatFitTheState" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.0"/>
   <testcase name="cancelWhileQueuedIsConsumedOnlyOnceAndOnlyForThatTask" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.0"/>
   <testcase name="reportStartsWithTheVerdictAndNamesTheCompletionFile" classname="ai.opencode.android.task.BackgroundTaskTest" time="0.003"/>
