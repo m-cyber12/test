@@ -2429,7 +2429,7 @@ private fun ComposerAttach(
     }
 }
 
-/** The text field: borderless, with the placeholder drawn under the text. */
+/** The prompt waiting inside the input while the agent starts (2026-11-30). */
 @Composable
 private fun PendingInInput(text: String) {
     // 2026-11-30 (owner): the prompt waits inside the input, in the input's own shape and background. It eases
@@ -2453,6 +2453,8 @@ private fun PendingInInput(text: String) {
     }
 }
 
+/** The text field: borderless, with the placeholder drawn under the text. */
+@Composable
 private fun ComposerField(
     draft: String,
     onDraftChange: (String) -> Unit,
