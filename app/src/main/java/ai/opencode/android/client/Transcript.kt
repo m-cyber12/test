@@ -728,6 +728,26 @@ class Transcript {
     }
 
     /**
+     * 2026-12-01 (owner, item 9): a prompt taken back into the input leaves the chat completely. Its stand-in
+     * (`local-`) goes at once, instead of waiting for the reconciliation window. True when one was removed.
+     */
+    fun dropStandInsFor(sessionID: String, text: String): Boolean {
+        val want = text.trim()
+        if (want.isEmpty()) return false
+        val ids = idsFor(sessionID)
+        val gone = ids.filter { id ->
+            id.startsWith("local-") && messages[id]?.let { m -> m.sessionID == sessionID && userTextOf(m) == want } == true
+        }
+        if (gone.isEmpty()) return false
+        for (id in gone) {
+            messages.remove(id)
+            ids.remove(id)
+        }
+        dirty = true
+        return true
+    }
+
+    /**
      * A live steering note the agent has not read yet (2026-12-01, owner). It is held here and not in the chat: the
      * input shows it while it waits, and it joins the chat only once the agent takes it.
      */

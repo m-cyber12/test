@@ -2279,6 +2279,8 @@ class OpenCodeRepository(
         val files = userFiles(target)
         abortUnlessIdle(sessionID)
         runCatching { api.revert(sessionID, target.id) }.onFailure { fail("revert", it); return }
+        // 2026-12-01 (owner, item 9): the prompt leaves the chat at once; it is back in the input.
+        transcript.dropStandInsFor(sessionID, text)
         _state.update { st ->
             st.copy(
                 draft = when {

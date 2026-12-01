@@ -2493,6 +2493,8 @@ private fun Composer(
                         trailing = {
                             ComposerTrailing(
                                 busy = busy,
+                                // 2026-12-01 (owner, item 9): a sub-message is being processed while the prompt sits in the input.
+                                processing = busy && pending.isNotBlank(),
                                 draft = draft,
                                 sendEnabled = canSend && hasModel && draft.isNotBlank(),
                                 voiceEnabled = canSend,
@@ -2675,6 +2677,7 @@ private fun ComposerField(
 @Composable
 private fun ComposerTrailing(
     busy: Boolean,
+    processing: Boolean = false,
     draft: String,
     sendEnabled: Boolean,
     voiceEnabled: Boolean,
@@ -2697,6 +2700,23 @@ private fun ComposerTrailing(
         targetValue = if (slot == ComposerSlot.Voice) 0f else 1f,
         animationSpec = tween(durationMillis = 200),
         label = "trailingGold",
+    )
+    // 2026-12-01 (owner, item 9): while a sub-message is processed with the prompt in the input, the Pause mark
+    // turns a little, back and forth. Delay-driven with finite tweens (no infinite animation), so the UI gates
+    // still reach idle.
+    val pausing = processing && slot == ComposerSlot.Pause
+    var tilt by remember { mutableStateOf(false) }
+    LaunchedEffect(pausing) {
+        while (pausing) {
+            delay(700L)
+            tilt = !tilt
+        }
+        tilt = false
+    }
+    val pauseTurn by animateFloatAsState(
+        targetValue = if (pausing && tilt) 12f else 0f,
+        animationSpec = tween(durationMillis = 600),
+        label = "pauseTurn",
     )
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val muted = ChatTheme.chat.muted
@@ -2747,7 +2767,11 @@ private fun ComposerTrailing(
         ) {
             Crossfade(targetState = slot, animationSpec = tween(durationMillis = 180), label = "trailingIcon") { current ->
                 when (current) {
-                    ComposerSlot.Pause -> PauseMark(color = onPrimary, size = 16.dp)
+                    ComposerSlot.Pause -> PauseMark(
+                        color = onPrimary,
+                        size = 16.dp,
+                        modifier = Modifier.graphicsLayer { rotationZ = pauseTurn },
+                    )
                     ComposerSlot.Send -> Icon(
                         imageVector = ArrowUpGlyph,
                         contentDescription = null,
