@@ -452,6 +452,8 @@ fun ChatScreen(
 
         Composer(
             pending = pendingMessage.orEmpty(),
+            // 2026-12-01 (owner, item 10): files and images can be sent with no text.
+            hasAttachments = state.attachments.isNotEmpty(),
             draft = state.draft,
             onDraftChange = onDraftChange,
             onSend = { onSend(state.draft) },
@@ -2369,6 +2371,7 @@ private fun AskArea(
 @Composable
 private fun Composer(
     pending: String,
+    hasAttachments: Boolean = false,
     draft: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -2496,7 +2499,8 @@ private fun Composer(
                                 // 2026-12-01 (owner, item 9): a sub-message is being processed while the prompt sits in the input.
                                 processing = busy && pending.isNotBlank(),
                                 draft = draft,
-                                sendEnabled = canSend && hasModel && draft.isNotBlank(),
+                                sendEnabled = canSend && hasModel && (draft.isNotBlank() || hasAttachments),
+                                hasAttachments = hasAttachments,
                                 voiceEnabled = canSend,
                                 voiceLabel = voiceLabel,
                                 onSend = onSend,
@@ -2678,6 +2682,7 @@ private fun ComposerField(
 private fun ComposerTrailing(
     busy: Boolean,
     processing: Boolean = false,
+    hasAttachments: Boolean = false,
     draft: String,
     sendEnabled: Boolean,
     voiceEnabled: Boolean,
@@ -2688,7 +2693,7 @@ private fun ComposerTrailing(
 ) {
     val slot = when {
         // 2026-11-30 (owner, live steering): typed text is sent while the agent works, without a Stop.
-        draft.isNotBlank() -> ComposerSlot.Send
+        draft.isNotBlank() || hasAttachments -> ComposerSlot.Send
         busy -> ComposerSlot.Pause
         else -> ComposerSlot.Voice
     }

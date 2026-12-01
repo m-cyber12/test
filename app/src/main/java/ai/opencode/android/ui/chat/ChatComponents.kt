@@ -1,5 +1,13 @@
 package ai.opencode.android.ui.chat
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.border
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import ai.opencode.android.workflow.WorkflowAgents
 import ai.opencode.android.workflow.Worker
 import androidx.compose.runtime.compositionLocalOf
@@ -20,7 +28,6 @@ import ai.opencode.android.ui.common.StatusPill
 import ai.opencode.android.ui.common.CopyGlyph
 import ai.opencode.android.ui.common.ThumbDownGlyph
 import ai.opencode.android.ui.common.UndoGlyph
-import ai.opencode.android.ui.common.formatBytes
 import ai.opencode.android.ui.common.formatCost
 import ai.opencode.android.ui.common.oneLine
 import ai.opencode.android.ui.markdown.CodeBlock
@@ -1687,52 +1694,123 @@ fun AttachmentTray(
     modifier: Modifier = Modifier,
 ) {
     if (attachments.isEmpty()) return
-    val chat = ChatTheme.chat
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         for (a in attachments) {
-            val label = stringResource(R.string.chat_remove_attachment, a.filename)
-            val meta = listOf(a.mime, formatBytes(a.sizeBytes)).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
-            Surface(
-                color = chat.toolContainer,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, chat.toolBorder),
-                modifier = Modifier
-                    .clickable { onRemove(a.url) }
-                    .semantics {
-                        testTag = "attachment_${a.filename}"
-                        role = Role.Button
-                        contentDescription = label
-                    },
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text(
-                            text = a.filename,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (meta.isNotEmpty()) Text(text = meta, style = MonoSmall, color = chat.muted)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = null,
-                        tint = chat.muted,
-                        modifier = Modifier.size(14.dp).clearAndSetSemantics { },
-                    )
-                }
-            }
+            AttachmentTile(attachment = a, onRemove = { onRemove(a.url) })
         }
+    }
+}
+
+/** 2026-12-01 (owner, item 10): the tile's side, and the corner radius, after the reference. */
+private val ATTACHMENT_TILE = 84.dp
+private val ATTACHMENT_TILE_RADIUS = 16.dp
+
+/**
+ * One attachment as a rounded square (2026-12-01, owner, after the reference): an image shows its picture, a
+ * file shows its type badge and name. The white circle with the X at the top right removes it.
+ */
+@Composable
+private fun AttachmentTile(attachment: OpenCodeApi.Attachment, onRemove: () -> Unit) {
+    val chat = ChatTheme.chat
+    val removeLabel = stringResource(R.string.chat_remove_attachment, attachment.filename)
+    val shape = RoundedCornerShape(ATTACHMENT_TILE_RADIUS)
+    Box(
+        modifier = Modifier
+            .size(ATTACHMENT_TILE)
+            .clip(shape)
+            .background(chat.toolContainer)
+            .border(1.dp, chat.toolBorder, shape)
+            .semantics { testTag = "attachment_${attachment.filename}" },
+    ) {
+        if (attachment.mime.startsWith("image/")) {
+            ImageThumb(url = attachment.url)
+        } else {
+            FileBody(filename = attachment.filename)
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable(onClick = onRemove)
+                .semantics {
+                    contentDescription = removeLabel
+                    role = Role.Button
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(12.dp).clearAndSetSemantics { },
+            )
+        }
+    }
+}
+
+/** The picture of an image attachment, decoded small from the staged file. Empty until it arrives. */
+@Composable
+private fun ImageThumb(url: String) {
+    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = url) {
+        value = withContext(Dispatchers.IO) { decodeThumb(url) }
+    }
+    bitmap?.let { b ->
+        Image(
+            bitmap = b.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().clearAndSetSemantics { },
+        )
+    }
+}
+
+private fun decodeThumb(url: String): android.graphics.Bitmap? = runCatching {
+    val path = url.removePrefix("file://")
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(path, bounds)
+    val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+    val sample = (longest / 256).coerceAtLeast(1)
+    android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+}.getOrNull()
+
+/** A file attachment: its extension as a small badge at the top, its name at the bottom. */
+@Composable
+private fun FileBody(filename: String) {
+    val chat = ChatTheme.chat
+    val ext = filename.substringAfterLast('.', "").take(5).uppercase()
+    Column(
+        modifier = Modifier.fillMaxSize().padding(10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        if (ext.isNotEmpty()) {
+            Text(
+                text = ext,
+                style = MonoSmall,
+                color = chat.muted,
+                maxLines = 1,
+                modifier = Modifier
+                    .border(1.dp, chat.toolBorder, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        } else {
+            Spacer(Modifier.height(18.dp))
+        }
+        Text(
+            text = filename,
+            style = MaterialTheme.typography.labelSmall,
+            color = chat.onToolContainer,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
