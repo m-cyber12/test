@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.workflow.WorkflowBuilderTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-01T22:55:49" hostname="runnervm0j63q" time="0.002">
+<testsuite name="ai.opencode.android.workflow.WorkflowBuilderTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-01T23:43:17" hostname="runnervm0j63q" time="0.003">
   <properties/>
-  <testcase name="savedWorkflowsReadBackEqual" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.001"/>
+  <testcase name="savedWorkflowsReadBackEqual" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.002"/>
   <testcase name="newIdsAreSlugged" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.0"/>
-  <testcase name="capsStepsAndFillsTheExpectedOutputWhenMissing" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.0"/>
+  <testcase name="capsStepsAndFillsTheExpectedOutputWhenMissing" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.001"/>
   <testcase name="refusesAReplyThatIsNotJson" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.0"/>
-  <testcase name="readsAConfigurationWrappedInProse" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.001"/>
+  <testcase name="readsAConfigurationWrappedInProse" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.0"/>
   <testcase name="refusesAReplyWithoutSteps" classname="ai.opencode.android.workflow.WorkflowBuilderTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
