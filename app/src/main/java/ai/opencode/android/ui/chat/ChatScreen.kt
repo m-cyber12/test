@@ -237,6 +237,9 @@ fun ChatScreen(
     onNeedSubagentTokens: (List<String>) -> Unit = {},
     onSetWorkflow: (Boolean) -> Unit = {},
     onSetAutoAdd: (Boolean) -> Unit = {},
+    /** 2026-12-01 (owner, item 6): GitHub access on for this chat (temporary, per chat). */
+    githubOn: Boolean = false,
+    onSetGithub: (Boolean) -> Unit = {},
     /** The reasoning-variant id for the next prompt; "" = model default. */
     onPickThinking: (String) -> Unit = {},
     /** v9.19 token saver: upstream /compact - summarize the history server-side. */
@@ -337,6 +340,9 @@ fun ChatScreen(
             workflowAutoAdd = state.workflowAutoAdd,
             onSetWorkflow = onSetWorkflow,
             onSetAutoAdd = onSetAutoAdd,
+            githubOn = githubOn,
+            onSetGithub = onSetGithub,
+            githubAvailable = !githubProject,
             onOpenWorkers = onOpenWorkers,
             onPickThinking = onPickThinking,
             onOpenProjects = onOpenProjects,
@@ -559,6 +565,10 @@ private fun ChatHeader(
     onOpenWorkers: () -> Unit = {},
     onSetWorkflow: (Boolean) -> Unit = {},
     onSetAutoAdd: (Boolean) -> Unit = {},
+    githubOn: Boolean = false,
+    onSetGithub: (Boolean) -> Unit = {},
+    /** False in GitHub projects (they already work on GitHub) and in Chat. */
+    githubAvailable: Boolean = false,
     onPickThinking: (String) -> Unit,
     // v9.41 (owner item 22): the quick switch also lists the FREE models (Zen)
     // and knows each listed model's thinking variants for its inline picker.
@@ -651,6 +661,9 @@ private fun ChatHeader(
                 onOpenWorkers = onOpenWorkers,
                 onSetWorkflow = onSetWorkflow,
                 onSetAutoAdd = onSetAutoAdd,
+                githubOn = githubOn,
+                onSetGithub = onSetGithub,
+                showGithub = githubAvailable && appMode != AppMode.CHAT,
                 showSuper = appMode == AppMode.AGENT,
             )
             Spacer(Modifier.width(8.dp))
@@ -681,6 +694,9 @@ private fun ModeSwitch(
     onSetWorkflow: (Boolean) -> Unit,
     onSetAutoAdd: (Boolean) -> Unit,
     onOpenWorkers: () -> Unit,
+    githubOn: Boolean = false,
+    onSetGithub: (Boolean) -> Unit = {},
+    showGithub: Boolean = false,
 ) {
     val chat = ChatTheme.chat
     var open by remember { mutableStateOf(false) }
@@ -746,6 +762,16 @@ private fun ModeSwitch(
                             contentDescription = planTitle
                         },
                     )
+                    if (showGithub) {
+                        SwitchRow(
+                            title = stringResource(R.string.chat_mode_github),
+                            body = stringResource(R.string.chat_mode_github_body),
+                            checked = githubOn,
+                            onCheckedChange = onSetGithub,
+                            tagName = "github_switch",
+                        )
+                        HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
+                    }
                     if (showSuper) {
                     HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
                     SwitchRow(

@@ -891,4 +891,7 @@
     <string name="workers_task_failed">Stopped with an error</string>
     <!-- 2026-12-01 (owner): Workflow Mode's heading; %1$s is the workflow's name. -->
     <string name="chat_empty_workflow_headline">How can I help you with %1$s?</string>
+    <!-- 2026-12-01 (owner, item 6): GitHub as a Plan/Build option, per chat. -->
+    <string name="chat_mode_github">GitHub</string>
+    <string name="chat_mode_github_body">Let this chat use the connected GitHub account. On for this chat only; it turns off when the app restarts.</string>
 </resources>

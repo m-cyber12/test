@@ -193,6 +193,8 @@ class OpenCodeRepository(
         val workflowOn: Boolean = false,
         /** Owner option: the model may add workers itself, and the app saves them without asking. */
         val workflowAutoAdd: Boolean = false,
+        /** 2026-12-01 (owner, item 6): chats with GitHub access on, in memory only. "" = the chat not yet created. */
+        val githubChats: Set<String> = emptySet(),
         /**
          * The reasoning-variant id for the next prompt ("" = the model's own
          * default). Only sent when the current model's catalog row actually
@@ -952,6 +954,8 @@ class OpenCodeRepository(
                         sessions = listOf(s) + _state.value.sessions,
                         selectedSession = sid,
                         unacceptedSession = sid,
+                        // A GitHub switch turned on before the chat existed belongs to the chat that was just created.
+                        githubChats = if ("" in _state.value.githubChats) _state.value.githubChats - "" + sid else _state.value.githubChats,
                     )
                 }
                 val used = _state.value.model
@@ -985,7 +989,7 @@ class OpenCodeRepository(
                 }
                 api.promptAsync(
                     sid,
-                    promptText(trimmed),
+                    promptText(trimmed, sid),
                     used,
                     agent = _state.value.agentMode,
                     variant = variantFor(used),
@@ -1221,7 +1225,7 @@ class OpenCodeRepository(
                 val used = _state.value.model
                 api.promptAsync(
                     sid,
-                    promptText(text),
+                    promptText(text, sid),
                     used,
                     agent = _state.value.agentMode,
                     variant = variantFor(used),
@@ -1835,12 +1839,26 @@ class OpenCodeRepository(
         _state.value = _state.value.copy(workflowAutoAdd = on)
     }
 
-    /** The prompt text as sent: the manager rules in front while workflow is on, none otherwise. */
-    private fun promptText(text: String): String {
+    /** 2026-12-01 (owner, item 6): GitHub access for the selected chat. Temporary: it is not saved. */
+    fun setGithubChat(on: Boolean) {
+        val key = _state.value.selectedSession
+        val set = _state.value.githubChats
+        _state.value = _state.value.copy(githubChats = if (on) set + key else set - key)
+    }
+
+    /**
+     * The prompt text as sent: the manager rules in front while workflow is on, and the GitHub access block
+     * while GitHub is on for [sid]. Never in Chat (Chat has no Plan/Build, no GitHub).
+     */
+    private fun promptText(text: String, sid: String): String {
         val st = _state.value
-        if (!st.workflowOn) return text
-        val models = st.starredModels.filterNot { ZenPolicy.hidden(it.providerID) }.map { "${it.providerID}/${it.modelID}" }
-        return WorkflowAgents.withRules(text, st.workflowWorkers, models)
+        val base = if (!st.workflowOn) {
+            text
+        } else {
+            val models = st.starredModels.filterNot { ZenPolicy.hidden(it.providerID) }.map { "${it.providerID}/${it.modelID}" }
+            WorkflowAgents.withRules(text, st.workflowWorkers, models)
+        }
+        return if (st.appMode != AppMode.CHAT && sid in st.githubChats) GitHubAccess.withAccess(base) else base
     }
 
     /** Subagent calls this app saw running (live), and the ones whose error was already forwarded. */
