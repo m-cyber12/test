@@ -1820,15 +1820,30 @@ class OpenCodeRepository(
      * one of that mode, or a new one when there is none. Super agent is off outside Agent mode, so a Chat or
      * Workflow turn never carries Agent workers.
      */
-    fun setAppMode(mode: AppMode) {
-        if (_state.value.appMode == mode) return
+    /**
+     * Switch the mode. Returns true when a chat of that mode was selected. Otherwise nothing is created:
+     * Agent and Chat start a new chat (their New), and Workflow shows its own Discovery (2026-12-01, slice 3 gap:
+     * Workflow used to create an Agent session here).
+     */
+    fun setAppMode(mode: AppMode): Boolean {
+        if (_state.value.appMode == mode) return false
         appModes.saveMode(mode)
         _state.update { st ->
             st.copy(appMode = mode, workflowOn = if (mode == AppMode.AGENT) st.workflowOn else false)
         }
         val st = _state.value
         val existing = st.sessions.firstOrNull { modeOfSession(it.id, st.workflowChats, st.chatSessions) == mode }
-        if (existing != null) selectSession(existing.id) else newSession(null)
+        if (existing != null) {
+            selectSession(existing.id)
+            return true
+        }
+        if (mode == AppMode.WORKFLOW) {
+            // The Agent chat on screen must not stay selected inside Workflow.
+            _state.update { it.copy(selectedSession = "") }
+        } else {
+            newSession(null)
+        }
+        return false
     }
 
     fun setWorkflowOn(on: Boolean) {

@@ -2569,7 +2569,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onSetWorkflow = { on -> repository.setWorkflowOn(on) },
                     githubOn = uiState.githubChats.contains(uiState.selectedSession),
                     onSetGithub = { on -> repository.setGithubChat(on) },
-                    onPickAppMode = { mode -> repository.setAppMode(mode) },
+                    onPickAppMode = { mode ->
+                        // 2026-12-01: Workflow without a workflow chat opens Discovery, not an Agent chat.
+                        val selected = repository.setAppMode(mode)
+                        if (mode == AppMode.WORKFLOW && !selected) route = ROUTE_WORKFLOWS
+                    },
                     onSetAutoAdd = { on -> repository.setWorkflowAutoAdd(on) },
                     onOpenWorkers = { route = ROUTE_WORKERS },
                     onNewWorkflow = { route = ROUTE_WORKFLOWS },
