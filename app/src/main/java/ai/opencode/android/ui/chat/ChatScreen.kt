@@ -99,6 +99,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.Spring
@@ -1525,6 +1526,22 @@ private fun TranscriptPane(
     modifier: Modifier = Modifier,
 ) {
     val jumpLabel = stringResource(R.string.chat_jump_to_latest)
+
+    // 2026-11-30 (owner): playback never outlives its bubble. A reply that leaves the transcript (Regenerate,
+    // Undo, a removed message, another chat) stops its reading; leaving the chat stops it; leaving the app pauses it.
+    val replyKeys = remember(messages) { messages.map { "reply-${it.id}" }.toSet() }
+    LaunchedEffect(replyKeys) { ai.opencode.android.speech.ReadAloud.keepOnly(replyKeys) }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) ai.opencode.android.speech.ReadAloud.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            ai.opencode.android.speech.ReadAloud.stop()
+        }
+    }
 
     val scope = rememberCoroutineScope()
     var pinned by rememberSaveable { mutableStateOf(true) }

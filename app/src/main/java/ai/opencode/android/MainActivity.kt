@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 2026-11-30 (owner, read-aloud latency): the phone's speech engine starts with the app, not on the first tap.
+        ai.opencode.android.speech.ReadAloud.warm(applicationContext)
         // v8 beauty pass (M3-expressive brief): edge-to-edge. The canvas paints
         // under the system bars and AppRoot pads its content by the safe-drawing
         // insets, so the status bar sits on the app's own dark gold surface

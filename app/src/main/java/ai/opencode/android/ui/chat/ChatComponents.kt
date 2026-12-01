@@ -461,15 +461,17 @@ fun MessageRow(
             val dislikeLabel = stringResource(R.string.chat_dislike_response)
             val clipboard = LocalClipboardManager.current
             val readLabel = stringResource(R.string.chat_read_aloud)
-            val stopLabel = stringResource(R.string.chat_read_aloud_stop)
+            val pauseLabel = stringResource(R.string.chat_read_aloud_pause)
             val readUnavailable = stringResource(R.string.chat_read_aloud_unavailable)
             // 2026-11-30 (owner): this reply's button shows Play, and Pause while this reply is being read.
+            // Only the reply's own words are spoken (SpokenText): never reasoning or tool calls.
             val speakKey = "reply-${message.id}"
-            val speakingKey by ai.opencode.android.ui.common.SpeechOut.speakingKey.collectAsState()
-            val speaking = speakingKey == speakKey
+            val readState by ai.opencode.android.speech.ReadAloud.state.collectAsState()
+            val mine = readState?.takeIf { it.key == speakKey }
+            val speaking = mine?.phase == ai.opencode.android.speech.ReadPhase.Playing
             val appContext = androidx.compose.ui.platform.LocalContext.current
             val responseText = remember(message.parts) {
-                message.parts.filter { it.type == "text" }.joinToString("\n") { it.text }
+                ai.opencode.android.speech.SpokenText.fromParts(message.parts)
             }
             var copied by remember { mutableStateOf(false) }
             if (copied) {
@@ -483,31 +485,37 @@ fun MessageRow(
             // active one again clears it.
             var reaction by rememberSaveable(message.id) { mutableStateOf(0) }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                // 2026-11-29 (owner, read-aloud): the reply is read by the system voice.
-                IconButton(
-                    onClick = {
-                        if (speaking) {
-                            ai.opencode.android.ui.common.SpeechOut.stop()
-                        } else {
-                            ai.opencode.android.ui.common.SpeechOut.speak(appContext, speakKey, responseText) {
-                                android.widget.Toast.makeText(appContext, readUnavailable, android.widget.Toast.LENGTH_LONG).show()
+                // 2026-11-29 (owner, read-aloud): the reply is read by the phone's voice. 2026-11-30: the
+                // button starts the reading, then plays and pauses it; the bubble below holds the rest.
+                if (responseText.isNotBlank()) {
+                    IconButton(
+                        onClick = {
+                            if (mine == null) {
+                                ai.opencode.android.speech.ReadAloud.start(appContext, speakKey, responseText) {
+                                    android.widget.Toast.makeText(appContext, readUnavailable, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                ai.opencode.android.speech.ReadAloud.toggle()
                             }
-                        }
-                    },
-                    modifier = Modifier.size(40.dp).semantics {
-                        testTag = TAG_MESSAGE_READ_ALOUD
-                        contentDescription = if (speaking) stopLabel else readLabel
-                    },
-                ) {
-                    ai.opencode.android.ui.common.PlayPauseMorph(
-                        playing = speaking,
-                        tint = chat.muted,
-                        iconSize = 19.dp,
-                    )
+                        },
+                        modifier = Modifier.size(40.dp).semantics {
+                            testTag = TAG_MESSAGE_READ_ALOUD
+                            contentDescription = if (speaking) pauseLabel else readLabel
+                        },
+                    ) {
+                        ai.opencode.android.ui.common.PlayPauseMorph(
+                            playing = speaking,
+                            tint = chat.muted,
+                            iconSize = 19.dp,
+                        )
+                    }
                 }
                 if (onRetry != null) {
                     IconButton(
-                        onClick = onRetry,
+                        onClick = {
+                            ai.opencode.android.speech.ReadAloud.stopFor(speakKey)
+                            onRetry()
+                        },
                         modifier = Modifier.size(40.dp).semantics {
                             testTag = TAG_MESSAGE_RETRY
                             contentDescription = retryLabel
@@ -523,7 +531,10 @@ fun MessageRow(
                 }
                 if (onUndo != null) {
                     IconButton(
-                        onClick = onUndo,
+                        onClick = {
+                            ai.opencode.android.speech.ReadAloud.stopFor(speakKey)
+                            onUndo()
+                        },
                         modifier = Modifier.size(40.dp).semantics {
                             testTag = TAG_MESSAGE_UNDO
                             contentDescription = undoLabel
@@ -584,6 +595,13 @@ fun MessageRow(
                         modifier = Modifier.size(19.dp).clearAndSetSemantics { },
                     )
                 }
+            }
+            // 2026-11-30 (owner): the playback bubble sits directly beneath the Read Aloud button.
+            mine?.let { playing ->
+                ReadAloudBubble(
+                    state = playing,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         }
     }

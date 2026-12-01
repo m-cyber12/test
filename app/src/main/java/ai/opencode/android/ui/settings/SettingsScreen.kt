@@ -219,6 +219,7 @@ fun SettingsScreen(
             "permissions" -> SettingsPage.Permissions
             "memory" -> SettingsPage.AgentMemory
             "accessibility" -> SettingsPage.Accessibility
+            "voice" -> SettingsPage.VoiceOptions
             else -> null
         }
         if (target != null) pageName = target.name
@@ -252,6 +253,7 @@ fun SettingsScreen(
                                 SettingsNavItem(icon = Icons.Filled.Build, title = stringResource(R.string.settings_nav_advanced), tag = "settings_nav_advanced", value = "", onClick = { goTo(SettingsPage.Advanced) }),
                                 SettingsNavItem(icon = Icons.Filled.Home, title = stringResource(R.string.settings_section_workspace), tag = "settings_nav_workspace", value = "", onClick = { goTo(SettingsPage.Workspace) }),
                                 SettingsNavItem(icon = Icons.Filled.Create, title = stringResource(R.string.settings_section_appearance), tag = "settings_nav_appearance", value = "", onClick = { goTo(SettingsPage.Appearance) }),
+                                SettingsNavItem(icon = Icons.Filled.Phone, title = stringResource(R.string.settings_nav_voice), tag = "settings_nav_voice", value = "", onClick = { goTo(SettingsPage.VoiceOptions) }),
                                 SettingsNavItem(icon = Icons.Filled.PlayArrow, title = stringResource(R.string.settings_nav_runtime), tag = "settings_nav_runtime", value = "", onClick = { goTo(SettingsPage.Runtime) }),
                             ),
                         )
@@ -364,6 +366,10 @@ fun SettingsScreen(
                         AccessibilitySection(textSize = textSize, onTextSizeChange = onTextSizeChange)
                     }
                 }
+                // 2026-11-30 (owner): Voice Options - read-aloud voice, speed and the voice-typing language.
+                SettingsPage.VoiceOptions -> SettingsPageList {
+                    item { VoiceOptionsSection() }
+                }
                 SettingsPage.Runtime -> SettingsPageList {
                     item {
                         SettingsNavGroup(
@@ -412,6 +418,7 @@ internal enum class SettingsPage(val parent: SettingsPage?, val titleRes: Int) {
     Workspace(Root, R.string.settings_section_workspace),
     Appearance(Root, R.string.settings_section_appearance),
     Accessibility(Appearance, R.string.settings_nav_accessibility),
+    VoiceOptions(Root, R.string.settings_nav_voice),
     Runtime(Root, R.string.settings_nav_runtime),
     AgentRuntime(Runtime, R.string.settings_section_runtime),
     Diagnostics(Runtime, R.string.settings_section_diagnostics);
