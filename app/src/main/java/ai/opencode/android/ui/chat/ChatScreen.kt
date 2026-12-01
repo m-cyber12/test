@@ -274,15 +274,6 @@ fun ChatScreen(
     val modeSessions = remember(state.sessions, state.workflowChats, state.chatSessions, state.appMode) {
         state.sessions.filter { modeOfSession(it.id, state.workflowChats, state.chatSessions) == state.appMode }
     }
-    // 2026-12-01 (owner): Chat mode runs web search in the background. Its results are not shown as cards, and a
-    // subtle line says so while the search is running.
-    val chatMode = state.appMode == AppMode.CHAT
-    val webSearching = chatMode && messages.any { m ->
-        m.parts.any { it.tool == "websearch" && (it.status == "running" || it.status == "pending") }
-    }
-    val displayMessages = if (!chatMode) messages else messages.map { m ->
-        if (m.parts.any { it.tool == "websearch" }) m.copy(parts = m.parts.filterNot { it.tool == "websearch" }) else m
-    }
     val sessionTitle = state.selectedInfo?.title?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.chat_untitled)
     val projectLabel = projectName.ifEmpty { stringResource(R.string.projects_title) }
@@ -420,6 +411,7 @@ fun ChatScreen(
             orphanError = orphanTurnError(state),
             // v9.35 (owner): the typed subtitle belongs ONLY to the first chat
             // of a freshly created project - later chats go straight to tips.
+            chatMode = state.appMode == AppMode.CHAT,
             firstChatOfProject = emptyChatSubtitle ?: (state.sessions.size <= 1),
             busy = state.agentRunning && !turnFailed(state.turnError),
             now = now,
@@ -1558,9 +1550,19 @@ private fun TranscriptPane(
     orphanError: Transcript.TurnError? = null,
     onQuestionSubmit: (String, List<List<String>>) -> Unit = { _, _ -> },
     onQuestionSkip: (String) -> Unit = {},
+    /** 2026-12-01 (owner): Chat mode shows web search as a subtle line, not as cards. */
+    chatMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val jumpLabel = stringResource(R.string.chat_jump_to_latest)
+    // 2026-12-01 (owner): Chat mode runs web search in the background. Its results are not shown as cards, and a
+    // subtle line says so while the search is running.
+    val webSearching = chatMode && messages.any { m ->
+        m.parts.any { it.tool == "websearch" && (it.status == "running" || it.status == "pending") }
+    }
+    val displayMessages = if (!chatMode) messages else messages.map { m ->
+        if (m.parts.any { it.tool == "websearch" }) m.copy(parts = m.parts.filterNot { it.tool == "websearch" }) else m
+    }
 
     // 2026-11-30 (owner): playback never outlives its bubble. A reply that leaves the transcript (Regenerate,
     // Undo, a removed message, another chat) stops its reading; leaving the chat stops it; leaving the app pauses it.
