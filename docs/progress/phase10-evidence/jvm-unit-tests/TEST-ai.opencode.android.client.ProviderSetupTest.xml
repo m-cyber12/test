@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ProviderSetupTest" tests="5" skipped="1" failures="0" errors="0" timestamp="2026-12-01T15:27:48" hostname="ip-10-0-138-92" time="0.001">
+<testsuite name="ai.opencode.android.client.ProviderSetupTest" tests="5" skipped="1" failures="0" errors="0" timestamp="2026-12-01T19:34:08" hostname="runnervm0j63q" time="0.001">
   <properties/>
   <testcase name="aConnectedZenAloneIsNotAUsableProvider" classname="ai.opencode.android.client.ProviderSetupTest" time="0.0">
     <skipped/>
