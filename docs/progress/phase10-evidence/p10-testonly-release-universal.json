@@ -9,7 +9,7 @@
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(7015B)",
+        "dexopt/baseline.prof(7040B)",
         "dexopt/baseline.profm(325B)",
         "node26-v2.zip(40857227B)",
         "runtime-manifest.json(290642B)",
@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 121271363,
+    "compressed_bytes": 121269302,
     "entry_count": 314,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -66,7 +66,7 @@
       "res": 88,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 216887526
+    "uncompressed_bytes": 216885479
   },
   "findings": [],
   "kind": "apk",
