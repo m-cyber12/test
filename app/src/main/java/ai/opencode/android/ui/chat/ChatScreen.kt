@@ -108,6 +108,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlin.math.max
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -2277,15 +2283,26 @@ private fun Composer(
     // 2026-12-01 (owner): the rectangle-to-capsule change runs exactly while the keyboard closes. The shape
     // follows the keyboard's own height, frame for frame, instead of a timer. The largest height seen so far
     // is the full keyboard; a keyboard that is still sliding gives a share of it.
-    val imeFull = remember { IntArray(1) }
-    if (imeBottom > imeFull[0]) imeFull[0] = imeBottom
+    // 2026-12-01 (owner, bug): the full keyboard height lives for the whole app run (ImeHeight), not in this
+    // composition. A remembered value started at zero on every visit to Chat, so the first open after navigating
+    // there had nothing to measure against and the shape never moved. Before the keyboard has ever been seen,
+    // 40% of the screen stands in for it, so the rise is still followed frame for frame.
+    if (imeBottom > ImeHeight.fullPx) ImeHeight.fullPx = imeBottom
+    val screenPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }
+    val fullKeyboard = max(if (ImeHeight.fullPx > 0) ImeHeight.fullPx else (screenPx * 0.4f).toInt(), imeBottom)
+        .coerceAtLeast(1)
     // Focus goes as soon as the keyboard is gone, so a later tap on the field opens it again.
     LaunchedEffect(imeOpen) {
         if (!imeOpen) focusManager.clearFocus()
     }
-    val keyboardShare = if (imeFull[0] > 0) (imeBottom.toFloat() / imeFull[0]).coerceIn(0f, 1f) else 1f
-    // 0 is the pill; 1 is the rectangle. Without a keyboard to follow (a hardware keyboard), focus decides.
-    val expansion = if (focused) keyboardShare else 0f
+    val keyboardShare = (imeBottom.toFloat() / fullKeyboard).coerceIn(0f, 1f)
+    // 0 is the pill; 1 is the rectangle. Text keeps the rectangle (2026-12-01, owner: with text and the keyboard
+    // closed the controls stay at the bottom of the rectangle). Otherwise focus decides, and the keyboard drives it.
+    val expansion = when {
+        draft.isNotBlank() -> 1f
+        focused -> keyboardShare
+        else -> 0f
+    }
     val voice = rememberVoiceRecorder(onText = { spoken ->
         val before = draft.trimEnd()
         onDraftChange(if (before.isEmpty()) spoken else "$before $spoken")
@@ -2376,6 +2393,11 @@ private fun Composer(
     }
 }
 
+/** The tallest keyboard seen in this app run, in pixels (0 until the keyboard has been shown). */
+private object ImeHeight {
+    @Volatile var fullPx: Int = 0
+}
+
 /** Id prefix of a live steering note in the transcript (2026-11-30). */
 internal const val STEER_PREFIX = "steer-"
 
@@ -2396,7 +2418,8 @@ private fun ComposerAttach(
         IconButton(
             onClick = { attachOpen = true },
             enabled = enabled,
-            modifier = Modifier.size(36.dp).semantics {
+            // 2026-12-01 (owner): 2 dp larger than the 36 dp it was.
+            modifier = Modifier.size(38.dp).semantics {
                 testTag = TAG_COMPOSER_ATTACH
                 contentDescription = attachLabel
             },
@@ -2491,6 +2514,20 @@ private fun ComposerField(
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         modifier = Modifier
             .heightIn(min = 40.dp)
+            // 2026-12-01 (owner): a subtle transparency on the upper area of the text. The top 14 dp fade from
+            // 45% to full, so a line of text stays readable and only the top edge softens.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.45f), Color.Black),
+                        startY = 0f,
+                        endY = 14.dp.toPx(),
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
             .onFocusChanged { onFocusChange(it.isFocused) }
             .semantics {
                 testTag = TAG_COMPOSER_INPUT

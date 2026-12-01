@@ -56,6 +56,11 @@ internal fun ComposerBar(
         val gap = 6.dp.roundToPx()
         val padTop = 10.dp.roundToPx()
         val padBottom = 8.dp.roundToPx()
+        // 2026-12-01 (owner): Attach and Send/Pause sit slightly further left in both states, and slightly lower
+        // only in the rectangle. The text keeps a little more air from both edges of the rectangle.
+        val nudgeLeft = 4.dp.roundToPx()
+        val nudgeDown = 3.dp.roundToPx()
+        val textInset = 8.dp.roundToPx()
         val width = constraints.maxWidth
 
         val attachP = measurables[0].measure(Constraints())
@@ -63,8 +68,8 @@ internal fun ComposerBar(
         val controlsH = max(attachP.height, trailingP.height)
 
         val fullW = (width - startPad - rightPad).coerceAtLeast(0)
-        val inlineW = (fullW - attachP.width - trailingP.width - 2 * gap).coerceAtLeast(0)
-        val fieldW = lerpPx(inlineW, fullW, t).coerceAtLeast(0)
+        val inlineW = (fullW - attachP.width - trailingP.width - 2 * gap - nudgeLeft).coerceAtLeast(0)
+        val fieldW = lerpPx(inlineW, fullW - 2 * textInset, t).coerceAtLeast(0)
         val fieldP = measurables[1].measure(Constraints(minWidth = fieldW, maxWidth = fieldW))
 
         val inlineH = max(controlsH, fieldP.height) + 2 * startPad
@@ -74,14 +79,16 @@ internal fun ComposerBar(
         val inlineFieldY = (inlineH - fieldP.height) / 2
         val bottomRowTop = padTop + fieldP.height + gap
 
-        val fieldX = lerpPx(startPad + attachP.width + gap, startPad, t)
+        val fieldX = lerpPx(startPad + attachP.width + gap, startPad + textInset, t)
         val fieldY = lerpPx(inlineFieldY, padTop, t)
+        // The downward nudge is scaled by progress: none in the pill, the full amount in the rectangle.
+        val down = lerpPx(0, nudgeDown, t)
 
-        val attachX = startPad
-        val attachY = lerpPx((inlineH - attachP.height) / 2, bottomRowTop + (controlsH - attachP.height) / 2, t)
+        val attachX = startPad - nudgeLeft
+        val attachY = lerpPx((inlineH - attachP.height) / 2, bottomRowTop + (controlsH - attachP.height) / 2, t) + down
 
-        val trailX = width - rightPad - trailingP.width
-        val trailY = lerpPx((inlineH - trailingP.height) / 2, bottomRowTop + (controlsH - trailingP.height) / 2, t)
+        val trailX = width - rightPad - trailingP.width - nudgeLeft
+        val trailY = lerpPx((inlineH - trailingP.height) / 2, bottomRowTop + (controlsH - trailingP.height) / 2, t) + down
 
         layout(width, height) {
             attachP.placeRelative(attachX, attachY)

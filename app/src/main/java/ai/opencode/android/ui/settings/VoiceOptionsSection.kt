@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import ai.opencode.android.R
 import ai.opencode.android.speech.ReadAloud
@@ -93,7 +94,9 @@ const val TAG_VOICE_TYPING_TOGGLE = "voice_typing_toggle"
 
 private val CARD_WIDTH = 156.dp
 private val CARD_HEIGHT = 200.dp
-private val CARD_GAP = 14.dp
+private val CARD_GAP = 22.dp
+/** How far the row's ends drop below its middle: the cards sit on a shallow arc (2026-12-01, owner). */
+private val ARC_DEPTH = 12.dp
 private val CARD_RADIUS = 26.dp
 
 /** The light of a card's rim and reflections: a full turn of the spectrum, red again at the end. */
@@ -364,8 +367,9 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
 
 
 /**
- * The voices in one row of 3D cards. The card in the middle is the one in use. A scroll that settles picks
- * the card that has come to the middle, speaks its sentence, and centres it; a tap does the same.
+ * The voices in one row of cards, on a shallow arc (2026-12-01, owner: lighter, spaced, sideways scroll that
+ * works). A finished scroll chooses the card that rests in the middle, speaks it, and centres the row on it.
+ * A tap on a card does the same. The row never chooses while it is still moving, so a drag can finish anywhere.
  */
 @Composable
 private fun VoiceCarousel(
@@ -390,26 +394,30 @@ private fun VoiceCarousel(
             if (cast.isNotEmpty()) listState.scrollToItem(activeIndex.coerceIn(0, cast.lastIndex), -currentSidePx)
         }
 
-        // A finished scroll is a choice: the card in the middle becomes the voice.
+        // A scroll that has come to rest: choose the centred card, then centre it exactly. The centring only runs
+        // when the card is off-centre, so it cannot loop.
         LaunchedEffect(listState) {
-            var wasScrolling = false
-            snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-                if (scrolling) {
-                    wasScrolling = true
-                } else if (wasScrolling) {
-                    wasScrolling = false
+            snapshotFlow { listState.isScrollInProgress }
+                .distinctUntilChanged()
+                .collect { scrolling ->
+                    if (scrolling) return@collect
                     val centre = centredIndex(listState) ?: return@collect
                     if (centre != currentActive) currentChoose(centre)
-                    scope.launch { listState.animateScrollToItem(centre, -currentSidePx) }
+                    if (!isCentred(listState, centre)) {
+                        listState.animateScrollToItem(centre, -currentSidePx)
+                    }
                 }
-            }
         }
 
         LazyRow(
             state = listState,
             contentPadding = PaddingValues(horizontal = side),
             horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
-            modifier = Modifier.fillMaxWidth().semantics { testTag = TAG_VOICE_CAROUSEL },
+            // Room for the arc: the drop at the ends is drawn inside the row, not clipped.
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = ARC_DEPTH)
+                .semantics { testTag = TAG_VOICE_CAROUSEL },
         ) {
             itemsIndexed(cast) { index, pick ->
                 VoiceCard(
@@ -435,10 +443,18 @@ private fun centredIndex(state: LazyListState): Int? {
     return info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - centre) }?.index
 }
 
+/** True when card [index] is centred within a pixel or two. */
+private fun isCentred(state: LazyListState, index: Int): Boolean {
+    val info = state.layoutInfo
+    val centre = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return true
+    return abs(item.offset + item.size / 2 - centre) <= 2
+}
+
 /**
- * One voice: a glass card with a coloured orb, an RGB rim that runs all the way round, a light band of RGB
- * reflections, and a sheen that crosses it once when it is chosen. It turns a little as it leaves the middle,
- * so the row reads as three dimensions. The animations are finite, so the UI tests can still reach idle.
+ * One voice: a lighter glass card with a coloured orb, a thin RGB rim, a soft reflection, and a single sheen when
+ * it is chosen. Cards turn a little and sit lower towards the ends, so the row reads as a shallow arc. The
+ * animations are finite, so the UI tests can still reach idle.
  */
 @Composable
 private fun VoiceCard(
@@ -450,8 +466,8 @@ private fun VoiceCard(
     onClick: () -> Unit,
 ) {
     val lift by animateFloatAsState(
-        targetValue = if (selected) 1.04f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (selected) 1.03f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
         label = "voiceCardScale",
     )
     val sheen = remember { Animatable(1f) }
@@ -468,7 +484,7 @@ private fun VoiceCard(
     val shape = RoundedCornerShape(CARD_RADIUS)
     val label = stringResource(if (selected) R.string.voice_square_selected else R.string.voice_square_idle, name)
     val edgeAlpha by animateFloatAsState(
-        targetValue = if (selected) 0.95f else 0.5f,
+        targetValue = if (selected) 0.7f else 0.3f,
         animationSpec = tween(durationMillis = 220),
         label = "voiceCardRim",
     )
@@ -478,7 +494,7 @@ private fun VoiceCard(
             .width(CARD_WIDTH)
             .height(CARD_HEIGHT)
             .graphicsLayer {
-                // Depth: a card turns away from the middle of the row, like a card on a drum.
+                // Position along the row: 0 in the middle, 1 at the ends. Used for the turn and the arc.
                 val info = listState.layoutInfo
                 val item = info.visibleItemsInfo.firstOrNull { it.index == index }
                 val span = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
@@ -488,24 +504,25 @@ private fun VoiceCard(
                     val centre = (info.viewportStartOffset + info.viewportEndOffset) / 2f
                     ((item.offset + item.size / 2f - centre) / span).coerceIn(-1f, 1f)
                 }
-                rotationY = -turn * 18f
+                rotationY = -turn * 12f
                 cameraDistance = 14f * density
+                translationY = ARC_DEPTH.toPx() * turn * turn
                 scaleX = lift
                 scaleY = lift
             }
-            .shadow(if (selected) 18.dp else 8.dp, shape, clip = false, spotColor = accent, ambientColor = Color.Black)
+            .shadow(if (selected) 10.dp else 4.dp, shape, clip = false, spotColor = accent, ambientColor = Color.Black)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(surfaceTop, surfaceBottom)))
             .drawWithContent {
                 val w = size.width
                 val h = size.height
-                // RGB reflections: a diagonal band of coloured light, and a gloss across the top.
+                // A faint RGB reflection: a diagonal band of coloured light, and a gloss across the top.
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color.Red.copy(alpha = 0.16f),
-                            Color.Green.copy(alpha = 0.12f),
-                            Color.Blue.copy(alpha = 0.18f),
+                            Color.Red.copy(alpha = 0.07f),
+                            Color.Green.copy(alpha = 0.06f),
+                            Color.Blue.copy(alpha = 0.08f),
                             Color.Transparent,
                         ),
                         start = Offset(0f, 0f),
@@ -514,24 +531,24 @@ private fun VoiceCard(
                 )
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                        colors = listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
                         startY = 0f,
                         endY = h * 0.42f,
                     ),
                     size = Size(w, h * 0.42f),
                 )
-                // The sheen: one pass across the card when it is chosen.
+                // The sheen: one soft pass across the card when it is chosen.
                 val x = w * (sheen.value * 2f - 0.5f)
                 drawRect(
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.3f), Color.Transparent),
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent),
                         start = Offset(x - w * 0.25f, 0f),
                         end = Offset(x + w * 0.25f, h * 0.7f),
                     ),
                 )
                 drawContent()
                 // The RGB rim, drawn inside the edge so the stroke is not clipped.
-                val rim = (if (selected) 3.dp else 2.dp).toPx()
+                val rim = 1.5.dp.toPx()
                 drawRoundRect(
                     brush = Brush.sweepGradient(RGB_LIGHT),
                     topLeft = Offset(rim / 2f, rim / 2f),
@@ -553,23 +570,23 @@ private fun VoiceCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // The orb: a glass sphere lit from the upper left, with an RGB ring.
+            // The orb: a glass sphere lit from the upper left, with a thin RGB ring.
             Box(
                 modifier = Modifier
-                    .size(78.dp)
+                    .size(74.dp)
                     .clearAndSetSemantics { }
                     .drawBehind {
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color.White.copy(alpha = 0.95f), orb, Color.Black.copy(alpha = 0.55f)),
+                                colors = listOf(Color.White.copy(alpha = 0.9f), orb, Color.Black.copy(alpha = 0.5f)),
                                 center = Offset(size.width * 0.32f, size.height * 0.28f),
                                 radius = size.width * 0.85f,
                             ),
                         )
                         drawCircle(
                             brush = Brush.sweepGradient(RGB_LIGHT),
-                            style = Stroke(width = 2.dp.toPx()),
-                            alpha = 0.85f,
+                            style = Stroke(width = 1.5.dp.toPx()),
+                            alpha = 0.5f,
                         )
                     },
             )
@@ -595,4 +612,3 @@ private fun VoiceCard(
         }
     }
 }
-
