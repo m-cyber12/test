@@ -525,19 +525,18 @@ fun MessageRow(
                     }
                 }
             }
+            // 2026-12-01 (owner): the playback bubble sits BELOW the response it reads, as its own
+            // rectangle - never beside the button and never over the content.
             if (mine != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    readButton()
-                    ReadAloudBubble(
-                        state = mine,
-                        modifier = Modifier.weight(1f).padding(start = 2.dp),
-                    )
-                }
+                ReadAloudBubble(
+                    state = mine,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 // 2026-11-29 (owner, read-aloud): the reply is read by the phone's voice. 2026-11-30: the
                 // button starts the reading; while it plays, the bubble beside it on the same line holds the rest.
-                if (mine == null) readButton()
+                readButton()
                 if (onRetry != null) {
                     IconButton(
                         onClick = {

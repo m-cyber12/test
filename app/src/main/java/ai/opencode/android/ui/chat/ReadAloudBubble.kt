@@ -57,8 +57,9 @@ fun ReadAloudBubble(state: ReadState, modifier: Modifier = Modifier) {
     val elapsedMs = (fraction * total.toFloat()).toLong()
     val preparing = state.phase == ReadPhase.Preparing
 
+    // 2026-12-01 (owner): a rectangle with softened corners, not a pill.
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, chat.toolBorder),
         modifier = modifier

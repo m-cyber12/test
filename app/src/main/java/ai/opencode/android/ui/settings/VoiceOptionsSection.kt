@@ -46,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +61,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,9 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Locale
-import kotlin.math.abs
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import ai.opencode.android.R
 import ai.opencode.android.speech.ReadAloud
@@ -368,8 +367,8 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
 
 /**
  * The voices in one row of cards, on a shallow arc (2026-12-01, owner: lighter, spaced, sideways scroll that
- * works). A finished scroll chooses the card that rests in the middle, speaks it, and centres the row on it.
- * A tap on a card does the same. The row never chooses while it is still moving, so a drag can finish anywhere.
+ * works). A swipe either way moves to the adjacent card and snaps it to the centre (no free scrolling); a tap
+ * on a card chooses that card.
  */
 @Composable
 private fun VoiceCarousel(
@@ -394,29 +393,53 @@ private fun VoiceCarousel(
             if (cast.isNotEmpty()) listState.scrollToItem(activeIndex.coerceIn(0, cast.lastIndex), -currentSidePx)
         }
 
-        // A scroll that has come to rest: choose the centred card, then centre it exactly. The centring only runs
-        // when the card is off-centre, so it cannot loop.
-        LaunchedEffect(listState) {
-            snapshotFlow { listState.isScrollInProgress }
-                .distinctUntilChanged()
-                .collect { scrolling ->
-                    if (scrolling) return@collect
-                    val centre = centredIndex(listState) ?: return@collect
-                    if (centre != currentActive) currentChoose(centre)
-                    if (!isCentred(listState, centre)) {
-                        listState.animateScrollToItem(centre, -currentSidePx)
-                    }
-                }
+        // 2026-12-01 (owner): no free scrolling. The row moves only to the card a swipe points at, one card per
+        // swipe, and the card snaps to the centre. Whatever changes the chosen voice (a swipe, a tap) moves the row.
+        LaunchedEffect(activeIndex, cast.size) {
+            if (cast.isNotEmpty()) {
+                listState.animateScrollToItem(activeIndex.coerceIn(0, cast.lastIndex), -currentSidePx)
+            }
         }
+
+        // The swipe threshold: a short drag counts, so the card follows a deliberate flick or drag.
+        val swipePx = with(density) { 40.dp.toPx() }
+        var dragTotal by remember { mutableFloatStateOf(0f) }
 
         LazyRow(
             state = listState,
+            // Scrolling is by swipe only (see the snap below), never by a free fling.
+            userScrollEnabled = false,
             contentPadding = PaddingValues(horizontal = side),
             horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
             // Room for the arc: the drop at the ends is drawn inside the row, not clipped.
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = ARC_DEPTH)
+                .pointerInput(cast.size) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragTotal = 0f },
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            dragTotal += amount
+                        },
+                        onDragEnd = {
+                            val step = when {
+                                dragTotal <= -swipePx -> 1
+                                dragTotal >= swipePx -> -1
+                                else -> 0
+                            }
+                            val target = (currentActive + step).coerceIn(0, (cast.size - 1).coerceAtLeast(0))
+                            if (step != 0 && target != currentActive) {
+                                currentChoose(target)
+                            } else {
+                                scope.launch { listState.animateScrollToItem(currentActive.coerceAtLeast(0), -currentSidePx) }
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch { listState.animateScrollToItem(currentActive.coerceAtLeast(0), -currentSidePx) }
+                        },
+                    )
+                }
                 .semantics { testTag = TAG_VOICE_CAROUSEL },
         ) {
             itemsIndexed(cast) { index, pick ->
@@ -434,21 +457,6 @@ private fun VoiceCarousel(
             }
         }
     }
-}
-
-/** The index of the card whose middle is nearest the middle of the row, or null when nothing is laid out. */
-private fun centredIndex(state: LazyListState): Int? {
-    val info = state.layoutInfo
-    val centre = (info.viewportStartOffset + info.viewportEndOffset) / 2
-    return info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - centre) }?.index
-}
-
-/** True when card [index] is centred within a pixel or two. */
-private fun isCentred(state: LazyListState, index: Int): Boolean {
-    val info = state.layoutInfo
-    val centre = (info.viewportStartOffset + info.viewportEndOffset) / 2
-    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return true
-    return abs(item.offset + item.size / 2 - centre) <= 2
 }
 
 /**
