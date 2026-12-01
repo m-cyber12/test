@@ -1,0 +1,12 @@
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/VoiceOptionsSection.kt:13:36 Unresolved reference: BoxWithConstraints
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/VoiceOptionsSection.kt:382:5 Unresolved reference: BoxWithConstraints
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/VoiceOptionsSection.kt:384:22 Unresolved reference: maxWidth
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/VoiceOptionsSection.kt:386:30 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/VoiceOptionsSection.kt:386:30 Property delegate must have a 'getValue(Nothing?, KProperty<*>)' method. None of the following functions is suitable: 
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/VoiceOptionsSection.kt:389:9 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/VoiceOptionsSection.kt:394:9 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/VoiceOptionsSection.kt:408:9 @Composable invocations can only happen from the context of a @Composable function
+> Task :app:compileDebugKotlin FAILED
+FAILURE: Build failed with an exception.
+* What went wrong:
+BUILD FAILED in 1m 37s
