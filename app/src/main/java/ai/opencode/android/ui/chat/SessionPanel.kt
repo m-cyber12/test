@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.chat
 
+import ai.opencode.android.client.AppMode
 import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.Transcript
@@ -93,6 +94,8 @@ fun SessionPanel(
     onNewWorkflow: () -> Unit = {},
     onNewIncognito: () -> Unit = {},
     workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
+    /** 2026-12-01: New follows the mode (Agent: a chat; Chat: a two-option menu; Workflow: Discovery). */
+    appMode: AppMode = AppMode.AGENT,
 ) {
     val newLabel = stringResource(R.string.sessions_new)
     var newMenuOpen by remember { mutableStateOf(false) }
@@ -104,7 +107,15 @@ fun SessionPanel(
             actions = {
                 Box {
                     IconButton(
-                        onClick = { newMenuOpen = true },
+                        onClick = {
+                            if (appMode == AppMode.CHAT) {
+                                newMenuOpen = true
+                            } else if (appMode == AppMode.WORKFLOW) {
+                                onNewWorkflow()
+                            } else {
+                                onNew()
+                            }
+                        },
                         modifier = Modifier.semantics { testTag = "session_new" },
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = newLabel)
@@ -115,10 +126,6 @@ fun SessionPanel(
                         onConversation = {
                             newMenuOpen = false
                             onNew()
-                        },
-                        onWorkflow = {
-                            newMenuOpen = false
-                            onNewWorkflow()
                         },
                         onIncognito = {
                             newMenuOpen = false

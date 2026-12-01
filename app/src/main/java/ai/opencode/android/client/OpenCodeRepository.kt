@@ -88,6 +88,8 @@ class OpenCodeRepository(
         ai.opencode.android.workflow.MemoryWorkflowChatStore(),
     /** Incognito Chats still on the server (2026-11-30). A chat a killed process left is deleted at the next start. */
     private val incognitoMarks: IncognitoMarks = MemoryIncognitoMarks(),
+    /** The selected top-level mode and the Chat-mode sessions, kept on the device (2026-12-01). */
+    private val appModes: AppModeStore = MemoryAppModeStore(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
@@ -163,6 +165,10 @@ class OpenCodeRepository(
         val workflowChats: Map<String, ai.opencode.android.workflow.WorkflowChatRef> = emptyMap(),
         /** Incognito Chats open on this device (2026-11-30). Never listed, saved, or kept after they end. */
         val incognitoSessions: Set<String> = emptySet(),
+        /** The top-level mode (2026-12-01): Agent, Chat or Workflow. Each mode shows only its own sessions. */
+        val appMode: AppMode = AppMode.AGENT,
+        /** Sessions started in Chat mode (device-side). */
+        val chatSessions: Set<String> = emptySet(),
         /** The session the waiting prompt was sent from; the chat shows the waiting prompt only there. */
         val unacceptedSession: String = "",
         /** Upstream's `GET /session/status` map (idle/busy/retry per session). */
@@ -252,7 +258,9 @@ class OpenCodeRepository(
         private set
 
     private val transcript = Transcript()
-    private val _state = MutableStateFlow(UiState(workflowChats = workflowChats.all()))
+    private val _state = MutableStateFlow(
+        UiState(workflowChats = workflowChats.all(), appMode = appModes.mode(), chatSessions = appModes.chatSessions()),
+    )
     /** v9.40: last successful provider snapshot - seeds the next refresh instantly. */
     private var providersCache: OpenCodeApi.ProviderSnapshot? = null
 
@@ -605,12 +613,16 @@ class OpenCodeRepository(
 
     fun newSession(title: String?) {
         endIncognito(_state.value.selectedSession)
+        // 2026-12-01: a session starts in the mode that is selected now, and belongs to that mode from then on.
+        val mode = _state.value.appMode
         scope.launch {
             runCatching { api.createSession(title) }.onSuccess { s ->
+                if (mode == AppMode.CHAT) appModes.addChatSession(s.id)
                 _state.value = _state.value.copy(
                     sessions = listOf(s) + _state.value.sessions.filterNot { it.id == s.id },
                     selectedSession = s.id,
                     draft = "",
+                    chatSessions = if (mode == AppMode.CHAT) _state.value.chatSessions + s.id else _state.value.chatSessions,
                 )
                 transcript.loadMessages(s.id, emptyList())
                 publishTranscript("session created")
@@ -1799,6 +1811,22 @@ class OpenCodeRepository(
      * Workflow on/off (2026-11-28, owner): a switch next to Build and Plan, not a mode of its own.
      * It may be on with no workers (2026-11-29, owner); the manager then does the work itself.
      */
+    /**
+     * Switches the top-level mode (2026-12-01, owner). The chat that opens belongs to the new mode: the most recent
+     * one of that mode, or a new one when there is none. Super agent is off outside Agent mode, so a Chat or
+     * Workflow turn never carries Agent workers.
+     */
+    fun setAppMode(mode: AppMode) {
+        if (_state.value.appMode == mode) return
+        appModes.saveMode(mode)
+        _state.update { st ->
+            st.copy(appMode = mode, workflowOn = if (mode == AppMode.AGENT) st.workflowOn else false)
+        }
+        val st = _state.value
+        val existing = st.sessions.firstOrNull { modeOfSession(it.id, st.workflowChats, st.chatSessions) == mode }
+        if (existing != null) selectSession(existing.id) else newSession(null)
+    }
+
     fun setWorkflowOn(on: Boolean) {
         _state.value = _state.value.copy(workflowOn = on)
     }

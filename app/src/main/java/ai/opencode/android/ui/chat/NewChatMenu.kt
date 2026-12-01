@@ -2,7 +2,6 @@ package ai.opencode.android.ui.chat
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -20,20 +19,18 @@ import ai.opencode.android.ui.common.IncognitoGlyph
 import ai.opencode.android.ui.theme.ChatTheme
 
 const val TAG_NEW_MENU_CONVERSATION = "new_menu_conversation"
-const val TAG_NEW_MENU_WORKFLOW = "new_menu_workflow"
 const val TAG_NEW_MENU_INCOGNITO = "new_menu_incognito"
 
 /**
- * The small menu behind New (2026-11-30, owner): three options. A Chat is an ordinary chat. A
- * Workflow starts a chat that carries the chosen workflow as system-level instructions. An
- * Incognito Chat works like a Chat but is never saved, listed or kept after it ends.
+ * The New menu of Chat mode (2026-12-01, owner): exactly two options. A Chat is an ordinary chat. An Incognito Chat
+ * works like a Chat but is never saved, listed or kept after it ends. The Workflow option left this menu: Workflow
+ * is its own mode, and its New goes straight to Workflow Discovery.
  */
 @Composable
 fun NewChatMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onConversation: () -> Unit,
-    onWorkflow: () -> Unit,
     onIncognito: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -49,19 +46,6 @@ fun NewChatMenu(
             },
             onClick = onConversation,
             modifier = Modifier.semantics { testTag = TAG_NEW_MENU_CONVERSATION },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.new_menu_workflow)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.List,
-                    contentDescription = null,
-                    tint = ChatTheme.chat.attention,
-                    modifier = Modifier.size(18.dp).clearAndSetSemantics { },
-                )
-            },
-            onClick = onWorkflow,
-            modifier = Modifier.semantics { testTag = TAG_NEW_MENU_WORKFLOW },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.new_menu_incognito)) },

@@ -502,6 +502,12 @@
     <string name="voice_typing_none">Your phone did not list its languages. Voice typing uses the phone\'s own language.</string>
     <string name="voice_typing_selected">Voice typing listens in %1$s.</string>
     <string name="chat_new_action">New</string>
+    <!-- 2026-12-01 (owner): top-level modes. -->
+    <string name="app_mode_menu_label">Mode: %1$s</string>
+    <string name="app_mode_agent">Agent</string>
+    <string name="app_mode_chat">Chat</string>
+    <string name="app_mode_workflow">Workflow</string>
+    <string name="chat_searching_web">Searching the web</string>
     <string name="new_menu_conversation">Chat</string>
     <string name="new_menu_workflow">Workflow</string>
     <string name="new_menu_incognito">Incognito Chat</string>

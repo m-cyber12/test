@@ -1,5 +1,8 @@
 package ai.opencode.android.ui.chat
 
+import ai.opencode.android.client.modeOfSession
+import ai.opencode.android.client.AppMode
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.CompositionLocalProvider
@@ -224,6 +227,8 @@ fun ChatScreen(
     onPickMode: (String) -> Unit = {},
     /** Workflow: opens the Workers page (2026-11-29, owner). */
     onOpenWorkers: () -> Unit = {},
+    /** 2026-12-01 (owner): the mode menu at the top of the drawer. */
+    onPickAppMode: (AppMode) -> Unit = {},
     /** 2026-11-30 (owner): New offers Conversation or Workflow; the map says which chats are workflow chats. */
     onNewWorkflow: () -> Unit = {},
     onNewIncognito: () -> Unit = {},
@@ -265,6 +270,19 @@ fun ChatScreen(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val messages = state.messages
+    // 2026-12-01 (owner): the drawer lists only this mode's sessions.
+    val modeSessions = remember(state.sessions, state.workflowChats, state.chatSessions, state.appMode) {
+        state.sessions.filter { modeOfSession(it.id, state.workflowChats, state.chatSessions) == state.appMode }
+    }
+    // 2026-12-01 (owner): Chat mode runs web search in the background. Its results are not shown as cards, and a
+    // subtle line says so while the search is running.
+    val chatMode = state.appMode == AppMode.CHAT
+    val webSearching = chatMode && messages.any { m ->
+        m.parts.any { it.tool == "websearch" && (it.status == "running" || it.status == "pending") }
+    }
+    val displayMessages = if (!chatMode) messages else messages.map { m ->
+        if (m.parts.any { it.tool == "websearch" }) m.copy(parts = m.parts.filterNot { it.tool == "websearch" }) else m
+    }
     val sessionTitle = state.selectedInfo?.title?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.chat_untitled)
     val projectLabel = projectName.ifEmpty { stringResource(R.string.projects_title) }
@@ -320,6 +338,7 @@ fun ChatScreen(
             thinkingVariants = state.providers?.variantsOf(state.model) ?: emptyList(),
             thinkingVariant = state.thinkingVariant,
             agentMode = state.agentMode,
+            appMode = state.appMode,
             onPickModel = onPickModel,
             onPickMode = onPickMode,
             workflowWorkers = state.workflowWorkers,
@@ -455,7 +474,7 @@ fun ChatScreen(
 
         // v8: the project surfaces live in a bottom bar now (owner's decision:
         // thumb-reachable). Same tags, same callbacks as the v7 top strip.
-        ProjectTabs(
+        if (state.appMode != AppMode.CHAT) ProjectTabs(
             current = ProjectTab.CHAT,
             onSelect = { tab ->
                 when (tab) {
@@ -475,7 +494,9 @@ fun ChatScreen(
         projectsDescription = projectsDescription,
         githubProject = githubProject,
         sessionTitle = sessionTitle,
-        sessions = state.sessions,
+        sessions = modeSessions,
+        appMode = state.appMode,
+        onPickAppMode = { mode -> drawerOpen = false; onPickAppMode(mode) },
         selectedSession = state.selectedSession,
         transcript = state.transcript,
         now = now,
@@ -535,6 +556,8 @@ private fun ChatHeader(
     agentMode: String,
     onPickModel: (String, String) -> Unit,
     onPickMode: (String) -> Unit,
+    /** 2026-12-01: Agent, Chat or Workflow. Chat has no Plan/Build or Super agent; Workflow has no Super agent. */
+    appMode: AppMode = AppMode.AGENT,
     workflowWorkers: List<Worker> = emptyList(),
     workflowOn: Boolean = false,
     workflowAutoAdd: Boolean = false,
@@ -622,18 +645,21 @@ private fun ChatHeader(
                 providerGroups = providerGroups,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        ModeSwitch(
-            agentMode = agentMode,
-            workers = workflowWorkers,
-            workflowOn = workflowOn,
-            autoAdd = workflowAutoAdd,
-            onPickMode = onPickMode,
-            onOpenWorkers = onOpenWorkers,
-            onSetWorkflow = onSetWorkflow,
-            onSetAutoAdd = onSetAutoAdd,
-        )
-        Spacer(Modifier.width(8.dp))
+        if (appMode != AppMode.CHAT) {
+            Spacer(Modifier.width(8.dp))
+            ModeSwitch(
+                agentMode = agentMode,
+                workers = workflowWorkers,
+                workflowOn = workflowOn,
+                autoAdd = workflowAutoAdd,
+                onPickMode = onPickMode,
+                onOpenWorkers = onOpenWorkers,
+                onSetWorkflow = onSetWorkflow,
+                onSetAutoAdd = onSetAutoAdd,
+                showSuper = appMode == AppMode.AGENT,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         StatusOrb(busy = busy, availability = availability)
     }
 }
@@ -654,6 +680,8 @@ private fun ModeSwitch(
     workers: List<Worker>,
     workflowOn: Boolean,
     autoAdd: Boolean,
+    /** Super agent is an Agent-mode feature (2026-12-01); Workflow mode leaves it out. */
+    showSuper: Boolean = true,
     onPickMode: (String) -> Unit,
     onSetWorkflow: (Boolean) -> Unit,
     onSetAutoAdd: (Boolean) -> Unit,
@@ -723,6 +751,7 @@ private fun ModeSwitch(
                             contentDescription = planTitle
                         },
                     )
+                    if (showSuper) {
                     HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
                     SwitchRow(
                         title = stringResource(R.string.chat_mode_workflow),
@@ -747,6 +776,7 @@ private fun ModeSwitch(
                             onCheckedChange = onSetAutoAdd,
                             tagName = "workflow_auto_add",
                         )
+                    }
                     }
                 }
             }
@@ -1680,7 +1710,7 @@ private fun TranscriptPane(
                     }
                 }
             }
-            itemsIndexed(items = messages, key = { _, m -> m.id }, contentType = { _, m -> m.role }) { index, message ->
+            itemsIndexed(items = displayMessages, key = { _, m -> m.id }, contentType = { _, m -> m.role }) { index, message ->
                 val isLast = message.id == messages.lastOrNull()?.id
                 // v8 beauty pass: consecutive assistant messages from the same
                 // model read as ONE turn - the model name appears once above the
@@ -1762,6 +1792,14 @@ private fun TranscriptPane(
                         groupCost = cost,
                         groupElapsedMs = elapsedMs,
                         modifier = Modifier.widthIn(max = 760.dp),
+                    )
+                }
+                if (webSearching && isLast) {
+                    Text(
+                        text = stringResource(R.string.chat_searching_web),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChatTheme.chat.muted.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
                 orphanError?.takeIf { failureUnderPrompt }?.let { err ->
@@ -1859,6 +1897,8 @@ private fun ChatConversationDrawer(
     onNewWorkflow: () -> Unit = {},
     onNewIncognito: () -> Unit = {},
     workflowChats: Map<String, ai.opencode.android.workflow.WorkflowChatRef> = emptyMap(),
+    appMode: AppMode = AppMode.AGENT,
+    onPickAppMode: (AppMode) -> Unit = {},
     onOpenProviders: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelect: (String) -> Unit,
@@ -1892,6 +1932,28 @@ private fun ChatConversationDrawer(
                         .fillMaxSize()
                         .padding(horizontal = 12.dp, vertical = 14.dp),
                 ) {
+                    // 2026-12-01 (owner): the mode menu sits above the project card and uses the same dropdown as New.
+                    var modeMenuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        DrawerAction(
+                            tag = "mode_switcher",
+                            label = stringResource(R.string.app_mode_menu_label, appModeLabel(appMode)),
+                            icon = Icons.Filled.KeyboardArrowDown,
+                            onClick = { modeMenuOpen = true },
+                        )
+                        AppModeMenu(
+                            expanded = modeMenuOpen,
+                            onDismiss = { modeMenuOpen = false },
+                            current = appMode,
+                            onPick = { mode ->
+                                modeMenuOpen = false
+                                onPickAppMode(mode)
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    // Chat mode has no projects (2026-12-01, owner): the project card is left out there.
+                    if (appMode != AppMode.CHAT) {
                     // The identity card, moved verbatim from the old dropdown
                     // header of the menu - same glass, same gold tile, one tap
                     // = the project list.
@@ -1949,6 +2011,7 @@ private fun ChatConversationDrawer(
                             }
                         }
                     }
+                    }
                     Spacer(Modifier.height(6.dp))
                     var newMenuOpen by remember { mutableStateOf(false) }
                     Box {
@@ -1956,7 +2019,17 @@ private fun ChatConversationDrawer(
                             tag = "new_session",
                             label = stringResource(R.string.chat_new_action),
                             icon = Icons.Filled.Add,
-                            onClick = { newMenuOpen = true },
+                            onClick = {
+                                // 2026-12-01 (owner): New follows the mode. Agent starts a chat, Chat offers two
+                                // options, Workflow goes straight to Workflow Discovery.
+                                if (appMode == AppMode.CHAT) {
+                                    newMenuOpen = true
+                                } else if (appMode == AppMode.WORKFLOW) {
+                                    onNewWorkflow()
+                                } else {
+                                    onNewSession()
+                                }
+                            },
                         )
                         NewChatMenu(
                             expanded = newMenuOpen,
@@ -1964,10 +2037,6 @@ private fun ChatConversationDrawer(
                             onConversation = {
                                 newMenuOpen = false
                                 onNewSession()
-                            },
-                            onWorkflow = {
-                                newMenuOpen = false
-                                onNewWorkflow()
                             },
                             onIncognito = {
                                 newMenuOpen = false

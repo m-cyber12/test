@@ -1,5 +1,6 @@
 package ai.opencode.android.ui
 
+import ai.opencode.android.client.modeOfSession
 import ai.opencode.android.AppContainer
 import ai.opencode.android.R
 import ai.opencode.android.client.AgentAvailability
@@ -2140,7 +2141,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 )
 
                 ROUTE_SESSIONS -> SessionPanel(
-                    sessions = uiState.sessions,
+                    sessions = uiState.sessions.filter {
+                        modeOfSession(it.id, uiState.workflowChats, uiState.chatSessions) == uiState.appMode
+                    },
+                    appMode = uiState.appMode,
                     loading = !uiState.sessionsLoaded,
                     selectedSession = uiState.selectedSession,
                     transcript = uiState.transcript,
@@ -2563,6 +2567,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onPickMode = { mode -> repository.setAgentMode(mode) },
                     onNeedSubagentTokens = { ids -> repository.ensureSubagentTokens(ids) },
                     onSetWorkflow = { on -> repository.setWorkflowOn(on) },
+                    onPickAppMode = { mode -> repository.setAppMode(mode) },
                     onSetAutoAdd = { on -> repository.setWorkflowAutoAdd(on) },
                     onOpenWorkers = { route = ROUTE_WORKERS },
                     onNewWorkflow = { route = ROUTE_WORKFLOWS },
