@@ -345,4 +345,17 @@ class V2TranslatorTest {
         assertTrue(V2Translator.translate("session.tool.input.delta", data("""{"sessionID":"$sid","assistantMessageID":"$mid","id":"c","delta":""}""")).isEmpty())
         assertTrue(V2Translator.translate("session.tool.input.delta", data("""{"sessionID":"$sid","id":"c","delta":"x"}""")).isEmpty())
     }
+
+    @Test
+    fun inbox_delivered_names_the_steer_the_agent_took() {
+        val f = V2Translator.translate("session.inbox.delivered", data("""{"sessionID":"$sid","inboxID":"msg_abc"}"""))
+        assertEquals(listOf("session.inbox.delivered"), f.map { it.type })
+        assertEquals(sid, f[0].props.getString("sessionID"))
+        assertEquals("msg_abc", f[0].props.getString("inboxID"))
+    }
+
+    @Test
+    fun inbox_delivered_without_an_id_emits_nothing() {
+        assertTrue(V2Translator.translate("session.inbox.delivered", data("""{"sessionID":"$sid"}""")).isEmpty())
+    }
 }

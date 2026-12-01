@@ -368,7 +368,7 @@ fun SettingsScreen(
                 }
                 // 2026-11-30 (owner): Voice Options - read-aloud voice, speed and the voice-typing language.
                 SettingsPage.VoiceOptions -> SettingsPageList {
-                    item { VoiceOptionsSection() }
+                    item { Column { VoiceOptionsSection() } }
                 }
                 SettingsPage.Runtime -> SettingsPageList {
                     item {

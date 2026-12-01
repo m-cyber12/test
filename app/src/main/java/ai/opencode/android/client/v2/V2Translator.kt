@@ -45,6 +45,11 @@ object V2Translator {
             "session.text.ended" -> partEnded(sid, data, "text")
             "session.reasoning.ended" -> partEnded(sid, data, "reasoning")
             "session.idle" -> listOf(Frame("session.idle", JSONObject().put("sessionID", sid)))
+            // 2026-12-01 (owner, live steering): the server consumed a steer at a step boundary. Without this
+            // frame the chat never marks the instruction as reached, so it stayed "Sent, waiting" for good.
+            "session.inbox.delivered" -> data.optString("inboxID").takeIf { it.isNotEmpty() }?.let {
+                listOf(Frame("session.inbox.delivered", JSONObject().put("sessionID", sid).put("inboxID", it)))
+            } ?: emptyList()
             // Owner (2026-11-21): a call is "Doing" from its first event. The model is writing the
             // arguments during input.started..input.ended, so that is work in progress, not a queue.
             "session.tool.input.started" -> toolFrame(sid, data, "running", tool = data.optString("name"), created = created)

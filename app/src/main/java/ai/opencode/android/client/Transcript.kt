@@ -740,13 +740,32 @@ class Transcript {
      * `steer-` plus the inbox id the app sent, so the event names it exactly. Other inbox events are ignored.
      */
     private fun onInboxDelivered(props: JSONObject) {
-        val inbox = props.optString("inboxID")
-        if (inbox.isEmpty()) return
-        val noteID = "steer-$inbox"
-        val note = messages[noteID] ?: return
-        if (!note.reached) messages[noteID] = note.copy(reached = true)
-        dirty = true
+        markSteerDelivered(props.optString("inboxID"))
     }
+
+    /**
+     * Marks the steering note for inbox item [inbox] as reached. True when that changed something, so a caller
+     * can publish. Used by the live event and by the inbox read-back, which can see a delivery the stream missed.
+     */
+    fun markSteerDelivered(inbox: String): Boolean {
+        if (inbox.isEmpty()) return false
+        val noteID = "steer-$inbox"
+        val note = messages[noteID] ?: return false
+        if (note.reached) return false
+        messages[noteID] = note.copy(reached = true)
+        dirty = true
+        return true
+    }
+
+    /** The text of one steering note, by its message id (`steer-` plus the inbox id). */
+    fun steerText(id: String): String = messages[id]?.let { userTextOf(it) }.orEmpty()
+
+    /** The steering notes of [sessionID] the agent has not taken yet, as inbox ids (without the `steer-` prefix). */
+    fun unreachedSteers(sessionID: String): List<String> =
+        (steers[sessionID].orEmpty()).mapNotNull { id ->
+            val m = messages[id] ?: return@mapNotNull null
+            if (m.reached) null else id.removePrefix("steer-")
+        }
 
     /** Takes a steering note out again: it was not delivered, and its text goes back to the composer. */
     fun removeSteer(sessionID: String, id: String) {

@@ -1,12 +1,8 @@
 package ai.opencode.android.ui.chat
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -30,26 +26,22 @@ import kotlin.math.roundToInt
  * Expanded (rounded rectangle): the field takes the top row across the full width, and attach and
  * the trailing control sit on the bottom row, as in the reference.
  *
- * [expanded] animates a single progress value; every position and the height are interpolated from
- * it each frame, so the controls travel to their new places instead of cross-fading.
+ * [progress] is 0 for the pill and 1 for the rectangle. The caller drives it (the keyboard's own height,
+ * see the composer), so every position and the height follow it frame for frame: the controls travel to
+ * their new places instead of cross-fading, and they move exactly with the keyboard.
  *
  * [endPad] is the gap between the trailing control and the container's right edge (2026-11-30,
  * owner: the Send button must not touch the rounded corner).
  */
 @Composable
 internal fun ComposerBar(
-    expanded: Boolean,
+    progress: Float,
     attach: @Composable () -> Unit,
     field: @Composable () -> Unit,
     trailing: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     endPad: Dp = 12.dp,
 ) {
-    val progress by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0f,
-        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
-        label = "composerLayout",
-    )
     Layout(
         content = {
             attach()

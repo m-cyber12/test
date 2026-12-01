@@ -131,6 +131,12 @@ class OpenCodeRepository(
     /** Token totals of each subagent's own session (child session id -> input + output), for the subagent card. */
     val subagentTokens: Map<String, Long> = emptyMap(),
         val busy: Boolean = false,
+        /**
+         * The agent is working as the SERVER reports it (the stream or the running list), not the
+         * optimistic Pause flag. The dots, the "Agent" header and the working bar follow this, so
+         * they appear only once the prompt has really reached the agent (2026-12-01, owner).
+         */
+        val agentRunning: Boolean = false,
         /** Raw upstream text of the last failed call, verbatim. */
         val error: String = "",
         /** What kind of "not working" that is; the UI maps it onto copy. */
@@ -273,6 +279,11 @@ class OpenCodeRepository(
             // Live frames are newer truth than any snapshot: mirror them into
             // the map so both sources agree.
             reconcileSessionStatus(ev.type, ev.properties)
+            if ((EventFrame.isSessionIdle(ev.type) || ev.type == "session.error") &&
+                ev.properties.optString("sessionID") == _state.value.selectedSession
+            ) {
+                optimisticBusy = false
+            }
             publishTranscript("event ${ev.type}")
             // The transcript is built from live frames, so a frame that was emitted
             // before this client subscribed is lost for good - and a prompt can be
@@ -704,7 +715,7 @@ class OpenCodeRepository(
         _state.update { st -> st.copy(draft = "") }
         publishTranscript("steer sent")
         scope.launch {
-            runCatching { api.steer(sid, trimmed, inbox) }.onFailure { t ->
+            runCatching { api.steer(sid, trimmed, inbox) }.onSuccess { watchSteers(sid) }.onFailure { t ->
                 transcript.removeSteer(sid, id)
                 _state.update { st ->
                     st.copy(draft = if (st.draft.isBlank()) trimmed else trimmed + "\n" + st.draft)
@@ -796,6 +807,13 @@ class OpenCodeRepository(
     private var promptSeq = 0L
     private var cancelledSeq = -1L
     private var sendingSeq = -1L
+    /**
+     * The app's own word that a turn is running, from Send until the server says otherwise. The stream alone
+     * is late: a prompt that is accepted but whose busy frame has not arrived yet must keep the Pause button.
+     */
+    @Volatile private var optimisticBusy = false
+    /** One read-back loop per session: it watches the inbox for a steer the stream did not report. */
+    private val steerWatch = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     /** 2026-11-29 (owner: Pause left the agent Running): a Pause that arrives while the prompt POST is in flight. */
     private var stopAfterSend = false
 
@@ -910,8 +928,9 @@ class OpenCodeRepository(
             }
             if (!go) return@launch
             setBusy(true)
+            var accepted = false
+            var sid = _state.value.selectedSession
             try {
-                var sid = _state.value.selectedSession
                 if (sid.isEmpty()) {
                     val s = api.createSession(titleFor(trimmed, files))
                     sid = s.id
@@ -958,6 +977,7 @@ class OpenCodeRepository(
                     variant = variantFor(used),
                     attachments = files,
                 )
+                accepted = true
                 // Accepted (2026-11-30): the prompt stays in the chat until the server's own copy replaces it.
                 if (trimmed.isNotEmpty()) transcript.addLocalPrompt(sid, "local-$seq", trimmed, System.currentTimeMillis())
                 rememberUsedModel(used)
@@ -990,10 +1010,83 @@ class OpenCodeRepository(
                 releaseUnaccepted(seq, restoreText = true)
                 fail("prompt_async", t)
             } finally {
-                // The stream owns `busy` from here on; only clear the optimistic
-                // flag if the server has not already said a turn is running.
-                setBusy(_state.value.transcript.busySessions().isNotEmpty())
+                // Accepted: the turn is starting, so Pause stays. The optimistic flag gives way to the
+                // server's own status once it is read (settleAccepted). Not accepted: nothing is running
+                // on our account, so only the stream's word counts.
+                if (accepted) settleAccepted(sid, seq) else setBusy(_state.value.transcript.busySessions().isNotEmpty())
             }
+        }
+    }
+
+    /**
+     * After the server accepted a prompt: read the server's running list for a few seconds. Once it shows the
+     * session running, the server's status keeps Pause on; if it never does, the optimistic flag is dropped.
+     */
+    private fun settleAccepted(sid: String, seq: Long) {
+        scope.launch {
+            for (attempt in 1..8) {
+                delay(500)
+                if (synchronized(promptLock) { promptSeq != seq } || !optimisticBusy) return@launch
+                val status = runCatching { api.sessionStatus() }.getOrNull() ?: continue
+                _state.update { cur -> cur.copy(sessionStatus = status) }
+                if (status.containsKey(sid)) break
+            }
+            if (synchronized(promptLock) { promptSeq != seq }) return@launch
+            optimisticBusy = false
+            publishTranscript("prompt started")
+        }
+    }
+
+    /**
+     * Watches the inbox for the steers of [sid] that the stream has not reported as taken. An item that has
+     * left the server's pending list was taken. Stops when nothing is waiting, or after ten minutes.
+     */
+    private fun watchSteers(sid: String) {
+        if (steerWatch[sid]?.isActive == true) return
+        steerWatch[sid] = scope.launch {
+            repeat(400) {
+                delay(1_500)
+                val waiting = transcript.unreachedSteers(sid)
+                if (waiting.isEmpty()) return@launch
+                val pending = runCatching { api.inboxPending(sid) }.getOrNull() ?: return@repeat
+                var changed = false
+                for (inbox in waiting) {
+                    if (inbox !in pending && transcript.markSteerDelivered(inbox)) changed = true
+                }
+                if (changed) publishTranscript("steer taken")
+            }
+        }
+    }
+
+    /**
+     * Pause (2026-12-01, owner): a steer the agent has not taken yet goes back into the composer, so nothing
+     * the user wrote is lost. A steer that was already taken stays in the chat as reached.
+     */
+    private fun takeBackUndeliveredSteers() {
+        val sid = _state.value.selectedSession
+        val waiting = transcript.unreachedSteers(sid)
+        if (sid.isEmpty() || waiting.isEmpty()) return
+        scope.launch {
+            val pending = runCatching { api.inboxPending(sid) }.getOrNull() ?: return@launch
+            val texts = ArrayList<String>()
+            for (inbox in waiting) {
+                if (inbox !in pending) {
+                    transcript.markSteerDelivered(inbox)
+                    continue
+                }
+                // The server answers the cancel even for an item it has just taken, so read the list back.
+                val cancelled = runCatching { api.cancelInbox(sid, inbox) }.isSuccess &&
+                    runCatching { api.inboxPending(sid) }.getOrNull()?.let { inbox !in it } == true
+                if (!cancelled) continue
+                val text = transcript.steerText("steer-$inbox")
+                transcript.removeSteer(sid, "steer-$inbox")
+                if (text.isNotBlank()) texts.add(text)
+            }
+            if (texts.isNotEmpty()) {
+                val back = texts.joinToString("\n")
+                _state.update { st -> st.copy(draft = if (st.draft.isBlank()) back else back + "\n" + st.draft) }
+            }
+            publishTranscript("steer taken back")
         }
     }
 
@@ -1025,6 +1118,7 @@ class OpenCodeRepository(
     fun stopTurns() {
         // A Pause during the POST: the turn may not exist yet, so the stop is repeated right after the POST.
         synchronized(promptLock) { if (_state.value.awaitingAccept && sendingSeq == promptSeq) stopAfterSend = true }
+        takeBackUndeliveredSteers()
         val st = _state.value
         val sids = (
             st.transcript.busySessions() +
@@ -2113,6 +2207,7 @@ class OpenCodeRepository(
     }
 
     private fun setBusy(b: Boolean) {
+        optimisticBusy = b
         // Same rule as publishTranscript: the server's own busy status counts, so a
         // turn the stream already reports as running is never cleared here.
         _state.update { st -> st.copy(busy = b || st.sessionStatus[st.selectedSession]?.busy == true) }
@@ -2254,9 +2349,11 @@ class OpenCodeRepository(
         _state.update { st ->
             prev = st
             val busyFromServer = st.sessionStatus[st.selectedSession]?.busy == true
+            val serverBusy = snap.busySessions().isNotEmpty() || busyFromServer
             st.copy(
                 transcript = snap,
-                busy = snap.busySessions().isNotEmpty() || busyFromServer,
+                busy = serverBusy || optimisticBusy,
+                agentRunning = serverBusy,
                 streamStatus = status,
             )
         }

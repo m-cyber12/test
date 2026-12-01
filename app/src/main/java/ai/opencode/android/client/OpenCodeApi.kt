@@ -194,6 +194,31 @@ class OpenCodeApi(
     }
 
     /**
+     * GET /api/session/:id/inbox: the ids of the session's inbox items the server has not delivered yet
+     * (user prompts, steers, compaction). A steer that is missing from this list has been taken by the agent,
+     * or cancelled; the chat tells them apart by whether the app cancelled it.
+     */
+    fun inboxPending(sessionID: String): Set<String> {
+        val response = request("GET", "/api/session/$sessionID/inbox")
+        if (response.status !in 200..299) throw IllegalStateException("inbox refused (${response.status})")
+        val data = org.json.JSONObject(response.body).optJSONArray("data") ?: return emptySet()
+        val ids = HashSet<String>()
+        for (i in 0 until data.length()) {
+            data.optJSONObject(i)?.optString("id")?.takeIf { it.isNotEmpty() }?.let { ids.add(it) }
+        }
+        return ids
+    }
+
+    /**
+     * DELETE /api/session/:id/inbox/:inboxID. The server answers 204 even for an item it already delivered
+     * (that is a no-op), so the caller checks [inboxPending] afterwards to learn what really happened.
+     */
+    fun cancelInbox(sessionID: String, inboxID: String) {
+        val code = request("DELETE", "/api/session/$sessionID/inbox/$inboxID").status
+        if (code !in 200..299) throw IllegalStateException("cancel refused ($code)")
+    }
+
+    /**
      * POST /api/session/:id/synthetic (2026-11-29, owner): an internal note for the model only.
      * It is not a user message: the server stores it as a synthetic item, and the app's message
      * mapping and event translation skip that type, so it never appears in the chat or the composer.

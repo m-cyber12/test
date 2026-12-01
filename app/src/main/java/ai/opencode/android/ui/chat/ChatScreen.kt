@@ -137,7 +137,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.WindowInsets
@@ -308,7 +307,7 @@ fun ChatScreen(
         val variantsOf = quick.variantsOf
         ChatHeader(
             onOpenMenu = { drawerOpen = true },
-            busy = state.busy && !turnFailed(state.turnError),
+            busy = state.agentRunning && !turnFailed(state.turnError),
             availability = availability,
             model = state.model,
             starred = state.starredModels.filterNot { ZenPolicy.hidden(it.providerID) },
@@ -397,7 +396,7 @@ fun ChatScreen(
             // v9.35 (owner): the typed subtitle belongs ONLY to the first chat
             // of a freshly created project - later chats go straight to tips.
             firstChatOfProject = emptyChatSubtitle ?: (state.sessions.size <= 1),
-            busy = state.busy && !turnFailed(state.turnError),
+            busy = state.agentRunning && !turnFailed(state.turnError),
             now = now,
             listState = listState,
             onRetry = if (state.canRetryTurn) onRetry else null,
@@ -1176,7 +1175,7 @@ private fun StatusArea(
         RetryBanner(retry)
         return
     }
-    if (state.busy && !turnFailed(state.turnError)) {
+    if (state.agentRunning && !turnFailed(state.turnError)) {
         // v9.31 (owner): the working bar names the task actually running.
         // Source of truth: the CURRENT turn's latest `todowrite` call -
         // messages after the last user prompt, newest tool part first -
@@ -1675,8 +1674,12 @@ private fun TranscriptPane(
                     }
                 }
             }
+            // 2026-12-01 (owner): until a steering note has reached the agent, the agent's reply to it has no
+            // header and no dots. The first note still waiting marks where that starts.
+            val firstUnreached = messages.indexOfFirst { it.id.startsWith(STEER_PREFIX) && !it.reached }
             itemsIndexed(items = messages, key = { _, m -> m.id }, contentType = { _, m -> m.role }) { index, message ->
                 val isLast = message.id == messages.lastOrNull()?.id
+                val heldForSteer = message.role != "user" && firstUnreached >= 0 && index > firstUnreached
                 // v8 beauty pass: consecutive assistant messages from the same
                 // model read as ONE turn - the model name appears once above the
                 // group and the token/cost footer once below it (summed over the
@@ -1735,7 +1738,7 @@ private fun TranscriptPane(
                     MessageRow(
                         message = message,
                         now = now,
-                        streaming = busy && isLast,
+                        streaming = busy && isLast && !heldForSteer,
                         onRetry = if (isLast && message.role != "user") onRetry else null,
                         onUndo = if (isLast && message.role != "user") onUndo else null,
                         // v9.4 (owner's bug 3): Copy/Like/Dislike live under EVERY
@@ -1750,7 +1753,7 @@ private fun TranscriptPane(
                         showActions = assistant && footerShown && !failedTurn &&
                             (next == null || next.role == "user") &&
                             message.completed && !(busy && isLast),
-                        showHeader = headerShown && !failedTurn,
+                        showHeader = headerShown && !failedTurn && !heldForSteer,
                         showFooter = footerShown && !failedTurn,
                         groupTokensIn = tokensIn,
                         groupTokensOut = tokensOut,
@@ -2269,25 +2272,25 @@ private fun Composer(
     // The field keeps focus when the keyboard is dismissed with Back, so focus is cleared here
     // whenever the keyboard is down. The shape follows focus alone, not the text.
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    // 2026-11-30 (owner): the close starts after a short, deliberate pause, so the keyboard's
-    // slide-away is not chased by the input's shape. A reopened keyboard cancels the pending close.
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    val imeOpen = imeBottom > 0
+    // 2026-12-01 (owner): the rectangle-to-capsule change runs exactly while the keyboard closes. The shape
+    // follows the keyboard's own height, frame for frame, instead of a timer. The largest height seen so far
+    // is the full keyboard; a keyboard that is still sliding gives a share of it.
+    val imeFull = remember { IntArray(1) }
+    if (imeBottom > imeFull[0]) imeFull[0] = imeBottom
+    // Focus goes as soon as the keyboard is gone, so a later tap on the field opens it again.
     LaunchedEffect(imeOpen) {
-        if (!imeOpen) {
-            delay(KEYBOARD_CLOSE_DELAY_MS)
-            focusManager.clearFocus()
-        }
+        if (!imeOpen) focusManager.clearFocus()
     }
-    val expanded = focused
+    val keyboardShare = if (imeFull[0] > 0) (imeBottom.toFloat() / imeFull[0]).coerceIn(0f, 1f) else 1f
+    // 0 is the pill; 1 is the rectangle. Without a keyboard to follow (a hardware keyboard), focus decides.
+    val expansion = if (focused) keyboardShare else 0f
     val voice = rememberVoiceRecorder(onText = { spoken ->
         val before = draft.trimEnd()
         onDraftChange(if (before.isEmpty()) spoken else "$before $spoken")
     })
-    val corner by animateDpAsState(
-        targetValue = if (expanded) 22.dp else 28.dp,
-        animationSpec = tween(durationMillis = 260),
-        label = "composerCorner",
-    )
+    val corner = 28.dp + (22.dp - 28.dp) * expansion
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
@@ -2335,7 +2338,7 @@ private fun Composer(
                     Column {
                     PendingInInput(text = pending)
                     ComposerBar(
-                        expanded = expanded,
+                        progress = expansion,
                         attach = {
                             ComposerAttach(
                                 enabled = canSend,
@@ -2372,9 +2375,6 @@ private fun Composer(
         }
     }
 }
-
-/** How long the keyboard must stay closed before the input returns to its pill (2026-11-30, owner). */
-private const val KEYBOARD_CLOSE_DELAY_MS = 220L
 
 /** Id prefix of a live steering note in the transcript (2026-11-30). */
 internal const val STEER_PREFIX = "steer-"
@@ -2512,9 +2512,9 @@ private fun ComposerField(
  * and returns to the microphone when the input is empty; Pause while a turn runs).
  *
  * One fixed box and one circle for all three states. Only the gold fill fades and the icon
- * cross-fades, so the control never turns into a square or changes size on the way. The Send circle
- * is small (24 dp, owner: significantly smaller), with the arrow kept at its proportion to it. The
- * tap target is the larger 36 dp box, clipped to a circle, so the ripple stays round.
+ * cross-fades, so the control never turns into a square or changes size on the way. The circle and the
+ * tap target are both 32 dp (2026-12-01, owner), clipped to a circle so the ripple stays round; the
+ * glyphs keep their proportion to it.
  */
 @Composable
 private fun ComposerTrailing(
@@ -2561,7 +2561,7 @@ private fun ComposerTrailing(
     }
     Box(
         Modifier
-            .size(36.dp)
+            .size(32.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button) {
                 when (slot) {
@@ -2584,25 +2584,25 @@ private fun ComposerTrailing(
     ) {
         Box(
             Modifier
-                .size(28.dp)
+                .size(32.dp)
                 .alpha(if (enabled) 1f else 0.4f)
                 .drawBehind { drawCircle(brush = gradient, alpha = gold) },
             contentAlignment = Alignment.Center,
         ) {
             Crossfade(targetState = slot, animationSpec = tween(durationMillis = 180), label = "trailingIcon") { current ->
                 when (current) {
-                    ComposerSlot.Pause -> PauseMark(color = onPrimary, size = 14.dp)
+                    ComposerSlot.Pause -> PauseMark(color = onPrimary, size = 16.dp)
                     ComposerSlot.Send -> Icon(
                         imageVector = ArrowUpGlyph,
                         contentDescription = null,
                         tint = onPrimary,
-                        modifier = Modifier.size(15.dp).clearAndSetSemantics { },
+                        modifier = Modifier.size(17.dp).clearAndSetSemantics { },
                     )
                     ComposerSlot.Voice -> Icon(
                         imageVector = MicGlyph,
                         contentDescription = null,
                         tint = muted,
-                        modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                        modifier = Modifier.size(22.dp).clearAndSetSemantics { },
                     )
                 }
             }

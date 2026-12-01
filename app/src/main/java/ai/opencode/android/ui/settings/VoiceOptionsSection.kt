@@ -1,27 +1,33 @@
 package ai.opencode.android.ui.settings
 
+import android.speech.tts.Voice
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,22 +38,30 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,25 +72,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import ai.opencode.android.R
 import ai.opencode.android.speech.ReadAloud
 import ai.opencode.android.speech.SpeechPrefs
+import ai.opencode.android.speech.VoiceCast
 import ai.opencode.android.speech.VoiceNames
 import ai.opencode.android.speech.VoiceTyping
 import ai.opencode.android.ui.common.SectionCard
 import ai.opencode.android.ui.theme.ChatTheme
 
 const val TAG_VOICE_SQUARE_PREFIX = "voice_square_"
+const val TAG_VOICE_CAROUSEL = "voice_carousel"
 const val TAG_VOICE_LANGUAGE_TOGGLE = "voice_language_toggle"
 const val TAG_VOICE_SPEED = "voice_speed"
 const val TAG_VOICE_NETWORK_NOTICE = "voice_network_notice"
 const val TAG_VOICE_TYPING_TOGGLE = "voice_typing_toggle"
 
+private val CARD_WIDTH = 156.dp
+private val CARD_HEIGHT = 200.dp
+private val CARD_GAP = 14.dp
+private val CARD_RADIUS = 26.dp
+
+/** The light of a card's rim and reflections: a full turn of the spectrum, red again at the end. */
+private val RGB_LIGHT = listOf(
+    Color(0xFFFF4D6D), Color(0xFFFFC53D), Color(0xFF3DDC97),
+    Color(0xFF3DB8FF), Color(0xFF9B5DE5), Color(0xFFFF4D6D),
+)
+
+/** Each voice's glass orb has its own colour, so neighbours in the row are easy to tell apart. */
+private val ORB_COLORS = listOf(
+    Color(0xFFFF6B8A), Color(0xFF5BE0B0), Color(0xFF6BA8FF),
+    Color(0xFFFFC75A), Color(0xFFB27BFF), Color(0xFF5FE3F0),
+)
+
 /**
- * Voice Options (2026-11-30, owner): a page in the main Settings. Read aloud's language and voice, shown as
- * glass squares with a reflection; tapping a square, or opening the page, speaks a short sentence in that voice.
- * Reading speed, and the voice-typing language that the recogniser is asked for.
+ * Voice Options (2026-11-30, owner; 2026-12-01, owner: the voices are a horizontal row of 3D cards at the top
+ * of the page, three male and three female where the engine names them). Choosing a voice saves it and speaks
+ * a short sentence in it. Reading speed, the language, and the voice-typing language sit below.
  */
 @Composable
 fun VoiceOptionsSection() {
@@ -92,23 +127,62 @@ fun VoiceOptionsSection() {
         when {
             savedLanguage.isNotEmpty() -> savedLanguage
             else -> engineLanguages.firstOrNull { it.language == Locale.forLanguageTag(phoneTag).language }
-                ?.toLanguageTag() ?: engineLanguages.firstOrNull()?.toLanguageTag().orEmpty()
+                ?.toLanguageTag() ?: engineLanguages.firstOrNull()?.toLanguageTag() ?: ""
         }
     }
     val voices = remember(engineReady, language) { if (engineReady) ReadAloud.voicesFor(language) else emptyList() }
+    val cast = remember(voices) { VoiceCast.pick(voices) { it.name } }
     var savedVoice by remember { mutableStateOf(SpeechPrefs.voice(context)) }
-    val activeIndex = voices.indexOfFirst { it.name == savedVoice }.let { if (it < 0) 0 else it }
+    val activeIndex = cast.indexOfFirst { it.voice.name == savedVoice }.let { if (it < 0) 0 else it }
     val activeName = VoiceNames.nameFor(activeIndex)
     var rate by remember { mutableFloatStateOf(SpeechPrefs.rate(context)) }
     var languageOpen by remember { mutableStateOf(false) }
 
     // Opening the page speaks a sentence in the chosen voice, once the engine is up.
-    LaunchedEffect(engineReady, language, voices.size) {
-        if (engineReady && voices.isNotEmpty()) {
-            ReadAloud.preview(context, VoiceNames.sentenceFor(activeName), voices[activeIndex].name, language, rate)
+    LaunchedEffect(engineReady, language, cast.size) {
+        if (engineReady && cast.isNotEmpty()) {
+            ReadAloud.preview(context, VoiceNames.sentenceFor(activeName), cast[activeIndex].voice.name, language, rate)
         }
     }
 
+    // A chosen voice is saved, and a sentence is spoken in it at the current speed.
+    val choose: (Int) -> Unit = { index ->
+        val voice = cast[index].voice
+        SpeechPrefs.setVoice(context, voice.name)
+        savedVoice = voice.name
+        ReadAloud.preview(context, VoiceNames.sentenceFor(VoiceNames.nameFor(index)), voice.name, language, rate)
+    }
+
+    Text(
+        text = stringResource(R.string.voice_voices),
+        style = MaterialTheme.typography.labelLarge,
+        color = ChatTheme.chat.muted,
+    )
+    Spacer(Modifier.height(8.dp))
+    when {
+        !engineReady -> Text(stringResource(R.string.voice_loading), style = MaterialTheme.typography.bodyMedium)
+        cast.isEmpty() -> Text(stringResource(R.string.voice_voices_none), style = MaterialTheme.typography.bodyMedium)
+        else -> {
+            VoiceCarousel(cast = cast, activeIndex = activeIndex, onChoose = choose)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.voice_tap_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = ChatTheme.chat.muted,
+            )
+            if (voices.any { it.isNetworkConnectionRequired }) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.voice_network_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ChatTheme.chat.muted,
+                    modifier = Modifier.semantics { testTag = TAG_VOICE_NETWORK_NOTICE },
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
     SectionCard(title = stringResource(R.string.voice_section_read), body = stringResource(R.string.voice_intro)) {
         Text(
             text = stringResource(R.string.voice_language),
@@ -152,56 +226,6 @@ fun VoiceOptionsSection() {
 
         Spacer(Modifier.height(16.dp))
         Text(
-            text = stringResource(R.string.voice_voices),
-            style = MaterialTheme.typography.labelLarge,
-            color = ChatTheme.chat.muted,
-        )
-        Spacer(Modifier.height(8.dp))
-        if (voices.isEmpty()) {
-            Text(
-                text = stringResource(if (engineReady) R.string.voice_voices_none else R.string.voice_loading),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        } else {
-            val indexed = voices.mapIndexed { i, voice -> i to voice }
-            indexed.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { (i, voice) ->
-                        val name = VoiceNames.nameFor(i)
-                        GlassVoiceSquare(
-                            name = name,
-                            selected = i == activeIndex,
-                            onClick = {
-                                SpeechPrefs.setVoice(context, voice.name)
-                                savedVoice = voice.name
-                                ReadAloud.preview(context, VoiceNames.sentenceFor(name), voice.name, language, rate)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    // Keep the last row's squares the same size as the full rows.
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-            Text(
-                text = stringResource(R.string.voice_tap_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = ChatTheme.chat.muted,
-            )
-            if (voices.any { it.isNetworkConnectionRequired }) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.voice_network_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ChatTheme.chat.muted,
-                    modifier = Modifier.semantics { testTag = TAG_VOICE_NETWORK_NOTICE },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Text(
             text = stringResource(R.string.voice_speed),
             style = MaterialTheme.typography.labelLarge,
             color = ChatTheme.chat.muted,
@@ -218,13 +242,14 @@ fun VoiceOptionsSection() {
             steps = 5,
             onValueChangeFinished = {
                 SpeechPrefs.setRate(context, rate)
-                if (voices.isNotEmpty()) {
-                    ReadAloud.preview(context, VoiceNames.sentenceFor(activeName), voices[activeIndex].name, language, rate)
+                if (cast.isNotEmpty()) {
+                    ReadAloud.preview(context, VoiceNames.sentenceFor(activeName), cast[activeIndex].voice.name, language, rate)
                 }
             },
         )
     }
 
+    Spacer(Modifier.height(14.dp))
     SectionCard(title = stringResource(R.string.voice_section_typing), body = stringResource(R.string.voice_typing_body)) {
         // The recogniser's own list. Until it answers, or when it cannot say, the phone's language is the choice.
         var typingLanguages by remember { mutableStateOf<List<String>?>(null) }
@@ -288,6 +313,7 @@ fun VoiceOptionsSection() {
     }
 }
 
+
 private fun displayName(tag: String): String {
     if (tag.isEmpty()) return ""
     return Locale.forLanguageTag(tag).getDisplayName(Locale.getDefault()).ifEmpty { tag }
@@ -336,22 +362,97 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+
 /**
- * One voice as a rounded glass square (2026-11-30, owner): a faint frosted fill, a light reflection across
- * the top, and a single sheen that sweeps once when it is chosen. The animation is finite, so the UI tests
- * can still reach idle.
+ * The voices in one row of 3D cards. The card in the middle is the one in use. A scroll that settles picks
+ * the card that has come to the middle, speaks its sentence, and centres it; a tap does the same.
  */
 @Composable
-private fun GlassVoiceSquare(
-    name: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun VoiceCarousel(
+    cast: List<VoiceCast.Pick<Voice>>,
+    activeIndex: Int,
+    onChoose: (Int) -> Unit,
 ) {
-    val scale by animateFloatAsState(
+    val density = LocalDensity.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val currentActive by rememberUpdatedState(activeIndex)
+    val currentChoose by rememberUpdatedState(onChoose)
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The side padding lets the first and last card reach the middle.
+        val side = ((maxWidth - CARD_WIDTH) / 2).coerceAtLeast(0.dp)
+        val sidePx = with(density) { side.roundToPx() }
+        val currentSidePx by rememberUpdatedState(sidePx)
+
+        // Opening the page (and a new voice list) centres the chosen voice. That is a jump, not a choice.
+        LaunchedEffect(cast.size) {
+            if (cast.isNotEmpty()) listState.scrollToItem(activeIndex.coerceIn(0, cast.lastIndex), -currentSidePx)
+        }
+
+        // A finished scroll is a choice: the card in the middle becomes the voice.
+        LaunchedEffect(listState) {
+            var wasScrolling = false
+            snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+                if (scrolling) {
+                    wasScrolling = true
+                } else if (wasScrolling) {
+                    wasScrolling = false
+                    val centre = centredIndex(listState) ?: return@collect
+                    if (centre != currentActive) currentChoose(centre)
+                    scope.launch { listState.animateScrollToItem(centre, -currentSidePx) }
+                }
+            }
+        }
+
+        LazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = side),
+            horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
+            modifier = Modifier.fillMaxWidth().semantics { testTag = TAG_VOICE_CAROUSEL },
+        ) {
+            itemsIndexed(cast) { index, pick ->
+                VoiceCard(
+                    name = VoiceNames.nameFor(index),
+                    gender = pick.gender,
+                    index = index,
+                    selected = index == activeIndex,
+                    listState = listState,
+                    onClick = {
+                        currentChoose(index)
+                        scope.launch { listState.animateScrollToItem(index, -currentSidePx) }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** The index of the card whose middle is nearest the middle of the row, or null when nothing is laid out. */
+private fun centredIndex(state: LazyListState): Int? {
+    val info = state.layoutInfo
+    val centre = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    return info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - centre) }?.index
+}
+
+/**
+ * One voice: a glass card with a coloured orb, an RGB rim that runs all the way round, a light band of RGB
+ * reflections, and a sheen that crosses it once when it is chosen. It turns a little as it leaves the middle,
+ * so the row reads as three dimensions. The animations are finite, so the UI tests can still reach idle.
+ */
+@Composable
+private fun VoiceCard(
+    name: String,
+    gender: VoiceCast.Gender?,
+    index: Int,
+    selected: Boolean,
+    listState: LazyListState,
+    onClick: () -> Unit,
+) {
+    val lift by animateFloatAsState(
         targetValue = if (selected) 1.04f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
-        label = "voiceSquareScale",
+        label = "voiceCardScale",
     )
     val sheen = remember { Animatable(1f) }
     LaunchedEffect(selected) {
@@ -361,49 +462,83 @@ private fun GlassVoiceSquare(
         }
     }
     val accent = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(22.dp)
-    val edge by animateColorAsState(
-        targetValue = if (selected) accent else Color.White.copy(alpha = 0.22f),
-        animationSpec = tween(durationMillis = 220),
-        label = "voiceSquareBorder",
-    )
+    val surfaceTop = MaterialTheme.colorScheme.surfaceVariant
+    val surfaceBottom = MaterialTheme.colorScheme.surface
+    val orb = ORB_COLORS[index % ORB_COLORS.size]
+    val shape = RoundedCornerShape(CARD_RADIUS)
     val label = stringResource(if (selected) R.string.voice_square_selected else R.string.voice_square_idle, name)
+    val edgeAlpha by animateFloatAsState(
+        targetValue = if (selected) 0.95f else 0.5f,
+        animationSpec = tween(durationMillis = 220),
+        label = "voiceCardRim",
+    )
+
     Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .scale(scale)
+        modifier = Modifier
+            .width(CARD_WIDTH)
+            .height(CARD_HEIGHT)
+            .graphicsLayer {
+                // Depth: a card turns away from the middle of the row, like a card on a drum.
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                val span = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
+                val turn = if (item == null) {
+                    0f
+                } else {
+                    val centre = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                    ((item.offset + item.size / 2f - centre) / span).coerceIn(-1f, 1f)
+                }
+                rotationY = -turn * 18f
+                cameraDistance = 14f * density
+                scaleX = lift
+                scaleY = lift
+            }
+            .shadow(if (selected) 18.dp else 8.dp, shape, clip = false, spotColor = accent, ambientColor = Color.Black)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (selected) 0.26f else 0.14f),
-                        Color.White.copy(alpha = 0.03f),
-                    ),
-                ),
-            )
-            .border(BorderStroke(1.dp, edge), shape)
+            .background(Brush.verticalGradient(listOf(surfaceTop, surfaceBottom)))
             .drawWithContent {
-                drawContent()
                 val w = size.width
                 val h = size.height
-                // The reflection: light on the upper half, like a pane of glass.
+                // RGB reflections: a diagonal band of coloured light, and a gloss across the top.
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Red.copy(alpha = 0.16f),
+                            Color.Green.copy(alpha = 0.12f),
+                            Color.Blue.copy(alpha = 0.18f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(w, h * 0.75f),
+                    ),
+                )
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.20f), Color.Transparent),
+                        colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
                         startY = 0f,
-                        endY = h * 0.5f,
+                        endY = h * 0.42f,
                     ),
-                    size = Size(w, h * 0.5f),
+                    size = Size(w, h * 0.42f),
                 )
-                // The sheen, moving once across the square.
+                // The sheen: one pass across the card when it is chosen.
                 val x = w * (sheen.value * 2f - 0.5f)
                 drawRect(
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.30f), Color.Transparent),
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.3f), Color.Transparent),
                         start = Offset(x - w * 0.25f, 0f),
                         end = Offset(x + w * 0.25f, h * 0.7f),
                     ),
+                )
+                drawContent()
+                // The RGB rim, drawn inside the edge so the stroke is not clipped.
+                val rim = (if (selected) 3.dp else 2.dp).toPx()
+                drawRoundRect(
+                    brush = Brush.sweepGradient(RGB_LIGHT),
+                    topLeft = Offset(rim / 2f, rim / 2f),
+                    size = Size(w - rim, h - rim),
+                    cornerRadius = CornerRadius(CARD_RADIUS.toPx(), CARD_RADIUS.toPx()),
+                    style = Stroke(width = rim),
+                    alpha = edgeAlpha,
                 )
             }
             .clickable(role = Role.Button, onClick = onClick)
@@ -413,13 +548,51 @@ private fun GlassVoiceSquare(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = name,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(8.dp),
-        )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            // The orb: a glass sphere lit from the upper left, with an RGB ring.
+            Box(
+                modifier = Modifier
+                    .size(78.dp)
+                    .clearAndSetSemantics { }
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.95f), orb, Color.Black.copy(alpha = 0.55f)),
+                                center = Offset(size.width * 0.32f, size.height * 0.28f),
+                                radius = size.width * 0.85f,
+                            ),
+                        )
+                        drawCircle(
+                            brush = Brush.sweepGradient(RGB_LIGHT),
+                            style = Stroke(width = 2.dp.toPx()),
+                            alpha = 0.85f,
+                        )
+                    },
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+            if (gender != null) {
+                Text(
+                    text = stringResource(
+                        if (gender == VoiceCast.Gender.Male) R.string.voice_gender_male else R.string.voice_gender_female,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ChatTheme.chat.muted,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+            }
+        }
     }
 }
+

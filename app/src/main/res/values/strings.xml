@@ -493,6 +493,8 @@
     <string name="voice_network_notice">Some voices need an internet connection. For those voices, the reply text is sent to the voice\'s provider to be spoken.</string>
     <string name="voice_speed">Reading speed</string>
     <string name="voice_speed_value">%1$.2f\u00d7</string>
+    <string name="voice_gender_male">Male</string>
+    <string name="voice_gender_female">Female</string>
     <string name="voice_section_typing">Voice typing</string>
     <string name="voice_typing_body">Voice typing turns your speech into text with the phone\'s speech recognizer. The languages it accepts depend on that service.</string>
     <string name="voice_typing_language">Language for voice typing</string>
