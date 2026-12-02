@@ -4,6 +4,7 @@ import ai.opencode.android.client.modeOfSession
 import ai.opencode.android.AppContainer
 import ai.opencode.android.R
 import ai.opencode.android.client.AgentAvailability
+import ai.opencode.android.client.AppMode
 import ai.opencode.android.github.GitClone
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
