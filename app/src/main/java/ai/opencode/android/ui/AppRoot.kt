@@ -2637,6 +2637,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         repository.saveCustomMode(id, name, instructions, steps, senior)
                     },
                     onDeleteCustomMode = { id -> repository.deleteCustomMode(id) },
+                    onSaveModeProposal = { p -> repository.approveModeProposal(p) },
+                    onDismissModeProposal = { id -> repository.dismissModeProposal(id) },
+                    undoableCustomModes = uiState.undoableCustomModes,
+                    onUndoCustomMode = { id -> repository.undoCustomMode(id) },
                     onPickAppMode = { mode ->
                         // 2026-12-01: Workflow without a workflow chat opens Discovery, not an Agent chat.
                         val selected = repository.setAppMode(mode)

@@ -940,4 +940,15 @@
     <string name="custom_mode_err_instructions">The instructions are too long (4000 characters at most).</string>
     <string name="custom_mode_err_steps">Steps must be between 1 and 200, or empty.</string>
     <string name="custom_mode_err_generic">The mode could not be saved. Try again.</string>
+    <string name="custom_mode_undo">Undo last change</string>
+    <string name="custom_mode_err_nothing_to_undo">There is no earlier change to undo.</string>
+    <string name="mode_proposal_new">Proposed new mode: %1$s</string>
+    <string name="mode_proposal_change">Proposed change to a custom mode: %1$s</string>
+    <string name="mode_proposal_steps">Step limit: %1$d</string>
+    <string name="mode_proposal_senior">Works like a senior engineer</string>
+    <string name="mode_proposal_hint">Nothing changes until you press Save.</string>
+    <string name="mode_proposal_save">Save mode</string>
+    <string name="mode_proposal_dismiss">Not now</string>
+    <string name="mode_proposal_invalid">The model proposed a mode that cannot be saved.</string>
+    <string name="mode_proposal_err_unreadable">The proposal could not be read.</string>
 </resources>

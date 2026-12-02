@@ -1,6 +1,8 @@
 package ai.opencode.android.ui.chat
 
 import ai.opencode.android.client.CustomModeRefusal
+import ai.opencode.android.client.ModeProposal
+import ai.opencode.android.client.proposalCallID
 import ai.opencode.android.client.CustomMode
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -130,6 +132,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -251,6 +254,11 @@ fun ChatScreen(
     onPickCustomMode: (String?) -> Unit = {},
     onSaveCustomMode: (String?, String, String, Int?, Boolean) -> CustomModeRefusal? = { _, _, _, _, _ -> null },
     onDeleteCustomMode: (String) -> Unit = {},
+    /** 2026-12-02 (slice 5, Phase B): the model's proposed mode waits for Save. Nothing changes before it. */
+    onSaveModeProposal: (ModeProposal) -> CustomModeRefusal? = { null },
+    onDismissModeProposal: (String) -> Unit = {},
+    undoableCustomModes: Set<String> = emptySet(),
+    onUndoCustomMode: (String) -> CustomModeRefusal? = { null },
     /** 2026-11-30 (owner): New offers Conversation or Workflow; the map says which chats are workflow chats. */
     onNewWorkflow: () -> Unit = {},
     onNewIncognito: () -> Unit = {},
@@ -378,6 +386,20 @@ fun ChatScreen(
         )
 
         StatusArea(state = state, runtime = runtime, availability = availability, onDismissBanner = onDismissBanner)
+
+        // 2026-12-02 (slice 5, Phase B): one proposed mode at a time, above the conversation.
+        val modeProposal = remember(state.selected, state.handledProposals, state.customModes, state.appMode) {
+            state.modeProposals.firstOrNull()
+        }
+        modeProposal?.let { proposal ->
+            key(proposal.proposalCallID()) {
+                ModeProposalBanner(
+                    proposal = proposal,
+                    onSave = onSaveModeProposal,
+                    onDismiss = onDismissModeProposal,
+                )
+            }
+        }
 
         // v9.41 (owner items 3+6): the "waiting" line - shown while a send
         // waits behind the agent boot or a repo refresh. One finite, quiet
@@ -540,6 +562,8 @@ fun ChatScreen(
         onPickCustomMode = { id -> drawerOpen = false; onPickCustomMode(id) },
         onSaveCustomMode = onSaveCustomMode,
         onDeleteCustomMode = onDeleteCustomMode,
+        undoableCustomModes = undoableCustomModes,
+        onUndoCustomMode = onUndoCustomMode,
         selectedSession = state.selectedSession,
         transcript = state.transcript,
         now = now,
@@ -1999,6 +2023,8 @@ private fun ChatConversationDrawer(
     onPickCustomMode: (String?) -> Unit = {},
     onSaveCustomMode: (String?, String, String, Int?, Boolean) -> CustomModeRefusal? = { _, _, _, _, _ -> null },
     onDeleteCustomMode: (String) -> Unit = {},
+    undoableCustomModes: Set<String> = emptySet(),
+    onUndoCustomMode: (String) -> CustomModeRefusal? = { null },
     open: Boolean,
     /** 2026-12-01 (item 11): pinned chat ids, and the toggle. */
     pinned: Set<String> = emptySet(),
@@ -2080,6 +2106,8 @@ private fun ChatConversationDrawer(
                             onPickCustom = { id -> modeMenuOpen = false; onPickCustomMode(id) },
                             onSaveCustom = onSaveCustomMode,
                             onDeleteCustom = onDeleteCustomMode,
+                            undoableCustomModes = undoableCustomModes,
+                            onUndoCustom = onUndoCustomMode,
                         )
                     }
                     Spacer(Modifier.height(6.dp))

@@ -97,6 +97,9 @@ class OpenCodeRepository(
     /** 2026-12-02 (slice 5): custom modes, and which chats run as one, kept on the device. */
     private val customModeStore: CustomModeStore = MemoryCustomModeStore(),
     private val customModeSessions: CustomModeSessionStore = MemoryCustomModeSessionStore(),
+    /** 2026-12-02 (slice 5, Phase B): model proposals the user has saved or dismissed, and the custom-mode change log. */
+    private val proposalStore: HandledProposalStore = MemoryHandledProposalStore(),
+    private val customModePatches: CustomModePatchLog = CustomModePatchLog(MemoryCustomModePatchStore()),
     /** 2026-12-01 (item 12): unsent text per chat, kept on the device until it is sent or deleted. */
     private val drafts: DraftStore = MemoryDraftStore(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -216,6 +219,10 @@ class OpenCodeRepository(
         /** 2026-12-02 (slice 5): the device's custom modes, and the one a new chat starts in (null = plain Agent). */
         val customModes: List<CustomMode> = emptyList(),
         val activeCustomMode: String? = null,
+        /** 2026-12-02 (slice 5, Phase B): proposal call ids the user has saved or dismissed. */
+        val handledProposals: Set<String> = emptySet(),
+        /** 2026-12-02 (slice 5, Phase B): custom modes whose latest change can be undone. */
+        val undoableCustomModes: Set<String> = emptySet(),
         /**
          * The reasoning-variant id for the next prompt ("" = the model's own
          * default). Only sent when the current model's catalog row actually
@@ -228,6 +235,9 @@ class OpenCodeRepository(
         val selected: Transcript.SessionView? get() = transcript.session(selectedSession)
         val selectedInfo: OpenCodeApi.SessionInfo? get() = sessions.firstOrNull { it.id == selectedSession }
         val messages: List<Transcript.Message> get() = selected?.messages ?: emptyList()
+        /** 2026-12-02 (slice 5, Phase B): model proposals in the selected chat. Shown in Agent chats only. */
+        val modeProposals: List<ProposalParse>
+            get() = if (appMode != AppMode.AGENT) emptyList() else ModeProposals.scan(messages, handledProposals, customModes)
         /** The server's todo list for the selected session (see [Transcript.SessionView.todos]). */
         val todos: List<TodoItem> get() = selected?.todos ?: emptyList()
         val pendingAsks: List<Transcript.Prompt> get() = selected?.pending ?: emptyList()
@@ -292,6 +302,8 @@ class OpenCodeRepository(
             pinned = sessionPins.all(),
             locked = sessionLocks.lockedIds(),
             customModes = customModeRegistry.all(),
+            handledProposals = proposalStore.all(),
+            undoableCustomModes = undoableModes(),
         ),
     )
     /** v9.40: last successful provider snapshot - seeds the next refresh instantly. */
@@ -1932,7 +1944,7 @@ class OpenCodeRepository(
     }
 
     /** 2026-12-02 (slice 5): the `agents` key of a custom mode that has a step limit. */
-    private fun customAgentKey(modeID: String): String = "arena-" + modeID
+    private fun customAgentKey(modeID: String): String = CustomModeAgentConfig.agentKey(modeID)
 
     /** 2026-12-02 (slice 5): the agent a prompt runs as. A custom mode with a step limit has its own agent entry. */
     private fun agentFor(sid: String): String {
@@ -1943,12 +1955,16 @@ class OpenCodeRepository(
     }
 
     private fun publishCustomModes() {
-        _state.update { it.copy(customModes = customModeRegistry.all()) }
+        _state.update { it.copy(customModes = customModeRegistry.all(), undoableCustomModes = undoableModes()) }
     }
 
+    /** 2026-12-02 (slice 5, Phase B): the custom modes whose latest change has an earlier value to restore. */
+    private fun undoableModes(): Set<String> =
+        customModePatches.all().filterValues { CustomModePatchCodec.undoTarget(it) != null }.keys
+
     /**
-     * 2026-12-02 (slice 5): create (id null) or change a custom mode. Returns why it was refused, or null when it is
-     * saved. A step limit is written to the server's `agents` config, so the mode's chats run with it.
+     * 2026-12-02 (slice 5): create (id null) or change a custom mode, as the user. Returns why it was refused, or null
+     * when it is saved. A step limit is written to the server's `agents` config, so the mode's chats run with it.
      */
     fun saveCustomMode(
         id: String?,
@@ -1956,18 +1972,41 @@ class OpenCodeRepository(
         instructions: String,
         steps: Int?,
         seniorEngineer: Boolean,
+    ): CustomModeRefusal? = applyCustomMode(
+        id, name, instructions, steps, seniorEngineer, CustomModePatchCodec.SOURCE_USER, reason = "",
+    )
+
+    /**
+     * 2026-12-02 (slice 5, Phase B): one change to a custom mode, logged so it can be undone. Every change goes
+     * through here, so "Undo last change" never drops a change the user made by hand.
+     */
+    private fun applyCustomMode(
+        id: String?,
+        name: String,
+        instructions: String,
+        steps: Int?,
+        seniorEngineer: Boolean,
+        source: String,
+        reason: String,
     ): CustomModeRefusal? {
         val now = System.currentTimeMillis()
-        val result: CustomModeResult = if (id == null) {
+        val before = if (id == null) null else customModeRegistry.all().firstOrNull { it.id == id }
+        if (id != null && before == null) return CustomModeRefusal.NOT_FOUND
+        val result: CustomModeResult = if (before == null) {
             customModeRegistry.create(AppMode.AGENT, name, now, instructions, steps, seniorEngineer)
         } else {
-            val mode = customModeRegistry.all().firstOrNull { it.id == id }
-                ?: return CustomModeRefusal.NOT_FOUND
-            customModeRegistry.edit(mode, name, instructions, now, steps, seniorEngineer)
+            customModeRegistry.edit(before, name, instructions, now, steps, seniorEngineer)
         }
         return when (result) {
             is CustomModeResult.Refused -> result.why
             is CustomModeResult.Ok -> {
+                val after = ModeSnapshot.of(result.mode)
+                val prior = before?.let { ModeSnapshot.of(it) }
+                if (prior != after) {
+                    customModePatches.append(
+                        ModePatch(result.mode.id, now, source, reason, before = prior, after = after),
+                    )
+                }
                 publishCustomModes()
                 writeCustomAgent(result.mode)
                 null
@@ -1976,25 +2015,45 @@ class OpenCodeRepository(
     }
 
     /**
-     * Writes the step limit of a custom mode to the server config. A new agent key starts from OpenCode's defaults,
-     * not from `build`, so the entry repeats the one `build` permission the app relies on (question: allow, as in
-     * OpenCode 2.2.5 `plugin/agent.ts`). Whether a running server picks this up without a restart is unverified.
+     * Writes the step limit of a custom mode to the server config (see [CustomModeAgentConfig]). Whether a running
+     * server picks this up without a restart is unverified.
      */
     private fun writeCustomAgent(mode: CustomMode) {
         val steps = mode.steps ?: return
         scope.launch {
-            runCatching {
-                val question = org.json.JSONObject()
-                    .put("action", "question").put("resource", "*").put("effect", "allow")
-                val entry = org.json.JSONObject()
-                    .put("mode", "primary")
-                    .put("steps", steps)
-                    .put("permissions", org.json.JSONArray().put(question))
-                api.patchGlobalConfig(
-                    org.json.JSONObject().put("agents", org.json.JSONObject().put(customAgentKey(mode.id), entry)),
-                )
-            }.onFailure { fail("save custom mode", it) }
+            runCatching { api.patchGlobalConfig(CustomModeAgentConfig.patch(mode.id, steps)) }
+                .onFailure { fail("save custom mode", it) }
         }
+    }
+
+    /** 2026-12-02 (slice 5, Phase B): the user saved a model proposal. Returns why it was refused, or null when saved. */
+    fun approveModeProposal(p: ModeProposal): CustomModeRefusal? {
+        val refusal = applyCustomMode(
+            p.modeID, p.name, p.instructions, p.steps, p.seniorEngineer, CustomModePatchCodec.SOURCE_MODEL, p.reason,
+        )
+        if (refusal == null) markProposalHandled(p.callID)
+        return refusal
+    }
+
+    /** 2026-12-02 (slice 5, Phase B): the user dismissed a proposal, or it could not be read. It is not shown again. */
+    fun dismissModeProposal(callID: String) = markProposalHandled(callID)
+
+    private fun markProposalHandled(callID: String) {
+        proposalStore.add(callID)
+        _state.update { it.copy(handledProposals = proposalStore.all()) }
+    }
+
+    /**
+     * 2026-12-02 (slice 5, Phase B): "Undo last change". Restores the values from before the mode's latest change, and
+     * logs the undo as a change of its own, so undoing an undo is also possible.
+     */
+    fun undoCustomMode(id: String): CustomModeRefusal? {
+        val target = CustomModePatchCodec.undoTarget(customModePatches.forMode(id))
+            ?: return CustomModeRefusal.NOTHING_TO_UNDO
+        return applyCustomMode(
+            id, target.name, target.instructions, target.steps, target.seniorEngineer,
+            CustomModePatchCodec.SOURCE_UNDO, reason = "",
+        )
     }
 
     /** 2026-12-02 (slice 5): delete a custom mode. Its chats stay and run as plain Agent. */

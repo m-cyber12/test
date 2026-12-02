@@ -77,6 +77,8 @@ fun AppModeMenu(
     onPickCustom: (String?) -> Unit = {},
     onSaveCustom: (String?, String, String, Int?, Boolean) -> CustomModeRefusal? = { _, _, _, _, _ -> null },
     onDeleteCustom: (String) -> Unit = {},
+    undoableCustomModes: Set<String> = emptySet(),
+    onUndoCustom: (String) -> CustomModeRefusal? = { null },
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<CustomMode?>(null) }
@@ -110,6 +112,7 @@ fun AppModeMenu(
             onDismiss = { creating = false },
             onSave = { name, instructions, steps, senior -> onSaveCustom(null, name, instructions, steps, senior) },
             onDelete = null,
+            onUndo = null,
         )
     }
     val target = editing
@@ -124,6 +127,7 @@ fun AppModeMenu(
                 onDeleteCustom(target.id)
                 editing = null
             },
+            onUndo = if (target.id in undoableCustomModes) ({ onUndoCustom(target.id) }) else null,
         )
     }
 }
@@ -237,6 +241,8 @@ private fun CustomModeDialog(
     onDismiss: () -> Unit,
     onSave: (String, String, Int?, Boolean) -> CustomModeRefusal?,
     onDelete: (() -> Unit)?,
+    /** 2026-12-02 (slice 5, Phase B): restores the values from before the latest change. Null when there is none. */
+    onUndo: (() -> CustomModeRefusal?)?,
 ) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var instructions by remember { mutableStateOf(existing?.instructions.orEmpty()) }
@@ -332,6 +338,17 @@ private fun CustomModeDialog(
                         Text(stringResource(R.string.custom_mode_delete))
                     }
                 }
+                if (onUndo != null) {
+                    TextButton(
+                        onClick = {
+                            val why = onUndo()
+                            if (why == null) onDismiss() else error = why
+                        },
+                        modifier = Modifier.semantics { testTag = "custom_mode_undo" },
+                    ) {
+                        Text(stringResource(R.string.custom_mode_undo))
+                    }
+                }
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.custom_mode_cancel))
                 }
@@ -341,7 +358,7 @@ private fun CustomModeDialog(
 }
 
 /** The message for a refused create or edit. */
-private fun customModeErrorText(why: CustomModeRefusal): Int = when (why) {
+internal fun customModeErrorText(why: CustomModeRefusal): Int = when (why) {
     CustomModeRefusal.NOT_CLONEABLE -> R.string.custom_mode_err_base
     CustomModeRefusal.NAME_EMPTY -> R.string.custom_mode_err_name_empty
     CustomModeRefusal.NAME_TOO_LONG -> R.string.custom_mode_err_name_long
@@ -350,4 +367,6 @@ private fun customModeErrorText(why: CustomModeRefusal): Int = when (why) {
     CustomModeRefusal.INSTRUCTIONS_TOO_LONG -> R.string.custom_mode_err_instructions
     CustomModeRefusal.STEPS_OUT_OF_RANGE -> R.string.custom_mode_err_steps
     CustomModeRefusal.ID_EXHAUSTED, CustomModeRefusal.NOT_FOUND -> R.string.custom_mode_err_generic
+    CustomModeRefusal.PROPOSAL_UNREADABLE -> R.string.mode_proposal_err_unreadable
+    CustomModeRefusal.NOTHING_TO_UNDO -> R.string.custom_mode_err_nothing_to_undo
 }

@@ -183,3 +183,32 @@ Device checklist (owner):
 - [ ] Edit and delete a custom mode. The original Agent is unchanged.
 - [ ] Chat conversations still work and show no rules text in the transcript.
 - [ ] With a step limit set, a long task stops at the limit. Check whether the limit applies without an app restart.
+
+## 13. Build record: Phase B, model-proposed modes (2026-12-02)
+
+Route taken (my proposal; the owner asked for model-created modes and has not yet confirmed this route, so change it if it is wrong): **the model proposes, the user approves.** The model never saves a mode itself.
+
+- **The tool.** A local MCP server, `arena_modes`, written by the app to `<config>/mcp/arena-modes.mjs` at each start and wired into `config.json` under `mcp` with `type: local`, `command: [node26, script]`, `timeout: 10000`. It has one tool, `propose_mode` (exposed by OpenCode as `arena_modes_propose_mode`). The tool records nothing and only answers that the proposal waits for the user. It has no dependencies and no network access. The script runs under the app's own node binary, the same one the v2 launcher uses.
+- **The fields a proposal may set.** Name, instructions, step limit, senior-engineer switch, and the id of an existing custom mode to change. There is no permission, network, file, or widening key. The tool checks the same limits as the app (name 40, instructions 4000, steps 1–200, reason 300).
+- **Approval.** In an Agent chat, a completed `propose_mode` call shows as a banner above the conversation with Save and Not now. A proposal that the app cannot save (a taken name, an unknown mode id) shows its reason and can only be dismissed. Nothing changes until Save. Save runs through the same create-or-edit path as the editor. A handled call id is kept in prefs `mode_proposals`, so it is not shown again.
+- **Patch log and undo.** Every change to a custom mode, whether typed by the user, approved from a proposal, or an undo, is appended to prefs `custom_mode_patches` with the values before and after, the source, and the reason. The editor's Undo restores the values from before the latest change. Undo is itself logged, so undoing an undo works. A create has nothing to undo.
+
+**Phase C (partly):** the step limit is now written by a pure builder (`CustomModeAgentConfig`) and tested on the JVM. It still has not been checked against the 2.2.5 agent schema, and it has not been checked whether a running server applies it without a restart.
+
+Limits and unverified points (device or upstream):
+
+- `codemode` is on by default in OpenCode 2.2.5. It may route MCP tools through a wrapper, so the tool name and the transcript part may differ from `arena_modes_propose_mode`. If the banner never appears, check the tool name in the transcript first.
+- An MCP server that fails to start only fails its own tools, but it may add up to 10 seconds to a turn that calls the tool.
+- A proposal made in a Chat or Workflow session is stored but not shown, because the banner is for Agent chats only.
+- Proposals are read from the selected chat only.
+- Per-mode patch log is capped at 200 entries. Deleting a mode does not remove its log.
+- The tool call appears in the transcript as a normal tool call.
+
+Device checklist (owner):
+
+- [ ] Ask the model to make a mode, for example "make a mode that researches before it answers". A banner appears with Save and Not now. Nothing is listed in the mode menu yet.
+- [ ] Press Not now. The banner goes away and does not come back after a restart.
+- [ ] Ask again and press Save. The mode lists under Agent, and the original Agent is unchanged.
+- [ ] Ask the model to change that mode. The banner shows "Proposed change". Save it, then open the editor and press Undo last change. The previous values return.
+- [ ] Ask for a mode with a name that is already taken. The banner shows the reason and only Not now.
+- [ ] Chat, Workflow and ordinary Agent chats still work with the server installed (no proposal, no change).

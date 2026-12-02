@@ -97,7 +97,7 @@ class RuntimeManager private constructor(private val appContext: Context) {
      * brief is in place (or was restored).
      */
     fun relockBrief(): Boolean =
-        runCatching { EnvironmentBrief.install(paths.xdgConfigOpencode, briefEngine) }.getOrDefault(false)
+        runCatching { EnvironmentBrief.install(paths.xdgConfigOpencode, briefEngine, paths.node26Binary().absolutePath) }.getOrDefault(false)
 
     /** Called by RuntimeService on start (idempotent). */
     fun start() {
@@ -216,7 +216,7 @@ class RuntimeManager private constructor(private val appContext: Context) {
                 android.webkit.WebView.getCurrentWebViewPackage()?.let { "${it.packageName} ${it.versionName}" }
             }.getOrNull() ?: "unknown"
             briefEngine = engine
-            val briefed = runCatching { EnvironmentBrief.install(paths.xdgConfigOpencode, engine) }.getOrDefault(false)
+            val briefed = runCatching { EnvironmentBrief.install(paths.xdgConfigOpencode, engine, paths.node26Binary().absolutePath) }.getOrDefault(false)
             logger.host("environment brief: " + if (briefed) "installed (config.instructions)" else "skipped (user config left untouched)")
 
             // ---- 2. extraction + validation -------------------------------

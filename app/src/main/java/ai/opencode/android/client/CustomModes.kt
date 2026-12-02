@@ -39,6 +39,10 @@ enum class CustomModeRefusal {
     STEPS_OUT_OF_RANGE,
     ID_EXHAUSTED,
     NOT_FOUND,
+    /** Slice 5, Phase B: a model proposal that is not a readable set of fields. */
+    PROPOSAL_UNREADABLE,
+    /** Slice 5, Phase B: "Undo last change" with no earlier value to restore. */
+    NOTHING_TO_UNDO,
 }
 
 sealed interface CustomModeResult {

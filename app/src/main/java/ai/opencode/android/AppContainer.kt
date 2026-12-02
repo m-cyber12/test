@@ -76,6 +76,11 @@ class AppContainer private constructor(private val context: Context) {
             // 2026-12-02 (slice 5): custom modes and which chats run as one, on the device.
             customModeStore = ai.opencode.android.client.PrefsCustomModeStore.get(context),
             customModeSessions = ai.opencode.android.client.PrefsCustomModeSessionStore.get(context),
+            // 2026-12-02 (slice 5, Phase B): proposals the user acted on, and the custom-mode change log.
+            proposalStore = ai.opencode.android.client.PrefsHandledProposalStore.get(context),
+            customModePatches = ai.opencode.android.client.CustomModePatchLog(
+                ai.opencode.android.client.PrefsCustomModePatchStore.get(context),
+            ),
             drafts = ai.opencode.android.client.PrefsDraftStore.get(context),
             // v9.41 (owner item 7): last provider catalog, on disk, seeds the UI.
             providersDisk = ai.opencode.android.client.PrefsProviderSnapshotDisk.get(context),

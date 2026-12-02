@@ -1,6 +1,7 @@
 package ai.opencode.android.runtime
 
 import ai.opencode.android.preview.PortScanner
+import ai.opencode.android.client.ModeProposals
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -50,7 +51,7 @@ object EnvironmentBrief {
      * provider+version (v9.14): preview and screenshots render with THAT
      * engine, and the agent must target it instead of assuming newest Chrome.
      */
-    fun install(configDir: File, engine: String = "unknown"): Boolean = runCatching {
+    fun install(configDir: File, engine: String = "unknown", nodeBinary: String? = null): Boolean = runCatching {
         configDir.mkdirs()
         val dir = File(configDir, BRIEFS_DIR)
         dir.mkdirs()
@@ -60,8 +61,52 @@ object EnvironmentBrief {
         val brief = File(configDir, FILE_NAME)
         val text = briefText(engine, dir.absolutePath)
         lockedWrite(brief, text)
-        wireConfig(File(configDir, "config.json"), brief.absolutePath)
+        val wired = wireConfig(File(configDir, "config.json"), brief.absolutePath)
+        // 2026-12-02 (slice 5, Phase B): the modes server runs under the app's own node, when the caller names it.
+        val served = nodeBinary == null || installModesServer(configDir, nodeBinary)
+        wired && served
     }.getOrDefault(false)
+
+    /** The folder, under the global config dir, where the modes server script is kept. */
+    const val MODES_DIR = "mcp"
+
+    /** Ten seconds: a local stdio server starts in well under one. */
+    private const val MODES_TIMEOUT_MS = 10_000
+
+    /**
+     * Phase B (2026-12-02): writes the modes server script and wires it into `config.json` as the MCP server
+     * `arena_modes`, so the model has the `propose_mode` tool. The server is the app's own, with no dependencies.
+     */
+    internal fun installModesServer(configDir: File, nodeBinary: String): Boolean {
+        val dir = File(configDir, MODES_DIR)
+        dir.mkdirs()
+        val script = File(dir, ModesMcpScript.FILE_NAME)
+        lockedWrite(script, ModesMcpScript.TEXT)
+        return wireMcp(File(configDir, "config.json"), script.absolutePath, nodeBinary)
+    }
+
+    /**
+     * Adds or refreshes only the `arena_modes` key under `mcp`; every other entry the user wrote is kept. A user
+     * `config.json` that cannot be parsed, or whose `mcp` is not an object, is left byte-for-byte untouched.
+     */
+    internal fun wireMcp(config: File, script: String, node: String): Boolean {
+        val root = if (config.isFile) {
+            runCatching { JSONObject(config.readText()) }.getOrNull() ?: return false
+        } else {
+            JSONObject().put("\$schema", "https://opencode.ai/config.json")
+        }
+        if (root.has("mcp") && root.optJSONObject("mcp") == null) return false
+        val mcp = root.optJSONObject("mcp") ?: JSONObject()
+        val desired = JSONObject()
+            .put("type", "local")
+            .put("command", JSONArray(listOf(node, script)))
+            .put("timeout", MODES_TIMEOUT_MS)
+        if (mcp.optJSONObject(ModeProposals.SERVER)?.toString() == desired.toString()) return true
+        mcp.put(ModeProposals.SERVER, desired)
+        root.put("mcp", mcp)
+        config.writeText(root.toString(2) + "\n")
+        return true
+    }
 
     /**
      * The brief is the app's text, not the model's. Every brief file is kept
