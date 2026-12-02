@@ -92,6 +92,8 @@ class OpenCodeRepository(
     private val appModes: AppModeStore = MemoryAppModeStore(),
     /** 2026-12-01 (item 11): pinned chats, kept on the device. */
     private val sessionPins: SessionPins = MemorySessionPins(),
+    /** 2026-12-01 (item 11): per-chat lock hashes, kept on the device. */
+    private val sessionLocks: SessionLocks = MemorySessionLocks(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
@@ -173,6 +175,9 @@ class OpenCodeRepository(
         val chatSessions: Set<String> = emptySet(),
         /** 2026-12-01 (item 11): pinned chat ids. Pinned chats list first. */
         val pinned: Set<String> = emptySet(),
+        /** 2026-12-01 (item 11): locked chat ids, and those unlocked for this visit. */
+        val locked: Set<String> = emptySet(),
+        val unlocked: Set<String> = emptySet(),
         /** The session the waiting prompt was sent from; the chat shows the waiting prompt only there. */
         val unacceptedSession: String = "",
         /** Upstream's `GET /session/status` map (idle/busy/retry per session). */
@@ -270,6 +275,7 @@ class OpenCodeRepository(
             appMode = appModes.mode(),
             chatSessions = appModes.chatSessions(),
             pinned = sessionPins.all(),
+            locked = sessionLocks.lockedIds(),
         ),
     )
     /** v9.40: last successful provider snapshot - seeds the next refresh instantly. */
@@ -617,7 +623,12 @@ class OpenCodeRepository(
         // transcript already holds every session this process has seen, and
         // the disk holds yesterday's - either is on screen in the same frame
         // as the switch, and the server corrects it a moment later.
-        _state.value = _state.value.copy(selectedSession = sessionID, transcript = transcript.snapshot())
+        // 2026-12-01 (item 11): only the chat being opened may stay unlocked; every other locked chat is locked again.
+        _state.value = _state.value.copy(
+            selectedSession = sessionID,
+            transcript = transcript.snapshot(),
+            unlocked = _state.value.unlocked.filter { it == sessionID }.toSet(),
+        )
         paintCachedSession(sessionID)
         scope.launch { fetchMessages(sessionID, "transcript loaded") }
     }
@@ -1857,6 +1868,35 @@ class OpenCodeRepository(
 
     fun setWorkflowOn(on: Boolean) {
         _state.value = _state.value.copy(workflowOn = on)
+    }
+
+    /** 2026-12-01 (item 11): lock a chat with a password. */
+    fun setChatLock(sessionID: String, password: String) {
+        if (password.isEmpty()) return
+        sessionLocks.put(sessionID, ChatLock.make(password))
+        _state.update { it.copy(locked = sessionLocks.lockedIds()) }
+    }
+
+    /** Remove a chat's lock. Needs the current password; false when it does not match. */
+    fun removeChatLock(sessionID: String, password: String): Boolean {
+        val stored = sessionLocks.hashOf(sessionID) ?: return true
+        if (!ChatLock.verify(password, stored)) return false
+        sessionLocks.put(sessionID, null)
+        _state.update { it.copy(locked = sessionLocks.lockedIds(), unlocked = it.unlocked - sessionID) }
+        return true
+    }
+
+    /** Open a locked chat for this visit. False for a wrong password. */
+    fun unlockChat(sessionID: String, password: String): Boolean {
+        val stored = sessionLocks.hashOf(sessionID) ?: return true
+        if (!ChatLock.verify(password, stored)) return false
+        _state.update { it.copy(unlocked = it.unlocked + sessionID) }
+        return true
+    }
+
+    /** A locked chat is locked again the next time it is opened (called when the chat screen is left). */
+    fun relockChats() {
+        _state.update { if (it.unlocked.isEmpty()) it else it.copy(unlocked = emptySet()) }
     }
 
     /** 2026-12-01 (item 11): pin or unpin a chat. */

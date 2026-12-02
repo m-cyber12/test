@@ -1,5 +1,11 @@
 package ai.opencode.android.ui.chat
 
+import ai.opencode.android.client.NO_CHAT_LOCKS
+import ai.opencode.android.client.ChatLockActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.AlertDialog
 import ai.opencode.android.client.AppMode
 import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
@@ -99,6 +105,8 @@ fun SessionPanel(
     /** 2026-12-01 (item 11): pinned chat ids, and the toggle. */
     pinned: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
+    /** 2026-12-01 (item 11): the lock state and actions of the chats. */
+    lockActions: ChatLockActions = NO_CHAT_LOCKS,
 ) {
     val newLabel = stringResource(R.string.sessions_new)
     var newMenuOpen by remember { mutableStateOf(false) }
@@ -175,6 +183,7 @@ fun SessionPanel(
                 listTag = "session_list",
                 pinned = pinned,
                 onTogglePin = onTogglePin,
+                lockActions = lockActions,
             )
         }
     }
@@ -198,6 +207,7 @@ fun SessionList(
     listTag: String = "session_list",
     pinned: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
+    lockActions: ChatLockActions = NO_CHAT_LOCKS,
     /** 2026-11-30: chats started from a workflow, by session id, get a marker. */
     workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
 ) {
@@ -219,6 +229,9 @@ fun SessionList(
                 workflowName = workflowChats[session.id]?.name,
                 pinned = session.id in pinned,
                 onTogglePin = { onTogglePin(session.id) },
+                locked = session.id in lockActions.locked,
+                onSetLock = { pw -> lockActions.onSet(session.id, pw) },
+                onRemoveLock = { pw -> lockActions.onRemove(session.id, pw) },
             )
         }
     }
@@ -236,8 +249,13 @@ private fun SessionRow(
     workflowName: String? = null,
     pinned: Boolean = false,
     onTogglePin: () -> Unit = {},
+    locked: Boolean = false,
+    onSetLock: (String) -> Unit = {},
+    onRemoveLock: (String) -> Boolean = { true },
 ) {
     val chat = ChatTheme.chat
+    var setLockOpen by rememberSaveable(session.id) { mutableStateOf(false) }
+    var removeLockOpen by rememberSaveable(session.id) { mutableStateOf(false) }
     var editing by rememberSaveable(session.id) { mutableStateOf(false) }
     var menuOpen by rememberSaveable(session.id) { mutableStateOf(false) }
     var draft by rememberSaveable(session.id) { mutableStateOf(session.title) }
@@ -321,6 +339,25 @@ private fun SessionRow(
                             modifier = Modifier.clearAndSetSemantics { },
                         )
                     }
+                    if (setLockOpen) {
+                        SetLockDialog(
+                            onDismiss = { setLockOpen = false },
+                            onConfirm = { pw ->
+                                onSetLock(pw)
+                                setLockOpen = false
+                            },
+                        )
+                    }
+                    if (removeLockOpen) {
+                        RemoveLockDialog(
+                            onDismiss = { removeLockOpen = false },
+                            onConfirm = { pw ->
+                                val ok = onRemoveLock(pw)
+                                if (ok) removeLockOpen = false
+                                ok
+                            },
+                        )
+                    }
                     MaterialTheme(
                         shapes = MaterialTheme.shapes.copy(extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
                     ) {
@@ -343,6 +380,14 @@ private fun SessionRow(
                                     testTag = "session_delete_${session.id}"
                                     contentDescription = deleteLabel
                                 },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(if (locked) R.string.chat_lock_remove else R.string.chat_lock_set)) },
+                                onClick = {
+                                    menuOpen = false
+                                    if (locked) removeLockOpen = true else setLockOpen = true
+                                },
+                                modifier = Modifier.semantics { testTag = "session_lock_${session.id}" },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (pinned) R.string.sessions_action_unpin else R.string.sessions_action_pin)) },
@@ -410,4 +455,92 @@ private fun SessionRow(
             }
         }
     }
+}
+
+/** 2026-12-01 (item 11): set a chat's password. The two entries must match. */
+@Composable
+private fun SetLockDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var first by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.chat_lock_set_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.chat_lock_set_body), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = first,
+                    onValueChange = { first = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.chat_lock_password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.semantics { testTag = "chat_lock_new" },
+                )
+                OutlinedTextField(
+                    value = again,
+                    onValueChange = { again = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.chat_lock_password_again)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.semantics { testTag = "chat_lock_again" },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(first) },
+                enabled = first.isNotEmpty() && first == again,
+                modifier = Modifier.semantics { testTag = "chat_lock_confirm" },
+            ) { Text(stringResource(R.string.chat_lock_confirm)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_lock_cancel)) } },
+    )
+}
+
+/** 2026-12-01 (item 11): remove a chat's lock. The current password must match. */
+@Composable
+private fun RemoveLockDialog(onDismiss: () -> Unit, onConfirm: (String) -> Boolean) {
+    var password by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.chat_lock_remove_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.chat_lock_remove_body), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        wrong = false
+                    },
+                    singleLine = true,
+                    isError = wrong,
+                    label = { Text(stringResource(R.string.chat_lock_password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.semantics { testTag = "chat_lock_current" },
+                )
+                if (wrong) {
+                    Text(
+                        stringResource(R.string.chat_lock_wrong),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (!onConfirm(password)) wrong = true },
+                enabled = password.isNotEmpty(),
+                modifier = Modifier.semantics { testTag = "chat_lock_confirm" },
+            ) { Text(stringResource(R.string.chat_lock_remove)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_lock_cancel)) } },
+    )
 }

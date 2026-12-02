@@ -1,5 +1,10 @@
 package ai.opencode.android.ui.chat
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import ai.opencode.android.client.NO_CHAT_LOCKS
+import ai.opencode.android.client.ChatLockActions
 import ai.opencode.android.client.modeOfSession
 import ai.opencode.android.client.AppMode
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -180,6 +185,10 @@ fun ChatScreen(
     state: OpenCodeRepository.UiState,
     /** 2026-12-01 (item 11): pin or unpin a chat from the drawer. */
     onTogglePin: (String) -> Unit = {},
+    /** 2026-12-01 (item 11): chat locks; unlocking the open chat; leaving the chat screen (locks again). */
+    lockActions: ChatLockActions = NO_CHAT_LOCKS,
+    onUnlockChat: (String, String) -> Boolean = { _, _ -> true },
+    onLeaveChat: () -> Unit = {},
     runtime: RuntimeSummary,
     availability: AgentAvailability,
     projectName: String,
@@ -494,11 +503,17 @@ fun ChatScreen(
             },
         )
     }
+    // 2026-12-01 (item 11): a locked chat shows only its lock until the password is given.
+    DisposableEffect(Unit) { onDispose { onLeaveChat() } }
+    if (state.selectedSession.isNotEmpty() && state.selectedSession in state.locked && state.selectedSession !in state.unlocked) {
+        ChatLockGate(key = state.selectedSession, onUnlock = { pw -> onUnlockChat(state.selectedSession, pw) })
+    }
     // v9.41 (owner item 15): the conversation drawer, above everything.
     ChatConversationDrawer(
         open = drawerOpen,
         pinned = state.pinned,
         onTogglePin = onTogglePin,
+        lockActions = lockActions,
         onDismiss = { drawerOpen = false },
         projectLabel = projectLabel,
         projectsDescription = projectsDescription,
@@ -1957,6 +1972,7 @@ private fun ChatConversationDrawer(
     /** 2026-12-01 (item 11): pinned chat ids, and the toggle. */
     pinned: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
+    lockActions: ChatLockActions = NO_CHAT_LOCKS,
     onDismiss: () -> Unit,
     projectLabel: String,
     sessionTitle: String,
@@ -2157,6 +2173,7 @@ private fun ChatConversationDrawer(
                             sessions = sessions,
                             pinned = pinned,
                             onTogglePin = onTogglePin,
+                            lockActions = lockActions,
                             selectedSession = selectedSession,
                             transcript = transcript,
                             now = now,
@@ -2804,5 +2821,50 @@ private fun ComposerTrailing(
                 }
             }
         }
+    }
+}
+
+/** 2026-12-01 (item 11): the cover of a locked chat. Nothing of the chat is drawn under it. */
+@Composable
+private fun ChatLockGate(key: String, onUnlock: (String) -> Boolean) {
+    var password by remember(key) { mutableStateOf("") }
+    var wrong by remember(key) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp)
+            .semantics { testTag = "chat_lock_gate" },
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.chat_lock_title), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = {
+                password = it
+                wrong = false
+            },
+            singleLine = true,
+            isError = wrong,
+            label = { Text(stringResource(R.string.chat_lock_password)) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth().semantics { testTag = "chat_lock_password" },
+        )
+        if (wrong) {
+            Text(
+                stringResource(R.string.chat_lock_wrong),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = { if (!onUnlock(password)) wrong = true },
+            enabled = password.isNotEmpty(),
+            modifier = Modifier.semantics { testTag = "chat_lock_unlock" },
+        ) { Text(stringResource(R.string.chat_lock_unlock)) }
     }
 }

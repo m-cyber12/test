@@ -1,5 +1,6 @@
 package ai.opencode.android.ui
 
+import ai.opencode.android.client.ChatLockActions
 import ai.opencode.android.client.modeOfSession
 import ai.opencode.android.AppContainer
 import ai.opencode.android.R
@@ -2148,6 +2149,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     appMode = uiState.appMode,
                     loading = !uiState.sessionsLoaded,
                     pinned = uiState.pinned,
+                    lockActions = ChatLockActions(
+                        locked = uiState.locked,
+                        onSet = { id, pw -> repository.setChatLock(id, pw) },
+                        onRemove = { id, pw -> repository.removeChatLock(id, pw) },
+                    ),
                     onTogglePin = { id -> repository.setPinned(id, id !in uiState.pinned) },
                     selectedSession = uiState.selectedSession,
                     transcript = uiState.transcript,
@@ -2498,6 +2504,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 else -> ChatScreen(
                     state = uiState,
                     onTogglePin = { id -> repository.setPinned(id, id !in uiState.pinned) },
+                    lockActions = ChatLockActions(
+                        locked = uiState.locked,
+                        onSet = { id, pw -> repository.setChatLock(id, pw) },
+                        onRemove = { id, pw -> repository.removeChatLock(id, pw) },
+                    ),
+                    onUnlockChat = { id, pw -> repository.unlockChat(id, pw) },
+                    onLeaveChat = { repository.relockChats() },
                     runtime = summary,
                     availability = availability,
                     projectName = projectName,
