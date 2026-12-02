@@ -1912,49 +1912,68 @@ class OpenCodeRepository(
     }
 
     /**
-     * 2026-12-01 (item 11): Move copies a chat with its history, attachments, pin, lock and GitHub setting into a new
-     * chat of the other mode, checks the copy, and only then removes the original. If a step fails, the original is
-     * left as it was, and a copy that was made is removed again - unless the original is already gone.
+     * 2026-12-01 (item 11): Move copies a chat with its history, attachments, pin, lock and GitHub setting, checks the
+     * copy, and only then removes the original. If a step fails, the original stays and a partial copy is removed.
+     * Chat <-> Agent: the copy stays in the same project; the mode stores decide where it is listed.
      */
     fun moveChat(sessionID: String, target: AppMode) {
         val st = _state.value
         val source = modeOfSession(sessionID, st.workflowChats, st.chatSessions)
         if (target == source || source == AppMode.WORKFLOW || target == AppMode.WORKFLOW) return
-        if (sessionID == st.selectedSession && st.agentRunning) return
-        if (sessionID in st.locked && sessionID !in st.unlocked) return
+        if (!moveAllowed(sessionID)) return
+        copyAndRemove(sessionID, target, directory = null)
+    }
+
+    /** 2026-12-01 (item 11): Move an Agent chat into another project (its own workspace directory). */
+    fun moveChatToProject(sessionID: String, directory: String) {
+        val st = _state.value
+        if (directory.isBlank() || directory == api.directory) return
+        if (modeOfSession(sessionID, st.workflowChats, st.chatSessions) != AppMode.AGENT) return
+        if (!moveAllowed(sessionID)) return
+        copyAndRemove(sessionID, AppMode.AGENT, directory)
+    }
+
+    /** A chat that is running, or locked and not unlocked, is not moved. */
+    private fun moveAllowed(sessionID: String): Boolean {
+        val st = _state.value
+        if (sessionID == st.selectedSession && st.agentRunning) return false
+        return !(sessionID in st.locked && sessionID !in st.unlocked)
+    }
+
+    private fun copyAndRemove(sessionID: String, target: AppMode, directory: String?) {
+        val wasChat = modeOfSession(sessionID, _state.value.workflowChats, _state.value.chatSessions) == AppMode.CHAT
         scope.launch {
             var copyID: String? = null
             runCatching {
                 val exported = api.exportSession(sessionID)
                 val info = exported.getJSONObject("info")
                 val messages = exported.getJSONArray("messages")
-                val newID = newSessionID()
-                copyID = newID
-                info.put("id", newID)
-                val importedID = api.importSession(info, messages)
+                info.put("id", newSessionID())
+                copyID = info.getString("id")
+                val importedID = api.importSession(info, messages, directory)
                 copyID = importedID
-                val copied = api.exportSession(importedID).getJSONArray("messages").length()
+                val copied = api.exportSession(importedID, directory).getJSONArray("messages").length()
                 check(copied == messages.length()) { "copy incomplete: $copied of ${messages.length()}" }
-                val copy = api.getSession(importedID)
+                val copySession = if (directory == null) api.getSession(importedID) else null
                 api.deleteSession(sessionID) // the only step that removes data, and it comes last
-                copy
-            }.onSuccess { copy ->
-                if (target == AppMode.CHAT) appModes.addChatSession(copy.id)
-                if (source == AppMode.CHAT) appModes.removeChatSession(sessionID)
+                importedID to copySession
+            }.onSuccess { (newID, copySession) ->
+                if (target == AppMode.CHAT) appModes.addChatSession(newID)
+                if (wasChat) appModes.removeChatSession(sessionID)
                 if (sessionID in _state.value.pinned) {
-                    sessionPins.set(copy.id, true)
+                    sessionPins.set(newID, true)
                     sessionPins.set(sessionID, false)
                 }
                 sessionLocks.hashOf(sessionID)?.let { hash ->
-                    sessionLocks.put(copy.id, hash)
+                    sessionLocks.put(newID, hash)
                     sessionLocks.put(sessionID, null)
                 }
                 val now = _state.value
                 val chats = appModes.chatSessions()
-                val rest = listOf(copy) + now.sessions.filterNot { it.id == sessionID || it.id == copy.id }
+                val rest = listOfNotNull(copySession) + now.sessions.filterNot { it.id == sessionID || it.id == newID }
                 val selected = when {
                     now.selectedSession != sessionID -> now.selectedSession
-                    target == now.appMode -> copy.id
+                    copySession != null && target == now.appMode -> newID
                     else -> rest.firstOrNull { modeOfSession(it.id, now.workflowChats, chats) == now.appMode }?.id.orEmpty()
                 }
                 _state.value = now.copy(
@@ -1963,13 +1982,14 @@ class OpenCodeRepository(
                     chatSessions = chats,
                     pinned = sessionPins.all(),
                     locked = sessionLocks.lockedIds(),
-                    githubChats = if (sessionID in now.githubChats) now.githubChats - sessionID + copy.id else now.githubChats,
+                    githubChats = if (sessionID in now.githubChats) now.githubChats - sessionID + newID else now.githubChats,
                 )
+                if (selected.isNotEmpty() && selected != now.selectedSession) selectSession(selected)
             }.onFailure {
                 val id = copyID ?: return@onFailure
-                // Remove the copy only while the original still exists; otherwise the copy is the only one left.
+                // Remove the partial copy only while the original still exists; otherwise the copy is the only one left.
                 val originalGone = runCatching { api.getSession(sessionID) }.isFailure
-                if (!originalGone) runCatching { api.deleteSession(id) }
+                if (!originalGone) runCatching { api.deleteSession(id, directory) }
             }
         }
     }

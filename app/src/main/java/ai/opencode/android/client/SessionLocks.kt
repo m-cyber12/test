@@ -92,9 +92,6 @@ data class ChatLockActions(
     val locked: Set<String>,
     val onSet: (String, String) -> Unit,
     val onRemove: (String, String) -> Boolean,
-    /** 2026-12-01 (item 11): the mode a chat moves to (Chat <-> Agent), or null when it cannot move. */
-    val moveTargetOf: (String) -> AppMode? = { null },
-    val onMove: (String, AppMode) -> Unit = { _, _ -> },
 )
 
 val NO_CHAT_LOCKS = ChatLockActions(emptySet(), { _, _ -> }, { _, _ -> true })

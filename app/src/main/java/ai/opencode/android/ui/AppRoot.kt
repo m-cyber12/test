@@ -1,6 +1,7 @@
 package ai.opencode.android.ui
 
 import ai.opencode.android.client.ChatLockActions
+import ai.opencode.android.client.ChatMoveActions
 import ai.opencode.android.client.modeOfSession
 import ai.opencode.android.AppContainer
 import ai.opencode.android.R
@@ -236,6 +237,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var repoSyncError by remember { mutableStateOf("") }
     var projectName by rememberSaveable { mutableStateOf(store.activeName()) }
     var projects by remember { mutableStateOf(emptyList<Project>()) }
+    // 2026-12-01 (item 11): the other projects an Agent chat can move to.
+    val otherProjects = projects.filter { it.name != projectName }.map { it.name to it.path }
     // v9.30 (owner): GitHub projects must LOOK different on the projects page.
     // Which names are GitHub checkouts is an on-disk fact (origin URL), so it
     // is computed off the main thread; re-keyed on the clone phase so a repo
@@ -2153,8 +2156,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         locked = uiState.locked,
                         onSet = { id, pw -> repository.setChatLock(id, pw) },
                         onRemove = { id, pw -> repository.removeChatLock(id, pw) },
-                        moveTargetOf = { id -> repository.moveTargetOf(id) },
-                        onMove = { id, target -> repository.moveChat(id, target) },
+                    ),
+                    moveActions = ChatMoveActions(
+                        modeTargetOf = { id -> repository.moveTargetOf(id) },
+                        onMoveMode = { id, target -> repository.moveChat(id, target) },
+                        projectTargetsOf = { id -> if (repository.moveTargetOf(id) == AppMode.CHAT) otherProjects else emptyList() },
+                        onMoveToProject = { id, dir -> repository.moveChatToProject(id, dir) },
                     ),
                     onTogglePin = { id -> repository.setPinned(id, id !in uiState.pinned) },
                     selectedSession = uiState.selectedSession,
@@ -2510,8 +2517,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         locked = uiState.locked,
                         onSet = { id, pw -> repository.setChatLock(id, pw) },
                         onRemove = { id, pw -> repository.removeChatLock(id, pw) },
-                        moveTargetOf = { id -> repository.moveTargetOf(id) },
-                        onMove = { id, target -> repository.moveChat(id, target) },
+                    ),
+                    moveActions = ChatMoveActions(
+                        modeTargetOf = { id -> repository.moveTargetOf(id) },
+                        onMoveMode = { id, target -> repository.moveChat(id, target) },
+                        projectTargetsOf = { id -> if (repository.moveTargetOf(id) == AppMode.CHAT) otherProjects else emptyList() },
+                        onMoveToProject = { id, dir -> repository.moveChatToProject(id, dir) },
                     ),
                     onUnlockChat = { id, pw -> repository.unlockChat(id, pw) },
                     onLeaveChat = { repository.relockChats() },

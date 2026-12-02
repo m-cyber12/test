@@ -5,6 +5,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import ai.opencode.android.client.NO_CHAT_LOCKS
 import ai.opencode.android.client.ChatLockActions
+import ai.opencode.android.client.ChatMoveActions
+import ai.opencode.android.client.NO_CHAT_MOVES
 import ai.opencode.android.client.modeOfSession
 import ai.opencode.android.client.AppMode
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -187,6 +189,7 @@ fun ChatScreen(
     onTogglePin: (String) -> Unit = {},
     /** 2026-12-01 (item 11): chat locks; unlocking the open chat; leaving the chat screen (locks again). */
     lockActions: ChatLockActions = NO_CHAT_LOCKS,
+    moveActions: ChatMoveActions = NO_CHAT_MOVES,
     onUnlockChat: (String, String) -> Boolean = { _, _ -> true },
     onLeaveChat: () -> Unit = {},
     runtime: RuntimeSummary,
@@ -514,6 +517,7 @@ fun ChatScreen(
         pinned = state.pinned,
         onTogglePin = onTogglePin,
         lockActions = lockActions,
+        moveActions = moveActions,
         onDismiss = { drawerOpen = false },
         projectLabel = projectLabel,
         projectsDescription = projectsDescription,
@@ -1973,6 +1977,7 @@ private fun ChatConversationDrawer(
     pinned: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
     lockActions: ChatLockActions = NO_CHAT_LOCKS,
+    moveActions: ChatMoveActions = NO_CHAT_MOVES,
     onDismiss: () -> Unit,
     projectLabel: String,
     sessionTitle: String,
@@ -2174,6 +2179,7 @@ private fun ChatConversationDrawer(
                             pinned = pinned,
                             onTogglePin = onTogglePin,
                             lockActions = lockActions,
+                            moveActions = moveActions,
                             selectedSession = selectedSession,
                             transcript = transcript,
                             now = now,

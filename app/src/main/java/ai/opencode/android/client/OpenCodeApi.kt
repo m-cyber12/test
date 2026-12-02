@@ -165,20 +165,30 @@ class OpenCodeApi(
     }
 
     /** GET /api/session/:id */
-    /** 2026-12-01 (item 11): the whole transcript of a session (experimental v2 export). */
-    fun exportSession(sessionID: String): org.json.JSONObject {
-        val r = request("GET", "/api/experimental/session/$sessionID/export")
+    /**
+     * 2026-12-01 (item 11): the whole transcript of a session (experimental v2 export). [directory] scopes the request
+     * to a project other than the instance's own.
+     */
+    fun exportSession(sessionID: String, directory: String? = null): org.json.JSONObject {
+        val query = directory?.let { mapOf("location[directory]" to it) } ?: emptyMap()
+        val r = request("GET", "/api/experimental/session/$sessionID/export", query = query)
         check(r.status in 200..299) { "export refused: ${r.status}" }
         return org.json.JSONObject(r.body).getJSONObject("data")
     }
 
     /**
-     * 2026-12-01 (item 11): create a session from an exported transcript (experimental v2 import).
-     * Returns the id the server reports for the new session. Throws when the server refuses the import.
+     * 2026-12-01 (item 11): create a session from an exported transcript (experimental v2 import). With [directory] the
+     * session is created in that project. Returns the id the server reports. Throws when the server refuses the import.
      */
-    fun importSession(info: org.json.JSONObject, messages: org.json.JSONArray): String {
+    fun importSession(info: org.json.JSONObject, messages: org.json.JSONArray, directory: String? = null): String {
         val body = org.json.JSONObject().put("info", info).put("messages", messages)
-        val r = request("POST", "/api/experimental/session/import", body.toString())
+        val query = directory?.let { mapOf("location[directory]" to it) } ?: emptyMap()
+        if (directory != null) {
+            val location = org.json.JSONObject().put("directory", directory)
+            body.put("location", location)
+            info.put("location", location)
+        }
+        val r = request("POST", "/api/experimental/session/import", body.toString(), query = query)
         check(r.status in 200..299) { "import refused: ${r.status}" }
         return org.json.JSONObject(r.body).getJSONObject("data").getString("id")
     }
@@ -259,8 +269,9 @@ class OpenCodeApi(
     }
 
     /** DELETE /session/:id — upstream's `session.remove`; the server deletes. */
-    fun deleteSession(sessionID: String) {
-        request("DELETE", "/api/session/$sessionID")
+    fun deleteSession(sessionID: String, directory: String? = null) {
+        val query = directory?.let { mapOf("location[directory]" to it) } ?: emptyMap()
+        request("DELETE", "/api/session/$sessionID", query = query)
     }
 
     /**

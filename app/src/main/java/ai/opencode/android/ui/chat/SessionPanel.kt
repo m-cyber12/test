@@ -1,6 +1,8 @@
 package ai.opencode.android.ui.chat
 
+import ai.opencode.android.client.ChatMoveActions
 import ai.opencode.android.client.NO_CHAT_LOCKS
+import ai.opencode.android.client.NO_CHAT_MOVES
 import ai.opencode.android.client.ChatLockActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -107,6 +109,7 @@ fun SessionPanel(
     onTogglePin: (String) -> Unit = {},
     /** 2026-12-01 (item 11): the lock state and actions of the chats. */
     lockActions: ChatLockActions = NO_CHAT_LOCKS,
+    moveActions: ChatMoveActions = NO_CHAT_MOVES,
 ) {
     val newLabel = stringResource(R.string.sessions_new)
     var newMenuOpen by remember { mutableStateOf(false) }
@@ -184,6 +187,7 @@ fun SessionPanel(
                 pinned = pinned,
                 onTogglePin = onTogglePin,
                 lockActions = lockActions,
+                moveActions = moveActions,
             )
         }
     }
@@ -208,6 +212,7 @@ fun SessionList(
     pinned: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
     lockActions: ChatLockActions = NO_CHAT_LOCKS,
+    moveActions: ChatMoveActions = NO_CHAT_MOVES,
     /** 2026-11-30: chats started from a workflow, by session id, get a marker. */
     workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
 ) {
@@ -232,8 +237,10 @@ fun SessionList(
                 locked = session.id in lockActions.locked,
                 onSetLock = { pw -> lockActions.onSet(session.id, pw) },
                 onRemoveLock = { pw -> lockActions.onRemove(session.id, pw) },
-                moveTarget = lockActions.moveTargetOf(session.id),
-                onMove = { target -> lockActions.onMove(session.id, target) },
+                modeTarget = moveActions.modeTargetOf(session.id),
+                onMoveMode = { target -> moveActions.onMoveMode(session.id, target) },
+                projectTargets = moveActions.projectTargetsOf(session.id),
+                onMoveToProject = { dir -> moveActions.onMoveToProject(session.id, dir) },
             )
         }
     }
@@ -254,8 +261,10 @@ private fun SessionRow(
     locked: Boolean = false,
     onSetLock: (String) -> Unit = {},
     /** 2026-12-01 (item 11): the mode this chat moves to, and the move. */
-    moveTarget: AppMode? = null,
-    onMove: (AppMode) -> Unit = {},
+    modeTarget: AppMode? = null,
+    onMoveMode: (AppMode) -> Unit = {},
+    projectTargets: List<Pair<String, String>> = emptyList(),
+    onMoveToProject: (String) -> Unit = {},
     onRemoveLock: (String) -> Boolean = { true },
 ) {
     val chat = ChatTheme.chat
@@ -394,14 +403,24 @@ private fun SessionRow(
                                 },
                                 modifier = Modifier.semantics { testTag = "session_lock_${session.id}" },
                             )
-                            if (moveTarget != null) {
+                            if (modeTarget != null) {
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(if (moveTarget == AppMode.CHAT) R.string.chat_move_to_chat else R.string.chat_move_to_agent)) },
+                                    text = { Text(stringResource(if (modeTarget == AppMode.CHAT) R.string.chat_move_to_chat else R.string.chat_move_to_agent)) },
                                     onClick = {
                                         menuOpen = false
-                                        onMove(moveTarget)
+                                        onMoveMode(modeTarget)
                                     },
                                     modifier = Modifier.semantics { testTag = "session_move_${session.id}" },
+                                )
+                            }
+                            projectTargets.forEach { (name, directory) ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_move_to_project, name)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onMoveToProject(directory)
+                                    },
+                                    modifier = Modifier.semantics { testTag = "session_move_project_${session.id}" },
                                 )
                             }
                             DropdownMenuItem(
