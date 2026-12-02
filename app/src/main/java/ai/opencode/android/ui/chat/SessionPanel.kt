@@ -110,6 +110,8 @@ fun SessionPanel(
     /** 2026-12-01 (item 11): the lock state and actions of the chats. */
     lockActions: ChatLockActions = NO_CHAT_LOCKS,
     moveActions: ChatMoveActions = NO_CHAT_MOVES,
+    /** 2026-12-01 (item 12): chats with an unsent draft. */
+    draftChats: Set<String> = emptySet(),
 ) {
     val newLabel = stringResource(R.string.sessions_new)
     var newMenuOpen by remember { mutableStateOf(false) }
@@ -188,6 +190,7 @@ fun SessionPanel(
                 onTogglePin = onTogglePin,
                 lockActions = lockActions,
                 moveActions = moveActions,
+                draftChats = draftChats,
             )
         }
     }
@@ -213,6 +216,7 @@ fun SessionList(
     onTogglePin: (String) -> Unit = {},
     lockActions: ChatLockActions = NO_CHAT_LOCKS,
     moveActions: ChatMoveActions = NO_CHAT_MOVES,
+    draftChats: Set<String> = emptySet(),
     /** 2026-11-30: chats started from a workflow, by session id, get a marker. */
     workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
 ) {
@@ -237,6 +241,7 @@ fun SessionList(
                 locked = session.id in lockActions.locked,
                 onSetLock = { pw -> lockActions.onSet(session.id, pw) },
                 onRemoveLock = { pw -> lockActions.onRemove(session.id, pw) },
+                draftChat = session.id in draftChats,
                 modeTarget = moveActions.modeTargetOf(session.id),
                 onMoveMode = { target -> moveActions.onMoveMode(session.id, target) },
                 projectTargets = moveActions.projectTargetsOf(session.id),
@@ -261,6 +266,7 @@ private fun SessionRow(
     locked: Boolean = false,
     onSetLock: (String) -> Unit = {},
     /** 2026-12-01 (item 11): the mode this chat moves to, and the move. */
+    draftChat: Boolean = false,
     modeTarget: AppMode? = null,
     onMoveMode: (AppMode) -> Unit = {},
     projectTargets: List<Pair<String, String>> = emptyList(),
@@ -335,6 +341,16 @@ private fun SessionRow(
                 // and Rename live in the small menu it opens (Delete first, as
                 // the owner listed them). The per-action testTags moved INTO the
                 // menu items, so every existing driver keeps its anchors.
+                if (draftChat) {
+                    // 2026-12-01 (item 12): a pencil marks a chat with an unsent draft.
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = stringResource(R.string.chat_draft_marker),
+                        tint = chat.muted,
+                        modifier = Modifier.size(16.dp).semantics { testTag = "session_draft_${session.id}" },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 Box {
                     // The semantics builder is NOT a composable context - the label
                     // is read here, where composition is.

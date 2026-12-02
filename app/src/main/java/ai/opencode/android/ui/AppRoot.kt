@@ -2152,6 +2152,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     appMode = uiState.appMode,
                     loading = !uiState.sessionsLoaded,
                     pinned = uiState.pinned,
+                    draftChats = uiState.draftChats,
                     lockActions = ChatLockActions(
                         locked = uiState.locked,
                         onSet = { id, pw -> repository.setChatLock(id, pw) },

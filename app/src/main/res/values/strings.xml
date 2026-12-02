@@ -784,6 +784,7 @@
     <string name="chat_move_to_chat">Move to Chat</string>
     <string name="chat_move_to_agent">Move to Agent</string>
     <string name="chat_move_to_project">Move to %1$s</string>
+    <string name="chat_draft_marker">Unsent draft</string>
     <string name="provider_free_pill">Free</string>
     <string name="provider_coming_soon_tag">Coming soon</string>
     <string name="provider_zen_coming_soon_reason">Zen is currently supported only by the official OpenCode CLI. We\'ll have it in the app soon.</string>

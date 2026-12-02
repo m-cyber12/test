@@ -515,6 +515,7 @@ fun ChatScreen(
     ChatConversationDrawer(
         open = drawerOpen,
         pinned = state.pinned,
+        draftChats = state.draftChats,
         onTogglePin = onTogglePin,
         lockActions = lockActions,
         moveActions = moveActions,
@@ -1978,6 +1979,7 @@ private fun ChatConversationDrawer(
     onTogglePin: (String) -> Unit = {},
     lockActions: ChatLockActions = NO_CHAT_LOCKS,
     moveActions: ChatMoveActions = NO_CHAT_MOVES,
+    draftChats: Set<String> = emptySet(),
     onDismiss: () -> Unit,
     projectLabel: String,
     sessionTitle: String,
@@ -2177,6 +2179,7 @@ private fun ChatConversationDrawer(
                         SessionList(
                             sessions = sessions,
                             pinned = pinned,
+                            draftChats = draftChats,
                             onTogglePin = onTogglePin,
                             lockActions = lockActions,
                             moveActions = moveActions,

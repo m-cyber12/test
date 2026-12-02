@@ -94,6 +94,8 @@ class OpenCodeRepository(
     private val sessionPins: SessionPins = MemorySessionPins(),
     /** 2026-12-01 (item 11): per-chat lock hashes, kept on the device. */
     private val sessionLocks: SessionLocks = MemorySessionLocks(),
+    /** 2026-12-01 (item 12): unsent text per chat, kept on the device until it is sent or deleted. */
+    private val drafts: DraftStore = MemoryDraftStore(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
@@ -178,6 +180,10 @@ class OpenCodeRepository(
         /** 2026-12-01 (item 11): locked chat ids, and those unlocked for this visit. */
         val locked: Set<String> = emptySet(),
         val unlocked: Set<String> = emptySet(),
+        /** 2026-12-01 (item 12): the chat (or blank-chat key) the composer text belongs to; null when none is kept. */
+        val draftKey: String? = null,
+        /** 2026-12-01 (item 12): chats with an unsent draft (the pencil marker). */
+        val draftChats: Set<String> = emptySet(),
         /** The session the waiting prompt was sent from; the chat shows the waiting prompt only there. */
         val unacceptedSession: String = "",
         /** Upstream's `GET /session/status` map (idle/busy/retry per session). */
@@ -288,6 +294,8 @@ class OpenCodeRepository(
         // v9.41 (owner item 7): a rebuilt repository (new project, restart) is
         // still the same app - the catalog on disk is its first frame.
         providersCache = runCatching { providersDisk?.load() }.getOrNull() ?: providersCache
+        // 2026-12-01 (item 12): one place keeps every draft in step with the chat on screen.
+        scope.launch { _state.collect { reconcileDrafts(it) } }
     }
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -616,6 +624,45 @@ class OpenCodeRepository(
         }
     }
 
+    /** 2026-12-01 (item 12): the draft's owner: the session id, the blank chat's key for its mode, or null (Incognito). */
+    private fun draftKeyOf(st: UiState): String? = when {
+        st.selectedSession.isNotEmpty() && st.selectedSession in st.incognitoSessions -> null
+        st.selectedSession.isNotEmpty() -> st.selectedSession
+        else -> newChatDraftKey(st.appMode)
+    }
+
+    private fun draftChatIds(): Set<String> =
+        drafts.all().filter { (key, text) -> !isNewChatDraftKey(key) && text.isNotBlank() }.keys
+
+    /**
+     * 2026-12-01 (item 12). The composer text belongs to [UiState.draftKey]. When the chat changes, the text on screen
+     * is saved to the chat it was typed in, and the new chat's draft is loaded. Otherwise a changed text is saved.
+     * Incognito Chats keep no draft.
+     */
+    private fun reconcileDrafts(st: UiState) {
+        val current = draftKeyOf(st)
+        if (st.draftKey != current) {
+            val owner = st.draftKey
+            if (owner != null) {
+                val carried = current != null && isNewChatDraftKey(owner) && st.unacceptedSession == current
+                if (carried) {
+                    // The blank chat was just created by its own send: the text goes with it.
+                    drafts.put(current!!, st.draft)
+                    drafts.put(owner, "")
+                } else {
+                    drafts.put(owner, st.draft)
+                }
+            }
+            val next = if (current == null) "" else drafts.get(current)
+            _state.update { it.copy(draftKey = current, draft = next, draftChats = draftChatIds()) }
+            return
+        }
+        if (current != null && drafts.get(current) != st.draft) {
+            drafts.put(current, st.draft)
+            _state.update { it.copy(draftChats = draftChatIds()) }
+        }
+    }
+
     fun selectSession(sessionID: String) {
         if (sessionID.isEmpty()) return
         if (sessionID != _state.value.selectedSession) endIncognito(_state.value.selectedSession)
@@ -633,23 +680,17 @@ class OpenCodeRepository(
         scope.launch { fetchMessages(sessionID, "transcript loaded") }
     }
 
+    /**
+     * 2026-12-01 (item 12): New shows a blank chat and creates nothing on the server. The chat exists from its first
+     * send (see [sendPrompt]), so a blank chat that is never sent does not appear in Chats. [title] is no longer used:
+     * a chat is titled from its first prompt. The blank chat's draft is kept under its mode.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun newSession(title: String?) {
         endIncognito(_state.value.selectedSession)
-        // 2026-12-01: a session starts in the mode that is selected now, and belongs to that mode from then on.
-        val mode = _state.value.appMode
-        scope.launch {
-            runCatching { api.createSession(title) }.onSuccess { s ->
-                if (mode == AppMode.CHAT) appModes.addChatSession(s.id)
-                _state.value = _state.value.copy(
-                    sessions = listOf(s) + _state.value.sessions.filterNot { it.id == s.id },
-                    selectedSession = s.id,
-                    draft = "",
-                    chatSessions = if (mode == AppMode.CHAT) _state.value.chatSessions + s.id else _state.value.chatSessions,
-                )
-                transcript.loadMessages(s.id, emptyList())
-                publishTranscript("session created")
-            }.onFailure { fail("create session", it) }
-        }
+        _state.update { st -> st.copy(selectedSession = "") }
+        transcript.loadMessages("", emptyList())
+        publishTranscript("new chat")
     }
 
     /** Incognito Chat (2026-11-30, owner): a chat that is never saved, listed, or kept after it ends. */
@@ -659,7 +700,7 @@ class OpenCodeRepository(
             runCatching { api.createSession(INCOGNITO_SESSION_TITLE) }.onSuccess { s ->
                 incognitoMarks.add(s.id)
                 _state.update { st ->
-                    st.copy(incognitoSessions = st.incognitoSessions + s.id, selectedSession = s.id, draft = "")
+                    st.copy(incognitoSessions = st.incognitoSessions + s.id, selectedSession = s.id)
                 }
                 transcript.loadMessages(s.id, emptyList())
                 publishTranscript("incognito chat created")
@@ -767,10 +808,11 @@ class OpenCodeRepository(
         scope.launch {
             runCatching { api.deleteSession(sessionID) }.onSuccess {
                 // 2026-12-01 (item 11): a deleted chat leaves no pin, lock or unlock behind.
+                drafts.put(sessionID, "")
                 sessionPins.set(sessionID, false)
                 sessionLocks.put(sessionID, null)
                 val rest = _state.value.sessions.filterNot { it.id == sessionID }
-                _state.value = _state.value.copy(pinned = sessionPins.all(), locked = sessionLocks.lockedIds(), unlocked = _state.value.unlocked - sessionID)
+                _state.value = _state.value.copy(pinned = sessionPins.all(), locked = sessionLocks.lockedIds(), unlocked = _state.value.unlocked - sessionID, draftChats = draftChatIds())
                 _state.value = _state.value.copy(
                     sessions = rest,
                     selectedSession = if (_state.value.selectedSession == sessionID) (rest.firstOrNull()?.id ?: "") else _state.value.selectedSession,
@@ -974,10 +1016,14 @@ class OpenCodeRepository(
                 if (sid.isEmpty()) {
                     val s = api.createSession(titleFor(trimmed, files))
                     sid = s.id
+                    // 2026-12-01 (item 12): the chat exists from its first send, in the mode it was started in.
+                    val createdIn = _state.value.appMode
+                    if (createdIn == AppMode.CHAT) appModes.addChatSession(sid)
                     _state.value = _state.value.copy(
                         sessions = listOf(s) + _state.value.sessions,
                         selectedSession = sid,
                         unacceptedSession = sid,
+                        chatSessions = if (createdIn == AppMode.CHAT) _state.value.chatSessions + sid else _state.value.chatSessions,
                         // A GitHub switch turned on before the chat existed belongs to the chat that was just created.
                         githubChats = if ("" in _state.value.githubChats) _state.value.githubChats - "" + sid else _state.value.githubChats,
                     )
