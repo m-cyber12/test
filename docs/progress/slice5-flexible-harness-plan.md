@@ -131,3 +131,25 @@ until the previous one is green on CI and, where listed, checked on a device.
   behavioural ones in Phase B.
 - Default `steps` value for Agent (proposed: upstream default unless the user
   sets one).
+
+## 11. Review against the spec (2026-12-02)
+
+The plan was checked line by line against `flexible-harness.md`. Gaps found, and what the plan now says:
+
+1. **Python "network off" was overstated.** The app cannot enforce no-network for a plain subprocess. The plan no longer claims it. Phase C runs Python only when the user enables it for a mode, and it states that network isolation is not guaranteed. Unverified; the owner decides whether that is acceptable.
+2. **Test before activation (spec §5)** was missing. Phase B adds a dry run: the proposed patch is validated against a copy, shown as a before/after list, and applied only after approval.
+3. **Version comparison (spec §5)** is deferred. The patch log gives the history. A side-by-side comparison belongs to a later slice.
+4. **Apply without restart (spec §10.8)** is unverified. Phase C checks on a device that a changed `agents` entry takes effect on the next turn with no app restart.
+5. **Explicitly out of scope:** harness extensions (spec §8 level 3), the module registry (spec §4), sub-agents, temperature, and the visual builder. Each needs its own plan.
+6. **Who enables a sensitive setting.** Python and network are switched on by the user, in the mode's settings. A patch the model proposes that touches a sensitive key goes through the Phase B approval.
+
+### Phase A design decision
+
+`AppMode` stays a fixed enum. It has about 47 uses across six files, and widening it is too risky to do without a compiler. A custom mode is therefore an Agent-family session, tagged on the device the same way Chat sessions are. Its instructions are added to each prompt as a tagged block, stripped from the transcript, in the same way as the GitHub block.
+
+Phase A is split into two commits:
+
+- **A1 (this commit):** the store, the JSON codec with unknown-key preservation, the clone and edit rules, and unit tests. Nothing is visible to the user yet.
+- **A2 (next):** the mode-sheet entry, the create, rename and delete page, session tagging, the per-prompt instructions block, and the device check.
+
+Owner decisions still open (section 10): cloning is limited to Agent in this release, which is the default that is built. The Agent `steps` default is still open.
