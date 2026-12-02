@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.UiErrorTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-02T12:03:52" hostname="ip-10-0-132-211" time="0.001">
+<testsuite name="ai.opencode.android.client.UiErrorTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-02T14:21:07" hostname="ip-10-0-138-118" time="0.001">
   <properties/>
   <testcase name="errorStatusIsServerSideOnly" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="aRateLimitTriggersTheKeySwitch" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="aDeadNetworkOrAnAbortNeverBurnsThroughTheRing" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
-  <testcase name="apiErrorStatusCodesDecideBetweenAuthNetworkAndOther" classname="ai.opencode.android.client.UiErrorTest" time="0.001"/>
+  <testcase name="apiErrorStatusCodesDecideBetweenAuthNetworkAndOther" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="providerAuthErrorIsProviderAuthWhateverTheMessageSays" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="theMostLocalFailureWins" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="upstreamV2ErrorTypesAreClassifiedByWhatTheyAre" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>

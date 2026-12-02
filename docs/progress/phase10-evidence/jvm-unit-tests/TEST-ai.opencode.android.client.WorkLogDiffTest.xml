@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.WorkLogDiffTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-02T12:03:52" hostname="ip-10-0-132-211" time="0.005">
+<testsuite name="ai.opencode.android.client.WorkLogDiffTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-02T14:21:07" hostname="ip-10-0-138-118" time="0.005">
   <properties/>
-  <testcase name="editNameFallsBackToThePatchHeader" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.002"/>
+  <testcase name="editNameFallsBackToThePatchHeader" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.004"/>
   <testcase name="editWithoutDiffIsNotSynthesized" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.0"/>
-  <testcase name="newFileWriteSynthesizesAFullAdditionDiff" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.001"/>
-  <testcase name="editNameIsReadFromUnfinishedArguments" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.0"/>
+  <testcase name="newFileWriteSynthesizesAFullAdditionDiff" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.0"/>
+  <testcase name="editNameIsReadFromUnfinishedArguments" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.001"/>
   <testcase name="patchHeaderIgnoresDevNullAndTimestamps" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.0"/>
-  <testcase name="serverDiffStillWinsOverSynthesis" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.001"/>
+  <testcase name="serverDiffStillWinsOverSynthesis" classname="ai.opencode.android.client.WorkLogDiffTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

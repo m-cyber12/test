@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.DefaultModelHintTest" tests="8" skipped="5" failures="0" errors="0" timestamp="2026-12-02T12:03:51" hostname="ip-10-0-132-211" time="0.015">
+<testsuite name="ai.opencode.android.client.DefaultModelHintTest" tests="8" skipped="5" failures="0" errors="0" timestamp="2026-12-02T14:21:06" hostname="ip-10-0-138-118" time="0.006">
   <properties/>
-  <testcase name="nothingConnectedMeansNoHintNotAnArbitraryProvider" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.002"/>
-  <testcase name="aSavedZenChoiceIsIgnoredAndTheConnectedProviderWins" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.003">
+  <testcase name="nothingConnectedMeansNoHintNotAnArbitraryProvider" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.001"/>
+  <testcase name="aSavedZenChoiceIsIgnoredAndTheConnectedProviderWins" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.002">
     <skipped/>
   </testcase>
-  <testcase name="aConnectedThirdPartyProviderBeatsTheBundledOne" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.002"/>
-  <testcase name="theJustProvisionedProviderWinsWhenConnected" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.002"/>
+  <testcase name="aConnectedThirdPartyProviderBeatsTheBundledOne" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.0"/>
+  <testcase name="theJustProvisionedProviderWinsWhenConnected" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.0"/>
   <testcase name="aConnectedProviderWithoutADefaultModelIsSkipped" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.0">
     <skipped/>
   </testcase>
   <testcase name="aPreferredProviderTheServerDoesNotReportConnectedIsNotForced" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.0">
     <skipped/>
   </testcase>
-  <testcase name="zenIsNeverChosenWhileItIsComingSoon" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.0">
+  <testcase name="zenIsNeverChosenWhileItIsComingSoon" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.001">
     <skipped/>
   </testcase>
   <testcase name="aSavedZenChoiceWithNoOtherProviderGivesNoHint" classname="ai.opencode.android.client.DefaultModelHintTest" time="0.0">
