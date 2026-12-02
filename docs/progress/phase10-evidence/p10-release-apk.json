@@ -3,14 +3,14 @@
   "contents": {
     "abis": {
       "arm64-v8a": {
-        "bytes": 137270568,
+        "bytes": 137270312,
         "count": 24
       }
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(7035B)",
-        "dexopt/baseline.profm(323B)",
+        "dexopt/baseline.prof(7024B)",
+        "dexopt/baseline.profm(320B)",
         "node26-v2.zip(40857227B)",
         "runtime-manifest.json(290642B)",
         "runtime-payload.tar(14551040B)",
@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 121684269,
+    "compressed_bytes": 121745277,
     "entry_count": 317,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -38,7 +38,7 @@
       "arm64-v8a/libnpmcli.so": 6144,
       "arm64-v8a/libocexecprobe.so": 5992,
       "arm64-v8a/libpython3.so": 7987864,
-      "arm64-v8a/librg.so": 5278152,
+      "arm64-v8a/librg.so": 5277896,
       "arm64-v8a/libscp.so": 196160,
       "arm64-v8a/libseccompshim.so": 6744,
       "arm64-v8a/libsftp.so": 202832,
@@ -50,7 +50,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 121733148,
+    "size_bytes": 121794156,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
@@ -66,7 +66,7 @@
       "res": 91,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 217301696
+    "uncompressed_bytes": 217363618
   },
   "findings": [],
   "kind": "apk",

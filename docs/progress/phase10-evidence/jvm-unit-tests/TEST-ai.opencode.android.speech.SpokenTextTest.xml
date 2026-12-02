@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.speech.SpokenTextTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-02T17:49:30" hostname="runnervm0j63q" time="0.002">
+<testsuite name="ai.opencode.android.speech.SpokenTextTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-02T20:47:00" hostname="ip-10-0-140-57" time="0.002">
   <properties/>
-  <testcase name="blank text speaks nothing" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
+  <testcase name="blank text speaks nothing" classname="ai.opencode.android.speech.SpokenTextTest" time="0.001"/>
   <testcase name="voice names are unique for many voices" classname="ai.opencode.android.speech.SpokenTextTest" time="0.001"/>
   <testcase name="fenced code is skipped and the explanation is kept" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
   <testcase name="markdown marks are removed and links keep their label" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
