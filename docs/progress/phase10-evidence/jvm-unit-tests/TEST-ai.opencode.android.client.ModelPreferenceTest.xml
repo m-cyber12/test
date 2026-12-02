@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ModelPreferenceTest" tests="11" skipped="2" failures="0" errors="0" timestamp="2026-12-02T20:46:54" hostname="ip-10-0-140-57" time="0.006">
+<testsuite name="ai.opencode.android.client.ModelPreferenceTest" tests="11" skipped="2" failures="0" errors="0" timestamp="2026-12-02T21:32:45" hostname="ip-10-0-133-39" time="0.004">
   <properties/>
-  <testcase name="starringKeepsTheOrderTheUserStarredInAndUnstarringRemoves" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.003"/>
+  <testcase name="starringKeepsTheOrderTheUserStarredInAndUnstarringRemoves" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.001"/>
   <testcase name="aRememberedModelWithNoProviderLeftAtAllGivesNoHintWhileZenIsHidden" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0">
     <skipped/>
   </testcase>
@@ -12,7 +12,7 @@
   <testcase name="aModelIdContainingASlashSurvivesTheRoundTrip" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
   <testcase name="theLastUsedModelIsWhatComesBackAfterARebuild" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
   <testcase name="noMemoryAndNothingConnectedIsNoHintAtAll" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
-  <testcase name="aRememberedModelThatIsNoLongerInTheCatalogIsIgnored" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.001">
+  <testcase name="aRememberedModelThatIsNoLongerInTheCatalogIsIgnored" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0">
     <skipped/>
   </testcase>
   <testcase name="malformedEntriesDecodeToNothingInsteadOfAGuess" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
