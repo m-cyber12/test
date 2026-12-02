@@ -2,17 +2,15 @@ package ai.opencode.android.ui.chat
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Create
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -48,16 +46,17 @@ fun AppModeMenu(
     onPick: (AppMode) -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        ModeOption(AppMode.AGENT, Icons.Filled.Build, TAG_MODE_AGENT, current, onPick)
-        ModeOption(AppMode.CHAT, Icons.Filled.Create, TAG_MODE_CHAT, current, onPick)
-        ModeOption(AppMode.WORKFLOW, Icons.AutoMirrored.Filled.List, TAG_MODE_WORKFLOW, current, onPick)
+        // 2026-12-02 (owner, item 5): Chat-style icons per mode.
+        ModeOption(AppMode.AGENT, painterResource(R.drawable.ic_smiling_robot), TAG_MODE_AGENT, current, onPick)
+        ModeOption(AppMode.CHAT, painterResource(R.drawable.ic_chat_bubble), TAG_MODE_CHAT, current, onPick)
+        ModeOption(AppMode.WORKFLOW, painterResource(R.drawable.ic_workflow_flow), TAG_MODE_WORKFLOW, current, onPick)
     }
 }
 
 @Composable
 private fun ModeOption(
     mode: AppMode,
-    icon: ImageVector,
+    icon: Painter,
     tag: String,
     current: AppMode,
     onPick: (AppMode) -> Unit,
@@ -67,7 +66,7 @@ private fun ModeOption(
         text = { Text(appModeLabel(mode)) },
         leadingIcon = {
             Icon(
-                imageVector = icon,
+                painter = icon,
                 contentDescription = null,
                 tint = chat.muted,
                 modifier = Modifier.size(18.dp).clearAndSetSemantics { },

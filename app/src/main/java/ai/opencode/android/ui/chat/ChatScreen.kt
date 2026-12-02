@@ -748,6 +748,14 @@ private fun ModeSwitch(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 2026-12-02 (owner, item 5): the Agent mode icon sits beside its label.
+            Icon(
+                painter = painterResource(R.drawable.ic_smiling_robot),
+                contentDescription = null,
+                tint = chat.muted,
+                modifier = Modifier.size(16.dp).clearAndSetSemantics { },
+            )
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = currentLabel,
                 style = MaterialTheme.typography.labelLarge,
