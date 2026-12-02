@@ -766,7 +766,11 @@ class OpenCodeRepository(
     fun deleteSession(sessionID: String) {
         scope.launch {
             runCatching { api.deleteSession(sessionID) }.onSuccess {
+                // 2026-12-01 (item 11): a deleted chat leaves no pin, lock or unlock behind.
+                sessionPins.set(sessionID, false)
+                sessionLocks.put(sessionID, null)
                 val rest = _state.value.sessions.filterNot { it.id == sessionID }
+                _state.value = _state.value.copy(pinned = sessionPins.all(), locked = sessionLocks.lockedIds(), unlocked = _state.value.unlocked - sessionID)
                 _state.value = _state.value.copy(
                     sessions = rest,
                     selectedSession = if (_state.value.selectedSession == sessionID) (rest.firstOrNull()?.id ?: "") else _state.value.selectedSession,
@@ -1982,6 +1986,7 @@ class OpenCodeRepository(
                     chatSessions = chats,
                     pinned = sessionPins.all(),
                     locked = sessionLocks.lockedIds(),
+                    unlocked = now.unlocked - sessionID,
                     githubChats = if (sessionID in now.githubChats) now.githubChats - sessionID + newID else now.githubChats,
                 )
                 if (selected.isNotEmpty() && selected != now.selectedSession) selectSession(selected)
