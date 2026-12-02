@@ -212,3 +212,28 @@ Device checklist (owner):
 - [ ] Ask the model to change that mode. The banner shows "Proposed change". Save it, then open the editor and press Undo last change. The previous values return.
 - [ ] Ask for a mode with a name that is already taken. The banner shows the reason and only Not now.
 - [ ] Chat, Workflow and ordinary Agent chats still work with the server installed (no proposal, no change).
+
+## 14. Build record: Phase C and Phase D (2026-12-02)
+
+Owner decisions (ask_user, 2026-12-02):
+
+- **Python stays on for Agent.** The Agent brief keeps listing `python3`, so Agent behaviour is unchanged, as §10 says. A per-mode Python switch, off by default for custom modes, is a follow-up and is not built.
+- **Memory has one switch.** The global memory toggle is the only on/off control. Project `AGENTS.md` (layer 2) has no switch and stays as it is, consistent with the 2026-11-23 removal of the project card and the 2026-12-01 "one global memory file" decision. The Phase D exit line "toggle off means no memory text reaches the brief" applies to layer 1 (global) only. Layer 3 (transcript) is OpenCode's own.
+
+Built and checked:
+
+- **Step limit reaches the server config.** `CustomModeAgentConfigTest` (six JVM tests) reads the patch that `OpenCodeRepository` sends: it writes `steps` under `arena-<modeID>`, touches no other config key, accepts 1 and 200, and refuses 0 and 201 before anything is sent. Commit `35ec8f3c`.
+- **Senior-engineer is off by default.** It applies per custom mode, and `ModeBlocks.mode` adds its note only when the mode has it on (`9ad6bdf0`).
+- **CI.** Run `46956131495` on `35ec8f3c`. The first attempt failed after about 40 seconds with no log (results-receiver EOF). That was setup, not a test: no evidence was written. `gh run rerun --failed` then succeeded. Evidence written 20:57:30 UTC by the pipeline that started 20:16:06 UTC, inside the run window (startedAt 20:11:05). JVM summary: 792 tests, 0 failures, 0 errors. All six `CustomModeAgentConfigTest` cases passed.
+
+Not verified (device or upstream):
+
+- Python on device: `python3 -c "print(1)"` in the sandbox. Owner device check.
+- A running server applies the step limit without a restart. Unknown. Owner device check, from §12.
+- The `arena-<id>` agent entry against the 2.2.5 schema, including whether `codemode` routes it. Not yet checked upstream.
+
+Not built:
+
+- Per-mode Python switch (follow-up, see the decision above).
+- Agent default step limit. It stays at the upstream default; this is still open in §10.
+- Project-memory switch (declined by the owner).
