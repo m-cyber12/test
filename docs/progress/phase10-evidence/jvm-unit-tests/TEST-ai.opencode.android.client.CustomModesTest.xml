@@ -1,20 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.CustomModesTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-02T14:21:06" hostname="ip-10-0-138-118" time="0.282">
+<testsuite name="ai.opencode.android.client.CustomModesTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-02T16:12:28" hostname="runnervmdxvd2" time="0.75">
   <properties/>
-  <testcase name="deleteRemovesOnlyThatMode" classname="ai.opencode.android.client.CustomModesTest" time="0.032"/>
-  <testcase name="chatAndWorkflowCannotBeClonedYet" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
-  <testcase name="renameKeepsItsOwnNameAndIdButRefusesAnotherModesName" classname="ai.opencode.android.client.CustomModesTest" time="0.002"/>
-  <testcase name="idsAreUniqueAcrossManyClones" classname="ai.opencode.android.client.CustomModesTest" time="0.239"/>
-  <testcase name="instructionsAboveTheLimitAreRefused" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="clearingTheStepLimitRemovesTheKeyAndSeniorEngineerCanBeSet" classname="ai.opencode.android.client.CustomModesTest" time="0.06"/>
+  <testcase name="deleteRemovesOnlyThatMode" classname="ai.opencode.android.client.CustomModesTest" time="0.008"/>
+  <testcase name="chatAndWorkflowCannotBeClonedYet" classname="ai.opencode.android.client.CustomModesTest" time="0.002"/>
+  <testcase name="renameKeepsItsOwnNameAndIdButRefusesAnotherModesName" classname="ai.opencode.android.client.CustomModesTest" time="0.004"/>
+  <testcase name="idsAreUniqueAcrossManyClones" classname="ai.opencode.android.client.CustomModesTest" time="0.629"/>
+  <testcase name="stepRangeIsOneToTwoHundredInclusiveAndEmptyMeansDefault" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="unknownKeysOfTheNewFieldsAreKeptWhenTheModeIsEdited" classname="ai.opencode.android.client.CustomModesTest" time="0.004"/>
+  <testcase name="aStoredStepLimitOutsideTheRangeReadsAsTheDefault" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="instructionsAboveTheLimitAreRefused" classname="ai.opencode.android.client.CustomModesTest" time="0.002"/>
   <testcase name="roundTripKeepsEveryField" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
+  <testcase name="stepsAndSeniorEngineerRoundTripThroughTheDocument" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="sessionStoreRemembersWhichModeEachChatRunsAs" classname="ai.opencode.android.client.CustomModesTest" time="0.008"/>
   <testcase name="entriesFromANewerBuildAreWrittenBackUnchanged" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
   <testcase name="corruptStoreIsSetAsideNotDeleted" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
-  <testcase name="aCloneIdThatNeverFreesUpIsRefusedNotLooped" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
-  <testcase name="nameRulesRefuseEmptyLongReservedAndDuplicateNames" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="aCloneIdThatNeverFreesUpIsRefusedNotLooped" classname="ai.opencode.android.client.CustomModesTest" time="0.005"/>
+  <testcase name="createAndEditRefuseAStepLimitOutsideTheRange" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="nameRulesRefuseEmptyLongReservedAndDuplicateNames" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
   <testcase name="blankStoreReadsAsNoModesAndIsNotUnreadable" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
-  <testcase name="unknownKeysOfAModeSurviveASaveFromThisBuild" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
+  <testcase name="unknownKeysOfAModeSurviveASaveFromThisBuild" classname="ai.opencode.android.client.CustomModesTest" time="0.007"/>
   <testcase name="cloneOfAgentIsStoredWithTrimmedNameAndOriginalIdsStayReserved" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
-  <testcase name="aCloneIdThatCollidesIsRetriedWithAFreshOne" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="aCloneIdThatCollidesIsRetriedWithAFreshOne" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ai.opencode.android.client.ModeBlocksTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-02T16:12:29" hostname="runnervmdxvd2" time="0.007">
+  <properties/>
+  <testcase name="chatWrapperRemovesAModeBlockBeforeAddingItsOwn" classname="ai.opencode.android.client.ModeBlocksTest" time="0.002"/>
+  <testcase name="chatPromptCarriesTheChatRulesAndStripsBackToTheUserText" classname="ai.opencode.android.client.ModeBlocksTest" time="0.001"/>
+  <testcase name="textWithoutBlocksIsUnchanged" classname="ai.opencode.android.client.ModeBlocksTest" time="0.001"/>
+  <testcase name="modeInstructionsAndSeniorEngineerShareOneBlock" classname="ai.opencode.android.client.ModeBlocksTest" time="0.0"/>
+  <testcase name="aModeWithNothingToAddSendsTheTextAlone" classname="ai.opencode.android.client.ModeBlocksTest" time="0.0"/>
+  <testcase name="resendingAChatPromptDoesNotStackTheBlock" classname="ai.opencode.android.client.ModeBlocksTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
