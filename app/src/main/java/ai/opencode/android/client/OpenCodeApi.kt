@@ -275,6 +275,16 @@ class OpenCodeApi(
     }
 
     /**
+     * 2026-12-02 (slice 4 close-out): DELETE that reports refusal. Move uses it, because a silent failure there would
+     * leave both copies. A 404 means the session is already gone, which counts as removed.
+     */
+    fun removeSession(sessionID: String, directory: String? = null) {
+        val query = directory?.let { mapOf("location[directory]" to it) } ?: emptyMap()
+        val r = request("DELETE", "/api/session/$sessionID", query = query)
+        check(r.status in 200..299 || r.status == 404) { "delete refused: ${r.status}" }
+    }
+
+    /**
      * POST /session/:id/summarize — upstream's `/compact` (v9.19 token saver).
      * The server runs AI compaction over the history: later turns resend the
      * short summary instead of the full transcript. Payload per upstream

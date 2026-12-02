@@ -36,7 +36,18 @@ Carried across a move: pin, lock hash, GitHub-per-chat setting. The mode stores 
 
 **Attachments in a copy.** An attachment is a `file://` URL into the app's private files directory (`ui/Attachments.kt`). Staged files are never deleted, so a copied transcript still resolves them. Verified by reading the code, not on a device.
 
-## Close-out fixes (this commit)
+## Close-out fixes (2026-12-02, slice 4 final)
+
+Open issues from review, and their status:
+
+1. Move's final delete ignored the HTTP status. Fixed: `OpenCodeApi.removeSession` throws on refusal (404 counts as removed). Move uses it for the original and for a partial copy.
+2. The copy id is generated locally (`ses_` + 26 characters) and the server confirms it on import. Unverified on a device. Known limit.
+3. The `Project` field name was checked. `Project.path` exists (`dir.absolutePath`). No change needed.
+4. The failure path tried to delete the local id even when the import was refused. Fixed: the candidate id and the confirmed id are tracked separately, and a 404 counts as removed.
+5. A failed move gave no error and no UI update. Fixed: `fail("move chat", …)` shows the error. The list is unchanged, because the original is still there and nothing was added.
+6. Cross-project copies skip `getSession`, because this instance cannot read another project's directory. Verified by the export count in the target instead. By design.
+
+## Close-out fixes (2026-12-01)
 
 - A deleted chat now clears its pin, lock and unlock entries. Before, the lock hash of a deleted chat stayed in prefs.
 - A moved chat's old id is removed from the unlocked set. The copy has its own lock state and is locked on its next open.
@@ -69,7 +80,7 @@ Pin
 - The transcript of a locked chat stays in memory behind the cover. A cover is not encryption.
 - The hash check runs on the UI thread, for about 0.1–0.3 s.
 - The export and import endpoints are experimental upstream (OpenCode 2.2.5). Their behaviour on a device is unverified.
-- A failed move shows no error to the user yet; it only leaves the original in place.
+- A failed move now shows an error (`move chat failed: …`) and leaves the original in place.
 - Move copies the server transcript. It does not copy local-only state other than pin, lock and GitHub setting.
 
 ## Rollback

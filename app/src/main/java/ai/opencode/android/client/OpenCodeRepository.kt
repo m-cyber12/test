@@ -1993,19 +1993,24 @@ class OpenCodeRepository(
     private fun copyAndRemove(sessionID: String, target: AppMode, directory: String?) {
         val wasChat = modeOfSession(sessionID, _state.value.workflowChats, _state.value.chatSessions) == AppMode.CHAT
         scope.launch {
+            // candidateID: the id asked of the server. copyID: the id the server confirmed. Either may be a leftover.
+            var candidateID: String? = null
             var copyID: String? = null
             runCatching {
                 val exported = api.exportSession(sessionID)
                 val info = exported.getJSONObject("info")
                 val messages = exported.getJSONArray("messages")
-                info.put("id", newSessionID())
-                copyID = info.getString("id")
+                val candidate = newSessionID()
+                candidateID = candidate
+                info.put("id", candidate)
                 val importedID = api.importSession(info, messages, directory)
                 copyID = importedID
                 val copied = api.exportSession(importedID, directory).getJSONArray("messages").length()
                 check(copied == messages.length()) { "copy incomplete: $copied of ${messages.length()}" }
+                // The copy's getSession is skipped for another project: this instance cannot read that directory.
+                // The export count above is the check there.
                 val copySession = if (directory == null) api.getSession(importedID) else null
-                api.deleteSession(sessionID) // the only step that removes data, and it comes last
+                api.removeSession(sessionID) // the only step that removes data, and it comes last; a refusal throws
                 importedID to copySession
             }.onSuccess { (newID, copySession) ->
                 if (target == AppMode.CHAT) appModes.addChatSession(newID)
@@ -2036,11 +2041,13 @@ class OpenCodeRepository(
                     githubChats = if (sessionID in now.githubChats) now.githubChats - sessionID + newID else now.githubChats,
                 )
                 if (selected.isNotEmpty() && selected != now.selectedSession) selectSession(selected)
-            }.onFailure {
-                val id = copyID ?: return@onFailure
-                // Remove the partial copy only while the original still exists; otherwise the copy is the only one left.
+            }.onFailure { t ->
+                // Remove a partial copy only while the original still exists. If the original is gone, the copy is the
+                // only one left, so it is kept. A candidate the server never created answers 404, which counts as removed.
+                val leftover = copyID ?: candidateID
                 val originalGone = runCatching { api.getSession(sessionID) }.isFailure
-                if (!originalGone) runCatching { api.deleteSession(id, directory) }
+                if (leftover != null && !originalGone) runCatching { api.removeSession(leftover, directory) }
+                fail("move chat", t)
             }
         }
     }
