@@ -96,6 +96,9 @@ fun SessionPanel(
     workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
     /** 2026-12-01: New follows the mode (Agent: a chat; Chat: a two-option menu; Workflow: Discovery). */
     appMode: AppMode = AppMode.AGENT,
+    /** 2026-12-01 (item 11): pinned chat ids, and the toggle. */
+    pinned: Set<String> = emptySet(),
+    onTogglePin: (String) -> Unit = {},
 ) {
     val newLabel = stringResource(R.string.sessions_new)
     var newMenuOpen by remember { mutableStateOf(false) }
@@ -170,6 +173,8 @@ fun SessionPanel(
                 onDelete = onDelete,
                 onRename = onRename,
                 listTag = "session_list",
+                pinned = pinned,
+                onTogglePin = onTogglePin,
             )
         }
     }
@@ -191,6 +196,8 @@ fun SessionList(
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
     listTag: String = "session_list",
+    pinned: Set<String> = emptySet(),
+    onTogglePin: (String) -> Unit = {},
     /** 2026-11-30: chats started from a workflow, by session id, get a marker. */
     workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
 ) {
@@ -199,7 +206,8 @@ fun SessionList(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(items = sessions, key = { it.id }) { session ->
+        // 2026-12-01 (item 11): pinned chats first; the rest keep their order.
+        items(items = sessions.sortedBy { if (it.id in pinned) 0 else 1 }, key = { it.id }) { session ->
             SessionRow(
                 session = session,
                 selected = session.id == selectedSession,
@@ -209,6 +217,8 @@ fun SessionList(
                 onDelete = { onDelete(session.id) },
                 onRename = { title -> onRename(session.id, title) },
                 workflowName = workflowChats[session.id]?.name,
+                pinned = session.id in pinned,
+                onTogglePin = { onTogglePin(session.id) },
             )
         }
     }
@@ -224,6 +234,8 @@ private fun SessionRow(
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
     workflowName: String? = null,
+    pinned: Boolean = false,
+    onTogglePin: () -> Unit = {},
 ) {
     val chat = ChatTheme.chat
     var editing by rememberSaveable(session.id) { mutableStateOf(false) }
@@ -331,6 +343,14 @@ private fun SessionRow(
                                     testTag = "session_delete_${session.id}"
                                     contentDescription = deleteLabel
                                 },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(if (pinned) R.string.sessions_action_unpin else R.string.sessions_action_pin)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onTogglePin()
+                                },
+                                modifier = Modifier.semantics { testTag = "session_pin_${session.id}" },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.sessions_action_rename)) },

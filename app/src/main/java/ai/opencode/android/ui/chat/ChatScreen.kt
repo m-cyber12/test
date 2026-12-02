@@ -178,6 +178,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 @Composable
 fun ChatScreen(
     state: OpenCodeRepository.UiState,
+    /** 2026-12-01 (item 11): pin or unpin a chat from the drawer. */
+    onTogglePin: (String) -> Unit = {},
     runtime: RuntimeSummary,
     availability: AgentAvailability,
     projectName: String,
@@ -2148,6 +2150,8 @@ private fun ChatConversationDrawer(
                     } else {
                         SessionList(
                             sessions = sessions,
+                            pinned = state.pinned,
+                            onTogglePin = onTogglePin,
                             selectedSession = selectedSession,
                             transcript = transcript,
                             now = now,

@@ -90,6 +90,8 @@ class OpenCodeRepository(
     private val incognitoMarks: IncognitoMarks = MemoryIncognitoMarks(),
     /** The selected top-level mode and the Chat-mode sessions, kept on the device (2026-12-01). */
     private val appModes: AppModeStore = MemoryAppModeStore(),
+    /** 2026-12-01 (item 11): pinned chats, kept on the device. */
+    private val sessionPins: SessionPins = MemorySessionPins(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
@@ -169,6 +171,8 @@ class OpenCodeRepository(
         val appMode: AppMode = AppMode.AGENT,
         /** Sessions started in Chat mode (device-side). */
         val chatSessions: Set<String> = emptySet(),
+        /** 2026-12-01 (item 11): pinned chat ids. Pinned chats list first. */
+        val pinned: Set<String> = emptySet(),
         /** The session the waiting prompt was sent from; the chat shows the waiting prompt only there. */
         val unacceptedSession: String = "",
         /** Upstream's `GET /session/status` map (idle/busy/retry per session). */
@@ -261,7 +265,12 @@ class OpenCodeRepository(
 
     private val transcript = Transcript()
     private val _state = MutableStateFlow(
-        UiState(workflowChats = workflowChats.all(), appMode = appModes.mode(), chatSessions = appModes.chatSessions()),
+        UiState(
+            workflowChats = workflowChats.all(),
+            appMode = appModes.mode(),
+            chatSessions = appModes.chatSessions(),
+            pinned = sessionPins.all(),
+        ),
     )
     /** v9.40: last successful provider snapshot - seeds the next refresh instantly. */
     private var providersCache: OpenCodeApi.ProviderSnapshot? = null
@@ -1848,6 +1857,12 @@ class OpenCodeRepository(
 
     fun setWorkflowOn(on: Boolean) {
         _state.value = _state.value.copy(workflowOn = on)
+    }
+
+    /** 2026-12-01 (item 11): pin or unpin a chat. */
+    fun setPinned(sessionID: String, pinned: Boolean) {
+        sessionPins.set(sessionID, pinned)
+        _state.update { it.copy(pinned = sessionPins.all()) }
     }
 
     fun setWorkflowAutoAdd(on: Boolean) {

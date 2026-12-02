@@ -2147,6 +2147,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     },
                     appMode = uiState.appMode,
                     loading = !uiState.sessionsLoaded,
+                    pinned = uiState.pinned,
+                    onTogglePin = { id -> repository.setPinned(id, id !in uiState.pinned) },
                     selectedSession = uiState.selectedSession,
                     transcript = uiState.transcript,
                     onBack = { route = ROUTE_CHAT },
@@ -2495,6 +2497,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
 
                 else -> ChatScreen(
                     state = uiState,
+                    onTogglePin = { id -> repository.setPinned(id, id !in uiState.pinned) },
                     runtime = summary,
                     availability = availability,
                     projectName = projectName,
