@@ -99,9 +99,8 @@ class ModesServerWiringTest {
     fun `the script names the one tool and carries the limits`() {
         val text = ModesMcpScript.TEXT
         assertTrue(text.contains("name: \"propose_mode\""))
-        assertTrue(text.contains("maxLength: 40"))
-        assertTrue(text.contains("maxLength: 4000"))
-        assertTrue(text.contains("maximum: 200"))
+        // The schema reads these through LIMITS, so the rendered script carries the values in that object.
+        assertTrue(text.contains("name: 40, instructions: 4000, reason: 300, steps_min: 1, steps_max: 200"))
         assertFalse("no unreplaced template marker", text.contains("\$MAX_"))
     }
 
