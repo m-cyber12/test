@@ -497,6 +497,8 @@ fun ChatScreen(
     // v9.41 (owner item 15): the conversation drawer, above everything.
     ChatConversationDrawer(
         open = drawerOpen,
+        pinned = state.pinned,
+        onTogglePin = onTogglePin,
         onDismiss = { drawerOpen = false },
         projectLabel = projectLabel,
         projectsDescription = projectsDescription,
@@ -1952,6 +1954,9 @@ private fun TranscriptPane(
 @Composable
 private fun ChatConversationDrawer(
     open: Boolean,
+    /** 2026-12-01 (item 11): pinned chat ids, and the toggle. */
+    pinned: Set<String> = emptySet(),
+    onTogglePin: (String) -> Unit = {},
     onDismiss: () -> Unit,
     projectLabel: String,
     sessionTitle: String,
@@ -2150,7 +2155,7 @@ private fun ChatConversationDrawer(
                     } else {
                         SessionList(
                             sessions = sessions,
-                            pinned = state.pinned,
+                            pinned = pinned,
                             onTogglePin = onTogglePin,
                             selectedSession = selectedSession,
                             transcript = transcript,
