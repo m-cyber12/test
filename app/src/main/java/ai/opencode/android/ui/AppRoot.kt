@@ -1,5 +1,6 @@
 package ai.opencode.android.ui
 
+import ai.opencode.android.memory.MemorySwitch
 import ai.opencode.android.client.ChatLockActions
 import ai.opencode.android.client.ChatMoveActions
 import ai.opencode.android.client.modeOfSession
@@ -316,6 +317,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // one). Read/written here and handed to Settings as plain values so the
     // screen stays pure; every write goes through OpenCode's own mechanism.
     val projectMemory = remember(container) { container.memory() }
+    // 2026-12-01 (item 13): memory is opt-in. The file is parked while it is off, and put back when it is on.
+    val memorySwitch = remember(context) { MemorySwitch.get(context) }
+    var memoryOn by remember {
+        mutableStateOf(memorySwitch.isOn(projectMemory.hasGlobal() || projectMemory.hasParkedGlobal()))
+    }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { projectMemory.setGlobalActive(memoryOn) }
+    }
     var memory by remember { mutableStateOf(MemoryState()) }
     var importing by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf("") }
@@ -2339,6 +2348,25 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     permissionPending = uiState.pendingPermissionKeys,
                     onPermissionPolicy = { key, action -> repository.setPermissionPolicy(key, action) },
                     memory = memory,
+                    memoryOn = memoryOn,
+                    onSetMemoryOn = { on ->
+                        scope.launch {
+                            val moved = withContext(Dispatchers.IO) { projectMemory.setGlobalActive(on) }
+                            if (moved) {
+                                withContext(Dispatchers.IO) { memorySwitch.set(on) }
+                                memoryOn = on
+                                memory = withContext(Dispatchers.IO) {
+                                    MemoryState(
+                                        projectName = projectName,
+                                        projectContent = if (projectName.isEmpty()) "" else projectMemory.readProject(projectName),
+                                        projectHasRules = projectName.isNotEmpty() && projectMemory.hasProject(projectName),
+                                        globalContent = projectMemory.readGlobal(),
+                                        globalHasRules = projectMemory.hasGlobal(),
+                                    )
+                                }
+                            }
+                        }
+                    },
                     onSaveMemory = { scopeName, text ->
                         scope.launch {
                             withContext(Dispatchers.IO) {

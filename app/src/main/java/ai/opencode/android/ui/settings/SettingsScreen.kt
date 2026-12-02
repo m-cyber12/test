@@ -188,6 +188,9 @@ fun SettingsScreen(
     memory: MemoryState = MemoryState(),
     onSaveMemory: (String, String) -> Unit = { _, _ -> },
     onRemoveMemory: (String) -> Unit = {},
+    /** 2026-12-01 (item 13): whether the global memory is used. */
+    memoryOn: Boolean = false,
+    onSetMemoryOn: (Boolean) -> Unit = {},
     onCopyDiagnostics: () -> Unit,
     onOpenUrl: (String) -> Unit = {},
     onRefreshDiagnostics: () -> Unit,
@@ -341,7 +344,7 @@ fun SettingsScreen(
                 }
                 SettingsPage.AgentMemory -> SettingsPageList {
                     item {
-                        MemorySection(memory = memory, onSave = onSaveMemory, onRemove = onRemoveMemory)
+                        MemorySection(memory = memory, onSave = onSaveMemory, onRemove = onRemoveMemory, active = memoryOn, onToggle = onSetMemoryOn)
                     }
                 }
                 SettingsPage.Appearance -> SettingsPageList {
@@ -2792,11 +2795,32 @@ private fun MemorySection(
     memory: MemoryState,
     onSave: (String, String) -> Unit,
     onRemove: (String) -> Unit,
+    active: Boolean = false,
+    onToggle: (Boolean) -> Unit = {},
 ) {
     SectionCard(
         title = stringResource(R.string.settings_section_memory),
         body = stringResource(R.string.settings_memory_body),
     ) {
+        // 2026-12-01 (item 13): opt-in. Off keeps the file on this device, but no chat is given it.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_memory_toggle), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_memory_toggle_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = active,
+                onCheckedChange = onToggle,
+                modifier = Modifier.semantics { testTag = "memory_toggle" },
+            )
+        }
         // 2026-11-23 (owner): the project AGENTS.md is not shown here at all. The file is
         // still read by OpenCode and written by the app (GitHub block); only the Settings
         // card is gone. The global card below stays.
@@ -2805,8 +2829,8 @@ private fun MemorySection(
             hint = stringResource(R.string.settings_memory_global_hint),
             content = memory.globalContent,
             hasRules = memory.globalHasRules,
-            enabled = true,
-            disabledNote = "",
+            enabled = active,
+            disabledNote = if (active) "" else stringResource(R.string.settings_memory_off_note),
             tagPrefix = "memory_global",
             onSave = { onSave("global", it) },
             onRemove = { onRemove("global") },

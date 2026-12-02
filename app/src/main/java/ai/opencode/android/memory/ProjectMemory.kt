@@ -50,6 +50,30 @@ class ProjectMemory(
 
     fun removeGlobal(): Boolean = remove(globalFile())
 
+    /**
+     * Item 13 (2026-12-01): where the global file waits while memory is off. OpenCode loads only the file named
+     * `AGENTS.md`, so a parked file is not used by any chat, Agent or Workflow.
+     */
+    fun parkedGlobalFile(): File = File(globalRulesDir, "$RULES_FILE.off")
+
+    fun hasParkedGlobal(): Boolean = parkedGlobalFile().isFile
+
+    /**
+     * Memory on: the global file is in place for OpenCode to load. Memory off: it is moved aside unchanged, and nothing
+     * is deleted. Idempotent. Returns false only when a move fails.
+     */
+    fun setGlobalActive(active: Boolean): Boolean {
+        val live = globalFile()
+        val parked = parkedGlobalFile()
+        if (active) {
+            if (live.isFile || !parked.isFile) return true
+            return parked.renameTo(live)
+        }
+        if (!live.isFile) return true
+        if (parked.exists() && !parked.delete()) return false
+        return live.renameTo(parked)
+    }
+
     private fun read(file: File): String = if (file.isFile) file.readText().trim() else ""
 
     private fun write(file: File, text: String): Boolean {

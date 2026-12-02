@@ -537,6 +537,9 @@
     <string name="settings_memory_edit">Edit</string>
     <string name="settings_memory_save">Save</string>
     <string name="settings_memory_remove">Remove</string>
+    <string name="settings_memory_toggle">Use memory in every chat</string>
+    <string name="settings_memory_toggle_hint">When on, these instructions are given to Agent, Chat and Workflow. When off, they are kept on this device but not used.</string>
+    <string name="settings_memory_off_note">Memory is off. Turn it on to see and edit these instructions.</string>
 
     <string name="settings_section_about">About</string>
     <string name="settings_about_body">This app is a client of the OpenCode agent running on this device. Every message, tool call and permission you see comes from the agent own interface, unedited.</string>
