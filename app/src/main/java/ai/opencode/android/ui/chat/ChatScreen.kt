@@ -419,7 +419,10 @@ fun ChatScreen(
             // of a freshly created project - later chats go straight to tips.
             chatMode = state.appMode == AppMode.CHAT,
             workflowName = if (state.appMode == AppMode.WORKFLOW) state.workflowChats[state.selectedSession]?.name else null,
-            fallbackModel = state.model?.let { "${it.providerID}/${it.bareModelID}" }.orEmpty(),
+            // 2026-12-01 (owner, item 2): the current model's catalog name beside the icon, as the header shows it.
+            fallbackModel = state.model?.let { ref ->
+                (freeQuick + providerGroups.flatMap { it.models }).firstOrNull { it.ref == ref }?.label
+            }.orEmpty().ifEmpty { state.model?.let { "${it.providerID}/${it.bareModelID}" }.orEmpty() },
             robotGlyph = state.appMode != AppMode.AGENT,
             firstChatOfProject = emptyChatSubtitle ?: (state.sessions.size <= 1),
             busy = state.agentRunning && !turnFailed(state.turnError),
