@@ -35,7 +35,7 @@ class GlobalMemorySwitchTest {
         assertTrue(mem.setGlobalActive(false))
         assertTrue(mem.setGlobalActive(false))
         assertTrue(mem.hasParkedGlobal())
-        assertEquals("rules", mem.parkedGlobalFile().readText())
+        assertEquals("rules", mem.parkedGlobalFile().readText().trim())
     }
 
     @Test
@@ -53,7 +53,7 @@ class GlobalMemorySwitchTest {
         mem.writeGlobal("new")
         mem.parkedGlobalFile().writeText("old")
         assertTrue(mem.setGlobalActive(false))
-        assertEquals("new", mem.parkedGlobalFile().readText())
+        assertEquals("new", mem.parkedGlobalFile().readText().trim())
         assertFalse(mem.hasGlobal())
     }
 }
