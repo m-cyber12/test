@@ -29,6 +29,8 @@ interface AppModeStore {
     fun saveMode(mode: AppMode)
     fun chatSessions(): Set<String>
     fun addChatSession(sessionID: String)
+    /** 2026-12-01 (item 11): a chat that moved out of Chat mode. */
+    fun removeChatSession(sessionID: String)
 }
 
 /** Process memory only; used by tests and by callers that do not pass the real store. */
@@ -40,6 +42,7 @@ class MemoryAppModeStore : AppModeStore {
     override fun saveMode(mode: AppMode) { current = mode }
     override fun chatSessions(): Set<String> = synchronized(chats) { LinkedHashSet(chats) }
     override fun addChatSession(sessionID: String) { synchronized(chats) { chats.add(sessionID) } }
+    override fun removeChatSession(sessionID: String) { synchronized(chats) { chats.remove(sessionID) } }
 }
 
 /** The app's store: SharedPreferences. A bad or missing value reads as the Agent mode and no Chat sessions. */
@@ -64,6 +67,11 @@ class PrefsAppModeStore private constructor(private val prefs: SharedPreferences
             if (id.isNotEmpty()) out.add(id)
         }
         return out
+    }
+
+    override fun removeChatSession(sessionID: String) {
+        val next = chatSessions() - sessionID
+        prefs.edit().putString(KEY_CHATS, JSONArray(next.toList()).toString()).apply()
     }
 
     override fun addChatSession(sessionID: String) {

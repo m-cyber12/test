@@ -165,6 +165,24 @@ class OpenCodeApi(
     }
 
     /** GET /api/session/:id */
+    /** 2026-12-01 (item 11): the whole transcript of a session (experimental v2 export). */
+    fun exportSession(sessionID: String): org.json.JSONObject {
+        val r = request("GET", "/api/experimental/session/$sessionID/export")
+        check(r.status in 200..299) { "export refused: ${r.status}" }
+        return org.json.JSONObject(r.body).getJSONObject("data")
+    }
+
+    /**
+     * 2026-12-01 (item 11): create a session from an exported transcript (experimental v2 import).
+     * Returns the id the server reports for the new session. Throws when the server refuses the import.
+     */
+    fun importSession(info: org.json.JSONObject, messages: org.json.JSONArray): String {
+        val body = org.json.JSONObject().put("info", info).put("messages", messages)
+        val r = request("POST", "/api/experimental/session/import", body.toString())
+        check(r.status in 200..299) { "import refused: ${r.status}" }
+        return org.json.JSONObject(r.body).getJSONObject("data").getString("id")
+    }
+
     fun getSession(sessionID: String): SessionInfo {
         val data = org.json.JSONObject(request("GET", "/api/session/$sessionID").body).getJSONObject("data")
         return SessionInfo.from(V2Mapping.session(data))

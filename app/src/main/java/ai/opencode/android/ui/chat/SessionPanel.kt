@@ -232,6 +232,8 @@ fun SessionList(
                 locked = session.id in lockActions.locked,
                 onSetLock = { pw -> lockActions.onSet(session.id, pw) },
                 onRemoveLock = { pw -> lockActions.onRemove(session.id, pw) },
+                moveTarget = lockActions.moveTargetOf(session.id),
+                onMove = { target -> lockActions.onMove(session.id, target) },
             )
         }
     }
@@ -251,6 +253,9 @@ private fun SessionRow(
     onTogglePin: () -> Unit = {},
     locked: Boolean = false,
     onSetLock: (String) -> Unit = {},
+    /** 2026-12-01 (item 11): the mode this chat moves to, and the move. */
+    moveTarget: AppMode? = null,
+    onMove: (AppMode) -> Unit = {},
     onRemoveLock: (String) -> Boolean = { true },
 ) {
     val chat = ChatTheme.chat
@@ -389,6 +394,16 @@ private fun SessionRow(
                                 },
                                 modifier = Modifier.semantics { testTag = "session_lock_${session.id}" },
                             )
+                            if (moveTarget != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (moveTarget == AppMode.CHAT) R.string.chat_move_to_chat else R.string.chat_move_to_agent)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onMove(moveTarget)
+                                    },
+                                    modifier = Modifier.semantics { testTag = "session_move_${session.id}" },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (pinned) R.string.sessions_action_unpin else R.string.sessions_action_pin)) },
                                 onClick = {

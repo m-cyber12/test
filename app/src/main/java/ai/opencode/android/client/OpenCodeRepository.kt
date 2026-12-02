@@ -1899,6 +1899,87 @@ class OpenCodeRepository(
         _state.update { if (it.unlocked.isEmpty()) it else it.copy(unlocked = emptySet()) }
     }
 
+    /** 2026-12-01 (item 11): the mode a chat moves to (Chat <-> Agent); null for Workflow chats. */
+    fun moveTargetOf(sessionID: String): AppMode? {
+        val st = _state.value
+        // A locked chat cannot be copied out of its lock: it must be unlocked first.
+        if (sessionID in st.locked && sessionID !in st.unlocked) return null
+        return when (modeOfSession(sessionID, st.workflowChats, st.chatSessions)) {
+            AppMode.CHAT -> AppMode.AGENT
+            AppMode.AGENT -> AppMode.CHAT
+            AppMode.WORKFLOW -> null
+        }
+    }
+
+    /**
+     * 2026-12-01 (item 11): Move copies a chat with its history, attachments, pin, lock and GitHub setting into a new
+     * chat of the other mode, checks the copy, and only then removes the original. If a step fails, the original is
+     * left as it was, and a copy that was made is removed again - unless the original is already gone.
+     */
+    fun moveChat(sessionID: String, target: AppMode) {
+        val st = _state.value
+        val source = modeOfSession(sessionID, st.workflowChats, st.chatSessions)
+        if (target == source || source == AppMode.WORKFLOW || target == AppMode.WORKFLOW) return
+        if (sessionID == st.selectedSession && st.agentRunning) return
+        if (sessionID in st.locked && sessionID !in st.unlocked) return
+        scope.launch {
+            var copyID: String? = null
+            runCatching {
+                val exported = api.exportSession(sessionID)
+                val info = exported.getJSONObject("info")
+                val messages = exported.getJSONArray("messages")
+                val newID = newSessionID()
+                copyID = newID
+                info.put("id", newID)
+                val importedID = api.importSession(info, messages)
+                copyID = importedID
+                val copied = api.exportSession(importedID).getJSONArray("messages").length()
+                check(copied == messages.length()) { "copy incomplete: $copied of ${messages.length()}" }
+                val copy = api.getSession(importedID)
+                api.deleteSession(sessionID) // the only step that removes data, and it comes last
+                copy
+            }.onSuccess { copy ->
+                if (target == AppMode.CHAT) appModes.addChatSession(copy.id)
+                if (source == AppMode.CHAT) appModes.removeChatSession(sessionID)
+                if (sessionID in _state.value.pinned) {
+                    sessionPins.set(copy.id, true)
+                    sessionPins.set(sessionID, false)
+                }
+                sessionLocks.hashOf(sessionID)?.let { hash ->
+                    sessionLocks.put(copy.id, hash)
+                    sessionLocks.put(sessionID, null)
+                }
+                val now = _state.value
+                val chats = appModes.chatSessions()
+                val rest = listOf(copy) + now.sessions.filterNot { it.id == sessionID || it.id == copy.id }
+                val selected = when {
+                    now.selectedSession != sessionID -> now.selectedSession
+                    target == now.appMode -> copy.id
+                    else -> rest.firstOrNull { modeOfSession(it.id, now.workflowChats, chats) == now.appMode }?.id.orEmpty()
+                }
+                _state.value = now.copy(
+                    sessions = rest,
+                    selectedSession = selected,
+                    chatSessions = chats,
+                    pinned = sessionPins.all(),
+                    locked = sessionLocks.lockedIds(),
+                    githubChats = if (sessionID in now.githubChats) now.githubChats - sessionID + copy.id else now.githubChats,
+                )
+            }.onFailure {
+                val id = copyID ?: return@onFailure
+                // Remove the copy only while the original still exists; otherwise the copy is the only one left.
+                val originalGone = runCatching { api.getSession(sessionID) }.isFailure
+                if (!originalGone) runCatching { api.deleteSession(id) }
+            }
+        }
+    }
+
+    private fun newSessionID(): String {
+        val alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        val random = java.security.SecureRandom()
+        return "ses_" + (1..26).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+    }
+
     /** 2026-12-01 (item 11): pin or unpin a chat. */
     fun setPinned(sessionID: String, pinned: Boolean) {
         sessionPins.set(sessionID, pinned)
