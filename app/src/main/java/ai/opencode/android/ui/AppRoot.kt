@@ -2630,6 +2630,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onSetWorkflow = { on -> repository.setWorkflowOn(on) },
                     githubOn = uiState.githubChats.contains(uiState.selectedSession),
                     onSetGithub = { on -> repository.setGithubChat(on) },
+                    customModes = uiState.customModes,
+                    activeCustomMode = uiState.activeCustomMode,
+                    onPickCustomMode = { id -> repository.selectCustomMode(id) },
+                    onSaveCustomMode = { id, name, instructions, steps, senior ->
+                        repository.saveCustomMode(id, name, instructions, steps, senior)
+                    },
+                    onDeleteCustomMode = { id -> repository.deleteCustomMode(id) },
                     onPickAppMode = { mode ->
                         // 2026-12-01: Workflow without a workflow chat opens Discovery, not an Agent chat.
                         val selected = repository.setAppMode(mode)

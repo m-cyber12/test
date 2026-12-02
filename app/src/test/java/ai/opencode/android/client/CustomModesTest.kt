@@ -175,4 +175,81 @@ class CustomModesTest {
         assertTrue(!CustomModeCodec.decode("").unreadable)
         assertNull(MemoryCustomModeStore().asideRaw)
     }
+
+    @Test
+    fun stepRangeIsOneToTwoHundredInclusiveAndEmptyMeansDefault() {
+        assertNull(CustomModeCodec.checkSettings("", null))
+        assertNull(CustomModeCodec.checkSettings("", 1))
+        assertNull(CustomModeCodec.checkSettings("", 200))
+        assertEquals(CustomModeRefusal.STEPS_OUT_OF_RANGE, CustomModeCodec.checkSettings("", 0))
+        assertEquals(CustomModeRefusal.STEPS_OUT_OF_RANGE, CustomModeCodec.checkSettings("", 201))
+    }
+
+    @Test
+    fun createAndEditRefuseAStepLimitOutsideTheRange() {
+        val reg = CustomModeRegistry(MemoryCustomModeStore())
+        val made = ok(reg.create(AppMode.AGENT, "Long run", 1L, steps = 200))
+        assertEquals(200, made.steps)
+        assertEquals(CustomModeRefusal.STEPS_OUT_OF_RANGE, refused(reg.create(AppMode.AGENT, "Zero", 1L, steps = 0)))
+        assertEquals(CustomModeRefusal.STEPS_OUT_OF_RANGE, refused(reg.create(AppMode.AGENT, "Many", 1L, steps = 201)))
+        assertEquals(CustomModeRefusal.STEPS_OUT_OF_RANGE, refused(reg.edit(made, "Long run", "", 2L, steps = 0)))
+        assertEquals(listOf(made), reg.all())
+    }
+
+    @Test
+    fun clearingTheStepLimitRemovesTheKeyAndSeniorEngineerCanBeSet() {
+        val store = MemoryCustomModeStore()
+        val reg = CustomModeRegistry(store)
+        val made = ok(reg.create(AppMode.AGENT, "Tuned", 1L, steps = 50, seniorEngineer = false))
+        val changed = ok(reg.edit(made, "Tuned", "", now = 2L, steps = null, seniorEngineer = true))
+        assertNull(changed.steps)
+        assertTrue(changed.seniorEngineer)
+        assertEquals(listOf(changed), reg.all())
+        val entry = JSONObject(store.read()!!).getJSONArray("modes").getJSONObject(0)
+        assertTrue(!entry.has("steps"))
+        assertTrue(entry.getBoolean("senior_engineer"))
+    }
+
+    @Test
+    fun stepsAndSeniorEngineerRoundTripThroughTheDocument() {
+        val mode = CustomMode("cmode_r", "R", AppMode.AGENT, "x", 1L, 2L, steps = 7, seniorEngineer = true)
+        val decoded = CustomModeCodec.decode(CustomModeCodec.encode(listOf(mode), emptyList())).modes.single()
+        assertEquals(mode, decoded)
+    }
+
+    @Test
+    fun aStoredStepLimitOutsideTheRangeReadsAsTheDefault() {
+        val store = MemoryCustomModeStore()
+        store.write(
+            """{"version":1,"modes":[{"id":"cmode_s","name":"Big","base":"AGENT","instructions":"",""" +
+                """"created_ms":1,"updated_ms":1,"steps":500,"senior_engineer":true}]}""",
+        )
+        val mode = CustomModeRegistry(store).all().single()
+        assertNull(mode.steps)
+        assertTrue(mode.seniorEngineer)
+    }
+
+    @Test
+    fun unknownKeysOfTheNewFieldsAreKeptWhenTheModeIsEdited() {
+        val store = MemoryCustomModeStore()
+        store.write(
+            """{"version":1,"modes":[{"id":"cmode_k","name":"Keep","base":"AGENT","instructions":"",""" +
+                """"created_ms":1,"updated_ms":1,"steps":3,"tools_v2":["a"]}]}""",
+        )
+        val reg = CustomModeRegistry(store)
+        val mode = reg.all().single()
+        ok(reg.edit(mode, "Keep", "New text", now = 5L))
+        val entry = JSONObject(store.read()!!).getJSONArray("modes").getJSONObject(0)
+        assertEquals("[\"a\"]", entry.getJSONArray("tools_v2").toString())
+        assertEquals("New text", entry.getString("instructions"))
+    }
+
+    @Test
+    fun sessionStoreRemembersWhichModeEachChatRunsAs() {
+        val sessions = MemoryCustomModeSessionStore()
+        sessions.put("ses_1", "cmode_a")
+        sessions.put("ses_2", "cmode_b")
+        sessions.put("ses_1", "cmode_c")
+        assertEquals(mapOf("ses_1" to "cmode_c", "ses_2" to "cmode_b"), sessions.all())
+    }
 }

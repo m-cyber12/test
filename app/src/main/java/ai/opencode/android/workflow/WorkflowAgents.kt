@@ -114,7 +114,9 @@ object WorkflowAgents {
 
     /** The text as the chat shows it: the rules and any worker block are removed. */
     fun stripBlocks(text: String): String =
-        text.replace(rulesBlock, "").replace(workersBlock, "").replace(ai.opencode.android.client.GitHubAccess.block, "").trim()
+        ai.opencode.android.client.ModeBlocks.strip(
+            text.replace(rulesBlock, "").replace(workersBlock, "").replace(ai.opencode.android.client.GitHubAccess.block, ""),
+        ).trim()
 
     /**
      * The workers a reply proposes, from its last `<workers>` block. Entries missing a name, a

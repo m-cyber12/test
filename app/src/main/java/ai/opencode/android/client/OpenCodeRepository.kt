@@ -94,6 +94,9 @@ class OpenCodeRepository(
     private val sessionPins: SessionPins = MemorySessionPins(),
     /** 2026-12-01 (item 11): per-chat lock hashes, kept on the device. */
     private val sessionLocks: SessionLocks = MemorySessionLocks(),
+    /** 2026-12-02 (slice 5): custom modes, and which chats run as one, kept on the device. */
+    private val customModeStore: CustomModeStore = MemoryCustomModeStore(),
+    private val customModeSessions: CustomModeSessionStore = MemoryCustomModeSessionStore(),
     /** 2026-12-01 (item 12): unsent text per chat, kept on the device until it is sent or deleted. */
     private val drafts: DraftStore = MemoryDraftStore(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -210,6 +213,9 @@ class OpenCodeRepository(
         val workflowAutoAdd: Boolean = false,
         /** 2026-12-01 (owner, item 6): chats with GitHub access on, in memory only. "" = the chat not yet created. */
         val githubChats: Set<String> = emptySet(),
+        /** 2026-12-02 (slice 5): the device's custom modes, and the one a new chat starts in (null = plain Agent). */
+        val customModes: List<CustomMode> = emptyList(),
+        val activeCustomMode: String? = null,
         /**
          * The reasoning-variant id for the next prompt ("" = the model's own
          * default). Only sent when the current model's catalog row actually
@@ -275,6 +281,9 @@ class OpenCodeRepository(
         private set
 
     private val transcript = Transcript()
+    /** 2026-12-02 (slice 5): the custom-mode records, read and written through the store. */
+    private val customModeRegistry = CustomModeRegistry(customModeStore)
+
     private val _state = MutableStateFlow(
         UiState(
             workflowChats = workflowChats.all(),
@@ -282,6 +291,7 @@ class OpenCodeRepository(
             chatSessions = appModes.chatSessions(),
             pinned = sessionPins.all(),
             locked = sessionLocks.lockedIds(),
+            customModes = customModeRegistry.all(),
         ),
     )
     /** v9.40: last successful provider snapshot - seeds the next refresh instantly. */
@@ -1019,6 +1029,9 @@ class OpenCodeRepository(
                     // 2026-12-01 (item 12): the chat exists from its first send, in the mode it was started in.
                     val createdIn = _state.value.appMode
                     if (createdIn == AppMode.CHAT) appModes.addChatSession(sid)
+                    // 2026-12-02 (slice 5): a chat started in a custom mode keeps that mode.
+                    val customFor = _state.value.activeCustomMode
+                    if (createdIn == AppMode.AGENT && customFor != null) customModeSessions.put(sid, customFor)
                     _state.value = _state.value.copy(
                         sessions = listOf(s) + _state.value.sessions,
                         selectedSession = sid,
@@ -1061,7 +1074,7 @@ class OpenCodeRepository(
                     sid,
                     promptText(trimmed, sid),
                     used,
-                    agent = _state.value.agentMode,
+                    agent = agentFor(sid),
                     variant = variantFor(used),
                     attachments = files,
                 )
@@ -1297,7 +1310,7 @@ class OpenCodeRepository(
                     sid,
                     promptText(text, sid),
                     used,
-                    agent = _state.value.agentMode,
+                    agent = agentFor(sid),
                     variant = variantFor(used),
                     attachments = files,
                 )
@@ -1896,6 +1909,8 @@ class OpenCodeRepository(
      * Workflow used to create an Agent session here).
      */
     fun setAppMode(mode: AppMode): Boolean {
+        // 2026-12-02 (slice 5): a mode pick leaves any custom mode; selectCustomMode sets one again after this.
+        if (_state.value.activeCustomMode != null) _state.update { it.copy(activeCustomMode = null) }
         if (_state.value.appMode == mode) return false
         appModes.saveMode(mode)
         _state.update { st ->
@@ -1914,6 +1929,91 @@ class OpenCodeRepository(
             newSession(null)
         }
         return false
+    }
+
+    /** 2026-12-02 (slice 5): the `agents` key of a custom mode that has a step limit. */
+    private fun customAgentKey(modeID: String): String = "arena-" + modeID
+
+    /** 2026-12-02 (slice 5): the agent a prompt runs as. A custom mode with a step limit has its own agent entry. */
+    private fun agentFor(sid: String): String {
+        val st = _state.value
+        val id = customModeSessions.all()[sid]
+        val mode = if (id == null) null else st.customModes.firstOrNull { it.id == id }
+        return if (mode != null && mode.steps != null) customAgentKey(mode.id) else st.agentMode
+    }
+
+    private fun publishCustomModes() {
+        _state.update { it.copy(customModes = customModeRegistry.all()) }
+    }
+
+    /**
+     * 2026-12-02 (slice 5): create (id null) or change a custom mode. Returns why it was refused, or null when it is
+     * saved. A step limit is written to the server's `agents` config, so the mode's chats run with it.
+     */
+    fun saveCustomMode(
+        id: String?,
+        name: String,
+        instructions: String,
+        steps: Int?,
+        seniorEngineer: Boolean,
+    ): CustomModeRefusal? {
+        val now = System.currentTimeMillis()
+        val result: CustomModeResult = if (id == null) {
+            customModeRegistry.create(AppMode.AGENT, name, now, instructions, steps, seniorEngineer)
+        } else {
+            val mode = customModeRegistry.all().firstOrNull { it.id == id }
+                ?: return CustomModeRefusal.NOT_FOUND
+            customModeRegistry.edit(mode, name, instructions, now, steps, seniorEngineer)
+        }
+        return when (result) {
+            is CustomModeResult.Refused -> result.why
+            is CustomModeResult.Ok -> {
+                publishCustomModes()
+                writeCustomAgent(result.mode)
+                null
+            }
+        }
+    }
+
+    /**
+     * Writes the step limit of a custom mode to the server config. A new agent key starts from OpenCode's defaults,
+     * not from `build`, so the entry repeats the one `build` permission the app relies on (question: allow, as in
+     * OpenCode 2.2.5 `plugin/agent.ts`). Whether a running server picks this up without a restart is unverified.
+     */
+    private fun writeCustomAgent(mode: CustomMode) {
+        val steps = mode.steps ?: return
+        scope.launch {
+            runCatching {
+                val question = org.json.JSONObject()
+                    .put("action", "question").put("resource", "*").put("effect", "allow")
+                val entry = org.json.JSONObject()
+                    .put("mode", "primary")
+                    .put("steps", steps)
+                    .put("permissions", org.json.JSONArray().put(question))
+                api.patchGlobalConfig(
+                    org.json.JSONObject().put("agents", org.json.JSONObject().put(customAgentKey(mode.id), entry)),
+                )
+            }.onFailure { fail("save custom mode", it) }
+        }
+    }
+
+    /** 2026-12-02 (slice 5): delete a custom mode. Its chats stay and run as plain Agent. */
+    fun deleteCustomMode(id: String) {
+        customModeRegistry.delete(id)
+        _state.update { st ->
+            st.copy(
+                customModes = customModeRegistry.all(),
+                activeCustomMode = if (st.activeCustomMode == id) null else st.activeCustomMode,
+            )
+        }
+    }
+
+    /** 2026-12-02 (slice 5): start a new chat that runs as [id], or as plain Agent when null. */
+    fun selectCustomMode(id: String?) {
+        if (id != null && _state.value.customModes.none { it.id == id }) return
+        if (_state.value.appMode != AppMode.AGENT) setAppMode(AppMode.AGENT)
+        _state.update { it.copy(activeCustomMode = id) }
+        newSession(null)
     }
 
     fun setWorkflowOn(on: Boolean) {
@@ -2087,7 +2187,17 @@ class OpenCodeRepository(
             val models = st.starredModels.filterNot { ZenPolicy.hidden(it.providerID) }.map { "${it.providerID}/${it.modelID}" }
             WorkflowAgents.withRules(text, st.workflowWorkers, models)
         }
-        return if (st.appMode != AppMode.CHAT && sid in st.githubChats) GitHubAccess.withAccess(base) else base
+        // 2026-12-02 (slice 5): a Chat conversation gets the Chat rules; a chat in a custom mode gets that mode's text.
+        val withMode = when (modeOfSession(sid, st.workflowChats, st.chatSessions)) {
+            AppMode.CHAT -> ModeBlocks.chat(base)
+            AppMode.AGENT -> {
+                val id = customModeSessions.all()[sid]
+                val mode = if (id == null) null else st.customModes.firstOrNull { it.id == id }
+                if (mode == null) base else ModeBlocks.mode(base, mode.instructions, mode.seniorEngineer)
+            }
+            AppMode.WORKFLOW -> base
+        }
+        return if (st.appMode != AppMode.CHAT && sid in st.githubChats) GitHubAccess.withAccess(withMode) else withMode
     }
 
     /** Subagent calls this app saw running (live), and the ones whose error was already forwarded. */

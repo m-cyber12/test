@@ -153,3 +153,33 @@ Phase A is split into two commits:
 - **A2 (next):** the mode-sheet entry, the create, rename and delete page, session tagging, the per-prompt instructions block, and the device check.
 
 Owner decisions still open (section 10): cloning is limited to Agent in this release, which is the default that is built. The Agent `steps` default is still open.
+
+## 12. Build record: Phase A2, chat rules and step limit (2026-12-02)
+
+Built in this batch, as one commit set with one CI run:
+
+- **Mode menu.** Custom modes are listed under Agent in the mode menu, each with an edit button. A row at the end creates one. Create, rename, edit and delete run in a dialog (name, instructions, optional step limit, senior-engineer switch). Errors are shown by reason.
+- **Session tagging.** A chat started in a custom mode is recorded on the device (`custom_mode_sessions`). It keeps that mode after a restart. A chat whose mode is later deleted keeps its record and runs as plain Agent.
+- **Per-prompt blocks** (`ModeBlocks.kt`). A Chat conversation gets a `<chat-rules>` block that says it is not an Agent session. The environment brief is still sent, because OpenCode 2.2.5 appends `config.instructions` to every agent. The block asks the model to ignore it. This is a request to the model, not a removal. A custom mode gets a `<mode-instructions>` block, with the senior-engineer rules when switched on. Both blocks are stripped from the chat view by `WorkflowAgents.stripBlocks`.
+- **Step limit.** A custom mode with a step limit is sent as its own agent entry (`arena-<id>`) with `mode: primary`, `steps`, and the one `build` permission the app relies on (`question: allow`). Upstream `plugin/agent.ts` gives `build` that rule, and a new key starts from defaults. Without a device check, it is not known whether a running server applies the entry without a restart. A mode with no step limit runs as Agent.
+
+Not built in this batch (still open):
+
+- **Model-created modes** (owner request, 2026-12-02). The route is not decided: a tool the model calls, or a proposed patch under Phase B with approval. Only the user can create a mode today.
+- **Phase B** (patch proposal, allow-list, approval, undo log).
+- **Phase C items:** Python exposure, the opt-in brief, and the Agent default step limit. The Agent default is not changed.
+- **Phase D:** multi-layer memory.
+- **Spec §6, §7, §8 mapping** (category mapping, evaluation before presentation, level mapping) is not yet in this plan.
+
+Known limits of this batch:
+
+- Deleting a custom mode leaves its `arena-<id>` entry in the server config. The entry is unused and harmless.
+- A chat sent through steering (`steer`) may not carry the per-prompt block. Its context is already in the session.
+
+Device checklist (owner):
+
+- [ ] Create a custom mode from the mode menu. Its name shows, and it lists under Agent.
+- [ ] Start a chat in it. Restart the app. The chat still runs as that mode (the chat's instructions take effect, which the model should show).
+- [ ] Edit and delete a custom mode. The original Agent is unchanged.
+- [ ] Chat conversations still work and show no rules text in the transcript.
+- [ ] With a step limit set, a long task stops at the limit. Check whether the limit applies without an app restart.

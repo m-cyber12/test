@@ -1,5 +1,7 @@
 package ai.opencode.android.ui.chat
 
+import ai.opencode.android.client.CustomModeRefusal
+import ai.opencode.android.client.CustomMode
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -243,6 +245,12 @@ fun ChatScreen(
     onOpenWorkers: () -> Unit = {},
     /** 2026-12-01 (owner): the mode menu at the top of the drawer. */
     onPickAppMode: (AppMode) -> Unit = {},
+    /** 2026-12-02 (slice 5): custom modes, and the one a new chat starts in (null = plain Agent). */
+    customModes: List<CustomMode> = emptyList(),
+    activeCustomMode: String? = null,
+    onPickCustomMode: (String?) -> Unit = {},
+    onSaveCustomMode: (String?, String, String, Int?, Boolean) -> CustomModeRefusal? = { _, _, _, _, _ -> null },
+    onDeleteCustomMode: (String) -> Unit = {},
     /** 2026-11-30 (owner): New offers Conversation or Workflow; the map says which chats are workflow chats. */
     onNewWorkflow: () -> Unit = {},
     onNewIncognito: () -> Unit = {},
@@ -527,6 +535,11 @@ fun ChatScreen(
         sessions = modeSessions,
         appMode = state.appMode,
         onPickAppMode = { mode -> drawerOpen = false; onPickAppMode(mode) },
+        customModes = customModes,
+        activeCustomMode = activeCustomMode,
+        onPickCustomMode = { id -> drawerOpen = false; onPickCustomMode(id) },
+        onSaveCustomMode = onSaveCustomMode,
+        onDeleteCustomMode = onDeleteCustomMode,
         selectedSession = state.selectedSession,
         transcript = state.transcript,
         now = now,
@@ -1981,6 +1994,11 @@ private fun TranscriptPane(
  */
 @Composable
 private fun ChatConversationDrawer(
+    customModes: List<CustomMode> = emptyList(),
+    activeCustomMode: String? = null,
+    onPickCustomMode: (String?) -> Unit = {},
+    onSaveCustomMode: (String?, String, String, Int?, Boolean) -> CustomModeRefusal? = { _, _, _, _, _ -> null },
+    onDeleteCustomMode: (String) -> Unit = {},
     open: Boolean,
     /** 2026-12-01 (item 11): pinned chat ids, and the toggle. */
     pinned: Set<String> = emptySet(),
@@ -2057,6 +2075,11 @@ private fun ChatConversationDrawer(
                                 modeMenuOpen = false
                                 onPickAppMode(mode)
                             },
+                            customModes = customModes,
+                            activeCustomMode = activeCustomMode,
+                            onPickCustom = { id -> modeMenuOpen = false; onPickCustomMode(id) },
+                            onSaveCustom = onSaveCustomMode,
+                            onDeleteCustom = onDeleteCustomMode,
                         )
                     }
                     Spacer(Modifier.height(6.dp))

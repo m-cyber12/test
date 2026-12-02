@@ -916,4 +916,28 @@
     <!-- 2026-12-01 (owner, item 6): GitHub as a Plan/Build option, per chat. -->
     <string name="chat_mode_github">GitHub</string>
     <string name="chat_mode_github_body">Let this chat use the connected GitHub account. On for this chat only; it turns off when the app restarts.</string>
+    <!-- 2026-12-02 (slice 5): custom modes. -->
+    <string name="app_mode_custom_new">New custom mode...</string>
+    <string name="custom_mode_edit_desc">Edit %1$s</string>
+    <string name="custom_mode_title_new">New custom mode</string>
+    <string name="custom_mode_title_edit">Custom mode</string>
+    <string name="custom_mode_base_note">Starts from Agent. Its chats run as Agent with the settings below.</string>
+    <string name="custom_mode_name">Name</string>
+    <string name="custom_mode_instructions">Instructions</string>
+    <string name="custom_mode_instructions_hint">Added to each message in this mode.</string>
+    <string name="custom_mode_steps">Maximum steps</string>
+    <string name="custom_mode_steps_hint">1 to 200. Empty uses the Agent default.</string>
+    <string name="custom_mode_senior">Work like a senior engineer</string>
+    <string name="custom_mode_senior_hint">Plan first, find causes, and check results before reporting.</string>
+    <string name="custom_mode_save">Save</string>
+    <string name="custom_mode_cancel">Cancel</string>
+    <string name="custom_mode_delete">Delete</string>
+    <string name="custom_mode_err_base">Only Agent can be cloned for now.</string>
+    <string name="custom_mode_err_name_empty">Give the mode a name.</string>
+    <string name="custom_mode_err_name_long">The name is too long (40 characters at most).</string>
+    <string name="custom_mode_err_name_reserved">That name is reserved. Choose another.</string>
+    <string name="custom_mode_err_name_taken">Another mode already has that name.</string>
+    <string name="custom_mode_err_instructions">The instructions are too long (4000 characters at most).</string>
+    <string name="custom_mode_err_steps">Steps must be between 1 and 200, or empty.</string>
+    <string name="custom_mode_err_generic">The mode could not be saved. Try again.</string>
 </resources>

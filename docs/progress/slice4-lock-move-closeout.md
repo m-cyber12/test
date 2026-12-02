@@ -57,6 +57,18 @@ Open issues from review, and their status:
 - Move runs `46813120538` and `46823423755` each failed once, in the same way: the build reached compile or unit tests (`BUILD FAILED in 2m 46s`), with no `e:` error captured in the committed evidence. Both passed on rerun with no code change. The CI job-log endpoint returned EOF, so the first error could not be read. Treat this as unexplained. If it recurs, the job log must be captured before rerunning.
 - The `main`-branch evidence commits are automatic. They do not reflect a code change.
 
+## Review of the `originalGone` risk (2026-12-02)
+
+The question was whether the failure branch of `copyAndRemove` could delete the only copy of a chat. It cannot.
+
+- `OpenCodeApi.getSession` throws on any non-2xx status (`request` throws `ApiException`). A 404 therefore counts as "original gone".
+- The original is removed last. After a successful removal, `getSession(original)` fails, so the copy is kept. That is the intended result.
+- If the removal is refused, the original still exists, `getSession` succeeds, and the partial copy is removed.
+- The check uses the default scope, which is the project the chat was listed from. The original was read from the same scope by `exportSession`, so the check looks where the original is. For a cross-project move, the partial copy is removed in the target directory, as before.
+- Residual limit: a network or server error during the check also counts as "gone". The partial copy is then kept, and the user sees `move chat failed: …` with a possible duplicate. No data is deleted by this path. Clear the duplicate by hand if it happens. A retry-with-verification step is not built.
+
+Status: slice 4 closed as CI-green on `a1113b5b` (run `46879585206`, rerun after a transient failure). The device checklist below is still owner-verified.
+
 ## Device verification checklist (owner)
 
 Lock
