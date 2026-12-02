@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.ProjectStoreSanitizeTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-02T04:39:15" hostname="runnervm0j63q" time="0.002">
+<testsuite name="ai.opencode.android.projects.ProjectStoreSanitizeTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-02T10:25:36" hostname="ip-10-0-137-7" time="0.003">
   <properties/>
-  <testcase name="ordinaryNamesAreUnchanged" classname="ai.opencode.android.projects.ProjectStoreSanitizeTest" time="0.0"/>
+  <testcase name="ordinaryNamesAreUnchanged" classname="ai.opencode.android.projects.ProjectStoreSanitizeTest" time="0.001"/>
   <testcase name="aLeadingOrTrailingDotIsDropped" classname="ai.opencode.android.projects.ProjectStoreSanitizeTest" time="0.0"/>
   <testcase name="theResultIsAlwaysAUsableSinglePathComponent" classname="ai.opencode.android.projects.ProjectStoreSanitizeTest" time="0.001"/>
   <testcase name="separatorsBecomeDashesAndRunsCollapse" classname="ai.opencode.android.projects.ProjectStoreSanitizeTest" time="0.0"/>
