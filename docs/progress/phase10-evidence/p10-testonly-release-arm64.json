@@ -3,13 +3,13 @@
   "contents": {
     "abis": {
       "arm64-v8a": {
-        "bytes": 137270568,
+        "bytes": 137270312,
         "count": 24
       }
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(7012B)",
+        "dexopt/baseline.prof(7048B)",
         "dexopt/baseline.profm(325B)",
         "node26-v2.zip(40857227B)",
         "runtime-manifest.json(290642B)",
@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 121472707,
+    "compressed_bytes": 121535524,
     "entry_count": 315,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -38,7 +38,7 @@
       "arm64-v8a/libnpmcli.so": 6144,
       "arm64-v8a/libocexecprobe.so": 5992,
       "arm64-v8a/libpython3.so": 7987864,
-      "arm64-v8a/librg.so": 5278152,
+      "arm64-v8a/librg.so": 5277896,
       "arm64-v8a/libscp.so": 196160,
       "arm64-v8a/libseccompshim.so": 6744,
       "arm64-v8a/libsftp.so": 202832,
@@ -50,7 +50,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 121526448,
+    "size_bytes": 121591984,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
@@ -66,7 +66,7 @@
       "res": 89,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 217089223
+    "uncompressed_bytes": 217152555
   },
   "findings": [],
   "kind": "apk",
@@ -108,7 +108,7 @@
     "label_raw": "0x7f0b000e",
     "minSdk": 29,
     "networkSecurityConfig": true,
-    "package": "io.github.NoxiferaDev.opencode",
+    "package": "<app>",
     "permissions": [
       "android.permission.FOREGROUND_SERVICE",
       "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
@@ -116,7 +116,7 @@
       "android.permission.MANAGE_EXTERNAL_STORAGE",
       "android.permission.POST_NOTIFICATIONS",
       "android.permission.RECORD_AUDIO",
-      "io.github.NoxiferaDev.opencode.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+      "<app>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     ],
     "platformBuildVersionCode": 36,
     "round_icon_declared": true,

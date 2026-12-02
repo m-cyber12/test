@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.workflow.WorkflowAgentsTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-02T03:50:19" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.workflow.WorkflowAgentsTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-02T04:39:17" hostname="runnervm0j63q" time="0.003">
   <properties/>
   <testcase name="stripBlocksHidesTheRulesAndAProposalFromTheChat" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.001"/>
   <testcase name="mergeKeepsHandWrittenAgentsAndDropsOldWorkersAndTheOldManager" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
-  <testcase name="handWrittenAgentsAreNeverShownAsWorkers" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
+  <testcase name="handWrittenAgentsAreNeverShownAsWorkers" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.001"/>
   <testcase name="theConfigReadsBackTheSameWorkers" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
   <testcase name="idsAreSlugsWithThePrefix" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>
   <testcase name="withRulesPutsOneRulesBlockInFrontAndKeepsTheText" classname="ai.opencode.android.workflow.WorkflowAgentsTest" time="0.0"/>

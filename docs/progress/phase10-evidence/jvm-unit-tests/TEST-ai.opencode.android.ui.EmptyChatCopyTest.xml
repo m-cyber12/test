@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.ui.EmptyChatCopyTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-02T03:50:19" hostname="runnervmdxvd2" time="0.005">
+<testsuite name="ai.opencode.android.ui.EmptyChatCopyTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-02T04:39:17" hostname="runnervm0j63q" time="0.005">
   <properties/>
-  <testcase name="planExitQuestionHidesThePlanFilePath" classname="ai.opencode.android.ui.EmptyChatCopyTest" time="0.004"/>
+  <testcase name="planExitQuestionHidesThePlanFilePath" classname="ai.opencode.android.ui.EmptyChatCopyTest" time="0.005"/>
   <testcase name="headlinesAreTheOwnersThirtyVerbatim" classname="ai.opencode.android.ui.EmptyChatCopyTest" time="0.0"/>
   <testcase name="tipsAndSubtitle" classname="ai.opencode.android.ui.EmptyChatCopyTest" time="0.0"/>
   <testcase name="otherQuestionsRenderVerbatim" classname="ai.opencode.android.ui.EmptyChatCopyTest" time="0.0"/>
