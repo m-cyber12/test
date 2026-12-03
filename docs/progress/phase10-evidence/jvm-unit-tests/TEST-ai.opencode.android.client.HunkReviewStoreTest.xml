@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ai.opencode.android.client.HunkReviewStoreTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-03T21:27:55" hostname="runnervmdxvd2" time="0.011">
+  <properties/>
+  <testcase name="a change with no saved review loads as nothing" classname="ai.opencode.android.client.HunkReviewStoreTest" time="0.006"/>
+  <testcase name="a saved review comes back after a restart with the same rejected hunks and baseline" classname="ai.opencode.android.client.HunkReviewStoreTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

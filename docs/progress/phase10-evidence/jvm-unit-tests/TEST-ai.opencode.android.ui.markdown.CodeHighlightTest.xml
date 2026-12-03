@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.ui.markdown.CodeHighlightTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-03T20:12:45" hostname="ip-10-0-142-67" time="0.005">
+<testsuite name="ai.opencode.android.ui.markdown.CodeHighlightTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-03T21:28:02" hostname="runnervmdxvd2" time="0.006">
   <properties/>
   <testcase name="emptyAndWhitespaceInputsAreLossless" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.002"/>
   <testcase name="shellVariablesAndCommands" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.0"/>
@@ -8,7 +8,7 @@
   <testcase name="kotlinKeywordsNumbersAndCalls" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.0"/>
   <testcase name="realFixturesStayByteExact" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.001"/>
   <testcase name="unknownLanguageStillTokenisesStringsAndNumbers" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.0"/>
-  <testcase name="supportedLanguagesAreReportedHonestly" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.0"/>
+  <testcase name="supportedLanguagesAreReportedHonestly" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.001"/>
   <testcase name="jsonKeysAreTypesAndLiteralsAreKeywords" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.0"/>
   <testcase name="lineAndBlockComments" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.0"/>
   <testcase name="punctuationRunsMerge" classname="ai.opencode.android.ui.markdown.CodeHighlightTest" time="0.0"/>
