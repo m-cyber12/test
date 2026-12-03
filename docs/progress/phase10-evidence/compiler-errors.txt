@@ -1,5 +1,0 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/MoveChatScreen.kt:154:57 Unresolved reference: ArrowForward
-> Task :app:compileDebugKotlin FAILED
-FAILURE: Build failed with an exception.
-* What went wrong:
-BUILD FAILED in 2m 8s
