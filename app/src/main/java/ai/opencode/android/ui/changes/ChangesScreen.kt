@@ -334,7 +334,7 @@ private fun HunkReviewPanel(
                     }
                     comments.filter { number != null && it.line == number }.forEach { c ->
                         Text(
-                            text = "> " + c.text,
+                            text = stringResource(R.string.changes_comment_quote, c.text),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),

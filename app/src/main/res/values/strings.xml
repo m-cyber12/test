@@ -744,6 +744,7 @@
     <string name="changes_comment_hint">What should change?</string>
     <string name="changes_comment_add">Add comment</string>
     <string name="changes_comment_cancel">Cancel</string>
+    <string name="changes_comment_quote">&gt; %1$s</string>
     <string name="changes_comments_send">Send %1$d comment(s) to the chat</string>
 
     <string name="terminal_title">Terminal</string>
