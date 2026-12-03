@@ -1,5 +1,5 @@
-[2026-12-03T15:36:26Z] expected identity: applicationId=io.github.NoxiferaDev.opencode versionName=0.0.1-beta versionCode=8
-[2026-12-03T15:36:26Z] === gradle :app:assembleRelease :app:bundleRelease ===
+[2026-12-03T16:40:10Z] expected identity: applicationId=<app> versionName=0.0.1-beta versionCode=8
+[2026-12-03T16:40:10Z] === gradle :app:assembleRelease :app:bundleRelease ===
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
@@ -55,24 +55,24 @@ The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml 
 > Task :app:mergeReleaseResources
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:processReleaseManifestForPackage
-> Task :app:mergeReleaseNativeLibs
-> Task :app:desugarReleaseFileDependencies
-> Task :app:mergeReleaseStartupProfile
 > Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseArtProfile
-> Task :app:processReleaseResources
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseNativeLibs
+> Task :app:mergeReleaseStartupProfile
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libc++_shared.so, libchildshim.so, libcrypto.so, libcurl.so, libexecshim.so, libgit.so, libgitremotehttp.so, libjq.so, libmksh.so, libnode26.so, libnpmcli.so, libocexecprobe.so, libpython3.so, librg.so, libscp.so, libseccompshim.so, libsftp.so, libsshadd.so, libsshagent.so, libsshclient.so, libsshkeygen.so, libsshkeyscan.so, libtoybox.so, libwget.so.
 
-> Task :app:mergeReleaseShaders
+> Task :app:processReleaseResources
+> Task :app:mergeExtDexRelease
 > Task :app:extractReleaseNativeSymbolTables
-> Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets
 > Task :app:mergeReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
-> Task :app:mergeExtDexRelease
 > Task :app:compressReleaseAssets
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
@@ -81,8 +81,8 @@ Unable to strip the following libraries, packaging them as they are: libc++_shar
 > Task :app:optimizeReleaseResources
 > Task :app:processApplicationManifestReleaseForBundle
 > Task :app:configureReleaseDependencies
-> Task :app:bundleReleaseResources
 > Task :app:parseReleaseIntegrityConfig
+> Task :app:bundleReleaseResources
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:147:39 Parameter 'roots' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:294:45 Parameter 'providerID' is never used
@@ -100,7 +100,7 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runt
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/RuntimeService.kt:96:23 Unnecessary safe call on a non-null receiver of type Intent?
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/security/SecretStore.kt:119:54 'getter for isInsideSecureHardware: Boolean' is deprecated. Deprecated in Java
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:1662:21 Name shadowed: previous
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:70:5 Parameter 'onBack' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:83:5 Parameter 'onBack' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatComponents.kt:234:5 Parameter 'now' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:218:5 Parameter 'onOpenSessions' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:660:5 Parameter 'onOpenProjects' is never used
@@ -141,10 +141,10 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/t
 > Task :app:mergeDexRelease
 > Task :app:buildReleasePreBundle
 > Task :app:compileReleaseArtProfile
+> Task :app:lintVitalAnalyzeRelease
 > Task :app:packageReleaseBundle
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
-> Task :app:lintVitalAnalyzeRelease
 > Task :app:signReleaseBundle
 > Task :app:produceReleaseBundleIdeListingFile
 > Task :app:createReleaseBundleListingFileRedirect
@@ -153,18 +153,18 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/t
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 2m 47s
+BUILD SUCCESSFUL in 3m 38s
 60 actionable tasks: 56 executed, 4 from cache
-[2026-12-03T15:39:14Z] apk=app-release-unsigned.apk (121911361 bytes)
-[2026-12-03T15:39:14Z] aab=app-release.aab (106860689 bytes)
-[2026-12-03T15:39:14Z] RELEASE_APK PASS :: MANIFEST package=io.github.NoxiferaDev.opencode versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
-[2026-12-03T15:39:14Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=330 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-03T15:39:14Z] SIZE PASS :: apkMb=116.3 capMb=230 headroomMb=113.7 native=arm64-v8a(24libs,130.9MB)
-[2026-12-03T15:39:14Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
-[2026-12-03T15:39:16Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=121916409 MiB=116.3 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-03T15:39:18Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=121916409 MiB=116.3 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-03T15:39:18Z] RELEASE_AAB PASS :: CONTENTS entries=335 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-03T15:39:18Z] sha256:
-185a9c54f16dc56aaa4834de1744d218ad9fe75ef3a9575cdbf74fc3bf0dd192  ./app-release-unsigned.apk
-98eea970e4ceb7a30971cd68544e47052895a8edcf7e6cffa529fa28574c4a31  ./app-release.aab
-[2026-12-03T15:39:18Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
+[2026-12-03T16:43:50Z] apk=app-release-unsigned.apk (121923721 bytes)
+[2026-12-03T16:43:50Z] aab=app-release.aab (106863854 bytes)
+[2026-12-03T16:43:50Z] RELEASE_APK PASS :: MANIFEST package=<app> versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
+[2026-12-03T16:43:50Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=330 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-03T16:43:50Z] SIZE PASS :: apkMb=116.3 capMb=230 headroomMb=113.7 native=arm64-v8a(24libs,130.9MB)
+[2026-12-03T16:43:50Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
+[2026-12-03T16:43:52Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=121928697 MiB=116.3 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-03T16:43:53Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=121928697 MiB=116.3 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-03T16:43:53Z] RELEASE_AAB PASS :: CONTENTS entries=335 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-03T16:43:53Z] sha256:
+b69e4b34263a925b3e8bba2042788829df2924bd9e23346f99282c772af0d1c9  ./app-release-unsigned.apk
+cf4e12f965bc237b4a0675108adc6c9b231f3a3a43e7576a4c80a56ec74e83b9  ./app-release.aab
+[2026-12-03T16:43:53Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.ui.chat.PromptFlightMathTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-03T15:29:08" hostname="runnervm0j63q" time="0.001">
+<testsuite name="ai.opencode.android.ui.chat.PromptFlightMathTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-03T16:30:43" hostname="runnervmdxvd2" time="0.001">
   <properties/>
-  <testcase name="progress_outside_zero_to_one_is_clamped" classname="ai.opencode.android.ui.chat.PromptFlightMathTest" time="0.001"/>
+  <testcase name="progress_outside_zero_to_one_is_clamped" classname="ai.opencode.android.ui.chat.PromptFlightMathTest" time="0.0"/>
   <testcase name="the_capsule_is_gone_when_it_lands" classname="ai.opencode.android.ui.chat.PromptFlightMathTest" time="0.0"/>
   <testcase name="the_flight_lasts_a_short_fixed_time" classname="ai.opencode.android.ui.chat.PromptFlightMathTest" time="0.0"/>
   <testcase name="the_fade_is_linear_between_its_start_and_the_landing" classname="ai.opencode.android.ui.chat.PromptFlightMathTest" time="0.0"/>

@@ -134,7 +134,7 @@ arm64-v8a wget launcher: 12128 bytes
 arm64-v8a Android Git built (cross-ABI host execution skipped)
 === [4/6] ripgrep 15.1.0 per ABI (Android/Bionic source build) ===
 --- Android ripgrep (arm64-v8a, target=aarch64-linux-android) ---
-arm64-v8a Android ripgrep OK (stripped):  ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, stripped bytes=5277896
+arm64-v8a Android ripgrep OK (stripped):  ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, stripped bytes=5278152
 === [6/6] stage tool data (usr/) ===
 === [6.5/6] sealed userland core: a shell and the coreutils (v9.42 slice C2) ===
 mksh arm64-v8a: 363616 bytes
@@ -157,7 +157,7 @@ openssh arm64-v8a ssh-agent: 413992 bytes
 openssh arm64-v8a ssh-keygen: 534504 bytes
 openssh arm64-v8a ssh-keyscan: 610520 bytes
 node26-v2.zip: 40857227 bytes
-payload tarball: 6727510 bytes sha256=9afaf9cf56d4d815dbb8ffad0504a7a13de6270773f4d44b6161f7cc0e3e541c
+payload tarball: 6727510 bytes sha256=1444c0a84afe2003f4d101b61641b382ec0acba66c3a85cb3513d3979fb223e9
 ELF Header:
   Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
   Class:                             ELF64
