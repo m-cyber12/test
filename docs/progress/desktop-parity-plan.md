@@ -28,13 +28,19 @@ The document's own practical target is 90–96%; the last rows need full LSP, a 
 9. **Headless/SDK/CI** (AUT-01, AUT-02).
 10. **Memory, provider/auth, browser/multimodal, accessibility** (MEM-01, MOD-01, WEB-01, A11Y-01). Memory completion (MEM-01) includes item 8 above.
 
+## Owner decisions (2026-12-03)
+
+- CI: no run limit; quality is what matters. Each package is pushed and verified before the next one.
+- Target: the practical **90–96%** target from DESKTOP-PARITY.md §8.6 and §13. Rows that stay short are listed in the final report, not hidden.
+- Storage (SEC-02, broad `MANAGE_EXTERNAL_STORAGE`): decide later, after the review milestone.
+
 ## Current step
 
-- Step 2, first milestone: REV-01 hunk-level review. Blocked on design decisions below.
+- Step 2, REV-01 (hunk-level review), first package:
+  - Done in this change: `client/HunkReview.kt` (pure parse and render of a unified patch into hunks, no file access) and `HunkReviewTest.kt` (round trip, subset, empty, no trailing newline).
+  - Not done: the review UI, applying accepted hunks to files, and conflict detection when the file changed since the baseline. These come after the first CI result for this package.
+  - Open: the write-back design (decision 4 below). Applying a hunk writes to project files, so it needs a reviewed design.
 
 ## Open decisions for the owner
 
-1. CI budget for parity work (runs per week or total).
-2. Confirm the target: literal 100% (every row at 1.00) or the document's 90–96% with the remaining rows listed.
-3. Storage default for new installs: move off broad `MANAGE_EXTERNAL_STORAGE` as SEC-02 requires, which may affect existing projects.
-4. Hunk-review write-back: approve writing accepted hunks through the server or directly to project files, with the baseline model in REV-01.
+1. Write-back for accepted hunks: apply through the server or directly to project files, and how a rejected hunk is reverted (baseline model in REV-01).
