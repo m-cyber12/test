@@ -168,6 +168,9 @@ class OpenCodeRepository(
         val attachments: List<OpenCodeApi.Attachment> = emptyList(),
         /** Composer text. Owned by the client; the server has no draft concept. */
         val draft: String = "",
+        /** 2026-12-02 (owner, item 9): counts each restore of an untouched prompt; the chat flies the capsule on a change. */
+        val promptFlightSeq: Int = 0,
+        val promptFlightText: String = "",
         /** True from the moment a prompt leaves the composer until the server accepts it (or it is taken back). */
         val awaitingAccept: Boolean = false,
         /** The text of that unaccepted prompt; the chat shows it as waiting. */
@@ -2686,7 +2689,9 @@ class OpenCodeRepository(
                     st.draft.isBlank() -> text
                     else -> text + "\n" + st.draft
                 },
-                attachments = files + st.attachments,
+                    attachments = files + st.attachments,
+                    promptFlightSeq = st.promptFlightSeq + 1,
+                    promptFlightText = text,
             )
         }
         refreshSessionList(sessionID)

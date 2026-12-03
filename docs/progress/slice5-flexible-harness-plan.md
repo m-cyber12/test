@@ -237,3 +237,25 @@ Not built:
 - Per-mode Python switch (follow-up, see the decision above).
 - Agent default step limit. It stays at the upstream default; this is still open in §10.
 - Project-memory switch (declined by the owner).
+
+## 15. Batch close-out (2026-12-02): item 9 and the last owner decisions
+
+Built in this batch, one CI run:
+
+- **Item 9, prompt restoration.** When an untouched turn is stopped before the model receives or produces anything, its prompt goes back into the input (earlier commit `9be0270e`). This batch adds the visual part:
+  - **Capsule flight.** The restored prompt's capsule flies from where the last prompt sat in the chat to the composer, then fades out as it lands. It is drawn by `PromptFlightLayer` in `ui/chat/PromptFlight.kt`. A restore counter (`UiState.promptFlightSeq`) starts the flight, and the first composition never replays one. A restore with no text (attachments only) does not fly.
+  - **Blank-chat return.** When the blank-chat heading and icon are shown again, they rise in and fade up to their places (`Modifier.blankChatReturn`).
+  - **Pause rotation and immediate removal** were already in `9be0270e`.
+  - Pure arithmetic (fade, interpolation, duration) is tested on the JVM (`PromptFlightMathTest`). The flight itself is device-only.
+
+Owner decisions taken for this batch (ask_user, 2026-12-02):
+
+- **Agent Incognito: Chat only.** Chat's New keeps Chat and Incognito Chat. Agent's New stays direct, as the spec keeps it.
+- **Agent default step limit: upstream default.** Only custom modes get a limit. Agent is unchanged.
+- **Python: on for Agent** (see §14). **Memory: one global switch** (see §14).
+
+Not verified until the owner's device run:
+
+- The capsule flight: start point, landing on the composer, and that it does not cover the typed text in a way that looks wrong.
+- The blank-chat return timing.
+- Restore with attachments only (no flight, the files come back in the tray).

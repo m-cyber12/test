@@ -321,6 +321,8 @@ fun ChatScreen(
     // it; it is not a popup. State lives here (not in the header) because the
     // header only holds the button that opens it.
     var drawerOpen by remember { mutableStateOf(false) }
+    // 2026-12-02 (owner, item 9): where the last prompt and the input sit, for the capsule's flight.
+    val promptFlight = remember { PromptFlightAnchors() }
     // v10 (owner): the drawer is full-screen now, so the system back gesture is
     // its close control (the scrim it used to tap is covered).
     BackHandler(enabled = drawerOpen) { drawerOpen = false }
@@ -458,6 +460,7 @@ fun ChatScreen(
         if (state.selectedSession.isNotEmpty() && state.selectedSession in state.incognitoSessions) IncognitoNotice()
         TranscriptPane(
             messages = messages,
+            promptFlight = promptFlight,
             orphanError = orphanTurnError(state),
             // v9.35 (owner): the typed subtitle belongs ONLY to the first chat
             // of a freshly created project - later chats go straight to tips.
@@ -520,6 +523,7 @@ fun ChatScreen(
             hasModel = state.model != null,
             canRedo = state.canRedo,
             onRedo = onRedo,
+            promptFlight = promptFlight,
         )
 
         // v8: the project surfaces live in a bottom bar now (owner's decision:
@@ -536,6 +540,8 @@ fun ChatScreen(
             },
         )
     }
+    // 2026-12-02 (owner, item 9): the capsule of a restored prompt flies from the chat into the input.
+    PromptFlightLayer(anchors = promptFlight, seq = state.promptFlightSeq, text = state.promptFlightText)
     // 2026-12-01 (item 11): a locked chat shows only its lock until the password is given.
     DisposableEffect(Unit) { onDispose { onLeaveChat() } }
     if (state.selectedSession.isNotEmpty() && state.selectedSession in state.locked && state.selectedSession !in state.unlocked) {
@@ -1650,6 +1656,8 @@ private fun TranscriptPane(
     robotGlyph: Boolean = false,
     busy: Boolean,
     now: Long,
+    /** 2026-12-02 (owner, item 9): where the last prompt and the input sit, for the capsule's flight. */
+    promptFlight: PromptFlightAnchors = PromptFlightAnchors(),
     listState: LazyListState,
     onRetry: (() -> Unit)?,
     onUndo: (() -> Unit)?,
@@ -1772,6 +1780,8 @@ private fun TranscriptPane(
             }
         }
         val emptyMinHeight = maxHeight * 0.68f
+        // 2026-12-02 (owner, item 9): the user prompt that the flight starts from is the last one in the chat.
+        val lastUserID = remember(messages) { messages.lastOrNull { it.role == "user" }?.id }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -1793,7 +1803,7 @@ private fun TranscriptPane(
                 // navigates by the `chat_screen`/`composer_input` tags.
                 item(key = "empty") {
                     Box(
-                        modifier = Modifier.heightIn(min = emptyMinHeight).fillMaxWidth(),
+                        modifier = Modifier.heightIn(min = emptyMinHeight).fillMaxWidth().blankChatReturn(),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
@@ -1930,7 +1940,11 @@ private fun TranscriptPane(
                         showUsage = !chatMode,
                         fallbackModel = fallbackModel,
                         robotGlyph = robotGlyph,
-                        modifier = Modifier.widthIn(max = 760.dp),
+                        modifier = if (message.id == lastUserID) {
+                            Modifier.widthIn(max = 760.dp).promptFlightBubble(promptFlight)
+                        } else {
+                            Modifier.widthIn(max = 760.dp)
+                        },
                     )
                 }
                 if (webSearching && isLast) {
@@ -2469,6 +2483,8 @@ private fun AskArea(
 private fun Composer(
     pending: String,
     hasAttachments: Boolean = false,
+    /** 2026-12-02 (owner, item 9): the composer's place is the target of the capsule's flight. */
+    promptFlight: PromptFlightAnchors = PromptFlightAnchors(),
     draft: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -2563,7 +2579,7 @@ private fun Composer(
                 shape = RoundedCornerShape(corner),
                 border = BorderStroke(1.dp, chat.toolBorder),
                 shadowElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().promptFlightInput(promptFlight),
             ) {
                 if (voice.active) {
                     VoicePanel(recorder = voice)
