@@ -40,7 +40,8 @@ The document's own practical target is 90–96%; the last rows need full LSP, a 
   - Done in this change: `client/HunkReview.kt` (pure parse and render of a unified patch into hunks, no file access) and `HunkReviewTest.kt` (round trip, subset, empty, no trailing newline).
   - CI `47073747771` (`a1f88230`): success. JVM 804, 0 failures; `HunkReviewTest` 6/6 pass (evidence `P10_SUMMARY 2026-12-03T09:57:22Z`).
   - CI `47082283666` (`34b20a8e`): failed at the static gate: an apostrophe in a backtick test name (`HunkApplyTest`). Fixed and re-checked locally with `phase6/scripts/check-kotlin-balance.py` and `phase9/scripts/30-static-checks.sh` (both rc=0).
-  - Not done: the review UI, applying accepted hunks to files, and conflict detection when the file changed since the baseline. These come after the first CI result for this package.
+  - CI `47083300476` (`d17925b5`): success. JVM 812, 0 failures. `HunkApplyTest` 8/8 and `HunkReviewTest` 6/6 (evidence `P10_SUMMARY 2026-12-03T10:54:33Z`). The pure apply logic is verified. No matrix score has changed: §12.2 requires the feature to be reachable in the UI, and it is not yet.
+  - Not done: the review UI, the file write for accepted hunks (held, see decision above), and the screen that lists conflicts.
   - Open: the write-back design (decision 4 below). Applying a hunk writes to project files, so it needs a reviewed design.
 
 ## Decision: hunk write-back (2026-12-03)
