@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.UiErrorOfflineTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-03T17:21:38" hostname="runnervmdxvd2" time="0.004">
+<testsuite name="ai.opencode.android.client.UiErrorOfflineTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-03T18:07:46" hostname="ip-10-0-136-181" time="0.002">
   <properties/>
   <testcase name="apiError5xxIsAProviderReachabilityFailure" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
   <testcase name="a429WithAuthSoundingTextIsStillUnreachable" classname="ai.opencode.android.client.UiErrorOfflineTest" time="0.0"/>
