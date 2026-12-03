@@ -42,6 +42,14 @@ The document's own practical target is 90–96%; the last rows need full LSP, a 
   - Not done: the review UI, applying accepted hunks to files, and conflict detection when the file changed since the baseline. These come after the first CI result for this package.
   - Open: the write-back design (decision 4 below). Applying a hunk writes to project files, so it needs a reviewed design.
 
+## Decision: hunk write-back (2026-12-03)
+
+Owner answered "faster and better function" (no option picked). Chosen: **direct write with a conflict check**.
+- Accepted hunks are applied to the file in one pass (`client/HunkApply.kt`). Each accepted hunk must match the current file text; if any accepted hunk does not match, nothing is written and the user sees a conflict.
+- Rejected and untouched hunks leave the file as it is.
+- Conflict with an existing rule: `OpenCodeApi.kt` (files section) says "the server keeps ownership of writes". Direct writes break that rule. **Hold the file write** until the owner confirms the exception. The pure apply logic (`HunkApply.kt`) needs no write and is built now.
+- Not chosen: a server revert and re-apply (slower, and it reverts unrelated hunks first).
+
 ## Open decisions for the owner
 
 1. Write-back for accepted hunks: apply through the server or directly to project files, and how a rejected hunk is reverted (baseline model in REV-01).
