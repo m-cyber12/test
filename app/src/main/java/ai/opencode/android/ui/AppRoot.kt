@@ -2553,7 +2553,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         onBack = null,
                         onSelectTab = { tab -> route = routeForTab(tab) },
                         // 2026-12-03 (desktop parity, REV-01): reject a hunk = put back the old text, if the file still matches.
-                        onRevertRejected = { change, rejected, done -> repository.revertRejectedHunks(change, rejected, done) },
+                        hunkActions = ai.opencode.android.ui.changes.HunkActions(
+                            revertRejected = { change, rejected, done -> repository.revertRejectedHunks(change, rejected, done) },
+                            undoRevert = { change, written, done -> repository.undoHunkRevert(change, written, done) },
+                        ),
                     )
                 }
 

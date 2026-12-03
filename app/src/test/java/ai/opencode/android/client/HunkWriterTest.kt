@@ -84,7 +84,7 @@ class HunkWriterTest {
         val backups = File(tmp.root, "backups")
         val written = HunkWriter.applyAccepted(root, "notes.txt", patch, setOf(0), backups)
             as HunkWriter.Outcome.Written
-        val restored = HunkWriter.restore(root, "notes.txt", written.backup!!)
+        val restored = HunkWriter.undo(root, "notes.txt", written.backup!!, written.text)
         assertTrue(restored is HunkWriter.Outcome.Written)
         assertEquals("one\ntwo\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
     }
@@ -105,6 +105,29 @@ class HunkWriterTest {
         val outcome = HunkWriter.revertRejected(root, "notes.txt", patch, setOf(0), File(tmp.root, "b"))
         assertTrue(outcome is HunkWriter.Outcome.Conflict)
         assertEquals("one\nTWO-EDITED\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+    }
+
+    @Test
+    fun `undo puts back the text from before the revert`() {
+        val root = project("one\nTWO\nthree\n")
+        val backups = File(tmp.root, "backups")
+        val reverted = HunkWriter.revertRejected(root, "notes.txt", patch, setOf(0), backups)
+            as HunkWriter.Outcome.Written
+        val undone = HunkWriter.undo(root, "notes.txt", reverted.backup!!, reverted.text)
+        assertTrue(undone is HunkWriter.Outcome.Written)
+        assertEquals("one\nTWO\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+    }
+
+    @Test
+    fun `undo refuses to overwrite a file that changed after the revert`() {
+        val root = project("one\nTWO\nthree\n")
+        val backups = File(tmp.root, "backups")
+        val reverted = HunkWriter.revertRejected(root, "notes.txt", patch, setOf(0), backups)
+            as HunkWriter.Outcome.Written
+        File(root, "notes.txt").writeText("edited by the user\n", Charsets.UTF_8)
+        val undone = HunkWriter.undo(root, "notes.txt", reverted.backup!!, reverted.text)
+        assertTrue(undone is HunkWriter.Outcome.Conflict)
+        assertEquals("edited by the user\n", File(root, "notes.txt").readText(Charsets.UTF_8))
     }
 
     @Test

@@ -21,8 +21,11 @@ import java.io.File
 object HunkWriter {
 
     sealed class Outcome {
-        /** Written. [backup] is the copy of the previous text, or null when the file was newly created. */
-        data class Written(val backup: File?) : Outcome()
+        /**
+         * Written. [backup] is the copy of the previous text, or null when the file was newly created. [text] is what
+         * the file holds now, so an undo can check that nothing changed since.
+         */
+        data class Written(val backup: File?, val text: String = "") : Outcome()
         data class Refused(val reason: String) : Outcome()
         data class Conflict(val hunk: Int, val reason: String) : Outcome()
         data class Failed(val reason: String) : Outcome()
@@ -64,16 +67,25 @@ object HunkWriter {
         return applyParsed(projectRoot, relativePath, HunkReview.reverse(parsed), rejected, backupDir)
     }
 
-    /** Puts [backup] back over the file at [relativePath]. Used for undo. */
-    fun restore(projectRoot: File, relativePath: String, backup: File): Outcome {
+    /**
+     * Undo of a revert: puts [backup] back, but only if the file still holds [expectedCurrent] (the text the revert
+     * wrote). If the user or the agent changed it since, nothing is written and the result is a conflict.
+     */
+    fun undo(projectRoot: File, relativePath: String, backup: File, expectedCurrent: String): Outcome {
         val target = resolveInside(projectRoot, relativePath)
             ?: return Outcome.Refused("the path is outside the project")
+        if (!target.isFile) return Outcome.Refused("the file is no longer there")
         if (!backup.isFile) return Outcome.Refused("the backup is missing")
+        val current = runCatching { target.readText(Charsets.UTF_8) }.getOrElse {
+            return Outcome.Failed("the file could not be read")
+        }
+        if (current != expectedCurrent) return Outcome.Conflict(-1, "the file changed after the revert")
         return try {
-            writeAtomically(target, backup.readText(Charsets.UTF_8))
-            Outcome.Written(null)
+            val restored = backup.readText(Charsets.UTF_8)
+            writeAtomically(target, restored)
+            Outcome.Written(null, restored)
         } catch (e: Exception) {
-            Outcome.Failed("the restore failed: ${e.javaClass.simpleName}")
+            Outcome.Failed("the undo failed: ${e.javaClass.simpleName}")
         }
     }
 
@@ -118,7 +130,7 @@ object HunkWriter {
         }
         return try {
             writeAtomically(target, computed)
-            Outcome.Written(backup)
+            Outcome.Written(backup, computed)
         } catch (e: Exception) {
             Outcome.Failed("the write failed: ${e.javaClass.simpleName}")
         }

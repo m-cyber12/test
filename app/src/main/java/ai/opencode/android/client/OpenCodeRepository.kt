@@ -2187,6 +2187,20 @@ class OpenCodeRepository(
         }
     }
 
+    /** 2026-12-03 (desktop parity, REV-01): undoes the last hunk revert in one file, if the file still matches it. */
+    fun undoHunkRevert(change: WorkLog.Change, written: HunkWriter.Outcome.Written, onDone: (HunkWriter.Outcome) -> Unit) {
+        scope.launch {
+            val root = workspaceDir
+            val backup = written.backup
+            val outcome = when {
+                root.isNullOrBlank() -> HunkWriter.Outcome.Refused("no project folder is open")
+                backup == null -> HunkWriter.Outcome.Refused("there is no backup to undo from")
+                else -> HunkWriter.undo(java.io.File(root.orEmpty()), change.file, backup, written.text)
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(outcome) }
+        }
+    }
+
     /** 2026-12-01 (item 11): Move an Agent chat into another project (its own workspace directory). */
     fun moveChatToProject(sessionID: String, directory: String, options: MoveOptions = MoveOptions()) {
         val st = _state.value

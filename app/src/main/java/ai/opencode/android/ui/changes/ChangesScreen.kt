@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -50,6 +51,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+/** 2026-12-03 (desktop parity, REV-01): what the Changes screen may ask for hunk reviews. */
+data class HunkActions(
+    /** Reverts the rejected hunks of one file change; the outcome comes back on the main thread. */
+    val revertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit,
+    /** Undoes a completed revert, if the file still matches what the revert wrote. */
+    val undoRevert: (WorkLog.Change, HunkWriter.Outcome.Written, (HunkWriter.Outcome) -> Unit) -> Unit,
+) {
+    companion object {
+        val NONE = HunkActions(revertRejected = { _, _, _ -> }, undoRevert = { _, _, _ -> })
+    }
+}
+
 /**
  * v7: the CHANGES surface - what the agent did to the files, stage by stage.
  *
@@ -69,11 +82,8 @@ fun ChangesScreen(
     /** v9.41 (owner item 17): tab page - no navigation button. */
     onBack: (() -> Unit)?,
     onSelectTab: (ProjectTab) -> Unit,
-    /**
-     * 2026-12-03 (desktop parity, REV-01): reverts the rejected hunks of one file change. The callback gets the change,
-     * the rejected hunk indices, and a function to call with the outcome (on the main thread).
-     */
-    onRevertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit = { _, _, _ -> },
+    /** 2026-12-03 (desktop parity, REV-01): the revert and undo actions for hunk reviews. */
+    hunkActions: HunkActions = HunkActions.NONE,
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
@@ -98,7 +108,7 @@ fun ChangesScreen(
                     count = turns.size,
                     key = { turns[it].messageID },
                 ) { index ->
-                    TurnCard(turns[index], now, onRevertRejected)
+                    TurnCard(turns[index], now, hunkActions)
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -112,7 +122,7 @@ fun ChangesScreen(
 private fun TurnCard(
     turn: WorkLog.TurnChanges,
     now: Long,
-    onRevertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit,
+    hunkActions: HunkActions,
 ) {
     val chat = ChatTheme.chat
     Surface(
@@ -152,7 +162,7 @@ private fun TurnCard(
             Spacer(Modifier.height(8.dp))
             Column {
                 for (i in turn.changes.indices) {
-                    ChangeRow(turn.changes[i], onRevertRejected)
+                    ChangeRow(turn.changes[i], hunkActions)
                     if (i != turn.changes.lastIndex) Spacer(Modifier.height(6.dp))
                 }
             }
@@ -163,7 +173,7 @@ private fun TurnCard(
 @Composable
 private fun ChangeRow(
     change: WorkLog.Change,
-    onRevertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit,
+    hunkActions: HunkActions,
 ) {
     val chat = ChatTheme.chat
     var expanded by rememberSaveable(change.partId) { mutableStateOf(false) }
@@ -221,7 +231,7 @@ private fun ChangeRow(
                     val file = remember(change.patch) { HunkReview.parse(change.patch) }
                     val reviewable = file.hunks.isNotEmpty() && file.header.none { it.startsWith("--- /dev/null") }
                     if (reviewable) {
-                        HunkReviewPanel(change, file, onRevertRejected)
+                        HunkReviewPanel(change, file, hunkActions)
                     } else {
                         CodeBlock(language = "diff", source = change.patch)
                     }
@@ -240,11 +250,12 @@ private fun ChangeRow(
 private fun HunkReviewPanel(
     change: WorkLog.Change,
     file: HunkReview.FilePatch,
-    onRevertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit,
+    hunkActions: HunkActions,
 ) {
     var rejected by remember(change.partId, change.patch) { mutableStateOf(emptySet<Int>()) }
     var busy by remember(change.partId, change.patch) { mutableStateOf(false) }
     var message by remember(change.partId, change.patch) { mutableStateOf<String?>(null) }
+    var lastRevert by remember(change.partId, change.patch) { mutableStateOf<HunkWriter.Outcome.Written?>(null) }
     Column(Modifier.fillMaxWidth()) {
         for (hunk in file.hunks) {
             val isRejected = hunk.index in rejected
@@ -283,9 +294,12 @@ private fun HunkReviewPanel(
                 onClick = {
                     busy = true
                     message = null
-                    onRevertRejected(change, rejected) { outcome ->
+                    hunkActions.revertRejected(change, rejected) { outcome ->
                         busy = false
-                        if (outcome is HunkWriter.Outcome.Written) rejected = emptySet()
+                        if (outcome is HunkWriter.Outcome.Written) {
+                            rejected = emptySet()
+                            lastRevert = outcome
+                        }
                         message = when (outcome) {
                             is HunkWriter.Outcome.Written -> "ok"
                             is HunkWriter.Outcome.Conflict -> "conflict"
@@ -299,18 +313,42 @@ private fun HunkReviewPanel(
                 Text(stringResource(R.string.changes_revert_action, rejected.size))
             }
         }
+        lastRevert?.let { written ->
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    message = null
+                    hunkActions.undoRevert(change, written) { outcome ->
+                        busy = false
+                        if (outcome is HunkWriter.Outcome.Written) lastRevert = null
+                        message = when (outcome) {
+                            is HunkWriter.Outcome.Written -> "undone"
+                            is HunkWriter.Outcome.Conflict -> "undo_conflict"
+                            is HunkWriter.Outcome.Refused -> "refused"
+                            is HunkWriter.Outcome.Failed -> "failed"
+                        }
+                    }
+                },
+                modifier = Modifier.semantics { testTag = "changes_undo_${change.partId}" },
+            ) {
+                Text(stringResource(R.string.changes_revert_undo))
+            }
+        }
         message?.let { key ->
             Text(
                 text = stringResource(
                     when (key) {
                         "ok" -> R.string.changes_revert_done
+                        "undone" -> R.string.changes_undo_done
+                        "undo_conflict" -> R.string.changes_undo_conflict
                         "conflict" -> R.string.changes_revert_conflict
                         "failed" -> R.string.changes_revert_failed
                         else -> R.string.changes_revert_refused
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (key == "ok") ChatTheme.chat.muted else MaterialTheme.colorScheme.error,
+                color = if (key == "ok" || key == "undone") ChatTheme.chat.muted else MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }

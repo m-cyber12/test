@@ -737,6 +737,9 @@
     <string name="changes_revert_conflict">Not reverted. The file changed after the agent\'s edit, so nothing was written.</string>
     <string name="changes_revert_refused">Not reverted. Nothing was written.</string>
     <string name="changes_revert_failed">Could not write the file. It was not changed.</string>
+    <string name="changes_revert_undo">Undo revert</string>
+    <string name="changes_undo_done">The revert was undone.</string>
+    <string name="changes_undo_conflict">Not undone. The file changed after the revert, so nothing was written.</string>
 
     <string name="terminal_title">Terminal</string>
     <string name="terminal_empty_title">Nothing has run yet</string>
