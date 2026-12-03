@@ -38,6 +38,7 @@ The document's own practical target is 90–96%; the last rows need full LSP, a 
 
 - Step 2, REV-01 (hunk-level review), first package:
   - Done in this change: `client/HunkReview.kt` (pure parse and render of a unified patch into hunks, no file access) and `HunkReviewTest.kt` (round trip, subset, empty, no trailing newline).
+  - CI `47073747771` (`a1f88230`): success. JVM 804, 0 failures; `HunkReviewTest` 6/6 pass (evidence `P10_SUMMARY 2026-12-03T09:57:22Z`).
   - Not done: the review UI, applying accepted hunks to files, and conflict detection when the file changed since the baseline. These come after the first CI result for this package.
   - Open: the write-back design (decision 4 below). Applying a hunk writes to project files, so it needs a reviewed design.
 
