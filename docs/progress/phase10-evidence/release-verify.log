@@ -1,5 +1,5 @@
-[2026-12-02T21:39:26Z] expected identity: applicationId=io.github.NoxiferaDev.opencode versionName=0.0.1-beta versionCode=8
-[2026-12-02T21:39:26Z] === gradle :app:assembleRelease :app:bundleRelease ===
+[2026-12-03T05:58:59Z] expected identity: applicationId=<app> versionName=0.0.1-beta versionCode=8
+[2026-12-03T05:58:59Z] === gradle :app:assembleRelease :app:bundleRelease ===
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
@@ -27,9 +27,9 @@ to this project's gradle.properties.
 
 > Task :app:verifyAndStagePayload
 PAYLOAD STAGING: -PskipPayload=null SKIP_PAYLOAD=null
-PAYLOAD_SOURCE runtime-payload.tar.gz=6728080B node26-v2.zip=40857227B runtime-manifest.json=290642B
+PAYLOAD_SOURCE runtime-payload.tar.gz=6727508B node26-v2.zip=40857227B runtime-manifest.json=290642B
 Runtime payload OK: 1 complete ABI(s); staged assets + jniLibs to /home/runner/work/test/test/app/build/generated/engine/assets / /home/runner/work/test/test/app/build/generated/engine/jniLibs
-STAGED_ASSETS n=5 node26-v2.zip(40857227B), runtime-manifest.json(290642B), runtime-payload.tar.gz(6728080B), sealed-exec-arm64-v8a.txt(5116B), sealed-report.json(152B)
+STAGED_ASSETS n=5 node26-v2.zip(40857227B), runtime-manifest.json(290642B), runtime-payload.tar.gz(6727508B), sealed-exec-arm64-v8a.txt(5116B), sealed-report.json(152B)
 STAGED_JNILIBS n=24 arm64-v8a/libc++_shared.so, arm64-v8a/libchildshim.so, arm64-v8a/libcrypto.so, arm64-v8a/libcurl.so, arm64-v8a/libexecshim.so, arm64-v8a/libgit.so, arm64-v8a/libgitremotehttp.so, arm64-v8a/libjq.so, arm64-v8a/libmksh.so, arm64-v8a/libnode26.so, arm64-v8a/libnpmcli.so, arm64-v8a/libocexecprobe.so, arm64-v8a/libpython3.so, arm64-v8a/librg.so, arm64-v8a/libscp.so, arm64-v8a/libseccompshim.so, arm64-v
 
 > Task :app:preBuild
@@ -52,37 +52,37 @@ The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml 
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease FROM-CACHE
 > Task :app:extractProguardFiles
-> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseResources
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:desugarReleaseFileDependencies
-> Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseNativeLibs
 > Task :app:mergeReleaseStartupProfile
-> Task :app:processReleaseResources
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseNativeLibs
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:processReleaseManifestForPackage
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libc++_shared.so, libchildshim.so, libcrypto.so, libcurl.so, libexecshim.so, libgit.so, libgitremotehttp.so, libjq.so, libmksh.so, libnode26.so, libnpmcli.so, libocexecprobe.so, libpython3.so, librg.so, libscp.so, libseccompshim.so, libsftp.so, libsshadd.so, libsshagent.so, libsshclient.so, libsshkeygen.so, libsshkeyscan.so, libtoybox.so, libwget.so.
 
-> Task :app:extractReleaseNativeSymbolTables
-> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
-> Task :app:mergeReleaseArtProfile
-> Task :app:mergeReleaseShaders
-> Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets
+> Task :app:extractReleaseNativeSymbolTables
 > Task :app:mergeReleaseAssets
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:extractReleaseVersionControlInfo
-> Task :app:mergeExtDexRelease
-> Task :app:compressReleaseAssets
-> Task :app:optimizeReleaseResources
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
+> Task :app:processReleaseResources
 > Task :app:processApplicationManifestReleaseForBundle
+> Task :app:compressReleaseAssets
+> Task :app:optimizeReleaseResources
 > Task :app:configureReleaseDependencies
 > Task :app:parseReleaseIntegrityConfig
 > Task :app:bundleReleaseResources
+> Task :app:mergeExtDexRelease
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:147:39 Parameter 'roots' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:294:45 Parameter 'providerID' is never used
@@ -103,13 +103,13 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/A
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:65:5 Parameter 'onBack' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatComponents.kt:234:5 Parameter 'now' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:217:5 Parameter 'onOpenSessions' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:645:5 Parameter 'onOpenProjects' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:646:5 Parameter 'onNewSession' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:647:5 Parameter 'onOpenSettings' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:653:9 Variable 'newLabel' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:660:9 Variable 'settingsLabel' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:661:9 Variable 'providersLabel' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:1228:5 Parameter 'runtime' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:651:5 Parameter 'onOpenProjects' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:652:5 Parameter 'onNewSession' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:653:5 Parameter 'onOpenSettings' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:659:9 Variable 'newLabel' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:666:9 Variable 'settingsLabel' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:667:9 Variable 'providersLabel' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ChatScreen.kt:1234:5 Parameter 'runtime' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/LivePreviewConsole.kt:167:52 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/LivePreviewConsole.kt:211:60 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/LivePreviewConsole.kt:369:52 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
@@ -142,27 +142,27 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/t
 > Task :app:packageReleaseBundle
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
-> Task :app:lintVitalAnalyzeRelease
 > Task :app:signReleaseBundle
 > Task :app:produceReleaseBundleIdeListingFile
 > Task :app:createReleaseBundleListingFileRedirect
 > Task :app:bundleRelease
+> Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 2m 37s
+BUILD SUCCESSFUL in 2m 13s
 60 actionable tasks: 56 executed, 4 from cache
-[2026-12-02T21:42:04Z] apk=app-release-unsigned.apk (121796116 bytes)
-[2026-12-02T21:42:04Z] aab=app-release.aab (106813264 bytes)
-[2026-12-02T21:42:04Z] RELEASE_APK PASS :: MANIFEST package=io.github.NoxiferaDev.opencode versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
-[2026-12-02T21:42:04Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=317 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-02T21:42:04Z] SIZE PASS :: apkMb=116.2 capMb=230 headroomMb=113.8 native=arm64-v8a(24libs,130.9MB)
-[2026-12-02T21:42:04Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
-[2026-12-02T21:42:06Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=121800992 MiB=116.2 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-02T21:42:06Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=121800992 MiB=116.2 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-02T21:42:07Z] RELEASE_AAB PASS :: CONTENTS entries=322 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-02T21:42:07Z] sha256:
-149948ea0637b185ac06ee2b563f0eaa7c31e9e864f951cb60482b4552688aa4  ./app-release-unsigned.apk
-f26eec00e192ddcabeea456a465eccdfc5c80afc8b6c0e8522f48a744864227b  ./app-release.aab
-[2026-12-02T21:42:07Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
+[2026-12-03T06:01:14Z] apk=app-release-unsigned.apk (121811600 bytes)
+[2026-12-03T06:01:14Z] aab=app-release.aab (106819072 bytes)
+[2026-12-03T06:01:14Z] RELEASE_APK PASS :: MANIFEST package=<app> versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
+[2026-12-03T06:01:14Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=317 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-03T06:01:14Z] SIZE PASS :: apkMb=116.2 capMb=230 headroomMb=113.8 native=arm64-v8a(24libs,130.9MB)
+[2026-12-03T06:01:14Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
+[2026-12-03T06:01:16Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=121817376 MiB=116.2 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-03T06:01:17Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=121817376 MiB=116.2 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-03T06:01:17Z] RELEASE_AAB PASS :: CONTENTS entries=322 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-03T06:01:17Z] sha256:
+b8c0abea456c6af395d72e3d43cabc98206d20c92edf4a171e3dde34814797c1  ./app-release-unsigned.apk
+c6dbbf387032240f2f967aac37e72571f4befee69c91558192d0e096873fcf29  ./app-release.aab
+[2026-12-03T06:01:17Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
