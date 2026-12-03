@@ -259,3 +259,22 @@ Not verified until the owner's device run:
 - The capsule flight: start point, landing on the composer, and that it does not cover the typed text in a way that looks wrong.
 - The blank-chat return timing.
 - Restore with attachments only (no flight, the files come back in the tray).
+
+## 16. Batch 2026-12-03 (CI run 1 of 2)
+
+Owner answers (ask_user, 2026-12-03): two CI runs in total; icon.txt used exactly as supplied; the Move page offers
+keep-original, attachments and project-context switches (destination always chosen there).
+
+| Item | State in this run |
+|---|---|
+| 1 Move | "Move to..." labels replaced by one "Move" item; it opens the Move page (`ui/chat/MoveChatScreen.kt`, route `move`). Copy gets upstream-format ids (`UpstreamIds`) and `ChatCopy.renumber` remaps message/part/parent ids, in order. Failures log class and message start to logcat (`ChatMove`). Crash root cause NOT confirmed: needs the device log. |
+| 2 Auto-restart | `RuntimeManager.backoffOrGiveUp` no longer gives up; retries at `RestartBackoff.CAP_MS`. `RestartBackoff.shouldGiveUp` kept (its test pins it), unused by the supervisor. |
+| 3 Restore | `fetchMessages` hides messages from the server's revert marker on; undo and untouched-turn restore reload the transcript. |
+| 4 Model-created custom modes | NOT in this run. The owner's model-creates-modes design needs its own plan; the Phase B proposal path is unchanged. |
+| 5 Attachments | Input: rounded-square tiles above the prompt text, inside the input container. Chat: tiles above the prompt capsule. |
+| 6 GitHub | Projects-page mark in Plan/Build. Connect button when not connected; switch when connected. Per-chat state saved in `GitHubChats.kt` (prefs `github_chats`); never cleared on close. |
+| 7 Chat list | "Updated" and "Reverted" text removed; workflow icon removed; capsules more compact. Order by last sent message (`SessionSentTimes.kt`); opening a chat does not reorder. Chats never sent from this device fall back to creation time. |
+| 8 Global Memory auto-save | NOT in this run. |
+| 9 Voices | Each voice card gets its own pitch (`VoiceCast.pitchFor`), used in preview and reading. Swipe: not changed; needs a device check. |
+| 10 Mode icons | `icon.txt` converted to Android vector drawables (`ic_mode_{chat,agent,workflow,custom}.xml`), used everywhere a mode icon appears. `custom` is the fourth icon in the file, used for custom modes. |
+| 11 Mode menu | Glyph-only versions (`*_glyph.xml`) without a tile. Glyphs are drawn as one tinted silhouette, so inner details are not shown. |

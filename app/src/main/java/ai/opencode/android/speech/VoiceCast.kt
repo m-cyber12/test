@@ -30,6 +30,14 @@ object VoiceCast {
      * The cast in display order: male voices, then female voices, then any fill. The input order (offline voices
      * first) is kept inside each group.
      */
+    /**
+     * 2026-12-03 (owner, item 9): the pitch of the voice at [index] in the cast. The engine's own voices can share one
+     * sound, so each card also carries a distinct pitch; six cards get six different pitches.
+     */
+    fun pitchFor(index: Int): Float = PITCHES[index.mod(PITCHES.size)]
+
+    private val PITCHES = floatArrayOf(1.0f, 0.8f, 1.2f, 0.9f, 1.12f, 0.72f)
+
     fun <T> pick(voices: List<T>, nameOf: (T) -> String): List<Pick<T>> {
         val males = voices.filter { genderOf(nameOf(it)) == Gender.Male }.take(PER_GENDER)
         val females = voices.filter { genderOf(nameOf(it)) == Gender.Female }.take(PER_GENDER)

@@ -15,9 +15,7 @@ import ai.opencode.android.client.Transcript
 import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.common.EmptyState
 import ai.opencode.android.ui.common.StatusPill
-import ai.opencode.android.ui.common.relativeTimeLabel
 import ai.opencode.android.ui.theme.ChatTheme
-import ai.opencode.android.ui.theme.MonoSmall
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -223,7 +221,7 @@ fun SessionList(
     LazyColumn(
         modifier = modifier.fillMaxSize().semantics { testTag = listTag },
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // 2026-12-01 (item 11): pinned chats first; the rest keep their order.
         items(items = sessions.sortedBy { if (it.id in pinned) 0 else 1 }, key = { it.id }) { session ->
@@ -235,17 +233,15 @@ fun SessionList(
                 onSelect = { onSelect(session.id) },
                 onDelete = { onDelete(session.id) },
                 onRename = { title -> onRename(session.id, title) },
-                workflowName = workflowChats[session.id]?.name,
                 pinned = session.id in pinned,
                 onTogglePin = { onTogglePin(session.id) },
                 locked = session.id in lockActions.locked,
                 onSetLock = { pw -> lockActions.onSet(session.id, pw) },
                 onRemoveLock = { pw -> lockActions.onRemove(session.id, pw) },
                 draftChat = session.id in draftChats,
-                modeTarget = moveActions.modeTargetOf(session.id),
-                onMoveMode = { target -> moveActions.onMoveMode(session.id, target) },
-                projectTargets = moveActions.projectTargetsOf(session.id),
-                onMoveToProject = { dir -> moveActions.onMoveToProject(session.id, dir) },
+                // 2026-12-03 (owner, item 1): one "Move" item; it opens the Move page for the destination and options.
+                canMove = moveActions.modeTargetOf(session.id) != null || moveActions.projectTargetsOf(session.id).isNotEmpty(),
+                onOpenMove = { moveActions.onOpenMove(session.id) },
             )
         }
     }
@@ -260,17 +256,14 @@ private fun SessionRow(
     onSelect: () -> Unit,
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
-    workflowName: String? = null,
     pinned: Boolean = false,
     onTogglePin: () -> Unit = {},
     locked: Boolean = false,
     onSetLock: (String) -> Unit = {},
     /** 2026-12-01 (item 11): the mode this chat moves to, and the move. */
     draftChat: Boolean = false,
-    modeTarget: AppMode? = null,
-    onMoveMode: (AppMode) -> Unit = {},
-    projectTargets: List<Pair<String, String>> = emptyList(),
-    onMoveToProject: (String) -> Unit = {},
+    canMove: Boolean = false,
+    onOpenMove: () -> Unit = {},
     onRemoveLock: (String) -> Boolean = { true },
 ) {
     val chat = ChatTheme.chat
@@ -284,7 +277,6 @@ private fun SessionRow(
     val renameLabel = stringResource(R.string.sessions_rename, title)
     val busy = view?.busy == true
     val waiting = (view?.pending?.size ?: 0) + (view?.questions?.size ?: 0)
-    val updated = relativeTimeLabel(session.updatedAt, now)
     val stateLabel = when {
         waiting > 0 -> stringResource(R.string.sessions_pending)
         busy -> stringResource(R.string.sessions_busy)
@@ -304,17 +296,8 @@ private fun SessionRow(
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, if (selected) chat.attention else chat.toolBorder),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (workflowName != null) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = stringResource(R.string.session_workflow_marker, workflowName),
-                        tint = chat.attention,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = title,
@@ -322,13 +305,6 @@ private fun SessionRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (updated.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.sessions_updated, updated),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = chat.muted,
-                        )
-                    }
                 }
                 if (stateLabel.isNotEmpty()) {
                     StatusPill(
@@ -419,24 +395,14 @@ private fun SessionRow(
                                 },
                                 modifier = Modifier.semantics { testTag = "session_lock_${session.id}" },
                             )
-                            if (modeTarget != null) {
+                            if (canMove) {
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(if (modeTarget == AppMode.CHAT) R.string.chat_move_to_chat else R.string.chat_move_to_agent)) },
+                                    text = { Text(stringResource(R.string.chat_move)) },
                                     onClick = {
                                         menuOpen = false
-                                        onMoveMode(modeTarget)
+                                        onOpenMove()
                                     },
                                     modifier = Modifier.semantics { testTag = "session_move_${session.id}" },
-                                )
-                            }
-                            projectTargets.forEach { (name, directory) ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_move_to_project, name)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onMoveToProject(directory)
-                                    },
-                                    modifier = Modifier.semantics { testTag = "session_move_project_${session.id}" },
                                 )
                             }
                             DropdownMenuItem(
@@ -469,15 +435,6 @@ private fun SessionRow(
                         }
                     }
                 }
-            }
-            if (session.revertMessageID.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.sessions_reverted, session.revertMessageID),
-                    style = MonoSmall,
-                    color = chat.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             if (editing) {
                 Spacer(Modifier.height(6.dp))

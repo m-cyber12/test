@@ -92,6 +92,10 @@ class OpenCodeRepository(
     private val appModes: AppModeStore = MemoryAppModeStore(),
     /** 2026-12-01 (item 11): pinned chats, kept on the device. */
     private val sessionPins: SessionPins = MemorySessionPins(),
+    /** 2026-12-03 (owner, item 7): when each chat last got a sent message; orders the chat list. */
+    private val sessionSent: SessionSentTimes = MemorySessionSentTimes(),
+    /** 2026-12-03 (owner, item 6): the chats with GitHub on, kept across restarts. */
+    private val githubChatStore: GitHubChatStore = MemoryGitHubChats(),
     /** 2026-12-01 (item 11): per-chat lock hashes, kept on the device. */
     private val sessionLocks: SessionLocks = MemorySessionLocks(),
     /** 2026-12-02 (slice 5): custom modes, and which chats run as one, kept on the device. */
@@ -303,6 +307,7 @@ class OpenCodeRepository(
             appMode = appModes.mode(),
             chatSessions = appModes.chatSessions(),
             pinned = sessionPins.all(),
+            githubChats = githubChatStore.all(),
             locked = sessionLocks.lockedIds(),
             customModes = customModeRegistry.all(),
             handledProposals = proposalStore.all(),
@@ -428,7 +433,11 @@ class OpenCodeRepository(
      */
     private suspend fun fetchMessages(sid: String, status: String, quiet: Boolean = false) {
         runCatching { api.messages(sid) }
-            .onSuccess { list ->
+            .onSuccess { all ->
+                // 2026-12-03 (owner, item 3): a reverted turn leaves the transcript. Everything from the revert point on
+                // is hidden, so a chat whose only turn was undone is blank again, as it was before the prompt.
+                val reverted = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID.orEmpty()
+                val list = if (reverted.isEmpty()) all else all.takeWhile { it.id != reverted }
                 transcript.loadMessages(sid, list)
                 // Only the SELECTED session's fetch repaints the screen - a
                 // late answer for a session the user left must not yank the
@@ -762,7 +771,23 @@ class OpenCodeRepository(
     /** The chats the list shows: every server chat except the Incognito Chats, which are never listed. */
     private fun listed(list: List<OpenCodeApi.SessionInfo>): List<OpenCodeApi.SessionInfo> {
         val hidden = incognitoMarks.all()
-        return list.filterNot { it.id in hidden || it.title == ai.opencode.android.workflow.WorkflowBuilder.SESSION_TITLE }
+        return ordered(list.filterNot { it.id in hidden || it.title == ai.opencode.android.workflow.WorkflowBuilder.SESSION_TITLE })
+    }
+
+    /**
+     * 2026-12-03 (owner, item 7): newest sent message first. Opening a chat does not reorder it; only a sent
+     * message does. A chat with no sent message on this device uses its creation time.
+     */
+    private fun ordered(list: List<OpenCodeApi.SessionInfo>): List<OpenCodeApi.SessionInfo> {
+        val sent = sessionSent.all()
+        return list.sortedByDescending { sent[it.id] ?: it.createdMs.takeIf { ms -> ms > 0L } ?: it.updatedAt }
+    }
+
+    /** Marks a chat as just sent to, and moves it to its place at the top of the list. */
+    private fun markSent(sid: String) {
+        if (sid.isEmpty()) return
+        sessionSent.mark(sid, System.currentTimeMillis())
+        _state.update { st -> st.copy(sessions = ordered(st.sessions)) }
     }
 
     /**
@@ -814,6 +839,7 @@ class OpenCodeRepository(
         val inbox = "msg_" + java.util.UUID.randomUUID().toString().replace("-", "")
         val id = "steer-$inbox"
         transcript.addSteer(sid, id, trimmed, System.currentTimeMillis())
+        markSent(sid)
         _state.update { st -> st.copy(draft = "") }
         publishTranscript("steer sent")
         scope.launch {
@@ -835,6 +861,7 @@ class OpenCodeRepository(
                 // 2026-12-01 (item 11): a deleted chat leaves no pin, lock or unlock behind.
                 drafts.put(sessionID, "")
                 sessionPins.set(sessionID, false)
+                githubChatStore.set(sessionID, false)
                 sessionLocks.put(sessionID, null)
                 val rest = _state.value.sessions.filterNot { it.id == sessionID }
                 _state.value = _state.value.copy(pinned = sessionPins.all(), locked = sessionLocks.lockedIds(), unlocked = _state.value.unlocked - sessionID, draftChats = draftChatIds())
@@ -1044,6 +1071,8 @@ class OpenCodeRepository(
                     // 2026-12-01 (item 12): the chat exists from its first send, in the mode it was started in.
                     val createdIn = _state.value.appMode
                     if (createdIn == AppMode.CHAT) appModes.addChatSession(sid)
+                    // A GitHub switch turned on before this chat existed now belongs to it, and is kept.
+                    if ("" in _state.value.githubChats) githubChatStore.set(sid, true)
                     // 2026-12-02 (slice 5): a chat started in a custom mode keeps that mode.
                     val customFor = _state.value.activeCustomMode
                     if (createdIn == AppMode.AGENT && customFor != null) customModeSessions.put(sid, customFor)
@@ -1056,6 +1085,7 @@ class OpenCodeRepository(
                         githubChats = if ("" in _state.value.githubChats) _state.value.githubChats - "" + sid else _state.value.githubChats,
                     )
                 }
+                markSent(sid)
                 val used = _state.value.model
                 // v2 commits a staged revert when a prompt runs, which clears the marker on the
                 // server. Remember whether one was set, so the session list can drop it below.
@@ -1294,6 +1324,7 @@ class OpenCodeRepository(
                 api.revert(sid, target.id)
                 restoreComposer(target)
                 refreshSessionList(sid)
+                fetchMessages(sid, "reverted to ${target.id}", quiet = true)
                 publishTranscript("reverted to ${target.id}")
             } catch (t: Throwable) {
                 fail("revert", t)
@@ -2128,21 +2159,21 @@ class OpenCodeRepository(
      * copy, and only then removes the original. If a step fails, the original stays and a partial copy is removed.
      * Chat <-> Agent: the copy stays in the same project; the mode stores decide where it is listed.
      */
-    fun moveChat(sessionID: String, target: AppMode) {
+    fun moveChat(sessionID: String, target: AppMode, options: MoveOptions = MoveOptions()) {
         val st = _state.value
         val source = modeOfSession(sessionID, st.workflowChats, st.chatSessions)
         if (target == source || source == AppMode.WORKFLOW || target == AppMode.WORKFLOW) return
         if (!moveAllowed(sessionID)) return
-        copyAndRemove(sessionID, target, directory = null)
+        copyAndRemove(sessionID, target, directory = null, options = options)
     }
 
     /** 2026-12-01 (item 11): Move an Agent chat into another project (its own workspace directory). */
-    fun moveChatToProject(sessionID: String, directory: String) {
+    fun moveChatToProject(sessionID: String, directory: String, options: MoveOptions = MoveOptions()) {
         val st = _state.value
         if (directory.isBlank() || directory == api.directory) return
         if (modeOfSession(sessionID, st.workflowChats, st.chatSessions) != AppMode.AGENT) return
         if (!moveAllowed(sessionID)) return
-        copyAndRemove(sessionID, AppMode.AGENT, directory)
+        copyAndRemove(sessionID, AppMode.AGENT, directory, options)
     }
 
     /** A chat that is running, or locked and not unlocked, is not moved. */
@@ -2152,8 +2183,17 @@ class OpenCodeRepository(
         return !(sessionID in st.locked && sessionID !in st.unlocked)
     }
 
-    private fun copyAndRemove(sessionID: String, target: AppMode, directory: String?) {
+    /**
+     * 2026-12-03 (owner, item 1): the copy keeps the chat's history, attachments and context, and the original is
+     * removed last, after the copy is checked. The copy gets fresh ids in upstream's format: the copied messages used
+     * to keep their old ids, which the server can refuse, and the random tail was not the server's shape. A failure is
+     * logged with its class and the start of its message, and any partial copy is removed while the original exists.
+     * [MoveOptions.keepOriginal] leaves the original in place.
+     */
+    private fun copyAndRemove(sessionID: String, target: AppMode, directory: String?, options: MoveOptions) {
         val wasChat = modeOfSession(sessionID, _state.value.workflowChats, _state.value.chatSessions) == AppMode.CHAT
+        val keep = options.keepOriginal
+        val contextOn = options.context
         scope.launch {
             // candidateID: the id asked of the server. copyID: the id the server confirmed. Either may be a leftover.
             var candidateID: String? = null
@@ -2161,10 +2201,12 @@ class OpenCodeRepository(
             runCatching {
                 val exported = api.exportSession(sessionID)
                 val info = exported.getJSONObject("info")
-                val messages = exported.getJSONArray("messages")
+                val messages = org.json.JSONArray(exported.getJSONArray("messages").toString())
                 val candidate = newSessionID()
                 candidateID = candidate
                 info.put("id", candidate)
+                ChatCopy.renumber(messages, sessionID, candidate)
+                if (!options.attachments) ChatCopy.dropAttachments(messages)
                 val importedID = api.importSession(info, messages, directory)
                 copyID = importedID
                 val copied = api.exportSession(importedID, directory).getJSONArray("messages").length()
@@ -2172,26 +2214,51 @@ class OpenCodeRepository(
                 // The copy's getSession is skipped for another project: this instance cannot read that directory.
                 // The export count above is the check there.
                 val copySession = if (directory == null) api.getSession(importedID) else null
-                api.removeSession(sessionID) // the only step that removes data, and it comes last; a refusal throws
+                if (!keep) api.removeSession(sessionID) // the only step that removes data, and it comes last; a refusal throws
                 importedID to copySession
             }.onSuccess { (newID, copySession) ->
+                val github = sessionID in _state.value.githubChats
                 if (target == AppMode.CHAT) appModes.addChatSession(newID)
-                if (wasChat) appModes.removeChatSession(sessionID)
-                if (sessionID in _state.value.pinned) {
-                    sessionPins.set(newID, true)
-                    sessionPins.set(sessionID, false)
+                if (wasChat && !keep) appModes.removeChatSession(sessionID)
+                if (keep) {
+                    // The original keeps its pin, lock and GitHub switch. The copy takes the context if asked.
+                    if (contextOn && github) githubChatStore.set(newID, true)
+                    if (contextOn) sessionLocks.hashOf(sessionID)?.let { hash -> sessionLocks.put(newID, hash) }
+                } else {
+                    if (github) {
+                        githubChatStore.set(sessionID, false)
+                        githubChatStore.set(newID, true)
+                    }
+                    if (sessionID in _state.value.pinned) {
+                        sessionPins.set(newID, true)
+                        sessionPins.set(sessionID, false)
+                    }
+                    sessionLocks.hashOf(sessionID)?.let { hash ->
+                        sessionLocks.put(newID, hash)
+                        sessionLocks.put(sessionID, null)
+                    }
                 }
-                sessionLocks.hashOf(sessionID)?.let { hash ->
-                    sessionLocks.put(newID, hash)
-                    sessionLocks.put(sessionID, null)
+                // A custom mode is part of the chat's context. An Agent copy keeps it when the context is carried.
+                if (contextOn && target == AppMode.AGENT) {
+                    customModeSessions.all()[sessionID]?.let { customModeSessions.put(newID, it) }
                 }
+                // The copy keeps the place the original had in the list.
+                sessionSent.all()[sessionID]?.let { sessionSent.mark(newID, it) }
                 val now = _state.value
                 val chats = appModes.chatSessions()
-                val rest = listOfNotNull(copySession) + now.sessions.filterNot { it.id == sessionID || it.id == newID }
+                val rest = ordered(
+                    listOfNotNull(copySession) +
+                        now.sessions.filterNot { (it.id == sessionID && !keep) || it.id == newID },
+                )
                 val selected = when {
                     now.selectedSession != sessionID -> now.selectedSession
                     copySession != null && target == now.appMode -> newID
                     else -> rest.firstOrNull { modeOfSession(it.id, now.workflowChats, chats) == now.appMode }?.id.orEmpty()
+                }
+                val githubAfter = when {
+                    keep -> if (contextOn && github) now.githubChats + newID else now.githubChats
+                    github -> now.githubChats - sessionID + newID
+                    else -> now.githubChats
                 }
                 _state.value = now.copy(
                     sessions = rest,
@@ -2199,11 +2266,13 @@ class OpenCodeRepository(
                     chatSessions = chats,
                     pinned = sessionPins.all(),
                     locked = sessionLocks.lockedIds(),
-                    unlocked = now.unlocked - sessionID,
-                    githubChats = if (sessionID in now.githubChats) now.githubChats - sessionID + newID else now.githubChats,
+                    unlocked = if (keep) now.unlocked else now.unlocked - sessionID,
+                    githubChats = githubAfter,
                 )
                 if (selected.isNotEmpty() && selected != now.selectedSession) selectSession(selected)
             }.onFailure { t ->
+                // Logged for the device: the class and the start of the message. The chat's text is not logged.
+                android.util.Log.w("ChatMove", "move failed: ${t.javaClass.simpleName}: ${t.message.orEmpty().take(300)}")
                 // Remove a partial copy only while the original still exists. If the original is gone, the copy is the
                 // only one left, so it is kept. A candidate the server never created answers 404, which counts as removed.
                 val leftover = copyID ?: candidateID
@@ -2214,11 +2283,7 @@ class OpenCodeRepository(
         }
     }
 
-    private fun newSessionID(): String {
-        val alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        val random = java.security.SecureRandom()
-        return "ses_" + (1..26).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
-    }
+    private fun newSessionID(): String = UpstreamIds.create("ses_", System.currentTimeMillis(), 0L)
 
     /** 2026-12-01 (item 11): pin or unpin a chat. */
     fun setPinned(sessionID: String, pinned: Boolean) {
@@ -2234,6 +2299,8 @@ class OpenCodeRepository(
     fun setGithubChat(on: Boolean) {
         val key = _state.value.selectedSession
         val set = _state.value.githubChats
+        // 2026-12-03 (owner, item 6): saved per chat. It stays on until the user turns it off.
+        if (key.isNotEmpty()) githubChatStore.set(key, on)
         _state.value = _state.value.copy(githubChats = if (on) set + key else set - key)
     }
 
@@ -2695,6 +2762,7 @@ class OpenCodeRepository(
             )
         }
         refreshSessionList(sessionID)
+        fetchMessages(sessionID, "stopped before the model: prompt restored", quiet = true)
         publishTranscript("stopped before the model: prompt restored")
     }
 

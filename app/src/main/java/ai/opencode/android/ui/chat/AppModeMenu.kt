@@ -84,9 +84,9 @@ fun AppModeMenu(
     var editing by remember { mutableStateOf<CustomMode?>(null) }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         // 2026-12-02 (owner, item 5): Chat-style icons per mode.
-        ModeOption(AppMode.AGENT, painterResource(R.drawable.ic_smiling_robot), TAG_MODE_AGENT, current, onPick)
-        ModeOption(AppMode.CHAT, painterResource(R.drawable.ic_chat_bubble), TAG_MODE_CHAT, current, onPick)
-        ModeOption(AppMode.WORKFLOW, painterResource(R.drawable.ic_workflow_flow), TAG_MODE_WORKFLOW, current, onPick)
+        ModeOption(AppMode.AGENT, painterResource(modeGlyphRes(AppMode.AGENT)), TAG_MODE_AGENT, current, onPick)
+        ModeOption(AppMode.CHAT, painterResource(modeGlyphRes(AppMode.CHAT)), TAG_MODE_CHAT, current, onPick)
+        ModeOption(AppMode.WORKFLOW, painterResource(modeGlyphRes(AppMode.WORKFLOW)), TAG_MODE_WORKFLOW, current, onPick)
         for (mode in customModes) {
             CustomModeOption(
                 mode = mode,
@@ -179,7 +179,7 @@ private fun CustomModeOption(
         text = { Text(mode.name) },
         leadingIcon = {
             Icon(
-                painter = painterResource(R.drawable.ic_smiling_robot),
+                painter = painterResource(customModeGlyphRes()),
                 contentDescription = null,
                 tint = chat.muted,
                 modifier = Modifier.size(18.dp).clearAndSetSemantics { },

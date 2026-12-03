@@ -126,6 +126,7 @@ object ReadAloud {
             runCatching { tts.voices }.getOrNull()?.firstOrNull { it.name == voiceName }?.let { tts.setVoice(it) }
         }
         tts.setSpeechRate(SpeechPrefs.rate(context))
+        tts.setPitch(SpeechPrefs.pitch(context))
     }
 
     /** The voices the engine offers for one language, the ones that work offline first. */
@@ -349,6 +350,8 @@ object ReadAloud {
             tts.setLanguage(locale)
             runCatching { tts.voices }.getOrNull()?.firstOrNull { it.name == voiceName }?.let { tts.setVoice(it) }
             tts.setSpeechRate(rate)
+            // 2026-12-03 (owner, item 9): the pitch chosen with the voice, so each voice sounds distinct.
+            tts.setPitch(SpeechPrefs.pitch(context))
             tts.speak(sentence, TextToSpeech.QUEUE_FLUSH, null, "preview-${System.nanoTime()}")
         }
     }
@@ -360,7 +363,7 @@ object ReadAloud {
         val rate = SpeechPrefs.rate(context)
         val lang = SpeechPrefs.language(context)
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$lang|$voice|$rate|$spoken".toByteArray(Charsets.UTF_8))
+            .digest("$lang|$voice|$rate|${SpeechPrefs.pitch(context)}|$spoken".toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         val dir = File(appContext?.cacheDir ?: context.cacheDir, "read-aloud").apply { mkdirs() }
         return File(dir, "$digest.wav")

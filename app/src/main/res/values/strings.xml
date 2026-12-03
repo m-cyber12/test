@@ -290,12 +290,10 @@
     <string name="sessions_busy">Running</string>
     <string name="sessions_pending">Waiting for you</string>
     <string name="sessions_untitled">Untitled chat</string>
-    <string name="sessions_updated">Updated %1$s</string>
     <string name="sessions_selected">Selected</string>
     <string name="sessions_count">%1$d chats</string>
     <string name="sessions_rename_label">Chat name</string>
     <string name="sessions_rename_save">Save name</string>
-    <string name="sessions_reverted">Reverted to %1$s</string>
     <string name="sessions_undo_available">Undo is available for this chat</string>
 
     <!-- ============================================================ settings -->
@@ -513,7 +511,6 @@
     <string name="new_menu_incognito">Incognito Chat</string>
     <string name="incognito_notice">Temporary chat. It is not saved to your chat history and is deleted when you leave it.</string>
     <string name="chat_composer_placeholder_running">Sub-message without stopping</string>
-    <string name="session_workflow_marker">Workflow chat: %1$s</string>
     <string name="voice_starting">Starting...</string>
     <string name="voice_listening">Listening...</string>
     <string name="voice_finishing">Finishing...</string>
@@ -784,9 +781,6 @@
     <string name="chat_lock_title">This chat is locked</string>
     <string name="chat_lock_unlock">Unlock</string>
     <string name="chat_lock_wrong">Wrong password</string>
-    <string name="chat_move_to_chat">Move to Chat</string>
-    <string name="chat_move_to_agent">Move to Agent</string>
-    <string name="chat_move_to_project">Move to %1$s</string>
     <string name="chat_draft_marker">Unsent draft</string>
     <string name="provider_free_pill">Free</string>
     <string name="provider_coming_soon_tag">Coming soon</string>
@@ -915,7 +909,22 @@
     <string name="chat_empty_workflow_headline">How can I help you with %1$s?</string>
     <!-- 2026-12-01 (owner, item 6): GitHub as a Plan/Build option, per chat. -->
     <string name="chat_mode_github">GitHub</string>
-    <string name="chat_mode_github_body">Let this chat use the connected GitHub account. On for this chat only; it turns off when the app restarts.</string>
+    <string name="chat_mode_github_body">Let this chat use the connected GitHub account. It stays on for this chat until you turn it off.</string>
+    <!-- 2026-12-03 (owner, item 6): the Connect button in Plan/Build, shown while GitHub is not connected. -->
+    <string name="chat_mode_github_connect">Connect</string>
+    <!-- 2026-12-03 (owner, item 1): Move is one action. Its page picks the destination and the options. -->
+    <string name="chat_move">Move</string>
+    <string name="move_page_title">Move</string>
+    <string name="move_destination_heading">Destination</string>
+    <string name="move_options_heading">Options</string>
+    <string name="move_no_destination">This chat has nowhere to move to right now.</string>
+    <string name="move_option_keep_title">Keep the original chat</string>
+    <string name="move_option_keep_body">Copy the chat and leave the original where it is.</string>
+    <string name="move_option_attachments_title">Attachments</string>
+    <string name="move_option_attachments_body">Carry the files of the chat into the copy.</string>
+    <string name="move_option_context_title">Project context</string>
+    <string name="move_option_context_body">Carry the custom mode and the GitHub switch into the copy.</string>
+    <string name="chat_mode_github_connect_body">Connect GitHub once, in Settings. Then this chat can use it.</string>
     <!-- 2026-12-02 (slice 5): custom modes. -->
     <string name="app_mode_custom_new">New custom mode...</string>
     <string name="custom_mode_edit_desc">Edit %1$s</string>

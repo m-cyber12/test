@@ -105,6 +105,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -270,6 +271,9 @@ fun ChatScreen(
     /** 2026-12-01 (owner, item 6): GitHub access on for this chat (temporary, per chat). */
     githubOn: Boolean = false,
     onSetGithub: (Boolean) -> Unit = {},
+    /** 2026-12-03 (owner, item 6): whether GitHub is connected; when not, Plan/Build shows Connect. */
+    githubConnected: Boolean = false,
+    onConnectGithub: () -> Unit = {},
     /** The reasoning-variant id for the next prompt; "" = model default. */
     onPickThinking: (String) -> Unit = {},
     /** v9.19 token saver: upstream /compact - summarize the history server-side. */
@@ -374,6 +378,8 @@ fun ChatScreen(
             onSetAutoAdd = onSetAutoAdd,
             githubOn = githubOn,
             onSetGithub = onSetGithub,
+            githubConnected = githubConnected,
+            onConnectGithub = onConnectGithub,
             githubAvailable = !githubProject,
             onOpenWorkers = onOpenWorkers,
             onPickThinking = onPickThinking,
@@ -470,7 +476,7 @@ fun ChatScreen(
             fallbackModel = state.model?.let { ref ->
                 (freeQuick + providerGroups.flatMap { it.models }).firstOrNull { it.ref == ref }?.label
             }.orEmpty().ifEmpty { state.model?.let { "${it.providerID}/${it.bareModelID}" }.orEmpty() },
-            robotGlyph = state.appMode != AppMode.AGENT,
+            modeGlyph = if (state.appMode != AppMode.AGENT) modeGlyphRes(state.appMode) else null,
             firstChatOfProject = emptyChatSubtitle ?: (state.sessions.size <= 1),
             busy = state.agentRunning && !turnFailed(state.turnError),
             now = now,
@@ -498,12 +504,13 @@ fun ChatScreen(
             onPermissionReply = onPermissionReply,
         )
 
-        AttachmentTray(attachments = state.attachments, onRemove = onRemoveAttachment)
-
         Composer(
             pending = pendingMessage.orEmpty(),
             // 2026-12-01 (owner, item 10): files and images can be sent with no text.
             hasAttachments = state.attachments.isNotEmpty(),
+            // 2026-12-03 (owner, item 5): the attachments sit inside the input, above the prompt text.
+            attachments = state.attachments,
+            onRemoveAttachment = onRemoveAttachment,
             draft = state.draft,
             onDraftChange = onDraftChange,
             onSend = { onSend(state.draft) },
@@ -639,6 +646,8 @@ private fun ChatHeader(
     onSetAutoAdd: (Boolean) -> Unit = {},
     githubOn: Boolean = false,
     onSetGithub: (Boolean) -> Unit = {},
+    githubConnected: Boolean = false,
+    onConnectGithub: () -> Unit = {},
     /** False in GitHub projects (they already work on GitHub) and in Chat. */
     githubAvailable: Boolean = false,
     onPickThinking: (String) -> Unit,
@@ -735,6 +744,8 @@ private fun ChatHeader(
                 onSetAutoAdd = onSetAutoAdd,
                 githubOn = githubOn,
                 onSetGithub = onSetGithub,
+                githubConnected = githubConnected,
+                onConnectGithub = onConnectGithub,
                 showGithub = githubAvailable && appMode != AppMode.CHAT,
                 showSuper = appMode == AppMode.AGENT,
             )
@@ -768,6 +779,8 @@ private fun ModeSwitch(
     onOpenWorkers: () -> Unit,
     githubOn: Boolean = false,
     onSetGithub: (Boolean) -> Unit = {},
+    githubConnected: Boolean = false,
+    onConnectGithub: () -> Unit = {},
     showGithub: Boolean = false,
 ) {
     val chat = ChatTheme.chat
@@ -793,9 +806,9 @@ private fun ModeSwitch(
         ) {
             // 2026-12-02 (owner, item 5): the Agent mode icon sits beside its label.
             Icon(
-                painter = painterResource(R.drawable.ic_smiling_robot),
+                painter = painterResource(modeIconRes(AppMode.AGENT)),
                 contentDescription = null,
-                tint = chat.muted,
+                tint = Color.Unspecified,
                 modifier = Modifier.size(16.dp).clearAndSetSemantics { },
             )
             Spacer(Modifier.width(6.dp))
@@ -843,12 +856,14 @@ private fun ModeSwitch(
                         },
                     )
                     if (showGithub) {
-                        SwitchRow(
-                            title = stringResource(R.string.chat_mode_github),
-                            body = stringResource(R.string.chat_mode_github_body),
-                            checked = githubOn,
-                            onCheckedChange = onSetGithub,
-                            tagName = "github_switch",
+                        GitHubModeRow(
+                            connected = githubConnected,
+                            on = githubOn,
+                            onSet = onSetGithub,
+                            onConnect = {
+                                close()
+                                onConnectGithub()
+                            },
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
                     }
@@ -912,6 +927,61 @@ private fun SwitchRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.semantics { testTag = tagName },
         )
+    }
+}
+
+/**
+ * GitHub in Plan/Build (2026-12-03, owner, item 6): the GitHub mark, then a Connect button while GitHub is not
+ * connected, or the per-chat switch once it is. The switch's state is saved per chat by the repository.
+ */
+@Composable
+private fun GitHubModeRow(
+    connected: Boolean,
+    on: Boolean,
+    onSet: (Boolean) -> Unit,
+    onConnect: () -> Unit,
+) {
+    val chat = ChatTheme.chat
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .semantics { testTag = "github_row" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_github_mark),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp).clearAndSetSemantics { },
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.chat_mode_github), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(
+                    if (connected) R.string.chat_mode_github_body else R.string.chat_mode_github_connect_body,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = chat.muted,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        if (connected) {
+            Switch(
+                checked = on,
+                onCheckedChange = onSet,
+                modifier = Modifier.semantics { testTag = "github_switch" },
+            )
+        } else {
+            OutlinedButton(
+                onClick = onConnect,
+                modifier = Modifier.heightIn(min = 40.dp).semantics { testTag = "github_connect" },
+            ) {
+                Text(stringResource(R.string.chat_mode_github_connect))
+            }
+        }
     }
 }
 
@@ -1652,8 +1722,8 @@ private fun TranscriptPane(
     workflowName: String? = null,
     /** 2026-12-01 (owner): the current model's name, shown when a reply reports no model. */
     fallbackModel: String = "",
-    /** 2026-12-01 (owner): Chat and Workflow use the smiling robot. */
-    robotGlyph: Boolean = false,
+    /** 2026-12-03 (owner, item 10): the mode's icon for Chat and Workflow; null keeps the code glyph. */
+    modeGlyph: Int? = null,
     busy: Boolean,
     now: Long,
     /** 2026-12-02 (owner, item 9): where the last prompt and the input sit, for the capsule's flight. */
@@ -1816,9 +1886,9 @@ private fun TranscriptPane(
                                     .background(goldAccentBrush(), RoundedCornerShape(15.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (robotGlyph) {
+                                if (modeGlyph != null) {
                                     Icon(
-                                        painter = painterResource(R.drawable.ic_smiling_robot),
+                                        painter = painterResource(modeGlyph),
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.size(28.dp).clearAndSetSemantics { },
@@ -1939,7 +2009,7 @@ private fun TranscriptPane(
                         groupElapsedMs = elapsedMs,
                         showUsage = !chatMode,
                         fallbackModel = fallbackModel,
-                        robotGlyph = robotGlyph,
+                        modeGlyph = modeGlyph,
                         modifier = if (message.id == lastUserID) {
                             Modifier.widthIn(max = 760.dp).promptFlightBubble(promptFlight)
                         } else {
@@ -2483,6 +2553,8 @@ private fun AskArea(
 private fun Composer(
     pending: String,
     hasAttachments: Boolean = false,
+    attachments: List<OpenCodeApi.Attachment> = emptyList(),
+    onRemoveAttachment: (String) -> Unit = {},
     /** 2026-12-02 (owner, item 9): the composer's place is the target of the capsule's flight. */
     promptFlight: PromptFlightAnchors = PromptFlightAnchors(),
     draft: String,
@@ -2585,6 +2657,9 @@ private fun Composer(
                     VoicePanel(recorder = voice)
                 } else {
                     Column {
+                    if (attachments.isNotEmpty()) {
+                        AttachmentTray(attachments = attachments, onRemove = onRemoveAttachment)
+                    }
                     PendingInInput(text = pending)
                     ComposerBar(
                         progress = expansion,

@@ -15,9 +15,9 @@ import kotlin.math.min
  * device), so the multiplier is `0.5 + jitter` in [0.5, 1.5) - the delay lands
  * between half and one-and-a-half times the exponential step, then clamps into
  * [FLOOR_MS, CAP_MS]. (The high side is what makes the schedule feel quick on
- * a flaky start without ever exceeding the cap.) Giving up after [MAX_ATTEMPTS]
- * is the caller's decision, made through [shouldGiveUp] so the attempt count
- * and the give-up rule live in one place.
+ * a flaky start without ever exceeding the cap.) [shouldGiveUp] is the give-up rule
+ * for a caller that wants one. The runtime supervisor does not use it (2026-12-03,
+ * owner, item 2): while the app is open, the server is retried at the capped delay.
  */
 object RestartBackoff {
 

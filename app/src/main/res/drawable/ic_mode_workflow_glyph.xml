@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the supplied icon.txt (workflow). Gold tile: full version. Glyph: menu version without background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+  <group android:scaleX="3.65714" android:scaleY="3.65714" android:translateX="-767.999" android:translateY="-109.714">
+    <path android:pathData="M250.6 30.0H309.4A40.6 40.6 0 0 1 350.0 70.6V129.4A40.6 40.6 0 0 1 309.4 170.0H250.6A40.6 40.6 0 0 1 210.0 129.4V70.6A40.6 40.6 0 0 1 250.6 30.0Z">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="210" android:startY="30" android:endX="350" android:endY="170" android:startColor="#F4C84F" android:endColor="#D9A32B"/>
+      </aapt:attr>
+    </path>
+    <path android:pathData="M251 98 C262 98 266 72 272 72"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+    />
+    <path android:pathData="M251 102 C262 102 266 128 272 128"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+    />
+    <path android:pathData="M288 72 C300 72 304 100 307 100"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+    />
+    <path android:pathData="M288 128 C300 128 304 100 307 100"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+    />
+    <path android:pathData="M231.0 100.0A11.0 11.0 0 1 0 253.0 100.0A11.0 11.0 0 1 0 231.0 100.0Z"
+        android:fillColor="#FF000000"
+    />
+    <path android:pathData="M271.5 72.0A8.5 8.5 0 1 0 288.5 72.0A8.5 8.5 0 1 0 271.5 72.0Z"
+        android:fillColor="#FF000000"
+    />
+    <path android:pathData="M271.5 128.0A8.5 8.5 0 1 0 288.5 128.0A8.5 8.5 0 1 0 271.5 128.0Z"
+        android:fillColor="#FF000000"
+    />
+    <path android:pathData="M315.0 87.0H325.0A8.0 8.0 0 0 1 333.0 95.0V105.0A8.0 8.0 0 0 1 325.0 113.0H315.0A8.0 8.0 0 0 1 307.0 105.0V95.0A8.0 8.0 0 0 1 315.0 87.0Z"
+        android:fillColor="#FF000000"
+    />
+  </group>
+</vector>

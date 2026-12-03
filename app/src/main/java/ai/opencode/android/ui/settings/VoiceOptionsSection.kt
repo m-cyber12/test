@@ -151,6 +151,7 @@ fun VoiceOptionsSection() {
     val choose: (Int) -> Unit = { index ->
         val voice = cast[index].voice
         SpeechPrefs.setVoice(context, voice.name)
+        SpeechPrefs.setPitch(context, VoiceCast.pitchFor(index))
         savedVoice = voice.name
         ReadAloud.preview(context, VoiceNames.sentenceFor(VoiceNames.nameFor(index)), voice.name, language, rate)
     }

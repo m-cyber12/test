@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the supplied icon.txt (chat). Gold tile: full version. Glyph: menu version without background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+  <group android:scaleX="2.56" android:scaleY="2.56" android:translateX="-230.4" android:translateY="-102.4">
+    <path android:pathData="M148.0 40.0H232.0A58.0 58.0 0 0 1 290.0 98.0V182.0A58.0 58.0 0 0 1 232.0 240.0H148.0A58.0 58.0 0 0 1 90.0 182.0V98.0A58.0 58.0 0 0 1 148.0 40.0Z">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="90" android:startY="40" android:endX="290" android:endY="240" android:startColor="#F4C84F" android:endColor="#D9A32B"/>
+      </aapt:attr>
+    </path>
+    <path android:pathData="M190 92L190 104"
+        android:strokeColor="#1B1409"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+    />
+    <path android:pathData="M183.5 86.0A6.5 6.5 0 1 0 196.5 86.0A6.5 6.5 0 1 0 183.5 86.0Z"
+        android:fillColor="#1B1409"
+    />
+    <path android:pathData="M143.0 132.0H143.0A6.0 6.0 0 0 1 149.0 138.0V154.0A6.0 6.0 0 0 1 143.0 160.0H143.0A6.0 6.0 0 0 1 137.0 154.0V138.0A6.0 6.0 0 0 1 143.0 132.0Z"
+        android:fillColor="#1B1409"
+    />
+    <path android:pathData="M237.0 132.0H237.0A6.0 6.0 0 0 1 243.0 138.0V154.0A6.0 6.0 0 0 1 237.0 160.0H237.0A6.0 6.0 0 0 1 231.0 154.0V138.0A6.0 6.0 0 0 1 237.0 132.0Z"
+        android:fillColor="#1B1409"
+    />
+    <path android:pathData="M178.0 102.0H202.0A32.0 32.0 0 0 1 234.0 134.0V156.0A32.0 32.0 0 0 1 202.0 188.0H178.0A32.0 32.0 0 0 1 146.0 156.0V134.0A32.0 32.0 0 0 1 178.0 102.0Z"
+        android:fillColor="#1B1409"
+    />
+    <path android:pathData="M179.0 110.0H201.0A25.0 25.0 0 0 1 226.0 135.0V155.0A25.0 25.0 0 0 1 201.0 180.0H179.0A25.0 25.0 0 0 1 154.0 155.0V135.0A25.0 25.0 0 0 1 179.0 110.0Z"
+        android:fillColor="#2C2216"
+    />
+    <path android:pathData="M172.0 130.0H172.0A6.0 6.0 0 0 1 178.0 136.0V148.0A6.0 6.0 0 0 1 172.0 154.0H172.0A6.0 6.0 0 0 1 166.0 148.0V136.0A6.0 6.0 0 0 1 172.0 130.0Z"
+        android:fillColor="#F4C84F"
+    />
+    <path android:pathData="M208.0 130.0H208.0A6.0 6.0 0 0 1 214.0 136.0V148.0A6.0 6.0 0 0 1 208.0 154.0H208.0A6.0 6.0 0 0 1 202.0 148.0V136.0A6.0 6.0 0 0 1 208.0 130.0Z"
+        android:fillColor="#F4C84F"
+    />
+    <path android:pathData="M167.6 136.0A2.4 2.4 0 1 0 172.4 136.0A2.4 2.4 0 1 0 167.6 136.0Z"
+        android:fillColor="#FFF4CC"
+    />
+    <path android:pathData="M203.6 136.0A2.4 2.4 0 1 0 208.4 136.0A2.4 2.4 0 1 0 203.6 136.0Z"
+        android:fillColor="#FFF4CC"
+    />
+    <path android:pathData="M176 164 Q190 175 204 164"
+        android:fillColor="#00000000"
+        android:strokeColor="#F4C84F"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+    />
+    <path android:pathData="M159.0 166.0A4.0 4.0 0 1 0 167.0 166.0A4.0 4.0 0 1 0 159.0 166.0Z"
+        android:fillColor="#F4C84F"
+        android:fillAlpha="0.25"
+    />
+    <path android:pathData="M213.0 166.0A4.0 4.0 0 1 0 221.0 166.0A4.0 4.0 0 1 0 213.0 166.0Z"
+        android:fillColor="#F4C84F"
+        android:fillAlpha="0.25"
+    />
+  </group>
+</vector>

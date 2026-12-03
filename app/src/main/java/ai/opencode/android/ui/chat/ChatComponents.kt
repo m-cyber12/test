@@ -253,8 +253,8 @@ fun MessageRow(
     showUsage: Boolean = true,
     /** 2026-12-01 (owner): the label when the server reported no model - the current model's name. */
     fallbackModel: String = "",
-    /** 2026-12-01 (owner): Chat and Workflow carry the smiling robot; Agent keeps the code glyph. */
-    robotGlyph: Boolean = false,
+    /** 2026-12-03 (owner, item 10): the mode's icon (icon.txt) for Chat and Workflow; null keeps the code glyph. */
+    modeGlyph: Int? = null,
 ) {
     val chat = ChatTheme.chat
     val tag = "${TAG_MESSAGE}_${message.id}"
@@ -278,36 +278,49 @@ fun MessageRow(
             horizontalAlignment = Alignment.End,
         ) {
             EnterFromAbove {
-                Surface(
-                    color = chat.userBubble,
-                    contentColor = chat.onUserBubble,
-                    shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
-                    border = BorderStroke(1.dp, chat.toolBorder),
-                    // v9.1: visually lightweight - the border carries the edge,
-                    // not a heavy shadow.
-                    shadowElevation = 1.dp,
-                    modifier = Modifier
-                        .widthIn(max = 340.dp)
-                        .pointerInput(text) {
-                            awaitEachGesture {
-                                if (holdForCopy()) {
-                                    if (text.isNotBlank()) {
-                                        promptClipboard.setText(AnnotatedString(text))
-                                        promptHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        Toast.makeText(promptContext, promptCopied, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
+                Column(horizontalAlignment = Alignment.End) {
+                    // 2026-12-03 (owner, item 5): the attachments sit above the prompt capsule, as Claude lays them out.
+                    if (files.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.widthIn(max = 340.dp).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            for (f in files) {
+                                AttachmentSquare(
+                                    filename = f.filename.ifEmpty { f.url.substringAfterLast('/') },
+                                    mime = f.mime,
+                                    url = f.url,
+                                )
                             }
-                        },
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                        if (text.isNotBlank()) MarkdownText(source = text, color = chat.onUserBubble)
-                        for (f in files) {
-                            Spacer(Modifier.height(4.dp))
-                            AttachmentChip(
-                                filename = f.filename.ifEmpty { f.url.substringAfterLast('/') },
-                                mime = f.mime,
-                            )
+                        }
+                        if (text.isNotBlank()) Spacer(Modifier.height(6.dp))
+                    }
+                    if (text.isNotBlank()) {
+                        Surface(
+                            color = chat.userBubble,
+                            contentColor = chat.onUserBubble,
+                            shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
+                            border = BorderStroke(1.dp, chat.toolBorder),
+                            // v9.1: visually lightweight - the border carries the edge,
+                            // not a heavy shadow.
+                            shadowElevation = 1.dp,
+                            modifier = Modifier
+                                .widthIn(max = 340.dp)
+                                .pointerInput(text) {
+                                    awaitEachGesture {
+                                        if (holdForCopy()) {
+                                            if (text.isNotBlank()) {
+                                                promptClipboard.setText(AnnotatedString(text))
+                                                promptHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                Toast.makeText(promptContext, promptCopied, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                },
+                        ) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                                MarkdownText(source = text, color = chat.onUserBubble)
+                            }
                         }
                     }
                 }
@@ -346,9 +359,9 @@ fun MessageRow(
                         .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (robotGlyph) {
+                    if (modeGlyph != null) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_smiling_robot),
+                            painter = painterResource(modeGlyph),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(14.dp).clearAndSetSemantics { },
@@ -1707,18 +1720,29 @@ fun AttachmentTray(
     }
 }
 
-/** 2026-12-01 (owner, item 10): the tile's side, and the corner radius, after the reference. */
-private val ATTACHMENT_TILE = 84.dp
-private val ATTACHMENT_TILE_RADIUS = 16.dp
+/** 2026-12-03 (owner, item 5): the tile's side and corner radius, after Claude's attachment squares. */
+private val ATTACHMENT_TILE = 72.dp
+private val ATTACHMENT_TILE_RADIUS = 14.dp
 
-/**
- * One attachment as a rounded square (2026-12-01, owner, after the reference): an image shows its picture, a
- * file shows its type badge and name. The white circle with the X at the top right removes it.
- */
+/** The attachment tile in the input: its remove button is a white circle with an X. */
 @Composable
 private fun AttachmentTile(attachment: OpenCodeApi.Attachment, onRemove: () -> Unit) {
+    AttachmentSquare(
+        filename = attachment.filename,
+        mime = attachment.mime,
+        url = attachment.url,
+        onRemove = onRemove,
+    )
+}
+
+/**
+ * One attachment as a rounded square (2026-12-03, owner, item 5). An image shows its picture; a file shows its type
+ * badge and name. [onRemove] adds the white circle with the X at the top right (the input only; a sent message has none).
+ */
+@Composable
+fun AttachmentSquare(filename: String, mime: String, url: String, onRemove: (() -> Unit)? = null) {
     val chat = ChatTheme.chat
-    val removeLabel = stringResource(R.string.chat_remove_attachment, attachment.filename)
+    val removeLabel = stringResource(R.string.chat_remove_attachment, filename)
     val shape = RoundedCornerShape(ATTACHMENT_TILE_RADIUS)
     Box(
         modifier = Modifier
@@ -1726,33 +1750,35 @@ private fun AttachmentTile(attachment: OpenCodeApi.Attachment, onRemove: () -> U
             .clip(shape)
             .background(chat.toolContainer)
             .border(1.dp, chat.toolBorder, shape)
-            .semantics { testTag = "attachment_${attachment.filename}" },
+            .semantics { testTag = "attachment_$filename" },
     ) {
-        if (attachment.mime.startsWith("image/")) {
-            ImageThumb(url = attachment.url)
+        if (mime.startsWith("image/")) {
+            ImageThumb(url = url)
         } else {
-            FileBody(filename = attachment.filename)
+            FileBody(filename = filename)
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(6.dp)
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .clickable(onClick = onRemove)
-                .semantics {
-                    contentDescription = removeLabel
-                    role = Role.Button
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(12.dp).clearAndSetSemantics { },
-            )
+        if (onRemove != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .clickable(onClick = onRemove)
+                    .semantics {
+                        contentDescription = removeLabel
+                        role = Role.Button
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(12.dp).clearAndSetSemantics { },
+                )
+            }
         }
     }
 }

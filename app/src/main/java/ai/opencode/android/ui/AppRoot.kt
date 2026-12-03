@@ -28,6 +28,7 @@ import ai.opencode.android.runtime.RuntimePaths
 import ai.opencode.android.runtime.StorageChoice
 import ai.opencode.android.ui.changes.ChangesScreen
 import ai.opencode.android.ui.chat.ChatScreen
+import ai.opencode.android.ui.chat.MoveChatScreen
 import ai.opencode.android.ui.chat.SessionPanel
 import ai.opencode.android.ui.chat.WorkersScreen
 import ai.opencode.android.ui.files.FileNode
@@ -145,6 +146,8 @@ private const val ROUTE_TERMINAL = "terminal"
  */
 private const val ROUTE_WORKSPACE = "workspace"
 private const val ROUTE_WORKERS = "workers"
+// 2026-12-03 (owner, item 1): the Move page for one chat (moveSession).
+private const val ROUTE_MOVE = "move"
 private const val ROUTE_WORKFLOWS = "workflows"
 private const val ROUTE_WORKFLOW_CREATE = "workflow_create"
 
@@ -239,6 +242,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var projectName by rememberSaveable { mutableStateOf(store.activeName()) }
     var projects by remember { mutableStateOf(emptyList<Project>()) }
     // 2026-12-01 (item 11): the other projects an Agent chat can move to.
+    // 2026-12-03 (owner, item 1): the chat the Move page is for.
+    var moveSession by rememberSaveable { mutableStateOf("") }
     val otherProjects = projects.filter { it.name != projectName }.map { it.name to it.path }
     // v9.30 (owner): GitHub projects must LOOK different on the projects page.
     // Which names are GitHub checkouts is an on-disk fact (origin URL), so it
@@ -1821,6 +1826,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         route = if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT
     }
 
+    BackHandler(enabled = route == ROUTE_MOVE) { route = ROUTE_SESSIONS }
+
     DisposableEffect(repository) {
         onDispose {
             // Deliberately not stopping the stream: it belongs to the cached
@@ -2139,6 +2146,24 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     )
                 }
 
+                ROUTE_MOVE -> {
+                    val moving = moveSession
+                    val destinationMode = repository.moveTargetOf(moving)
+                    MoveChatScreen(
+                        chatTitle = uiState.sessions.firstOrNull { it.id == moving }?.title.orEmpty(),
+                        modeTarget = destinationMode,
+                        projects = if (destinationMode == AppMode.CHAT) otherProjects else emptyList(),
+                        onMoveMode = { target, options ->
+                            repository.moveChat(moving, target, options)
+                            route = ROUTE_SESSIONS
+                        },
+                        onMoveToProject = { directory, options ->
+                            repository.moveChatToProject(moving, directory, options)
+                            route = ROUTE_SESSIONS
+                        },
+                        onBack = { route = ROUTE_SESSIONS },
+                    )
+                }
                 ROUTE_WORKERS -> WorkersScreen(
                     workers = uiState.workflowWorkers,
                     modelOptions = uiState.starredModels
@@ -2169,9 +2194,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     ),
                     moveActions = ChatMoveActions(
                         modeTargetOf = { id -> repository.moveTargetOf(id) },
-                        onMoveMode = { id, target -> repository.moveChat(id, target) },
+                        onMoveMode = { id, target, options -> repository.moveChat(id, target, options) },
+                        onOpenMove = { id ->
+                            moveSession = id
+                            route = ROUTE_MOVE
+                        },
                         projectTargetsOf = { id -> if (repository.moveTargetOf(id) == AppMode.CHAT) otherProjects else emptyList() },
-                        onMoveToProject = { id, dir -> repository.moveChatToProject(id, dir) },
+                        onMoveToProject = { id, dir, options -> repository.moveChatToProject(id, dir, options) },
                     ),
                     onTogglePin = { id -> repository.setPinned(id, id !in uiState.pinned) },
                     selectedSession = uiState.selectedSession,
@@ -2549,9 +2578,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     ),
                     moveActions = ChatMoveActions(
                         modeTargetOf = { id -> repository.moveTargetOf(id) },
-                        onMoveMode = { id, target -> repository.moveChat(id, target) },
+                        onMoveMode = { id, target, options -> repository.moveChat(id, target, options) },
+                        onOpenMove = { id ->
+                            moveSession = id
+                            route = ROUTE_MOVE
+                        },
                         projectTargetsOf = { id -> if (repository.moveTargetOf(id) == AppMode.CHAT) otherProjects else emptyList() },
-                        onMoveToProject = { id, dir -> repository.moveChatToProject(id, dir) },
+                        onMoveToProject = { id, dir, options -> repository.moveChatToProject(id, dir, options) },
                     ),
                     onUnlockChat = { id, pw -> repository.unlockChat(id, pw) },
                     onLeaveChat = { repository.relockChats() },
@@ -2630,6 +2663,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onSetWorkflow = { on -> repository.setWorkflowOn(on) },
                     githubOn = uiState.githubChats.contains(uiState.selectedSession),
                     onSetGithub = { on -> repository.setGithubChat(on) },
+                    githubConnected = githubConnected,
+                    onConnectGithub = {
+                        settingsFocus = "connectors"
+                        route = ROUTE_SETTINGS
+                    },
                     customModes = uiState.customModes,
                     activeCustomMode = uiState.activeCustomMode,
                     onPickCustomMode = { id -> repository.selectCustomMode(id) },

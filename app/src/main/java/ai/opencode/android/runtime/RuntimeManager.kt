@@ -379,13 +379,11 @@ class RuntimeManager private constructor(private val appContext: Context) {
 
     /** Exponential backoff between restarts. Returns false to give up. */
     private fun backoffOrGiveUp(attempts: Int, gen: Int): Boolean {
-        if (RestartBackoff.shouldGiveUp(attempts)) {
-            publish(RuntimeStatus.FATAL, "runtime failed $attempts start attempts — giving up (see diagnostics)")
-            running = false
-            return false
-        }
+        // 2026-12-03 (owner, item 2): the server restarts on its own while the app is open. There is no give-up:
+        // a server that keeps failing is retried at the capped delay (RestartBackoff.CAP_MS), so it comes back
+        // as soon as the cause clears. Only stop() or a new generation ends the loop.
         val sleep = RestartBackoff.delayMs(attempts, Random.nextDouble())
-        logger.host("restart backoff: ${sleep}ms (attempt $attempts/${RestartBackoff.MAX_ATTEMPTS})")
+        logger.host("restart backoff: ${sleep}ms (attempt $attempts)")
         val deadline = System.currentTimeMillis() + sleep
         while (running && gen == generation && System.currentTimeMillis() < deadline) Thread.sleep(250)
         return running && gen == generation

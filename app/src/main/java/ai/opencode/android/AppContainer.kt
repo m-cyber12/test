@@ -72,6 +72,8 @@ class AppContainer private constructor(private val context: Context) {
             // 2026-11-30: ids of Incognito Chats on the server, so a killed process's chat is deleted at the next start.
             incognitoMarks = ai.opencode.android.client.PrefsIncognitoMarks.get(context),
             sessionPins = ai.opencode.android.client.PrefsSessionPins.get(context),
+            sessionSent = ai.opencode.android.client.PrefsSessionSentTimes.get(context),
+            githubChatStore = ai.opencode.android.client.PrefsGitHubChats.get(context),
             sessionLocks = ai.opencode.android.client.PrefsSessionLocks.get(context),
             // 2026-12-02 (slice 5): custom modes and which chats run as one, on the device.
             customModeStore = ai.opencode.android.client.PrefsCustomModeStore.get(context),

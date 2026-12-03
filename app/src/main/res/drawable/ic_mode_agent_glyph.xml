@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the supplied icon.txt (agent). Gold tile: full version. Glyph: menu version without background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+  <group android:scaleX="3.65714" android:scaleY="3.65714" android:translateX="-109.714" android:translateY="-109.714">
+    <path android:pathData="M70.6 30.0H129.4A40.6 40.6 0 0 1 170.0 70.6V129.4A40.6 40.6 0 0 1 129.4 170.0H70.6A40.6 40.6 0 0 1 30.0 129.4V70.6A40.6 40.6 0 0 1 70.6 30.0Z">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="30" android:startY="30" android:endX="170" android:endY="170" android:startColor="#F4C84F" android:endColor="#D9A32B"/>
+      </aapt:attr>
+    </path>
+    <path android:pathData="M74 82 L56 100 L74 118"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+    />
+    <path android:pathData="M126 82 L144 100 L126 118"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+    />
+    <path android:pathData="M100 84 Q101.8 98.2 116 100 Q101.8 101.8 100 116 Q98.2 101.8 84 100 Q98.2 98.2 100 84 Z"
+        android:fillColor="#FF000000"
+    />
+    <path android:pathData="M127.0 64.0A3.0 3.0 0 1 0 133.0 64.0A3.0 3.0 0 1 0 127.0 64.0Z"
+        android:fillColor="#FF000000"
+        android:fillAlpha="0.7"
+    />
+    <path android:pathData="M69.8 140.0A2.2 2.2 0 1 0 74.2 140.0A2.2 2.2 0 1 0 69.8 140.0Z"
+        android:fillColor="#FF000000"
+        android:fillAlpha="0.5"
+    />
+  </group>
+</vector>
