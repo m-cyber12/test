@@ -57,6 +57,7 @@ object HunkWriter {
         backupDir: File,
     ): Outcome {
         if (rejected.isEmpty()) return Outcome.Refused("no hunk is rejected")
+        if (relativePath.isBlank()) return Outcome.Refused("the file name for this change is not known")
         val parsed = HunkReview.parse(patch)
         if (parsed.header.any { it.startsWith("--- /dev/null") }) {
             return Outcome.Refused("a new file cannot be reverted hunk by hunk")
@@ -72,6 +73,7 @@ object HunkWriter {
      * wrote). If the user or the agent changed it since, nothing is written and the result is a conflict.
      */
     fun undo(projectRoot: File, relativePath: String, backup: File, expectedCurrent: String): Outcome {
+        if (relativePath.isBlank()) return Outcome.Refused("the file name for this change is not known")
         val target = resolveInside(projectRoot, relativePath)
             ?: return Outcome.Refused("the path is outside the project")
         if (!target.isFile) return Outcome.Refused("the file is no longer there")

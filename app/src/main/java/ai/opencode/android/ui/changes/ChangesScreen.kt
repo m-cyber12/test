@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.changes
 
+import android.content.Context
 import ai.opencode.android.R
 import ai.opencode.android.client.HunkReview
 import ai.opencode.android.client.HunkWriter
@@ -14,6 +15,12 @@ import ai.opencode.android.ui.common.relativeTimeLabel
 import ai.opencode.android.ui.markdown.CodeBlock
 import ai.opencode.android.ui.theme.ChatTheme
 import ai.opencode.android.ui.theme.MonoSmall
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -44,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -257,42 +265,50 @@ private fun HunkReviewPanel(
     file: HunkReview.FilePatch,
     hunkActions: HunkActions,
 ) {
+    val context = LocalContext.current
+    val chat = ChatTheme.chat
     var rejected by remember(change.partId, change.patch) { mutableStateOf(emptySet<Int>()) }
     var busy by remember(change.partId, change.patch) { mutableStateOf(false) }
     var message by remember(change.partId, change.patch) { mutableStateOf<String?>(null) }
+    var messageIsError by remember(change.partId, change.patch) { mutableStateOf(false) }
     var lastRevert by remember(change.partId, change.patch) { mutableStateOf<HunkWriter.Outcome.Written?>(null) }
     var comments by remember(change.partId) { mutableStateOf(ReviewComments.Store.all(change.partId)) }
     var commenting by remember(change.partId) { mutableStateOf<Pair<Int, String>?>(null) }
     var draftComment by remember(change.partId) { mutableStateOf("") }
-    val chat = ChatTheme.chat
+    // Without a file name nothing can be written, so the panel says so and does not try.
+    val fileKnown = change.file.isNotBlank()
     Column(Modifier.fillMaxWidth()) {
         for (hunk in file.hunks) {
             val isRejected = hunk.index in rejected
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = hunk.header,
                     style = MonoSmall,
+                    color = chat.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(6.dp))
-                FilterChip(
+                HunkChoice(
+                    labelRes = R.string.changes_hunk_keep,
+                    selected = !isRejected,
+                    enabled = !busy,
+                    tag = "changes_hunk_keep_${change.partId}_${hunk.index}",
+                ) {
+                    rejected = rejected - hunk.index
+                    message = null
+                }
+                Spacer(Modifier.width(4.dp))
+                HunkChoice(
+                    labelRes = R.string.changes_hunk_reject,
                     selected = isRejected,
                     enabled = !busy,
-                    onClick = {
-                        rejected = if (isRejected) rejected - hunk.index else rejected + hunk.index
-                        message = null
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(
-                                if (isRejected) R.string.changes_hunk_reject else R.string.changes_hunk_keep,
-                            ),
-                        )
-                    },
-                    modifier = Modifier.semantics { testTag = "changes_hunk_${change.partId}_${hunk.index}" },
-                )
+                    tag = "changes_hunk_reject_${change.partId}_${hunk.index}",
+                ) {
+                    rejected = rejected + hunk.index
+                    message = null
+                }
             }
             // REV-02: each line of the new file can be commented; removed lines have no line in the new file.
             val numbers = remember(change.partId, hunk.header, hunk.lines) { ReviewComments.newLineNumbers(hunk) }
@@ -333,20 +349,55 @@ private fun HunkReviewPanel(
                         )
                     }
                     comments.filter { number != null && it.line == number }.forEach { c ->
-                        Text(
-                            text = stringResource(R.string.changes_comment_quote, c.text),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),
-                        )
+                        val appear = remember(c.id) { MutableTransitionState(false).apply { targetState = true } }
+                        AnimatedVisibility(
+                            visibleState = appear,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.changes_comment_quote, c.text),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),
+                            )
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
-        if (rejected.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = !fileKnown,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Text(
+                text = stringResource(R.string.changes_revert_no_file),
+                style = MaterialTheme.typography.labelSmall,
+                color = chat.muted,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        AnimatedVisibility(
+            visible = fileKnown && rejected.isEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Text(
+                text = stringResource(R.string.changes_revert_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = chat.muted,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        AnimatedVisibility(
+            visible = rejected.isNotEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
             Button(
-                enabled = !busy,
+                enabled = !busy && fileKnown,
                 onClick = {
                     busy = true
                     message = null
@@ -356,18 +407,67 @@ private fun HunkReviewPanel(
                             rejected = emptySet()
                             lastRevert = outcome
                         }
-                        message = when (outcome) {
-                            is HunkWriter.Outcome.Written -> "ok"
-                            is HunkWriter.Outcome.Conflict -> "conflict"
-                            is HunkWriter.Outcome.Refused -> "refused"
-                            is HunkWriter.Outcome.Failed -> "failed"
-                        }
+                        messageIsError = outcome !is HunkWriter.Outcome.Written
+                        message = writeOutcomeText(context, outcome, undo = false)
                     }
                 },
-                modifier = Modifier.semantics { testTag = "changes_revert_${change.partId}" },
+                modifier = Modifier.padding(top = 6.dp).semantics { testTag = "changes_revert_${change.partId}" },
             ) {
-                Text(stringResource(R.string.changes_revert_action, rejected.size))
+                Text(if (rejected.isEmpty()) "" else stringResource(R.string.changes_revert_action, rejected.size))
             }
+        }
+        AnimatedVisibility(
+            visible = comments.isNotEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Button(
+                enabled = !busy,
+                onClick = {
+                    hunkActions.sendReview(ReviewComments.format(comments))
+                    ReviewComments.Store.clear(change.partId)
+                    comments = emptyList()
+                    message = null
+                },
+                modifier = Modifier.padding(top = 6.dp).semantics { testTag = "changes_send_review_${change.partId}" },
+            ) {
+                Text(if (comments.isEmpty()) "" else stringResource(R.string.changes_comments_send, comments.size))
+            }
+        }
+        AnimatedVisibility(
+            visible = lastRevert != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    val written = lastRevert ?: return@TextButton
+                    busy = true
+                    message = null
+                    hunkActions.undoRevert(change, written) { outcome ->
+                        busy = false
+                        if (outcome is HunkWriter.Outcome.Written) lastRevert = null
+                        messageIsError = outcome !is HunkWriter.Outcome.Written
+                        message = writeOutcomeText(context, outcome, undo = true)
+                    }
+                },
+                modifier = Modifier.semantics { testTag = "changes_undo_${change.partId}" },
+            ) {
+                Text(stringResource(R.string.changes_revert_undo))
+            }
+        }
+        AnimatedVisibility(
+            visible = message != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Text(
+                text = message.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else chat.muted,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
         commenting?.let { (number, lineText) ->
             AlertDialog(
@@ -402,60 +502,30 @@ private fun HunkReviewPanel(
                 },
             )
         }
-        if (comments.isNotEmpty()) {
-            Button(
-                enabled = !busy,
-                onClick = {
-                    hunkActions.sendReview(ReviewComments.format(comments))
-                    ReviewComments.Store.clear(change.partId)
-                    comments = emptyList()
-                    message = null
-                },
-                modifier = Modifier.padding(top = 6.dp).semantics { testTag = "changes_send_review_${change.partId}" },
-            ) {
-                Text(stringResource(R.string.changes_comments_send, comments.size))
-            }
-        }
-        lastRevert?.let { written ->
-            TextButton(
-                enabled = !busy,
-                onClick = {
-                    busy = true
-                    message = null
-                    hunkActions.undoRevert(change, written) { outcome ->
-                        busy = false
-                        if (outcome is HunkWriter.Outcome.Written) lastRevert = null
-                        message = when (outcome) {
-                            is HunkWriter.Outcome.Written -> "undone"
-                            is HunkWriter.Outcome.Conflict -> "undo_conflict"
-                            is HunkWriter.Outcome.Refused -> "refused"
-                            is HunkWriter.Outcome.Failed -> "failed"
-                        }
-                    }
-                },
-                modifier = Modifier.semantics { testTag = "changes_undo_${change.partId}" },
-            ) {
-                Text(stringResource(R.string.changes_revert_undo))
-            }
-        }
-        message?.let { key ->
-            Text(
-                text = stringResource(
-                    when (key) {
-                        "ok" -> R.string.changes_revert_done
-                        "undone" -> R.string.changes_undo_done
-                        "undo_conflict" -> R.string.changes_undo_conflict
-                        "conflict" -> R.string.changes_revert_conflict
-                        "failed" -> R.string.changes_revert_failed
-                        else -> R.string.changes_revert_refused
-                    },
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (key == "ok" || key == "undone") ChatTheme.chat.muted else MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
     }
+}
+
+/** One Keep or Reject choice. Selecting it animates the chip's colour (Material chip transition). */
+@Composable
+private fun HunkChoice(labelRes: Int, selected: Boolean, enabled: Boolean, tag: String, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        enabled = enabled,
+        onClick = onClick,
+        label = { Text(stringResource(labelRes)) },
+        modifier = Modifier.semantics { testTag = tag },
+    )
+}
+
+/** The message under the panel after a write, with the reason when nothing was written. */
+private fun writeOutcomeText(context: Context, outcome: HunkWriter.Outcome, undo: Boolean): String = when (outcome) {
+    is HunkWriter.Outcome.Written -> context.getString(if (undo) R.string.changes_undo_done else R.string.changes_revert_done)
+    is HunkWriter.Outcome.Conflict -> context.getString(if (undo) R.string.changes_undo_conflict else R.string.changes_revert_conflict)
+    is HunkWriter.Outcome.Refused -> context.getString(
+        if (undo) R.string.changes_undo_refused else R.string.changes_revert_refused,
+        outcome.reason,
+    )
+    is HunkWriter.Outcome.Failed -> context.getString(R.string.changes_revert_failed)
 }
 
 /** "+12 -3", coloured, always both signs so the shape of the row is stable. */

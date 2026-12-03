@@ -56,6 +56,18 @@ class HunkWriterTest {
     }
 
     @Test
+    fun `a change with no file name is refused and writes nothing`() {
+        val root = project("one\ntwo\nthree\n")
+        val backups = File(tmp.root, "backups")
+        val reverted = HunkWriter.revertRejected(root, "", patch, setOf(0), backups)
+        assertTrue(reverted is HunkWriter.Outcome.Refused)
+        assertEquals("one\ntwo\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+        val undone = HunkWriter.undo(root, "", File(tmp.root, "missing"), "x")
+        assertTrue(undone is HunkWriter.Outcome.Refused)
+        assertFalse(backups.exists() && backups.listFiles().orEmpty().isNotEmpty())
+    }
+
+    @Test
     fun `a path that leaves the project is refused`() {
         val root = project("one\ntwo\nthree\n")
         val outcome = HunkWriter.applyAccepted(root, "../escape.txt", patch, setOf(0), File(tmp.root, "b"))

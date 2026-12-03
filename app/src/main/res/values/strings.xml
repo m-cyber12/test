@@ -735,7 +735,10 @@
     <string name="changes_revert_action">Revert %1$d rejected</string>
     <string name="changes_revert_done">Rejected changes were reverted in the file.</string>
     <string name="changes_revert_conflict">Not reverted. The file changed after the agent\'s edit, so nothing was written.</string>
-    <string name="changes_revert_refused">Not reverted. Nothing was written.</string>
+    <string name="changes_revert_refused">Not reverted: %1$s. Nothing was written.</string>
+    <string name="changes_undo_refused">Not undone: %1$s. Nothing was written.</string>
+    <string name="changes_revert_hint">Choose Reject on a hunk to revert it.</string>
+    <string name="changes_revert_no_file">The file name for this change is unknown, so rejected hunks cannot be reverted here.</string>
     <string name="changes_revert_failed">Could not write the file. It was not changed.</string>
     <string name="changes_revert_undo">Undo revert</string>
     <string name="changes_undo_done">The revert was undone.</string>

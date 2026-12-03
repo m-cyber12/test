@@ -61,3 +61,16 @@ Owner answered "faster and better function" (no option picked). Chosen: **direct
 ## Open decisions for the owner
 
 1. Write-back for accepted hunks: apply through the server or directly to project files, and how a rejected hunk is reverted (baseline model in REV-01).
+
+## Rule: transitions (owner, 2026-12-03)
+
+Every UI item added from now on gets a transition: an enter and exit animation for anything that appears, disappears or changes state. Each commit that adds UI must say how its transitions work.
+
+## REV-01 / REV-02 fixes (2026-12-03)
+
+- Keep and Reject are two visible choices per hunk, Keep selected by default. Choosing one animates the chip colour.
+- A change with no file name cannot be reverted. The panel says so, the Revert button is disabled, and `HunkWriter` refuses with the reason. Before this, the refusal gave no reason.
+- Refusals show the reason ("Not reverted: <reason>. Nothing was written."). Failures show "Could not write the file. It was not changed."
+- The hint "Choose Reject on a hunk to revert it." shows when nothing is rejected.
+- Revert, Undo, the comment send button, comment rows and messages animate in and out.
+- Open question: the agent's edit in the screenshot showed "unnamed file". That change had neither a tool file path nor a `+++` header, so its file name is still unknown. This needs the tool name from the device to fix.
