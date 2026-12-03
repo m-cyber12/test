@@ -81,7 +81,7 @@ object WorkLog {
                         turn.add(
                             Change(
                                 partId = "${part.id}#$i",
-                                file = f.path.ifBlank { f.movePath }.ifBlank { part.title },
+                                file = f.path.ifBlank { f.movePath }.ifBlank { changedPath(part.input, f.patch) }.ifBlank { part.title },
                                 tool = part.tool,
                                 status = part.status,
                                 additions = f.additions,

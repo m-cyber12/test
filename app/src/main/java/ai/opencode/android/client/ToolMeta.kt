@@ -103,7 +103,9 @@ object ToolMetaParser {
         val out = ArrayList<ToolFile>(arr.length())
         for (i in 0 until arr.length()) {
             val f = arr.optJSONObject(i) ?: continue
-            val path = f.optString("relativePath").ifBlank { f.optString("filePath") }
+            // Upstream v2.2.5 (FileDiff.Info) names the file in `file`. Reading only the other keys left the
+            // Diff card as "unnamed file" for every edit (owner, 2026-12-03).
+            val path = f.optString("relativePath").ifBlank { f.optString("file") }.ifBlank { f.optString("filePath") }
             val patch = f.optString("patch")
             val add = f.optInt("additions", -1).takeIf { it >= 0 } ?: countPatch(patch).first
             val del = f.optInt("deletions", -1).takeIf { it >= 0 } ?: countPatch(patch).second

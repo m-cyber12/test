@@ -198,4 +198,14 @@ class ToolMetaParserTest {
         assertTrue(TodoParser.parse("""{"todos":"oops"}""").isEmpty())
         assertTrue(TodoParser.parse("""{"todos":[{"status":"pending"},"raw",42]}""").isEmpty())
     }
+
+    @Test
+    fun editMetadataNamesEachFileByItsFileKey() {
+        // Upstream v2.2.5 edit/write report `files: [{file, patch, ...}]`. The file must be read from `file`,
+        // or the Diff card shows "unnamed file" (owner, 2026-12-03).
+        val meta = ToolMetaParser.parse(
+            """{"files":[{"file":"/home/p/hello.py","patch":"@@ -1 +1 @@\n-a\n+b\n","additions":1,"deletions":1,"status":"modified"}]}""",
+        )
+        assertEquals("/home/p/hello.py", meta.files.single().path)
+    }
 }
