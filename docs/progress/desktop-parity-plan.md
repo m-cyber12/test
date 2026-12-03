@@ -74,3 +74,5 @@ Every UI item added from now on gets a transition: an enter and exit animation f
 - The hint "Choose Reject on a hunk to revert it." shows when nothing is rejected.
 - Revert, Undo, the comment send button, comment rows and messages animate in and out.
 - Open question: the agent's edit in the screenshot showed "unnamed file". That change had neither a tool file path nor a `+++` header, so its file name is still unknown. This needs the tool name from the device to fix.
+- 2026-12-03 (device report): edit cards showed "unnamed file" because the app read `relativePath`/`filePath` only, and upstream v2.2.5 names the file in `file`. Fixed in `ToolMeta` with a test; `WorkLog` also falls back to the patch's own file header.
+- 2026-12-03 (device report): Revert refused any hunk with "\ No newline at end of file". `HunkApply` now understands the marker only where a hunk ends the file and only when it agrees with the file's real ending; otherwise it refuses with a reason. Tests cover the edit from the device report.

@@ -5,8 +5,8 @@ package ai.opencode.android.client
  *
  * Every accepted hunk must match the text it expects at its position. If one does not (the file changed since the
  * review), the result is a [Result.Conflict] and no text is produced, so the caller writes nothing. Rejected and
- * untouched hunks keep the original lines. A patch that uses the "\ No newline at end of file" marker is refused
- * rather than guessed at.
+ * untouched hunks keep the original lines. The no-newline marker is understood only at the end of the file, and only
+ * when it agrees with the file; otherwise the apply is refused rather than guessed at.
  */
 object HunkApply {
 
@@ -18,9 +18,6 @@ object HunkApply {
     private val OLD_RANGE = Regex("^@@ -(\\d+)(?:,(\\d+))? \\+\\d+(?:,\\d+)? @@")
 
     fun apply(original: String, file: HunkReview.FilePatch, accepted: Set<Int>): Result {
-        if (file.hunks.any { hunk -> hunk.lines.any { it.startsWith("\\") } }) {
-            return Result.Conflict(-1, "the patch changes the end of the file; it is not applied automatically")
-        }
         // A new file (empty original) takes the patch's own trailing newline; an existing one keeps its own.
         val trailing = if (original.isEmpty()) file.trailingNewline else original.endsWith("\n")
         val src: List<String> = when {
@@ -28,6 +25,9 @@ object HunkApply {
             trailing -> original.dropLast(1).split("\n")
             else -> original.split("\n")
         }
+        // 2026-12-03 (owner: edits in the Diff must be revertable): the "\ No newline at end of file" marker is
+        // understood only where a hunk ends the file, and only when it agrees with the file's real ending.
+        var outTrailing = trailing
         val out = ArrayList<String>()
         var pos = 0
         for (hunk in file.hunks) {
@@ -44,6 +44,15 @@ object HunkApply {
                 .map { if (it.isEmpty()) "" else it.substring(1) }
             if (oldLines.size != oldCount) {
                 return Result.Conflict(hunk.index, "the hunk body does not match its header")
+            }
+            val marks = marksOf(hunk)
+            val atEnd = oldCount > 0 && start + oldCount == src.size
+            if (marks.any && !atEnd) {
+                return Result.Conflict(hunk.index, "the change with no newline at the end does not reach the end of the file")
+            }
+            // The old side of a hunk at the end must lack a newline exactly when the file lacks one.
+            if (atEnd && marks.fromNoNewline == trailing) {
+                return Result.Conflict(hunk.index, "the end of the file changed since the review")
             }
             while (pos < start) {
                 out.add(src[pos])
@@ -69,6 +78,8 @@ object HunkApply {
                     else -> Unit
                 }
             }
+            // An accepted change at the end decides how the new text ends.
+            if (atEnd) outTrailing = !marks.toNoNewline
             pos = start + oldCount
         }
         while (pos < src.size) {
@@ -76,6 +87,32 @@ object HunkApply {
             pos++
         }
         val text = out.joinToString("\n")
-        return Result.Applied(if (trailing && out.isNotEmpty()) text + "\n" else text)
+        return Result.Applied(if (outTrailing && out.isNotEmpty()) text + "\n" else text)
+    }
+
+    /**
+     * Which sides lack a newline at their end, read from the line before each marker: a removed line marks the old
+     * side, an added line the new side, and a context or blank line both.
+     */
+    private class Marks(val any: Boolean, val fromNoNewline: Boolean, val toNoNewline: Boolean)
+
+    private fun marksOf(hunk: HunkReview.Hunk): Marks {
+        var any = false
+        var from = false
+        var to = false
+        for (i in hunk.lines.indices) {
+            if (!hunk.lines[i].startsWith("\\")) continue
+            any = true
+            val before = if (i > 0) hunk.lines[i - 1] else ""
+            if (before.startsWith("-")) {
+                from = true
+            } else if (before.startsWith("+")) {
+                to = true
+            } else {
+                from = true
+                to = true
+            }
+        }
+        return Marks(any, from, to)
     }
 }

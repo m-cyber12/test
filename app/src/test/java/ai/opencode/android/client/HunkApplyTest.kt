@@ -89,11 +89,53 @@ class HunkApplyTest {
         assertEquals(Result.Applied("a\nx\nb\n"), result)
     }
 
+    private val noNewlinePatch = listOf(
+        "--- a/hello.py",
+        "+++ b/hello.py",
+        "@@ -1,1 +1,6 @@",
+        "-print(\"Hello, World!\")",
+        "\\ No newline at end of file",
+        "+def say_hello():",
+        "+    print(\"Hello, World!\")",
+        "+",
+        "+",
+        "+if __name__ == \"__main__\":",
+        "+    say_hello()",
+        "\\ No newline at end of file",
+    ).joinToString("\n") + "\n"
+
+    private val printLine = "print(\"Hello, World!\")"
+    private val helloEdited = "def say_hello():\n    print(\"Hello, World!\")\n\n\nif __name__ == \"__main__\":\n    say_hello()"
+
     @Test
-    fun `a patch with the no-newline marker is refused`() {
-        val marked = "--- x\n+++ x\n@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n"
-        val result = HunkApply.apply("a", HunkReview.parse(marked), setOf(0))
-        assertTrue(result is Result.Conflict)
+    fun `an edit that ends a file without a newline applies and the file still ends without one`() {
+        assertEquals(Result.Applied(helloEdited), HunkApply.apply(printLine, HunkReview.parse(noNewlinePatch), setOf(0)))
+    }
+
+    @Test
+    fun `reverting that edit gives back the one-line file without a newline`() {
+        val reversed = HunkReview.reverse(HunkReview.parse(noNewlinePatch))
+        assertEquals(Result.Applied(printLine), HunkApply.apply(helloEdited, reversed, setOf(0)))
+    }
+
+    @Test
+    fun `the marker on a file that does end with a newline is a conflict`() {
+        assertTrue(HunkApply.apply("$printLine\n", HunkReview.parse(noNewlinePatch), setOf(0)) is Result.Conflict)
+    }
+
+    @Test
+    fun `a marker in the middle of the file is refused`() {
+        val midMarked = listOf(
+            "--- a/numbers.txt",
+            "+++ b/numbers.txt",
+            "@@ -1,3 +1,3 @@",
+            " one",
+            "-two",
+            "\\ No newline at end of file",
+            "+TWO",
+            " three",
+        ).joinToString("\n") + "\n"
+        assertTrue(HunkApply.apply(original, HunkReview.parse(midMarked), setOf(0)) is Result.Conflict)
     }
 
     @Test
