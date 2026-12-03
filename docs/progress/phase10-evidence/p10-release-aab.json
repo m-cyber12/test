@@ -3,7 +3,7 @@
   "contents": {
     "abis": {
       "arm64-v8a": {
-        "bytes": 137270312,
+        "bytes": 137270568,
         "count": 24
       }
     },
@@ -20,8 +20,8 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 106747400,
-    "entry_count": 322,
+    "compressed_bytes": 106769987,
+    "entry_count": 335,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
       "arm64-v8a/libchildshim.so": 8184,
@@ -36,7 +36,7 @@
       "arm64-v8a/libnpmcli.so": 6144,
       "arm64-v8a/libocexecprobe.so": 5992,
       "arm64-v8a/libpython3.so": 7987864,
-      "arm64-v8a/librg.so": 5277896,
+      "arm64-v8a/librg.so": 5278152,
       "arm64-v8a/libscp.so": 196160,
       "arm64-v8a/libseccompshim.so": 6744,
       "arm64-v8a/libsftp.so": 202832,
@@ -48,7 +48,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 106819072,
+    "size_bytes": 106844169,
     "top_level": {
       "BundleConfig.pb": 1,
       "assets": 5,
@@ -60,11 +60,11 @@
       "lib": 24,
       "manifest": 1,
       "native.pb": 1,
-      "res": 91,
+      "res": 104,
       "resources.pb": 1,
       "root": 191
     },
-    "uncompressed_bytes": 217052430
+    "uncompressed_bytes": 217134626
   },
   "findings": [],
   "kind": "aab",
