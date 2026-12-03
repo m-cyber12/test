@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.DraftStoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-03T19:25:29" hostname="ip-10-0-129-73" time="0.001">
+<testsuite name="ai.opencode.android.client.DraftStoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-03T20:12:38" hostname="ip-10-0-142-67" time="0.001">
   <properties/>
   <testcase name="blankChatHasOneDraftPerMode" classname="ai.opencode.android.client.DraftStoreTest" time="0.001"/>
   <testcase name="putKeepsTextAndEmptyTextRemovesIt" classname="ai.opencode.android.client.DraftStoreTest" time="0.0"/>

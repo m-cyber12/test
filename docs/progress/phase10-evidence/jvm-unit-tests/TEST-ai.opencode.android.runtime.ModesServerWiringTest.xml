@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.runtime.ModesServerWiringTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-03T19:25:35" hostname="ip-10-0-129-73" time="0.003">
+<testsuite name="ai.opencode.android.runtime.ModesServerWiringTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-03T20:12:44" hostname="ip-10-0-142-67" time="0.005">
   <properties/>
-  <testcase name="a config that is not strict JSON is left untouched" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.001"/>
-  <testcase name="a missing config gets the server and a schema" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
+  <testcase name="a config that is not strict JSON is left untouched" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
+  <testcase name="a missing config gets the server and a schema" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.001"/>
   <testcase name="other keys and other mcp servers are kept" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
-  <testcase name="the script names the one tool and carries the limits" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.001"/>
-  <testcase name="install writes the script that the config points at" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
+  <testcase name="the script names the one tool and carries the limits" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
+  <testcase name="install writes the script that the config points at" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.001"/>
   <testcase name="a step limit outside 1 to 200 is refused by the builder" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
-  <testcase name="an mcp value that is not an object is left untouched" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.001"/>
+  <testcase name="an mcp value that is not an object is left untouched" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
   <testcase name="a second install changes nothing" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
-  <testcase name="a new script path is written in" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
+  <testcase name="a new script path is written in" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.003"/>
   <testcase name="the step-limit entry has the shape OpenCode reads and grants only the question permission" classname="ai.opencode.android.runtime.ModesServerWiringTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

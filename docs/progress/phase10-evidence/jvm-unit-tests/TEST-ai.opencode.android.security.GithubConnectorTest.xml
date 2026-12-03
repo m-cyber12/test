@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.security.GithubConnectorTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-03T19:25:35" hostname="ip-10-0-129-73" time="0.009">
+<testsuite name="ai.opencode.android.security.GithubConnectorTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-03T20:12:44" hostname="ip-10-0-142-67" time="0.004">
   <properties/>
-  <testcase name="shapeCheckAcceptsRealTokensAndRejectsPasteAccidents" classname="ai.opencode.android.security.GithubConnectorTest" time="0.006"/>
-  <testcase name="secretNamePassesTheKeystoreNamePolicy" classname="ai.opencode.android.security.GithubConnectorTest" time="0.0"/>
+  <testcase name="shapeCheckAcceptsRealTokensAndRejectsPasteAccidents" classname="ai.opencode.android.security.GithubConnectorTest" time="0.0"/>
+  <testcase name="secretNamePassesTheKeystoreNamePolicy" classname="ai.opencode.android.security.GithubConnectorTest" time="0.001"/>
   <testcase name="envVarIsTheOwnersChosenName" classname="ai.opencode.android.security.GithubConnectorTest" time="0.0"/>
   <testcase name="normalizeOnlyTrims" classname="ai.opencode.android.security.GithubConnectorTest" time="0.0"/>
   <testcase name="tokenPageCarriesScopePrefillAndDescription" classname="ai.opencode.android.security.GithubConnectorTest" time="0.003"/>
