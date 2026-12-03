@@ -730,6 +730,13 @@
     <string name="changes_additions">+%1$d</string>
     <string name="changes_deletions">-%1$d</string>
     <string name="changes_unknown_file">unnamed file</string>
+    <string name="changes_hunk_keep">Keep</string>
+    <string name="changes_hunk_reject">Reject</string>
+    <string name="changes_revert_action">Revert %1$d rejected</string>
+    <string name="changes_revert_done">Rejected changes were reverted in the file.</string>
+    <string name="changes_revert_conflict">Not reverted. The file changed after the agent\'s edit, so nothing was written.</string>
+    <string name="changes_revert_refused">Not reverted. Nothing was written.</string>
+    <string name="changes_revert_failed">Could not write the file. It was not changed.</string>
 
     <string name="terminal_title">Terminal</string>
     <string name="terminal_empty_title">Nothing has run yet</string>

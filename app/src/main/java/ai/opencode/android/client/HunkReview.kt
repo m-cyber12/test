@@ -47,6 +47,35 @@ object HunkReview {
         return FilePatch(header, hunks, trailing)
     }
 
+    private val HUNK_RANGES = Regex("^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@(.*)$")
+
+    /**
+     * The same patch read backwards: each hunk's old and new ranges swap, and every `+` line becomes `-` and the
+     * reverse. Applying the reversed hunks to the NEW text gives back the OLD text. Context lines are unchanged.
+     */
+    fun reverse(file: FilePatch): FilePatch = file.copy(
+        hunks = file.hunks.map { hunk ->
+            val m = HUNK_RANGES.find(hunk.header)
+            val header = if (m == null) {
+                hunk.header
+            } else {
+                val oldStart = m.groupValues[1]
+                val oldCount = m.groupValues[2].ifEmpty { "1" }
+                val newStart = m.groupValues[3]
+                val newCount = m.groupValues[4].ifEmpty { "1" }
+                "@@ -$newStart,$newCount +$oldStart,$oldCount @@${m.groupValues[5]}"
+            }
+            val lines = hunk.lines.map { line ->
+                when {
+                    line.startsWith("+") -> "-" + line.substring(1)
+                    line.startsWith("-") -> "+" + line.substring(1)
+                    else -> line
+                }
+            }
+            Hunk(hunk.index, header, lines)
+        },
+    )
+
     /**
      * Rebuilds the patch with only the hunks whose index is in [accepted]. Order is preserved. With every hunk
      * accepted the result equals the original patch text.

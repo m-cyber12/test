@@ -42,7 +42,9 @@ The document's own practical target is 90–96%; the last rows need full LSP, a 
   - CI `47082283666` (`34b20a8e`): failed at the static gate: an apostrophe in a backtick test name (`HunkApplyTest`). Fixed and re-checked locally with `phase6/scripts/check-kotlin-balance.py` and `phase9/scripts/30-static-checks.sh` (both rc=0).
   - CI `47083300476` (`d17925b5`): success. JVM 812, 0 failures. `HunkApplyTest` 8/8 and `HunkReviewTest` 6/6 (evidence `P10_SUMMARY 2026-12-03T10:54:33Z`). The pure apply logic is verified. No matrix score has changed: §12.2 requires the feature to be reachable in the UI, and it is not yet.
   - Added: `client/HunkWriter.kt` and `HunkWriterTest.kt` (write with backup, conflict writes nothing, path escape refused, restore, new file). Not yet verified in CI.
-  - Not done: the review UI that calls the writer, the screen that lists conflicts, and undo in the UI.
+  - CI `47094932288` (`b20d3549`): first attempt failed with no compiler lines in the evidence (infrastructure-style failure, logs unavailable). `gh run rerun --failed`: success, pipeline step green. The committed evidence was not refreshed by the rerun (the 7 `HunkWriterTest` cases are confirmed by the green step only).
+  - Review UI (this package): `ChangesScreen` expanded rows show each hunk with Keep (default) or Reject. Revert writes only the rejected hunks, and only if the file still matches what the agent wrote; otherwise nothing is written and the row says so. The agent has already written the edit, so Reject reverses the hunk (`HunkReview.reverse`) and applies it to the current text. A new file cannot be reverted hunk by hunk and shows the plain diff. Backups go to the app's private `hunk-backups` folder.
+  - Not done: undo of a completed revert in the UI (the `HunkWriter.restore` function exists), comments on lines (REV-02), checkpoints (REV-03), and device checks of the screen.
   - Open: the write-back design (decision 4 below). Applying a hunk writes to project files, so it needs a reviewed design.
 
 ## Decision: hunk write-back (2026-12-03)

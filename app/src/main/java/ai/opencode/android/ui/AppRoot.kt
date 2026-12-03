@@ -2552,6 +2552,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         // v9.41 (owner item 17): tab page - no navigation button.
                         onBack = null,
                         onSelectTab = { tab -> route = routeForTab(tab) },
+                        // 2026-12-03 (desktop parity, REV-01): reject a hunk = put back the old text, if the file still matches.
+                        onRevertRejected = { change, rejected, done -> repository.revertRejectedHunks(change, rejected, done) },
                     )
                 }
 

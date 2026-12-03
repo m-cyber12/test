@@ -90,6 +90,8 @@ class AppContainer private constructor(private val context: Context) {
             // empty while the server answers.
             transcriptDisk = ai.opencode.android.client.TranscriptDisk.get(context, workspaceDir),
             keyring = keyringInstance,
+            // 2026-12-03 (desktop parity, REV-01): backups of reverted hunks, in the app's private storage.
+            hunkBackupDir = java.io.File(context.filesDir, "hunk-backups"),
         )
         cached = key to repo
         repo

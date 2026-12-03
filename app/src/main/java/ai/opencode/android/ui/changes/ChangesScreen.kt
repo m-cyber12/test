@@ -1,6 +1,8 @@
 package ai.opencode.android.ui.changes
 
 import ai.opencode.android.R
+import ai.opencode.android.client.HunkReview
+import ai.opencode.android.client.HunkWriter
 import ai.opencode.android.client.WorkLog
 import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.common.EmptyState
@@ -20,6 +22,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -29,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,6 +69,11 @@ fun ChangesScreen(
     /** v9.41 (owner item 17): tab page - no navigation button. */
     onBack: (() -> Unit)?,
     onSelectTab: (ProjectTab) -> Unit,
+    /**
+     * 2026-12-03 (desktop parity, REV-01): reverts the rejected hunks of one file change. The callback gets the change,
+     * the rejected hunk indices, and a function to call with the outcome (on the main thread).
+     */
+    onRevertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
@@ -88,7 +98,7 @@ fun ChangesScreen(
                     count = turns.size,
                     key = { turns[it].messageID },
                 ) { index ->
-                    TurnCard(turns[index], now)
+                    TurnCard(turns[index], now, onRevertRejected)
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -99,7 +109,11 @@ fun ChangesScreen(
 }
 
 @Composable
-private fun TurnCard(turn: WorkLog.TurnChanges, now: Long) {
+private fun TurnCard(
+    turn: WorkLog.TurnChanges,
+    now: Long,
+    onRevertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit,
+) {
     val chat = ChatTheme.chat
     Surface(
         modifier = Modifier
@@ -138,7 +152,7 @@ private fun TurnCard(turn: WorkLog.TurnChanges, now: Long) {
             Spacer(Modifier.height(8.dp))
             Column {
                 for (i in turn.changes.indices) {
-                    ChangeRow(turn.changes[i])
+                    ChangeRow(turn.changes[i], onRevertRejected)
                     if (i != turn.changes.lastIndex) Spacer(Modifier.height(6.dp))
                 }
             }
@@ -147,7 +161,10 @@ private fun TurnCard(turn: WorkLog.TurnChanges, now: Long) {
 }
 
 @Composable
-private fun ChangeRow(change: WorkLog.Change) {
+private fun ChangeRow(
+    change: WorkLog.Change,
+    onRevertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit,
+) {
     val chat = ChatTheme.chat
     var expanded by rememberSaveable(change.partId) { mutableStateOf(false) }
     val hasPatch = change.patch.isNotBlank()
@@ -201,9 +218,101 @@ private fun ChangeRow(change: WorkLog.Change) {
             }
             if (expanded && hasPatch) {
                 Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
-                    CodeBlock(language = "diff", source = change.patch)
+                    val file = remember(change.patch) { HunkReview.parse(change.patch) }
+                    val reviewable = file.hunks.isNotEmpty() && file.header.none { it.startsWith("--- /dev/null") }
+                    if (reviewable) {
+                        HunkReviewPanel(change, file, onRevertRejected)
+                    } else {
+                        CodeBlock(language = "diff", source = change.patch)
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 2026-12-03 (desktop parity, REV-01): each hunk of the agent's edit, with Keep (the default) or Reject. The agent has
+ * already written the edit, so Revert puts back only the rejected hunks, and only if the file still matches what the
+ * agent wrote; otherwise nothing is written and the screen says so.
+ */
+@Composable
+private fun HunkReviewPanel(
+    change: WorkLog.Change,
+    file: HunkReview.FilePatch,
+    onRevertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit,
+) {
+    var rejected by remember(change.partId, change.patch) { mutableStateOf(emptySet<Int>()) }
+    var busy by remember(change.partId, change.patch) { mutableStateOf(false) }
+    var message by remember(change.partId, change.patch) { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth()) {
+        for (hunk in file.hunks) {
+            val isRejected = hunk.index in rejected
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = hunk.header,
+                    style = MonoSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(6.dp))
+                FilterChip(
+                    selected = isRejected,
+                    enabled = !busy,
+                    onClick = {
+                        rejected = if (isRejected) rejected - hunk.index else rejected + hunk.index
+                        message = null
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(
+                                if (isRejected) R.string.changes_hunk_reject else R.string.changes_hunk_keep,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.semantics { testTag = "changes_hunk_${change.partId}_${hunk.index}" },
+                )
+            }
+            CodeBlock(language = "diff", source = (listOf(hunk.header) + hunk.lines).joinToString("\n"))
+            Spacer(Modifier.height(8.dp))
+        }
+        if (rejected.isNotEmpty()) {
+            Button(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    message = null
+                    onRevertRejected(change, rejected) { outcome ->
+                        busy = false
+                        if (outcome is HunkWriter.Outcome.Written) rejected = emptySet()
+                        message = when (outcome) {
+                            is HunkWriter.Outcome.Written -> "ok"
+                            is HunkWriter.Outcome.Conflict -> "conflict"
+                            is HunkWriter.Outcome.Refused -> "refused"
+                            is HunkWriter.Outcome.Failed -> "failed"
+                        }
+                    }
+                },
+                modifier = Modifier.semantics { testTag = "changes_revert_${change.partId}" },
+            ) {
+                Text(stringResource(R.string.changes_revert_action, rejected.size))
+            }
+        }
+        message?.let { key ->
+            Text(
+                text = stringResource(
+                    when (key) {
+                        "ok" -> R.string.changes_revert_done
+                        "conflict" -> R.string.changes_revert_conflict
+                        "failed" -> R.string.changes_revert_failed
+                        else -> R.string.changes_revert_refused
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (key == "ok") ChatTheme.chat.muted else MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
 }

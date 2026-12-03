@@ -90,6 +90,43 @@ class HunkWriterTest {
     }
 
     @Test
+    fun `reverting a rejected hunk restores its old text and keeps a backup of the new text`() {
+        val root = project("one\nTWO\nthree\n")
+        val backups = File(tmp.root, "backups")
+        val outcome = HunkWriter.revertRejected(root, "notes.txt", patch, setOf(0), backups)
+        assertTrue(outcome is HunkWriter.Outcome.Written)
+        assertEquals("one\ntwo\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+        assertEquals("one\nTWO\nthree\n", (outcome as HunkWriter.Outcome.Written).backup!!.readText(Charsets.UTF_8))
+    }
+
+    @Test
+    fun `reverting when the file has changed since the agent edit is a conflict`() {
+        val root = project("one\nTWO-EDITED\nthree\n")
+        val outcome = HunkWriter.revertRejected(root, "notes.txt", patch, setOf(0), File(tmp.root, "b"))
+        assertTrue(outcome is HunkWriter.Outcome.Conflict)
+        assertEquals("one\nTWO-EDITED\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+    }
+
+    @Test
+    fun `reverting a file the agent created is refused`() {
+        val root = tmp.newFolder("created-project")
+        File(root, "new.txt").writeText("hello\nworld\n", Charsets.UTF_8)
+        val created = "--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n"
+        val outcome = HunkWriter.revertRejected(root, "new.txt", created, setOf(0), File(tmp.root, "b"))
+        assertTrue(outcome is HunkWriter.Outcome.Refused)
+        assertEquals("hello\nworld\n", File(root, "new.txt").readText(Charsets.UTF_8))
+    }
+
+    @Test
+    fun `an absolute path inside the project is accepted`() {
+        val root = project("one\ntwo\nthree\n")
+        val absolute = File(root, "notes.txt").absolutePath
+        val outcome = HunkWriter.applyAccepted(root, absolute, patch, setOf(0), File(tmp.root, "b"))
+        assertTrue(outcome is HunkWriter.Outcome.Written)
+        assertEquals("one\nTWO\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+    }
+
+    @Test
     fun `a new file is created when the patch adds it`() {
         val root = tmp.newFolder("empty-project")
         val created = "--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n"

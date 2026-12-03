@@ -38,6 +38,21 @@ class HunkApplyTest {
     }
 
     @Test
+    fun `a reversed patch applied to the new text gives back the old text`() {
+        val forward = HunkApply.apply(original, HunkReview.parse(patch), setOf(0, 1))
+        assertEquals(Result.Applied(expectedAll), forward)
+        val reversed = HunkReview.reverse(HunkReview.parse(patch))
+        assertEquals(Result.Applied(original), HunkApply.apply(expectedAll, reversed, setOf(0, 1)))
+    }
+
+    @Test
+    fun `reversing only one hunk keeps the other change`() {
+        val reversed = HunkReview.reverse(HunkReview.parse(patch))
+        val result = HunkApply.apply(expectedAll, reversed, setOf(1))
+        assertEquals(Result.Applied(expectedAll.replace("ten\ninserted\neleven", "ten\neleven")), result)
+    }
+
+    @Test
     fun `accepting one hunk changes only that hunk`() {
         val result = HunkApply.apply(original, HunkReview.parse(patch), setOf(1))
         val expected = original.replace("ten\neleven", "ten\ninserted\neleven")

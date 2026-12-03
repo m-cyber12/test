@@ -66,6 +66,8 @@ class OpenCodeRepository(
     // v6.1: the app-side multi-key ring (upstream auth.json holds ONE credential
     // per provider, so several keys live here; the active one is pushed upstream).
     private val keyring: ai.opencode.android.security.ProviderKeyring? = null,
+    /** 2026-12-03 (desktop parity, REV-01): where the backups of hunk reverts are kept (outside the project). */
+    private val hunkBackupDir: java.io.File? = null,
     /**
      * v9.41 (owner item 7): the last successful provider snapshot, on disk.
      * A fresh process starts from yesterday's catalog instead of an empty
@@ -2165,6 +2167,24 @@ class OpenCodeRepository(
         if (target == source || source == AppMode.WORKFLOW || target == AppMode.WORKFLOW) return
         if (!moveAllowed(sessionID)) return
         copyAndRemove(sessionID, target, directory = null, options = options)
+    }
+
+    /**
+     * 2026-12-03 (desktop parity, REV-01): reverts the hunks the user rejected in one file change. The file is written
+     * off the UI thread; [onDone] receives the outcome (written, conflict, refused or failed) on the main thread.
+     */
+    fun revertRejectedHunks(change: WorkLog.Change, rejected: Set<Int>, onDone: (HunkWriter.Outcome) -> Unit) {
+        scope.launch {
+            val root = workspaceDir
+            val backups = hunkBackupDir
+            val outcome = when {
+                root.isNullOrBlank() -> HunkWriter.Outcome.Refused("no project folder is open")
+                backups == null -> HunkWriter.Outcome.Refused("backups are not available on this device")
+                else -> HunkWriter.revertRejected(java.io.File(root.orEmpty()), change.file, change.patch, rejected, backups)
+            }
+            // The caller updates the screen, so the outcome is handed over on the main thread.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(outcome) }
+        }
     }
 
     /** 2026-12-01 (item 11): Move an Agent chat into another project (its own workspace directory). */
