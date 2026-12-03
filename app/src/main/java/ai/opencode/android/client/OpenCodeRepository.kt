@@ -68,6 +68,7 @@ class OpenCodeRepository(
     private val keyring: ai.opencode.android.security.ProviderKeyring? = null,
     /** 2026-12-03 (desktop parity, REV-01): where the backups of hunk reverts are kept (outside the project). */
     private val hunkBackupDir: java.io.File? = null,
+    private val hunkReviewDir: java.io.File? = null,
     /**
      * v9.41 (owner item 7): the last successful provider snapshot, on disk.
      * A fresh process starts from yesterday's catalog instead of an empty
@@ -2173,32 +2174,47 @@ class OpenCodeRepository(
      * 2026-12-03 (desktop parity, REV-01): reverts the hunks the user rejected in one file change. The file is written
      * off the UI thread; [onDone] receives the outcome (written, conflict, refused or failed) on the main thread.
      */
-    fun revertRejectedHunks(change: WorkLog.Change, rejected: Set<Int>, onDone: (HunkWriter.Outcome) -> Unit) {
+    /**
+     * 2026-12-04 (desktop parity, REV-01): Keep or Reject for one hunk, written to the file at once. [onDone] gets the
+     * outcome and the rejected hunks the file now reflects, so the screen shows what is really in the file.
+     */
+    fun setHunkRejected(
+        change: WorkLog.Change,
+        hunk: Int,
+        reject: Boolean,
+        onDone: (HunkWriter.Outcome, Set<Int>) -> Unit,
+    ) {
         scope.launch {
             val root = workspaceDir
             val backups = hunkBackupDir
-            val outcome = when {
-                root.isNullOrBlank() -> HunkWriter.Outcome.Refused("no project folder is open")
-                backups == null -> HunkWriter.Outcome.Refused("backups are not available on this device")
-                else -> HunkWriter.revertRejected(java.io.File(root.orEmpty()), change.file, change.patch, rejected, backups)
+            val reviews = hunkReviewDir
+            val saved = reviews?.let { dir -> runCatching { HunkReviewStore.load(dir, change.partId) }.getOrNull() }
+            val result: Pair<HunkWriter.Outcome, HunkWriter.ReviewState?> = when {
+                root.isNullOrBlank() -> HunkWriter.Outcome.Refused("no project folder is open") to saved
+                backups == null || reviews == null -> HunkWriter.Outcome.Refused("reviews are not available on this device") to saved
+                else -> HunkWriter.toggle(
+                    java.io.File(root.orEmpty()),
+                    change.file,
+                    change.patch,
+                    saved,
+                    hunk,
+                    reject,
+                    backups,
+                )
             }
-            // The caller updates the screen, so the outcome is handed over on the main thread.
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(outcome) }
+            val (outcome, next) = result
+            if (reviews != null && next != null && next != saved) {
+                runCatching { HunkReviewStore.save(reviews, change.partId, next) }
+            }
+            val shown = next?.rejected ?: emptySet()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(outcome, shown) }
         }
     }
 
-    /** 2026-12-03 (desktop parity, REV-01): undoes the last hunk revert in one file, if the file still matches it. */
-    fun undoHunkRevert(change: WorkLog.Change, written: HunkWriter.Outcome.Written, onDone: (HunkWriter.Outcome) -> Unit) {
-        scope.launch {
-            val root = workspaceDir
-            val backup = written.backup
-            val outcome = when {
-                root.isNullOrBlank() -> HunkWriter.Outcome.Refused("no project folder is open")
-                backup == null -> HunkWriter.Outcome.Refused("there is no backup to undo from")
-                else -> HunkWriter.undo(java.io.File(root.orEmpty()), change.file, backup, written.text)
-            }
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(outcome) }
-        }
+    /** The hunks the review has rejected for this change, as saved on disk. */
+    fun rejectedHunks(change: WorkLog.Change): Set<Int> {
+        val dir = hunkReviewDir ?: return emptySet()
+        return runCatching { HunkReviewStore.load(dir, change.partId)?.rejected }.getOrNull().orEmpty()
     }
 
     /** 2026-12-01 (item 11): Move an Agent chat into another project (its own workspace directory). */

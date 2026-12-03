@@ -92,6 +92,7 @@ class AppContainer private constructor(private val context: Context) {
             keyring = keyringInstance,
             // 2026-12-03 (desktop parity, REV-01): backups of reverted hunks, in the app's private storage.
             hunkBackupDir = java.io.File(context.filesDir, "hunk-backups"),
+            hunkReviewDir = java.io.File(context.filesDir, "hunk-review"),
         )
         cached = key to repo
         repo

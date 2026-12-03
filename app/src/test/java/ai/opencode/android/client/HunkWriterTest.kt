@@ -171,4 +171,55 @@ class HunkWriterTest {
         assertEquals("hello\nworld\n", File(root, "new.txt").readText(Charsets.UTF_8))
     }
 
+    @Test
+    fun `reject then keep puts the agent edit back exactly`() {
+        val agent = "one\nTWO\nthree\n"
+        val root = project(agent)
+        val backups = File(tmp.root, "backups")
+        val (rejectOutcome, afterReject) = HunkWriter.toggle(root, "notes.txt", patch, null, 0, true, backups)
+        assertTrue(rejectOutcome is HunkWriter.Outcome.Written)
+        assertEquals("one\ntwo\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+        assertEquals(setOf(0), afterReject!!.rejected)
+        val (keepOutcome, afterKeep) = HunkWriter.toggle(root, "notes.txt", patch, afterReject, 0, false, backups)
+        assertTrue(keepOutcome is HunkWriter.Outcome.Written)
+        assertEquals(agent, File(root, "notes.txt").readText(Charsets.UTF_8))
+        assertTrue(afterKeep!!.rejected.isEmpty())
+    }
+
+    @Test
+    fun `each toggle keeps a backup of the text it replaced`() {
+        val root = project("one\nTWO\nthree\n")
+        val backups = File(tmp.root, "backups")
+        HunkWriter.toggle(root, "notes.txt", patch, null, 0, true, backups)
+        assertTrue(backups.listFiles().orEmpty().any { it.readText(Charsets.UTF_8) == "one\nTWO\nthree\n" })
+    }
+
+    @Test
+    fun `a toggle does not overwrite an edit made since the last change`() {
+        val root = project("one\nTWO\nthree\n")
+        val backups = File(tmp.root, "backups")
+        val (_, state) = HunkWriter.toggle(root, "notes.txt", patch, null, 0, true, backups)
+        File(root, "notes.txt").writeText("one\nedited by hand\nthree\n", Charsets.UTF_8)
+        val (outcome, unchanged) = HunkWriter.toggle(root, "notes.txt", patch, state, 0, false, backups)
+        assertTrue(outcome is HunkWriter.Outcome.Conflict)
+        assertEquals("one\nedited by hand\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+        assertEquals(state, unchanged)
+    }
+
+    @Test
+    fun `the first reject refuses when the file is not the agent edit`() {
+        val root = project("one\nsomething else\nthree\n")
+        val (outcome, state) = HunkWriter.toggle(root, "notes.txt", patch, null, 0, true, File(tmp.root, "b"))
+        assertTrue(outcome is HunkWriter.Outcome.Conflict)
+        assertNull(state)
+        assertEquals("one\nsomething else\nthree\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+    }
+
+    @Test
+    fun `a new file is refused by the toggle too`() {
+        val root = project("hello\nworld\n")
+        val created = listOf("--- /dev/null", "+++ b/new.txt", "@@ -0,0 +1,2 @@", "+hello", "+world", "").joinToString("\n")
+        val (outcome, _) = HunkWriter.toggle(root, "new.txt", created, null, 0, true, File(tmp.root, "b"))
+        assertTrue(outcome is HunkWriter.Outcome.Refused)
+    }
 }

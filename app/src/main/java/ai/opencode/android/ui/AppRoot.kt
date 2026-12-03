@@ -2554,8 +2554,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         onSelectTab = { tab -> route = routeForTab(tab) },
                         // 2026-12-03 (desktop parity, REV-01): reject a hunk = put back the old text, if the file still matches.
                         hunkActions = ai.opencode.android.ui.changes.HunkActions(
-                            revertRejected = { change, rejected, done -> repository.revertRejectedHunks(change, rejected, done) },
-                            undoRevert = { change, written, done -> repository.undoHunkRevert(change, written, done) },
+                            setRejected = { change, hunk, reject, done -> repository.setHunkRejected(change, hunk, reject, done) },
+                            rejectedOf = { change -> repository.rejectedHunks(change) },
                             // REV-02: the review goes into the chat's draft; the user reads it and presses Send.
                             sendReview = { text ->
                                 val current = repository.state.value.draft

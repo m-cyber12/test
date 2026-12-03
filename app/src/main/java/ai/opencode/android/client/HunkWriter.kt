@@ -101,6 +101,68 @@ object HunkWriter {
         return if (target.path.startsWith(prefix)) target else null
     }
 
+    /**
+     * What the review remembers about one change: the file's text before the agent's edit, and the hunks the user has
+     * rejected. The file is always the baseline with the kept hunks applied, so any state can be rebuilt from it.
+     */
+    data class ReviewState(val baseline: String, val rejected: Set<Int>)
+
+    /**
+     * Keep or Reject for one hunk, written to the file at once (owner, 2026-12-04: no separate confirm or undo step;
+     * tapping the other choice puts the hunk back). The file must still hold what the review last wrote, so an edit
+     * made by hand or by the agent is never overwritten. A backup is made before each write. Returns the outcome and
+     * the state to keep; the state is unchanged when nothing was written.
+     */
+    fun toggle(
+        projectRoot: File,
+        relativePath: String,
+        patch: String,
+        state: ReviewState?,
+        hunk: Int,
+        reject: Boolean,
+        backupDir: File,
+    ): Pair<Outcome, ReviewState?> {
+        if (relativePath.isBlank()) return Outcome.Refused("the file name for this change is not known") to state
+        val parsed = HunkReview.parse(patch)
+        if (parsed.header.any { it.startsWith("--- /dev/null") }) {
+            return Outcome.Refused("a new file cannot be reverted hunk by hunk") to state
+        }
+        val all = parsed.hunks.map { it.index }.toSet()
+        if (hunk !in all) return Outcome.Refused("that hunk is not in this change") to state
+        val target = resolveInside(projectRoot, relativePath)
+            ?: return Outcome.Refused("the path is outside the project") to state
+        if (!target.isFile) return Outcome.Refused("the file is no longer there") to state
+        val current = runCatching { target.readText(Charsets.UTF_8) }.getOrElse {
+            return Outcome.Failed("the file could not be read") to state
+        }
+        val before = state?.rejected ?: emptySet()
+        val next = if (reject) before + hunk else before - hunk
+        if (next == before) return Outcome.Written(null, current) to state
+        // The first Reject fixes the baseline: the file as it stands must be the agent's edit, with every hunk applied.
+        val baseline = state?.baseline ?: when (val r = HunkApply.apply(current, HunkReview.reverse(parsed), all)) {
+            is HunkApply.Result.Conflict -> return Outcome.Conflict(r.hunk, "the file changed since the agent's edit") to state
+            is HunkApply.Result.Applied -> r.content
+        }
+        val expectedNow = HunkApply.apply(baseline, parsed, all - before)
+        if (expectedNow !is HunkApply.Result.Applied || expectedNow.content != current) {
+            return Outcome.Conflict(hunk, "the file changed since the last change here") to state
+        }
+        val wanted = when (val r = HunkApply.apply(baseline, parsed, all - next)) {
+            is HunkApply.Result.Conflict -> return Outcome.Conflict(r.hunk, r.reason) to state
+            is HunkApply.Result.Applied -> r.content
+        }
+        val remembered = ReviewState(baseline, next)
+        if (wanted == current) return Outcome.Written(null, current) to remembered
+        val backup = runCatching { backupOf(relativePath, current, backupDir) }.getOrNull()
+            ?: return Outcome.Failed("the backup could not be made; nothing was written") to state
+        return try {
+            writeAtomically(target, wanted)
+            Outcome.Written(backup, wanted) to remembered
+        } catch (e: Exception) {
+            Outcome.Failed("the write failed: ${e.javaClass.simpleName}") to state
+        }
+    }
+
     private fun applyParsed(
         projectRoot: File,
         relativePath: String,
