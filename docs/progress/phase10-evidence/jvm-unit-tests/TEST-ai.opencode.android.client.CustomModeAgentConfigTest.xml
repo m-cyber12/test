@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.CustomModeAgentConfigTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-03T10:45:02" hostname="ip-10-0-143-203" time="0.007">
+<testsuite name="ai.opencode.android.client.CustomModeAgentConfigTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-03T15:29:01" hostname="runnervm0j63q" time="0.008">
   <properties/>
   <testcase name="the entry grants only the question permission, never a widening key" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.003"/>
-  <testcase name="the patch writes the steps value under the agent key of the mode" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.0"/>
+  <testcase name="the patch writes the steps value under the agent key of the mode" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.001"/>
   <testcase name="a patch above 200 steps is refused before anything is sent" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.003"/>
   <testcase name="the bounds 1 and 200 are accepted and reach the config unchanged" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.0"/>
   <testcase name="a patch below 1 step is refused before anything is sent" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.0"/>

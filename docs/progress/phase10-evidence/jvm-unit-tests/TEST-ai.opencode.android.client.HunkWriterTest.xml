@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ai.opencode.android.client.HunkWriterTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-03T15:29:01" hostname="runnervm0j63q" time="0.03">
+  <properties/>
+  <testcase name="a conflict writes nothing and makes no backup" classname="ai.opencode.android.client.HunkWriterTest" time="0.01"/>
+  <testcase name="accepting nothing is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
+  <testcase name="an accepted hunk is written and the previous text is backed up" classname="ai.opencode.android.client.HunkWriterTest" time="0.005"/>
+  <testcase name="reverting a rejected hunk restores its old text and keeps a backup of the new text" classname="ai.opencode.android.client.HunkWriterTest" time="0.003"/>
+  <testcase name="restore puts the backup back" classname="ai.opencode.android.client.HunkWriterTest" time="0.003"/>
+  <testcase name="a path that leaves the project is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
+  <testcase name="reverting when the file has changed since the agent edit is a conflict" classname="ai.opencode.android.client.HunkWriterTest" time="0.0"/>
+  <testcase name="reverting a file the agent created is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
+  <testcase name="an absolute path is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
+  <testcase name="a new file is created when the patch adds it" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
+  <testcase name="an absolute path inside the project is accepted" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
