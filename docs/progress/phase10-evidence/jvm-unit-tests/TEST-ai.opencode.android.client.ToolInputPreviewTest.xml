@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ToolInputPreviewTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-03T09:47:48" hostname="ip-10-0-143-150" time="0.001">
+<testsuite name="ai.opencode.android.client.ToolInputPreviewTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-03T10:45:02" hostname="ip-10-0-143-203" time="0.002">
   <properties/>
   <testcase name="edit_diff_lists_removed_then_added_lines" classname="ai.opencode.android.client.ToolInputPreviewTest" time="0.0"/>
   <testcase name="an_unfinished_string_field_is_read_up_to_what_has_arrived" classname="ai.opencode.android.client.ToolInputPreviewTest" time="0.001"/>
