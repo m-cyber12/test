@@ -2556,6 +2556,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         hunkActions = ai.opencode.android.ui.changes.HunkActions(
                             revertRejected = { change, rejected, done -> repository.revertRejectedHunks(change, rejected, done) },
                             undoRevert = { change, written, done -> repository.undoHunkRevert(change, written, done) },
+                            // REV-02: the review goes into the chat's draft; the user reads it and presses Send.
+                            sendReview = { text ->
+                                val current = repository.state.value.draft
+                                repository.setDraft(if (current.isBlank()) text else current + "\n" + text)
+                                route = ROUTE_CHAT
+                            },
                         ),
                     )
                 }

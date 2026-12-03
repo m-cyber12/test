@@ -46,7 +46,8 @@ The document's own practical target is 90–96%; the last rows need full LSP, a 
   - Review UI (this package): `ChangesScreen` expanded rows show each hunk with Keep (default) or Reject. Revert writes only the rejected hunks, and only if the file still matches what the agent wrote; otherwise nothing is written and the row says so. The agent has already written the edit, so Reject reverses the hunk (`HunkReview.reverse`) and applies it to the current text. A new file cannot be reverted hunk by hunk and shows the plain diff. Backups go to the app's private `hunk-backups` folder.
   - CI `47131640719` (`dde7d693`): success. JVM 825, 0 failures; `HunkApplyTest` 10/10, `HunkReviewTest` 6/6, `HunkWriterTest` 11/11 (evidence `P10_SUMMARY 2026-12-03T15:39:19Z`). Not yet checked on a device.
   - Undo (this package): after a revert, "Undo revert" restores the backup only if the file still holds the text the revert wrote (`HunkWriter.undo`). If it changed, nothing is written.
-  - Not done: comments on lines (REV-02), checkpoints (REV-03), and device checks of the screen.
+  - REV-02 (this package): each line of a hunk in the Changes screen opens a comment dialog (removed lines cannot be commented). Comments show under their line. "Send comments to the chat" puts a structured review (`ReviewComments.format`: file, line, the line's text, the comment; asks the agent to revise) into the chat draft and opens the chat; the user reads it and presses Send. Comments are kept in memory for the screen (`ReviewComments.Store`) and are lost on process death.
+  - Not done: range comments (a comment on a span of lines), comments that stay after a process death, and checkpoints (REV-03).
   - Open: the write-back design (decision 4 below). Applying a hunk writes to project files, so it needs a reviewed design.
 
 ## Decision: hunk write-back (2026-12-03)

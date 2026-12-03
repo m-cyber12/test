@@ -3,6 +3,7 @@ package ai.opencode.android.ui.changes
 import ai.opencode.android.R
 import ai.opencode.android.client.HunkReview
 import ai.opencode.android.client.HunkWriter
+import ai.opencode.android.client.ReviewComments
 import ai.opencode.android.client.WorkLog
 import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.common.EmptyState
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.height
@@ -57,9 +60,11 @@ data class HunkActions(
     val revertRejected: (WorkLog.Change, Set<Int>, (HunkWriter.Outcome) -> Unit) -> Unit,
     /** Undoes a completed revert, if the file still matches what the revert wrote. */
     val undoRevert: (WorkLog.Change, HunkWriter.Outcome.Written, (HunkWriter.Outcome) -> Unit) -> Unit,
+    /** Puts the review text into the chat's draft for the user to send (REV-02). */
+    val sendReview: (String) -> Unit,
 ) {
     companion object {
-        val NONE = HunkActions(revertRejected = { _, _, _ -> }, undoRevert = { _, _, _ -> })
+        val NONE = HunkActions(revertRejected = { _, _, _ -> }, undoRevert = { _, _, _ -> }, sendReview = { _ -> })
     }
 }
 
@@ -256,6 +261,10 @@ private fun HunkReviewPanel(
     var busy by remember(change.partId, change.patch) { mutableStateOf(false) }
     var message by remember(change.partId, change.patch) { mutableStateOf<String?>(null) }
     var lastRevert by remember(change.partId, change.patch) { mutableStateOf<HunkWriter.Outcome.Written?>(null) }
+    var comments by remember(change.partId) { mutableStateOf(ReviewComments.Store.all(change.partId)) }
+    var commenting by remember(change.partId) { mutableStateOf<Pair<Int, String>?>(null) }
+    var draftComment by remember(change.partId) { mutableStateOf("") }
+    val chat = ChatTheme.chat
     Column(Modifier.fillMaxWidth()) {
         for (hunk in file.hunks) {
             val isRejected = hunk.index in rejected
@@ -285,7 +294,54 @@ private fun HunkReviewPanel(
                     modifier = Modifier.semantics { testTag = "changes_hunk_${change.partId}_${hunk.index}" },
                 )
             }
-            CodeBlock(language = "diff", source = (listOf(hunk.header) + hunk.lines).joinToString("\n"))
+            // REV-02: each line of the new file can be commented; removed lines have no line in the new file.
+            val numbers = remember(change.partId, hunk.header, hunk.lines) { ReviewComments.newLineNumbers(hunk) }
+            Column(Modifier.fillMaxWidth()) {
+                for (i in hunk.lines.indices) {
+                    val line = hunk.lines[i]
+                    val number = numbers[i]
+                    val tint = when {
+                        line.startsWith("+") -> chat.success
+                        line.startsWith("-") -> MaterialTheme.colorScheme.error
+                        else -> chat.muted
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (number != null && !busy) {
+                                    Modifier.clickable {
+                                        draftComment = ""
+                                        commenting = number to line
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        Text(
+                            text = number?.toString()?.padStart(4) ?: "    ",
+                            style = MonoSmall,
+                            color = chat.muted,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = line.ifEmpty { " " },
+                            style = MonoSmall,
+                            color = tint,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    comments.filter { number != null && it.line == number }.forEach { c ->
+                        Text(
+                            text = "> " + c.text,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
         }
         if (rejected.isNotEmpty()) {
@@ -311,6 +367,53 @@ private fun HunkReviewPanel(
                 modifier = Modifier.semantics { testTag = "changes_revert_${change.partId}" },
             ) {
                 Text(stringResource(R.string.changes_revert_action, rejected.size))
+            }
+        }
+        commenting?.let { (number, lineText) ->
+            AlertDialog(
+                onDismissRequest = { commenting = null },
+                title = { Text(stringResource(R.string.changes_comment_title, number)) },
+                text = {
+                    OutlinedTextField(
+                        value = draftComment,
+                        onValueChange = { draftComment = it },
+                        placeholder = { Text(stringResource(R.string.changes_comment_hint)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = draftComment.isNotBlank(),
+                        onClick = {
+                            comments = ReviewComments.Store.add(
+                                change.partId,
+                                ReviewComments.Comment(System.nanoTime(), change.file, number, lineText, draftComment.trim()),
+                            )
+                            commenting = null
+                        },
+                    ) {
+                        Text(stringResource(R.string.changes_comment_add))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { commenting = null }) {
+                        Text(stringResource(R.string.changes_comment_cancel))
+                    }
+                },
+            )
+        }
+        if (comments.isNotEmpty()) {
+            Button(
+                enabled = !busy,
+                onClick = {
+                    hunkActions.sendReview(ReviewComments.format(comments))
+                    ReviewComments.Store.clear(change.partId)
+                    comments = emptyList()
+                    message = null
+                },
+                modifier = Modifier.padding(top = 6.dp).semantics { testTag = "changes_send_review_${change.partId}" },
+            ) {
+                Text(stringResource(R.string.changes_comments_send, comments.size))
             }
         }
         lastRevert?.let { written ->

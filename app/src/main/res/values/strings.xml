@@ -740,6 +740,11 @@
     <string name="changes_revert_undo">Undo revert</string>
     <string name="changes_undo_done">The revert was undone.</string>
     <string name="changes_undo_conflict">Not undone. The file changed after the revert, so nothing was written.</string>
+    <string name="changes_comment_title">Comment on line %1$d</string>
+    <string name="changes_comment_hint">What should change?</string>
+    <string name="changes_comment_add">Add comment</string>
+    <string name="changes_comment_cancel">Cancel</string>
+    <string name="changes_comments_send">Send %1$d comment(s) to the chat</string>
 
     <string name="terminal_title">Terminal</string>
     <string name="terminal_empty_title">Nothing has run yet</string>
