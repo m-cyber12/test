@@ -82,7 +82,7 @@ class HunkApplyTest {
     }
 
     @Test
-    fun `an empty original file takes a new file's content`() {
+    fun `an empty original file takes the content of a new file`() {
         val created = "--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n"
         val result = HunkApply.apply("", HunkReview.parse(created), setOf(0))
         assertEquals(Result.Applied("hello\nworld\n"), result)
