@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ModeProposalsTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-03T16:30:36" hostname="runnervmdxvd2" time="0.031">
+<testsuite name="ai.opencode.android.client.ModeProposalsTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-03T17:21:38" hostname="runnervmdxvd2" time="0.012">
   <properties/>
-  <testcase name="an unknown mode id is refused" classname="ai.opencode.android.client.ModeProposalsTest" time="0.007"/>
-  <testcase name="scan skips handled proposals and never lists one call twice" classname="ai.opencode.android.client.ModeProposalsTest" time="0.002"/>
-  <testcase name="an unsaveable proposal is still listed, with its reason" classname="ai.opencode.android.client.ModeProposalsTest" time="0.001"/>
+  <testcase name="an unknown mode id is refused" classname="ai.opencode.android.client.ModeProposalsTest" time="0.003"/>
+  <testcase name="scan skips handled proposals and never lists one call twice" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
+  <testcase name="an unsaveable proposal is still listed, with its reason" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
   <testcase name="steps out of range or not a whole number are refused" classname="ai.opencode.android.client.ModeProposalsTest" time="0.001"/>
-  <testcase name="a name taken by another mode is refused, but that mode keeps its own name" classname="ai.opencode.android.client.ModeProposalsTest" time="0.01"/>
-  <testcase name="a new mode is read with its trimmed fields" classname="ai.opencode.android.client.ModeProposalsTest" time="0.001"/>
+  <testcase name="a name taken by another mode is refused, but that mode keeps its own name" classname="ai.opencode.android.client.ModeProposalsTest" time="0.004"/>
+  <testcase name="a new mode is read with its trimmed fields" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
   <testcase name="unreadable input is refused as unreadable" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
   <testcase name="a reserved name is refused" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
-  <testcase name="the memory handled store keeps ids and drops the oldest past the cap" classname="ai.opencode.android.client.ModeProposalsTest" time="0.005"/>
-  <testcase name="scan reads only completed propose_mode calls" classname="ai.opencode.android.client.ModeProposalsTest" time="0.001"/>
+  <testcase name="the memory handled store keeps ids and drops the oldest past the cap" classname="ai.opencode.android.client.ModeProposalsTest" time="0.001"/>
+  <testcase name="scan reads only completed propose_mode calls" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
   <testcase name="the tool name is the MCP-namespaced name the server exposes" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
   <testcase name="an existing mode id makes the proposal a change" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
   <testcase name="a reason longer than the limit is cut, not refused" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
-  <testcase name="steps and the senior-engineer switch are read when given" classname="ai.opencode.android.client.ModeProposalsTest" time="0.001"/>
+  <testcase name="steps and the senior-engineer switch are read when given" classname="ai.opencode.android.client.ModeProposalsTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
