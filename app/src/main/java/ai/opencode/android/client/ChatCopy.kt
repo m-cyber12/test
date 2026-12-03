@@ -35,42 +35,53 @@ object UpstreamIds {
 object ChatCopy {
 
     /**
-     * Gives every message (`msg_`) and part (`prt_`) a new id, in the order they appear, so the copy keeps its order,
-     * and maps the old session id to [newSession] wherever it is referenced. Rewrites [messages] in place.
+     * Gives every message (`msg_`) and part (`prt_`) a new id, and maps the old session id to [newSession] wherever it
+     * is referenced. Two passes: first every own id is assigned (so a reference that appears before its target, in any
+     * key order, still resolves), then every string that names a mapped id is rewritten. Rewrites [messages] in place.
      */
     fun renumber(messages: JSONArray, oldSession: String, newSession: String, timeMs: Long = System.currentTimeMillis()) {
         val map = HashMap<String, String>()
         map[oldSession] = newSession
         var counter = 0L
-        fun fresh(old: String): String = map.getOrPut(old) {
-            UpstreamIds.create(old.substringBefore('_') + "_", timeMs, counter++)
+        fun collect(node: Any?) {
+            when (node) {
+                is JSONArray -> for (i in 0 until node.length()) collect(node.opt(i))
+                is JSONObject -> for (key in node.keys().asSequence().toList()) {
+                    val v = node.opt(key)
+                    if (v is String) {
+                        if (key == "id" && (v.startsWith("msg_") || v.startsWith("prt_")) && !map.containsKey(v)) {
+                            map[v] = UpstreamIds.create(v.substringBefore('_') + "_", timeMs, counter++)
+                        }
+                    } else {
+                        collect(v)
+                    }
+                }
+                else -> Unit
+            }
         }
-        fun visit(node: Any?) {
+        fun rewrite(node: Any?) {
             when (node) {
                 is JSONArray -> for (i in 0 until node.length()) {
                     val v = node.opt(i)
                     if (v is String) {
                         map[v]?.let { node.put(i, it) }
                     } else {
-                        visit(v)
+                        rewrite(v)
                     }
                 }
                 is JSONObject -> for (key in node.keys().asSequence().toList()) {
                     val v = node.opt(key)
                     if (v is String) {
-                        val next = when {
-                            key == "id" && (v.startsWith("msg_") || v.startsWith("prt_")) -> fresh(v)
-                            else -> map[v]
-                        }
-                        if (next != null) node.put(key, next)
+                        map[v]?.let { node.put(key, it) }
                     } else {
-                        visit(v)
+                        rewrite(v)
                     }
                 }
                 else -> Unit
             }
         }
-        visit(messages)
+        collect(messages)
+        rewrite(messages)
     }
 
     /** Drops the file parts (attachments) from every message. The text and the rest of the history stay. */

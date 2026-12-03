@@ -278,3 +278,12 @@ keep-original, attachments and project-context switches (destination always chos
 | 9 Voices | Each voice card gets its own pitch (`VoiceCast.pitchFor`), used in preview and reading. Swipe: not changed; needs a device check. |
 | 10 Mode icons | `icon.txt` converted to Android vector drawables (`ic_mode_{chat,agent,workflow,custom}.xml`), used everywhere a mode icon appears. `custom` is the fourth icon in the file, used for custom modes. |
 | 11 Mode menu | Glyph-only versions (`*_glyph.xml`) without a tile. Glyphs are drawn as one tinted silhouette, so inner details are not shown. |
+
+**CI run 1 result (`47058765786`, commit `3f75752d`): failed at `:app:compileDebugKotlin`.** One error:
+`MoveChatScreen.kt:154 Unresolved reference: ArrowForward` (its import had been removed as unused; it is used). Fixed
+locally by importing `androidx.compose.material.icons.automirrored.filled.ArrowForward`. The static gates passed in that
+run (`check-kotlin-balance` 268 files, 0 findings). The test-source compile and JVM tests did not run after the compile
+failure, so they are still unverified. Also fixed locally: `ChatCopy.renumber` now assigns every new id before it
+rewrites references, so a reference that appears before its target keeps the right id.
+
+Items 4 (model-created custom modes) and 8 (Global Memory auto-save) are not built yet.
