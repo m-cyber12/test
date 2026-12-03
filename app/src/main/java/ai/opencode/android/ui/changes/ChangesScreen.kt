@@ -249,7 +249,17 @@ private fun ChangeRow(
             if (expanded && hasPatch) {
                 Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
                     val file = remember(change.patch) { HunkReview.parse(change.patch) }
-                    val reviewable = file.hunks.isNotEmpty() && file.header.none { it.startsWith("--- /dev/null") }
+                    val created = HunkReview.isNewFile(file)
+                    val reviewable = file.hunks.isNotEmpty() && !created
+                    if (created) {
+                        // 2026-12-04 (owner): created files are labelled, not reviewed hunk by hunk.
+                        Text(
+                            text = stringResource(R.string.changes_created_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = chat.muted,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
                     if (reviewable) {
                         HunkReviewPanel(change, file, hunkActions)
                     } else {

@@ -1,6 +1,7 @@
 package ai.opencode.android.client
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,5 +64,15 @@ class HunkReviewTest {
         val text = twoHunks.removeSuffix("\n")
         val file = HunkReview.parse(text)
         assertEquals(text, HunkReview.render(file, setOf(0, 1)))
+    }
+
+    @Test
+    fun `a patch that starts at line zero is a new file, an edit is not`() {
+        val created = HunkReview.parse("+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n")
+        assertTrue(HunkReview.isNewFile(created))
+        val devNull = HunkReview.parse("--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n")
+        assertTrue(HunkReview.isNewFile(devNull))
+        val edit = HunkReview.parse("--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n")
+        assertFalse(HunkReview.isNewFile(edit))
     }
 }

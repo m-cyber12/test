@@ -734,6 +734,7 @@
     <string name="changes_hunk_reject">Reject</string>
     <string name="changes_revert_done">Rejected change was reverted in the file.</string>
     <string name="changes_revert_hint">Reject undoes a change in the file. Keep puts it back.</string>
+    <string name="changes_created_note">Created. New files are not reviewed hunk by hunk.</string>
     <string name="changes_keep_done">The change was put back in the file.</string>
     <string name="changes_toggle_refused">Not changed: %1$s. Nothing was written.</string>
     <string name="changes_revert_no_file">The file name for this change is unknown, so rejected hunks cannot be reverted here.</string>

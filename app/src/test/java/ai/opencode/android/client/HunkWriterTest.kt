@@ -222,4 +222,12 @@ class HunkWriterTest {
         val (outcome, _) = HunkWriter.toggle(root, "new.txt", created, null, 0, true, File(tmp.root, "b"))
         assertTrue(outcome is HunkWriter.Outcome.Refused)
     }
+
+    @Test
+    fun `a created file without a file header is refused by the toggle too`() {
+        val root = project("hello\nworld\n")
+        val created = "+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n"
+        val (outcome, _) = HunkWriter.toggle(root, "new.txt", created, null, 0, true, File(tmp.root, "b"))
+        assertTrue(outcome is HunkWriter.Outcome.Refused)
+    }
 }

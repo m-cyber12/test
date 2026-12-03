@@ -124,7 +124,7 @@ object HunkWriter {
     ): Pair<Outcome, ReviewState?> {
         if (relativePath.isBlank()) return Outcome.Refused("the file name for this change is not known") to state
         val parsed = HunkReview.parse(patch)
-        if (parsed.header.any { it.startsWith("--- /dev/null") }) {
+        if (HunkReview.isNewFile(parsed)) {
             return Outcome.Refused("a new file cannot be reverted hunk by hunk") to state
         }
         val all = parsed.hunks.map { it.index }.toSet()
