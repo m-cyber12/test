@@ -41,7 +41,8 @@ The document's own practical target is 90–96%; the last rows need full LSP, a 
   - CI `47073747771` (`a1f88230`): success. JVM 804, 0 failures; `HunkReviewTest` 6/6 pass (evidence `P10_SUMMARY 2026-12-03T09:57:22Z`).
   - CI `47082283666` (`34b20a8e`): failed at the static gate: an apostrophe in a backtick test name (`HunkApplyTest`). Fixed and re-checked locally with `phase6/scripts/check-kotlin-balance.py` and `phase9/scripts/30-static-checks.sh` (both rc=0).
   - CI `47083300476` (`d17925b5`): success. JVM 812, 0 failures. `HunkApplyTest` 8/8 and `HunkReviewTest` 6/6 (evidence `P10_SUMMARY 2026-12-03T10:54:33Z`). The pure apply logic is verified. No matrix score has changed: §12.2 requires the feature to be reachable in the UI, and it is not yet.
-  - Not done: the review UI, the file write for accepted hunks (held, see decision above), and the screen that lists conflicts.
+  - Added: `client/HunkWriter.kt` and `HunkWriterTest.kt` (write with backup, conflict writes nothing, path escape refused, restore, new file). Not yet verified in CI.
+  - Not done: the review UI that calls the writer, the screen that lists conflicts, and undo in the UI.
   - Open: the write-back design (decision 4 below). Applying a hunk writes to project files, so it needs a reviewed design.
 
 ## Decision: hunk write-back (2026-12-03)
@@ -49,7 +50,7 @@ The document's own practical target is 90–96%; the last rows need full LSP, a 
 Owner answered "faster and better function" (no option picked). Chosen: **direct write with a conflict check**.
 - Accepted hunks are applied to the file in one pass (`client/HunkApply.kt`). Each accepted hunk must match the current file text; if any accepted hunk does not match, nothing is written and the user sees a conflict.
 - Rejected and untouched hunks leave the file as it is.
-- Conflict with an existing rule: `OpenCodeApi.kt` (files section) says "the server keeps ownership of writes". Direct writes break that rule. **Hold the file write** until the owner confirms the exception. The pure apply logic (`HunkApply.kt`) needs no write and is built now.
+- Owner approved direct writes on 2026-12-03 ("approve_direct"), for this feature only: `client/HunkWriter.kt` checks the path stays inside the project (no `..`, no absolute, no symlink escape), computes the text first, backs up the original (verified) to a folder outside the project, then writes a temp file and renames it. Restore uses the same backup. The rule in `OpenCodeApi.kt` (server owns writes) still holds for every other feature.
 - Not chosen: a server revert and re-apply (slower, and it reverts unrelated hunks first).
 
 ## Open decisions for the owner
