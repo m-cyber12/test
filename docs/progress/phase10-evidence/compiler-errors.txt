@@ -1,5 +1,3 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ReviewCommentDialog.kt:33:37 Unresolved reference: fillMaxWidth
-> Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 3s
+BUILD FAILED in 2m 46s
