@@ -1,0 +1,56 @@
+package dbg
+
+import ai.opencode.android.client.HunkReview
+import ai.opencode.android.client.LineReview
+import ai.opencode.android.client.ReviewComments
+import kotlin.random.Random
+
+// Property: for every hunk body line that ReviewComments says has number n, the after-text line n-1 (0-based)
+// equals the body line without its prefix, and removed lines have no number. Also compose(all) == after and
+// compose(none) == before.
+fun main() {
+    val rnd = Random(12345)
+    val alphabet = listOf("a", "b", "c", "d", "e", "", "x = 1", "return x", "# note")
+    var cases = 0
+    var lines = 0
+    var failures = 0
+    var multiHunk = 0
+    var noHunkDiffs = 0
+    repeat(3000) {
+        val n = rnd.nextInt(0, 40)
+        val before = List(n) { alphabet[rnd.nextInt(alphabet.size)] + rnd.nextInt(0, 3) }
+        val after = before.toMutableList()
+        val edits = rnd.nextInt(0, 6)
+        repeat(edits) {
+            when (rnd.nextInt(3)) {
+                0 -> if (after.isNotEmpty()) after[rnd.nextInt(after.size)] = "NEW" + rnd.nextInt(100)
+                1 -> after.add(rnd.nextInt(after.size + 1), "INS" + rnd.nextInt(100))
+                else -> if (after.isNotEmpty()) after.removeAt(rnd.nextInt(after.size))
+            }
+        }
+        val beforeText = if (before.isEmpty()) "" else before.joinToString("\n") + (if (rnd.nextBoolean()) "\n" else "")
+        val afterText = if (after.isEmpty()) "" else after.joinToString("\n") + (if (rnd.nextBoolean()) "\n" else "")
+        val model = LineReview.build(beforeText, afterText) ?: return@repeat
+        cases++
+        if (model.patch.hunks.size > 1) multiHunk++
+        val afterLines = if (afterText.isEmpty()) emptyList() else afterText.removeSuffix("\n").split("\n")
+        for (h in model.patch.hunks) {
+            val numbers = ReviewComments.newLineNumbers(h)
+            for (i in h.lines.indices) {
+                val line = h.lines[i]
+                val num = numbers[i] ?: continue
+                lines++
+                val body = line.substring(1)
+                val ok = line.startsWith(" ") || line.startsWith("+")
+                if (!ok || num - 1 >= afterLines.size || afterLines[num - 1] != body) {
+                    failures++
+                    if (failures <= 5) println("MISMATCH line=$num text=[$body] after=$afterLines hunk=${h.header}")
+                }
+            }
+        }
+        val all = model.patch.hunks.map { it.index }.toSet()
+        if (model.compose(all) != afterText) { if (model.patch.hunks.isEmpty()) noHunkDiffs++ else failures++; if (failures <= 4) println("COMPOSE-ALL before=${beforeText.replace("\n","\\n")} after=${afterText.replace("\n","\\n")} got=${model.compose(all).replace("\n","\\n")} hunks=${model.patch.hunks.size}") }
+        if (model.compose(emptySet()) != beforeText) { if (model.patch.hunks.isEmpty()) noHunkDiffs++ else failures++; if (failures <= 4) println("COMPOSE-NONE before=${beforeText.replace("\n","\\n")} got=${model.compose(emptySet()).replace("\n","\\n")}") }
+    }
+    println("cases=$cases commentableLines=$lines multiHunkCases=$multiHunk failures=$failures noHunkTrailingOnly=$noHunkDiffs")
+}

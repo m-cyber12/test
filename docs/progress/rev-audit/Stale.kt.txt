@@ -1,0 +1,33 @@
+package dbg
+
+import ai.opencode.android.client.HunkReview
+import ai.opencode.android.client.HunkWriter
+import ai.opencode.android.client.LineReview
+import java.io.File
+
+fun main() {
+    val root = java.nio.file.Files.createTempDirectory("stale").toFile()
+    val f = File(root, "f.txt")
+    val original = (1..12).map { "line $it" }
+    // Edit E1 (the agent): change line 2 only. Its patch is what the server stored.
+    val e1After = original.toMutableList().also { it[1] = "EDITED-1" }
+    val patchE1 = HunkReview.parse(
+        "--- a/f.txt\n+++ b/f.txt\n@@ -1,5 +1,5 @@\n line 1\n-line 2\n+EDITED-1\n line 3\n line 4\n line 5\n"
+    ).let { "--- a/f.txt\n+++ b/f.txt\n@@ -1,5 +1,5 @@\n line 1\n-line 2\n+EDITED-1\n line 3\n line 4\n line 5\n" }
+    f.writeText(e1After.joinToString("\n") + "\n")
+    // Later, the agent edits E2 (line 10). The file on disk now holds both edits.
+    val e2 = f.readText().lines().toMutableList()
+    val mode = System.getProperty("mode") ?: "top"
+    if (mode == "top") { e2.add(0, "NEW-A"); e2.add(1, "NEW-B"); e2.add(2, "NEW-C") } else { e2[1] = "EDITED-2" }
+    f.writeText(e2.joinToString("\n"))
+    println("file on disk, first 6 lines: " + f.readLines().take(6))
+    // The user opens Changes for E1 for the first time: the review state is rebuilt from the file on disk.
+    val state = HunkWriter.reviewStateOf(root, "f.txt", patchE1)
+    println("state null? ${state == null}")
+    if (state != null) {
+        println("before-text lines 9-10: ${state.before.lines().subList(8, 10)}")
+        val model = LineReview.build(state.before, state.after)!!
+        println("hunks shown for E1 = ${model.patch.hunks.size}")
+        for (h in model.patch.hunks) println("  ${h.header}  +=${h.additions} -=${h.deletions}  " + h.lines.filter { it.startsWith("+") || it.startsWith("-") })
+    }
+}
