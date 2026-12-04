@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -223,8 +222,6 @@ private fun isCreated(change: WorkLog.Change): Boolean = HunkReview.isNewFile(Hu
 private fun createdContents(patch: String): List<String> =
     patch.lines().filter { it.startsWith("+") && !it.startsWith("+++ ") }.map { it.substring(1) }
 
-private const val CREATED_PREVIEW_LINES = 12
-
 /**
  * 2026-12-04 (owner): a file the agent created is shown in its own card, labelled Created, with its size and, on
  * request, its contents. It has no Keep or Reject, because a new file is not reviewed hunk by hunk.
@@ -235,9 +232,7 @@ private const val CREATED_PREVIEW_LINES = 12
 private fun CreatedFileCard(change: WorkLog.Change, hunkActions: HunkActions) {
     val chat = ChatTheme.chat
     var isOpen by rememberSaveable(change.partId) { mutableStateOf(false) }
-    var showAll by rememberSaveable(change.partId) { mutableStateOf(false) }
     val contents = remember(change.patch) { createdContents(change.patch) }
-    val shown = if (showAll) contents else contents.take(CREATED_PREVIEW_LINES)
     var comments by remember(change.partId) { mutableStateOf(ReviewComments.Store.all(change.partId)) }
     var commenting by remember(change.partId) { mutableStateOf<Pair<Int, String>?>(null) }
     var draftComment by remember(change.partId) { mutableStateOf("") }
@@ -285,19 +280,11 @@ private fun CreatedFileCard(change: WorkLog.Change, hunkActions: HunkActions) {
                 exit = fadeOut() + shrinkVertically(),
             ) {
                 Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
-                    for ((i, line) in shown.withIndex()) {
+                    // 2026-12-05 (owner): the whole content shows when the card is opened; there is no cut-off.
+                    for ((i, line) in contents.withIndex()) {
                         CreatedLine(number = i + 1, text = line, comments = comments) {
                             draftComment = ""
                             commenting = (i + 1) to line
-                        }
-                    }
-                    if (contents.size > CREATED_PREVIEW_LINES) {
-                        TextButton(onClick = { showAll = !showAll }) {
-                            Text(
-                                stringResource(
-                                    if (showAll) R.string.chat_tool_collapse else R.string.changes_created_show_all,
-                                ),
-                            )
                         }
                     }
                 }
