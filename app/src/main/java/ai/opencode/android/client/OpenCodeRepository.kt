@@ -2211,6 +2211,27 @@ class OpenCodeRepository(
         }
     }
 
+    /**
+     * 2026-12-04 (desktop parity, REV-01): the hunks to show for one change. They come from the review's own line diff
+     * of the text before and after the edit, so a line that was only extended is not shown as rewritten. When that is
+     * not possible (a new file, the file no longer matches the edit, or nothing to review), the server's patch is shown.
+     */
+    fun reviewOf(change: WorkLog.Change, onDone: (HunkReview.FilePatch) -> Unit) {
+        scope.launch {
+            val server = HunkReview.parse(change.patch)
+            val shown = runCatching {
+                val root = workspaceDir
+                val reviews = hunkReviewDir
+                if (root.isNullOrBlank() || reviews == null || HunkReview.isNewFile(server)) return@runCatching null
+                val base = HunkReviewStore.load(reviews, change.partId)
+                    ?: HunkWriter.reviewStateOf(java.io.File(root), change.file, change.patch)
+                    ?: return@runCatching null
+                LineReview.build(base.before, base.after)?.patch?.takeIf { it.hunks.isNotEmpty() }
+            }.getOrNull()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(shown ?: server) }
+        }
+    }
+
     /** The hunks the review has rejected for this change, as saved on disk. */
     fun rejectedHunks(change: WorkLog.Change): Set<Int> {
         val dir = hunkReviewDir ?: return emptySet()

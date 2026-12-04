@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,8 @@ data class HunkActions(
      * hunks the file now reflects come back on the main thread.
      */
     val setRejected: (WorkLog.Change, Int, Boolean, (HunkWriter.Outcome, Set<Int>) -> Unit) -> Unit,
+    /** The review's hunks for this change: the line diff of the edit, or the server's patch when that is not possible. */
+    val reviewOf: (WorkLog.Change, (HunkReview.FilePatch) -> Unit) -> Unit,
     /** The hunks the review has rejected for this change, as saved on disk. */
     val rejectedOf: (WorkLog.Change) -> Set<Int>,
     /** Puts the review text into the chat's draft for the user to send (REV-02). */
@@ -77,6 +80,7 @@ data class HunkActions(
     companion object {
         val NONE = HunkActions(
             setRejected = { _, _, _, _ -> },
+            reviewOf = { change, done -> done(HunkReview.parse(change.patch)) },
             rejectedOf = { _ -> emptySet() },
             sendReview = { _ -> },
         )
@@ -169,21 +173,97 @@ private fun TurnCard(
                     )
                 }
             }
+            val createdCount = turn.changes.count { isCreated(it) }
+            val edited = turn.changes.filterNot { isCreated(it) }
             Spacer(Modifier.height(2.dp))
             Row {
-                Text(
-                    text = stringResource(R.string.changes_turn_files, turn.changes.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = chat.muted,
-                )
-                Spacer(Modifier.width(10.dp))
-                PlusMinus(turn.additions, turn.deletions)
+                if (edited.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.changes_turn_files, edited.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chat.muted,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    PlusMinus(edited.sumOf { it.additions }, edited.sumOf { it.deletions })
+                }
+                if (createdCount > 0) {
+                    if (edited.isNotEmpty()) Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.changes_turn_created, createdCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chat.success,
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             Column {
                 for (i in turn.changes.indices) {
-                    ChangeRow(turn.changes[i], hunkActions)
+                    val change = turn.changes[i]
+                    if (isCreated(change)) {
+                        CreatedFileCard(change)
+                    } else {
+                        ChangeRow(change, hunkActions)
+                    }
                     if (i != turn.changes.lastIndex) Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
+    }
+}
+
+/** 2026-12-04 (owner): a created file is its own card, so it never reads as an edit to review. */
+private fun isCreated(change: WorkLog.Change): Boolean = HunkReview.isNewFile(HunkReview.parse(change.patch))
+
+/** The file's lines, read back from a created file's patch (its `+` lines). */
+private fun createdContents(patch: String): List<String> =
+    patch.lines().filter { it.startsWith("+") && !it.startsWith("+++ ") }.map { it.substring(1) }
+
+private const val CREATED_PREVIEW_LINES = 12
+
+/**
+ * 2026-12-04 (owner): a file the agent created is shown in its own card, labelled Created, with its size and, on
+ * request, its contents. It has no Keep or Reject, because a new file is not reviewed hunk by hunk.
+ */
+@Composable
+private fun CreatedFileCard(change: WorkLog.Change) {
+    val chat = ChatTheme.chat
+    var showAll by rememberSaveable(change.partId) { mutableStateOf(false) }
+    val contents = remember(change.patch) { createdContents(change.patch) }
+    val shown = if (showAll) contents else contents.take(CREATED_PREVIEW_LINES)
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, chat.success),
+        modifier = Modifier.fillMaxWidth().semantics { testTag = "changes_created_${change.partId}" },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp).animateContentSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = change.file.ifBlank { stringResource(R.string.changes_unknown_file) },
+                    style = MonoSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                StatusPill(text = stringResource(R.string.changes_created_label), color = chat.success)
+            }
+            Text(
+                text = stringResource(R.string.changes_created_lines, contents.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = chat.muted,
+            )
+            if (shown.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                CodeBlock(language = "text", source = shown.joinToString("\n"))
+            }
+            if (contents.size > CREATED_PREVIEW_LINES) {
+                TextButton(onClick = { showAll = !showAll }) {
+                    Text(
+                        stringResource(
+                            if (showAll) R.string.chat_tool_collapse else R.string.changes_created_show_all,
+                        ),
+                    )
                 }
             }
         }
@@ -198,6 +278,11 @@ private fun ChangeRow(
     val chat = ChatTheme.chat
     var expanded by rememberSaveable(change.partId) { mutableStateOf(false) }
     val hasPatch = change.patch.isNotBlank()
+    // 2026-12-04: the hunks come from the review's own diff, read once the row is opened (see reviewOf).
+    var reviewView by remember(change.partId, change.patch) { mutableStateOf<HunkReview.FilePatch?>(null) }
+    LaunchedEffect(expanded, change.partId, change.patch) {
+        if (expanded && reviewView == null) hunkActions.reviewOf(change) { reviewView = it }
+    }
     val toggleLabel = stringResource(
         if (expanded) R.string.chat_tool_collapse else R.string.chat_tool_expand,
     )
@@ -248,22 +333,13 @@ private fun ChangeRow(
             }
             if (expanded && hasPatch) {
                 Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
-                    val file = remember(change.patch) { HunkReview.parse(change.patch) }
-                    val created = HunkReview.isNewFile(file)
-                    val reviewable = file.hunks.isNotEmpty() && !created
-                    if (created) {
-                        // 2026-12-04 (owner): created files are labelled, not reviewed hunk by hunk.
-                        Text(
-                            text = stringResource(R.string.changes_created_note),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = chat.muted,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                    if (reviewable) {
-                        HunkReviewPanel(change, file, hunkActions)
-                    } else {
-                        CodeBlock(language = "diff", source = change.patch)
+                    when (val shown = reviewView) {
+                        null -> Unit // the review is still reading the file
+                        else -> if (shown.hunks.isNotEmpty()) {
+                            HunkReviewPanel(change, shown, hunkActions)
+                        } else {
+                            CodeBlock(language = "diff", source = change.patch)
+                        }
                     }
                 }
             }
@@ -323,14 +399,14 @@ private fun HunkReviewPanel(
                 HunkChoice(
                     labelRes = R.string.changes_hunk_keep,
                     selected = !isRejected,
-                    enabled = !busy && fileKnown,
+                    enabled = fileKnown,
                     tag = "changes_hunk_keep_${change.partId}_${hunk.index}",
                 ) { choose(hunk.index, reject = false) }
                 Spacer(Modifier.width(4.dp))
                 HunkChoice(
                     labelRes = R.string.changes_hunk_reject,
                     selected = isRejected,
-                    enabled = !busy && fileKnown,
+                    enabled = fileKnown,
                     tag = "changes_hunk_reject_${change.partId}_${hunk.index}",
                 ) { choose(hunk.index, reject = true) }
             }
@@ -349,7 +425,7 @@ private fun HunkReviewPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
-                                if (number != null && !busy) {
+                                if (number != null) {
                                     Modifier.clickable {
                                         draftComment = ""
                                         commenting = number to line

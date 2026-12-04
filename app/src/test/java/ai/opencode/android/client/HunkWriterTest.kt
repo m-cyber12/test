@@ -230,4 +230,31 @@ class HunkWriterTest {
         val (outcome, _) = HunkWriter.toggle(root, "new.txt", created, null, 0, true, File(tmp.root, "b"))
         assertTrue(outcome is HunkWriter.Outcome.Refused)
     }
+
+    @Test
+    fun `a file with no final newline shows the added lines and rejecting them restores the one line`() {
+        val printLine = "print(\"Hello, World!\")"
+        val after = printLine + "\n\n# comment\nprint(greet())"
+        val root = project(after)
+        val backups = File(tmp.root, "backups")
+        val edit = listOf(
+            "--- a/hello.py",
+            "+++ b/hello.py",
+            "@@ -1,1 +1,4 @@",
+            "-$printLine",
+            "\\ No newline at end of file",
+            "+$printLine",
+            "+",
+            "+# comment",
+            "+print(greet())",
+            "\\ No newline at end of file",
+            "",
+        ).joinToString("\n")
+        val (outcome, state) = HunkWriter.toggle(root, "hello.py", edit, null, 0, true, backups)
+        assertTrue(outcome is HunkWriter.Outcome.Written)
+        assertEquals(printLine, File(root, "hello.py").readText(Charsets.UTF_8))
+        val (back, _) = HunkWriter.toggle(root, "hello.py", edit, state, 0, false, backups)
+        assertTrue(back is HunkWriter.Outcome.Written)
+        assertEquals(after, File(root, "hello.py").readText(Charsets.UTF_8))
+    }
 }

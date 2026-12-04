@@ -50,17 +50,20 @@ object HunkReview {
     private val HUNK_RANGES = Regex("^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@(.*)$")
 
     /**
+     * True when the patch creates a file: its old side is `/dev/null`, or it has no `---` file line at all (the
+     * synthesized patch of a `write`) and a hunk starts at line 0 with nothing removed. A patch with a `---` line is an
+     * edit, even if its first hunk inserts at the top of the file (2026-12-04: that insertion is not a new file).
+     */
+    fun isNewFile(file: FilePatch): Boolean {
+        if (file.header.any { it.startsWith("--- /dev/null") }) return true
+        val hasOldFileLine = file.header.any { it.startsWith("--- ") }
+        return !hasOldFileLine && file.hunks.any { it.header.startsWith("@@ -0,0 ") }
+    }
+
+    /**
      * The same patch read backwards: each hunk's old and new ranges swap, and every `+` line becomes `-` and the
      * reverse. Applying the reversed hunks to the NEW text gives back the OLD text. Context lines are unchanged.
      */
-    /**
-     * True when the patch creates a file: a `/dev/null` old side, or a hunk that starts at line 0 with nothing removed.
-     * A `write` that creates a file has no file header, so the hunk alone must say it (2026-12-04, owner: created files
-     * are labelled Created and are not reviewed hunk by hunk).
-     */
-    fun isNewFile(file: FilePatch): Boolean =
-        file.header.any { it.startsWith("--- /dev/null") } || file.hunks.any { it.header.startsWith("@@ -0,0 ") }
-
     fun reverse(file: FilePatch): FilePatch = file.copy(
         hunks = file.hunks.map { hunk ->
             val m = HUNK_RANGES.find(hunk.header)

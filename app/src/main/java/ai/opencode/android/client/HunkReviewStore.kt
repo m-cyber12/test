@@ -6,7 +6,8 @@ import java.io.File
 
 /**
  * Desktop parity, REV-01 (2026-12-04): keeps each change's review on disk, so Keep and Reject survive leaving the Diff
- * screen and a restart. One small JSON file per change: the baseline text and the rejected hunks.
+ * screen and a restart. One small JSON file per change: the text before and after the agent's edit, and the rejected
+ * hunks. A file written by an earlier build (without "before") is ignored, and the review is rebuilt from the file.
  */
 object HunkReviewStore {
 
@@ -17,7 +18,8 @@ object HunkReviewStore {
             val o = JSONObject(file.readText(Charsets.UTF_8))
             val rejected = o.getJSONArray("rejected")
             HunkWriter.ReviewState(
-                baseline = o.getString("baseline"),
+                before = o.getString("before"),
+                after = o.getString("after"),
                 rejected = (0 until rejected.length()).map { rejected.getInt(it) }.toSet(),
             )
         }.getOrNull()
@@ -26,7 +28,8 @@ object HunkReviewStore {
     fun save(dir: File, changeId: String, state: HunkWriter.ReviewState) {
         dir.mkdirs()
         val json = JSONObject()
-            .put("baseline", state.baseline)
+            .put("before", state.before)
+            .put("after", state.after)
             .put("rejected", JSONArray(state.rejected.sorted()))
         val target = fileFor(dir, changeId)
         val tmp = File(dir, target.name + ".tmp")

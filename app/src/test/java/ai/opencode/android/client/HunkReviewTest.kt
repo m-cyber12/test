@@ -75,4 +75,10 @@ class HunkReviewTest {
         val edit = HunkReview.parse("--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n")
         assertFalse(HunkReview.isNewFile(edit))
     }
+
+    @Test
+    fun `an edit that inserts at the top of a file is not a new file`() {
+        val insertTop = HunkReview.parse("--- a/notes.txt\n+++ b/notes.txt\n@@ -0,0 +1,2 @@\n+title\n+\n")
+        assertFalse(HunkReview.isNewFile(insertTop))
+    }
 }
