@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.HunkWriterTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-04T10:19:32" hostname="runnervmdxvd2" time="0.04">
+<testsuite name="ai.opencode.android.client.HunkWriterTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-04T11:39:57" hostname="runnervmdxvd2" time="0.109">
   <properties/>
   <testcase name="a created file without a file header is refused by the toggle too" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
   <testcase name="a conflict writes nothing and makes no backup" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
-  <testcase name="a change with no file name is refused and writes nothing" classname="ai.opencode.android.client.HunkWriterTest" time="0.0"/>
-  <testcase name="accepting nothing is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
+  <testcase name="a change with no file name is refused and writes nothing" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
+  <testcase name="accepting nothing is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.0"/>
   <testcase name="the first reject refuses when the file is not the agent edit" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
-  <testcase name="a new file is refused by the toggle too" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
-  <testcase name="undo puts back the text from before the revert" classname="ai.opencode.android.client.HunkWriterTest" time="0.005"/>
-  <testcase name="an accepted hunk is written and the previous text is backed up" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
-  <testcase name="reject then keep puts the agent edit back exactly" classname="ai.opencode.android.client.HunkWriterTest" time="0.007"/>
-  <testcase name="reverting a rejected hunk restores its old text and keeps a backup of the new text" classname="ai.opencode.android.client.HunkWriterTest" time="0.003"/>
-  <testcase name="restore puts the backup back" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
+  <testcase name="a new file is refused by the toggle too" classname="ai.opencode.android.client.HunkWriterTest" time="0.0"/>
+  <testcase name="undo puts back the text from before the revert" classname="ai.opencode.android.client.HunkWriterTest" time="0.004"/>
+  <testcase name="an accepted hunk is written and the previous text is backed up" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
+  <testcase name="reject then keep puts the agent edit back exactly" classname="ai.opencode.android.client.HunkWriterTest" time="0.079"/>
+  <testcase name="reverting a rejected hunk restores its old text and keeps a backup of the new text" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
+  <testcase name="restore puts the backup back" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
   <testcase name="each toggle keeps a backup of the text it replaced" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
   <testcase name="a path that leaves the project is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
-  <testcase name="reverting when the file has changed since the agent edit is a conflict" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
+  <testcase name="reverting when the file has changed since the agent edit is a conflict" classname="ai.opencode.android.client.HunkWriterTest" time="0.0"/>
   <testcase name="reverting a file the agent created is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.0"/>
-  <testcase name="undo refuses to overwrite a file that changed after the revert" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
+  <testcase name="undo refuses to overwrite a file that changed after the revert" classname="ai.opencode.android.client.HunkWriterTest" time="0.003"/>
   <testcase name="a toggle does not overwrite an edit made since the last change" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
-  <testcase name="a file with no final newline shows the added lines and rejecting them restores the one line" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
-  <testcase name="an absolute path is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
-  <testcase name="a new file is created when the patch adds it" classname="ai.opencode.android.client.HunkWriterTest" time="0.0"/>
+  <testcase name="a file with no final newline shows the added lines and rejecting them restores the one line" classname="ai.opencode.android.client.HunkWriterTest" time="0.003"/>
+  <testcase name="an absolute path is refused" classname="ai.opencode.android.client.HunkWriterTest" time="0.0"/>
+  <testcase name="a new file is created when the patch adds it" classname="ai.opencode.android.client.HunkWriterTest" time="0.001"/>
   <testcase name="an absolute path inside the project is accepted" classname="ai.opencode.android.client.HunkWriterTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
