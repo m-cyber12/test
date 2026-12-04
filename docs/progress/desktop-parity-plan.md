@@ -84,3 +84,10 @@ Every UI item added from now on gets a transition: an enter and exit animation f
 - 2026-12-04 (device report, animation): Keep/Reject chips were disabled while a write ran, which animated every chip at once. Chips are no longer disabled; a tap during a write is ignored.
 - 2026-12-04 (device report, created files): a created file is its own card (`CreatedFileCard`): name, a Created pill, its line count, and its contents on request. It has no Keep or Reject. The stage summary counts edited files and shows "Created: N" separately.
 - Limit: a change that only adds a final newline to a file has no hunk, so it is not reviewable (the card shows the server's patch in that case).
+
+## REV-01 / REV-02 status (2026-12-04, end of session)
+- REV-02 CI run `47154658523` on `fe2e6783`: success. Device check of comments and Send still pending.
+- REV-01 CI: `e2336b39` failed in the JVM test step (compile error in `LineReviewTest`: `assertNotNull(...)!!` is `Unit`). Fixed in `21dc0484`. Next failure: `HunkWriterTest` no-final-newline case used the wrong file name (`hello.py` against the `notes.txt` fixture). Fixed in `bded4cbd`. CI `47302049775` on `bded4cbd`: success (JVM tests 856, failures 0).
+- Local check without Gradle: the Kotlin 2.5 compiler and a JDK 25 were taken from npm (`kotlin-compiler`) and PyPI (`jdk4py`). A JUnit shim and an org.json shim ran `LineReviewTest`, `HunkReviewTest`, `HunkWriterTest`, `HunkApplyTest` and `HunkReviewStoreTest`: 52/52 pass. These shims are not the real libraries, so this is a sanity check; CI is the gate.
+- Device checks still owed by the owner, on `bded4cbd`: (1) an edit that adds lines after line 1 shows line 1 as context, not removed; (2) Keep or Reject changes only the tapped hunk; (3) a created file shows the Created card with no Keep or Reject; (4) Reject survives leaving and returning to the screen.
+- Still open: Revert on no-newline files (`HunkApply`) is superseded by the line-diff toggle, not device-verified. Mode icon defect (chat glyph fills at `#FF000000`) not fixed.
