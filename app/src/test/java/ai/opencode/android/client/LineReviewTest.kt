@@ -1,7 +1,6 @@
 package ai.opencode.android.client
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,7 +28,7 @@ class LineReviewTest {
 
     @Test
     fun `an edit that only adds lines after a file with no final newline shows only the additions`() {
-        val model = assertNotNull(LineReview.build(printLine, helloAfter))!!
+        val model = LineReview.build(printLine, helloAfter)!!
         assertEquals(1, model.patch.hunks.size)
         val hunk = model.patch.hunks[0]
         assertEquals("@@ -1,1 +1,16 @@", hunk.header)
@@ -41,7 +40,7 @@ class LineReviewTest {
 
     @Test
     fun `accepting the hunk gives the edited file and rejecting it gives the file as it was`() {
-        val model = assertNotNull(LineReview.build(printLine, helloAfter))!!
+        val model = LineReview.build(printLine, helloAfter)!!
         assertEquals(helloAfter, model.compose(setOf(0)))
         assertEquals(printLine, model.compose(emptySet()))
     }
@@ -50,7 +49,7 @@ class LineReviewTest {
     fun `two far apart edits are two hunks and each can be chosen alone`() {
         val before = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\n"
         val after = "A\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nL\n"
-        val model = assertNotNull(LineReview.build(before, after))!!
+        val model = LineReview.build(before, after)!!
         assertEquals(2, model.patch.hunks.size)
         assertEquals("A\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\n", model.compose(setOf(0)))
         assertEquals("a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nL\n", model.compose(setOf(1)))
@@ -60,26 +59,26 @@ class LineReviewTest {
 
     @Test
     fun `edits close together share one hunk`() {
-        val model = assertNotNull(LineReview.build("a\nb\nc\nd\n", "a\nB\nc\nD\n"))!!
+        val model = LineReview.build("a\nb\nc\nd\n", "a\nB\nc\nD\n")!!
         assertEquals(1, model.patch.hunks.size)
     }
 
     @Test
     fun `a change at the end decides the final newline`() {
-        val model = assertNotNull(LineReview.build("a\nb", "a\nb\nc\n"))!!
+        val model = LineReview.build("a\nb", "a\nb\nc\n")!!
         assertEquals("a\nb\nc\n", model.compose(setOf(0)))
         assertEquals("a\nb", model.compose(emptySet()))
     }
 
     @Test
     fun `identical texts have no hunks`() {
-        val model = assertNotNull(LineReview.build("x\n", "x\n"))!!
+        val model = LineReview.build("x\n", "x\n")!!
         assertTrue(model.patch.hunks.isEmpty())
     }
 
     @Test
     fun `a deletion at the end is a hunk that can be rejected`() {
-        val model = assertNotNull(LineReview.build("a\nb\nc\n", "a\nb\n"))!!
+        val model = LineReview.build("a\nb\nc\n", "a\nb\n")!!
         assertEquals("a\nb\n", model.compose(setOf(0)))
         assertEquals("a\nb\nc\n", model.compose(emptySet()))
     }
