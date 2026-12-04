@@ -74,15 +74,18 @@ data class HunkActions(
     val reviewOf: (WorkLog.Change, (HunkReview.FilePatch) -> Unit) -> Unit,
     /** The hunks the review has rejected for this change, as saved on disk. */
     val rejectedOf: (WorkLog.Change) -> Set<Int>,
-    /** Puts the review text into the chat's draft for the user to send (REV-02). */
-    val sendReview: (String) -> Unit,
+    /**
+     * Puts the review text into the chat's draft for the user to send (REV-02). The first argument is the change's key,
+     * so its comments can be cleared once the chat actually sends the review (audit F4).
+     */
+    val sendReview: (String, String) -> Unit,
 ) {
     companion object {
         val NONE = HunkActions(
             setRejected = { _, _, _, _ -> },
             reviewOf = { change, done -> done(HunkReview.parse(change.patch)) },
             rejectedOf = { _ -> emptySet() },
-            sendReview = { _ -> },
+            sendReview = { _, _ -> },
         )
     }
 }
@@ -499,9 +502,8 @@ private fun HunkReviewPanel(
             Button(
                 enabled = !busy,
                 onClick = {
-                    hunkActions.sendReview(ReviewComments.format(comments))
-                    ReviewComments.Store.clear(change.partId)
-                    comments = emptyList()
+                    // 2026-12-05 (audit F4): the comments stay until the chat sends the review.
+                    hunkActions.sendReview(change.partId, ReviewComments.format(comments))
                     message = null
                 },
                 modifier = Modifier.padding(top = 6.dp).semantics { testTag = "changes_send_review_${change.partId}" },

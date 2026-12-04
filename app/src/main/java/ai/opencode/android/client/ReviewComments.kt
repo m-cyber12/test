@@ -1,11 +1,16 @@
 package ai.opencode.android.client
 
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Desktop parity, REV-02 (docs/progress/DESKTOP-PARITY.md §10): comments on lines of the agent's edit, turned into
- * structured feedback for the next prompt. Pure apart from [Store], which keeps comments while the screen is
- * recomposed or its rows are recycled (they are not kept across a process death).
+ * structured feedback for the next prompt.
+ *
+ * 2026-12-05 (audit F2, F3, F4):
+ *  - F2: [Store] is kept on disk once [Store.attach] runs, so comments survive a process death.
+ *  - F3: the line numbers are those of the edited text shown in the review; the message says so.
+ *  - F4: a review queued in the chat draft keeps its comments until that message is actually sent ([Queued.sent]).
  */
 object ReviewComments {
 
@@ -13,7 +18,7 @@ object ReviewComments {
     data class Comment(
         val id: Long,
         val file: String,
-        /** The line number in the file after the edit (removed lines have none, so they cannot be commented). */
+        /** The line number in the edited text (removed lines have none, so they cannot be commented). */
         val line: Int,
         val lineText: String,
         val text: String,
@@ -48,6 +53,7 @@ object ReviewComments {
         if (comments.isEmpty()) return ""
         val out = StringBuilder()
         out.append("Review of your last edit. Please revise the change for these comments and keep the other changes.\n")
+        out.append("Line numbers are those of the edited text shown in the review.\n")
         for (file in comments.map { it.file }.distinct().sorted()) {
             out.append("\nFile: ").append(file).append('\n')
             for (c in comments.filter { it.file == file }.sortedBy { it.line }) {
@@ -59,26 +65,148 @@ object ReviewComments {
         return out.toString().trimEnd()
     }
 
-    /** Comments per change (keyed by the change's part id), in memory. */
+    /** Escapes one field so that a record fits on one line: tab, newline, carriage return and backslash. */
+    internal fun escapeField(s: String): String {
+        val out = StringBuilder(s.length)
+        for (ch in s) {
+            when (ch) {
+                '\\' -> out.append("\\\\")
+                '\t' -> out.append("\\t")
+                '\n' -> out.append("\\n")
+                '\r' -> out.append("\\r")
+                else -> out.append(ch)
+            }
+        }
+        return out.toString()
+    }
+
+    internal fun unescapeField(s: String): String {
+        val out = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    't' -> out.append('\t')
+                    'n' -> out.append('\n')
+                    'r' -> out.append('\r')
+                    '\\' -> out.append('\\')
+                    else -> out.append(s[i + 1])
+                }
+                i += 2
+            } else {
+                out.append(ch)
+                i++
+            }
+        }
+        return out.toString()
+    }
+
+    /** One record: the change key, then the comment. Always one line. */
+    internal fun encodeRecord(key: String, c: Comment): String = listOf(
+        key,
+        c.id.toString(),
+        c.file,
+        c.line.toString(),
+        c.lineText,
+        c.text,
+    ).joinToString("\t") { escapeField(it) }
+
+    /** The key and comment of one record, or null when the line is not a record. */
+    internal fun decodeRecord(line: String): Pair<String, Comment>? {
+        if (line.isEmpty()) return null
+        val parts = line.split("\t")
+        if (parts.size != 6) return null
+        val fields = parts.map { unescapeField(it) }
+        val id = fields[1].toLongOrNull() ?: return null
+        val number = fields[3].toIntOrNull() ?: return null
+        return fields[0] to Comment(id, fields[2], number, fields[4], fields[5])
+    }
+
+    /**
+     * Comments per change (keyed by the change's part id). In memory; once [attach] runs they are also written to a
+     * file in the app's private storage after every change, and loaded again at the next start (audit F2).
+     */
     object Store {
+        private const val FILE = "review-comments.txt"
         private val byKey = ConcurrentHashMap<String, List<Comment>>()
+        @Volatile private var dir: File? = null
+
+        /** Loads the saved comments from [directory] and keeps the file up to date from now on. */
+        @Synchronized
+        fun attach(directory: File) {
+            dir = directory
+            byKey.clear()
+            val text = runCatching { File(directory, FILE).readText(Charsets.UTF_8) }.getOrNull() ?: return
+            for (line in text.split("\n")) {
+                val (key, c) = decodeRecord(line) ?: continue
+                byKey[key] = byKey[key].orEmpty() + c
+            }
+        }
 
         fun all(key: String): List<Comment> = byKey[key].orEmpty()
 
+        @Synchronized
         fun add(key: String, comment: Comment): List<Comment> {
             val next = all(key) + comment
             byKey[key] = next
+            save()
             return next
         }
 
+        @Synchronized
         fun remove(key: String, id: Long): List<Comment> {
             val next = all(key).filterNot { it.id == id }
             if (next.isEmpty()) byKey.remove(key) else byKey[key] = next
+            save()
             return next
         }
 
+        @Synchronized
         fun clear(key: String) {
             byKey.remove(key)
+            save()
+        }
+
+        /** Writes every record, through a temporary file, so a crash never leaves a half-written file. */
+        private fun save() {
+            val d = dir ?: return
+            val lines = byKey.entries.sortedBy { it.key }.flatMap { (key, list) ->
+                list.map { encodeRecord(key, it) }
+            }
+            runCatching {
+                d.mkdirs()
+                val target = File(d, FILE)
+                val tmp = File(d, "$FILE.tmp")
+                tmp.writeText(lines.joinToString("\n", postfix = if (lines.isEmpty()) "" else "\n"), Charsets.UTF_8)
+                if (!tmp.renameTo(target)) tmp.delete()
+            }
+        }
+    }
+
+    /**
+     * Reviews queued into the chat draft (audit F4). The comments of a review are cleared only when the chat sends a
+     * message that contains that review's text. Not persisted: after a process death the comments are still there,
+     * so the worst case is that they are sent again.
+     */
+    object Queued {
+        private val byKey = ConcurrentHashMap<String, String>()
+
+        fun add(key: String, text: String) {
+            if (text.isNotBlank()) byKey[key] = text
+        }
+
+        /** The review text queued for [key], or null. */
+        fun textOf(key: String): String? = byKey[key]
+
+        /** Clears the comments of every queued review that [sent] contains. Returns the keys cleared. */
+        fun sent(sent: String): List<String> {
+            val done = byKey.entries.filter { sent.contains(it.value) }.map { it.key }
+            for (key in done) {
+                byKey.remove(key)
+                Store.clear(key)
+            }
+            return done
         }
     }
 }

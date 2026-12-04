@@ -3,6 +3,7 @@ package ai.opencode.android.ui
 import ai.opencode.android.memory.MemorySwitch
 import ai.opencode.android.client.ChatLockActions
 import ai.opencode.android.client.ChatMoveActions
+import ai.opencode.android.client.ReviewComments
 import ai.opencode.android.client.modeOfSession
 import ai.opencode.android.AppContainer
 import ai.opencode.android.R
@@ -2558,9 +2559,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                             rejectedOf = { change -> repository.rejectedHunks(change) },
                             reviewOf = { change, done -> repository.reviewOf(change, done) },
                             // REV-02: the review goes into the chat's draft; the user reads it and presses Send.
-                            sendReview = { text ->
+                            sendReview = { key, text ->
+                                // 2026-12-05 (audit F4): remembered until the chat sends a message with this text.
+                                ReviewComments.Queued.add(key, text)
                                 val current = repository.state.value.draft
-                                repository.setDraft(if (current.isBlank()) text else current + "\n" + text)
+                                if (!current.contains(text)) {
+                                    repository.setDraft(if (current.isBlank()) text else current + "\n" + text)
+                                }
                                 route = ROUTE_CHAT
                             },
                         ),
@@ -2606,6 +2611,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     githubProject = projectName in githubProjects,
                     onSend = { text ->
                         markEmptyChatSeen()
+                        // 2026-12-05 (audit F4): a sent review clears its comments only now.
+                        ReviewComments.Queued.sent(text)
                         scope.launch {
                             // 2026-11-30 (owner, live steering): while the agent works, typed text is an
                             // instruction for the running turn. Nothing is stopped or restarted.

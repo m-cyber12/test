@@ -93,7 +93,10 @@ class AppContainer private constructor(private val context: Context) {
             // 2026-12-03 (desktop parity, REV-01): backups of reverted hunks, in the app's private storage.
             hunkBackupDir = java.io.File(context.filesDir, "hunk-backups"),
             hunkReviewDir = java.io.File(context.filesDir, "hunk-review"),
-        )
+        ).also {
+            // 2026-12-05 (audit F2): review comments survive a process death.
+            ai.opencode.android.client.ReviewComments.Store.attach(java.io.File(context.filesDir, "review-comments"))
+        }
         cached = key to repo
         repo
     }

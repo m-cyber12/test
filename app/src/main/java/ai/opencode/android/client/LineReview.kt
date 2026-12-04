@@ -5,9 +5,13 @@ package ai.opencode.android.client
  *
  * The server's patch compares lines including their newline. A file that did not end with a newline therefore shows
  * its last line as removed and added again as soon as lines are added after it, so one addition looked like a rewrite
- * of the whole file. This model compares the text of the file before the agent's edit with the text after it, line by
- * line, by content only. The hunks it produces are the real additions, deletions and changes. Whether the file ends
- * with a newline is decided by the chosen hunks in [Model.compose].
+ * of the whole file. This model compares the text before a review with the text after it, line by line, by content
+ * only. The hunks it produces are the real additions, deletions and changes.
+ *
+ * 2026-12-05 (audit F5): a change that only adds or removes the newline at the end of the file is a hunk too. The last
+ * line appears once as removed and once as added. The newline state of a composed text comes from [Model.compose]: a
+ * kept line has a newline unless it is the last line of a side that has none, and the text ends with the last kept
+ * line's state. The shown patch carries no "no newline" markers; the hunks are the line changes only.
  *
  * Pure: no file access.
  */
@@ -21,7 +25,7 @@ object LineReview {
 
     internal class Op(val kind: Kind, val text: String)
 
-    /** A file's lines, and whether its text ends with a newline. */
+    /** A text's lines, and whether its last line ends with a newline. */
     internal class Text(val lines: List<String>, val trailing: Boolean)
 
     internal fun split(text: String): Text {
@@ -30,6 +34,10 @@ object LineReview {
         val body = if (trailing) text.dropLast(1) else text
         return Text(body.split("\n"), trailing)
     }
+
+    /** The text for [lines]; a newline ends the last line when [trailing] is set. */
+    internal fun join(lines: List<String>, trailing: Boolean): String =
+        if (lines.isEmpty()) "" else lines.joinToString("\n") + (if (trailing) "\n" else "")
 
     /**
      * The review of one edit: its hunks, and the means to rebuild the file with any set of hunks accepted. Accepted
@@ -43,9 +51,16 @@ object LineReview {
         private val hunkOf: IntArray,
         val patch: HunkReview.FilePatch,
     ) {
-        /** The file's text with the accepted hunks applied and every other hunk kept as it was before the edit. */
+        /**
+         * The file's text with the accepted hunks applied and every other hunk kept as it was before the edit. Each kept
+         * line has a newline unless it is the last line of the side it came from and that side has no final newline;
+         * the text ends with the last kept line's state.
+         */
         fun compose(accepted: Set<Int>): String {
+            val lastBefore = ops.indexOfLast { it.kind != Kind.NEW }
+            val lastAfter = ops.indexOfLast { it.kind != Kind.GONE }
             val out = ArrayList<String>()
+            var trailing = false
             for (i in ops.indices) {
                 val op = ops[i]
                 val h = hunkOf[i]
@@ -54,18 +69,19 @@ object LineReview {
                     Kind.GONE -> !(h >= 0 && h in accepted)
                     Kind.NEW -> h >= 0 && h in accepted
                 }
-                if (take) out.add(op.text)
+                if (!take) continue
+                out.add(op.text)
+                trailing = when (op.kind) {
+                    Kind.GONE -> if (i == lastBefore) before.trailing else true
+                    Kind.NEW -> if (i == lastAfter) after.trailing else true
+                    Kind.SAME -> when (i) {
+                        lastAfter -> after.trailing
+                        lastBefore -> before.trailing
+                        else -> true
+                    }
+                }
             }
-            // The newline at the very end comes from the side the file ends on: the text after the edit once any
-            // hunk is accepted, the text before it otherwise. It only matters when the two sides differ.
-            val anyAccepted = accepted.any { it >= 0 && it < patch.hunks.size }
-            val trailing = when {
-                before.trailing == after.trailing -> before.trailing
-                anyAccepted -> after.trailing
-                else -> before.trailing
-            }
-            if (out.isEmpty()) return ""
-            return out.joinToString("\n") + (if (trailing) "\n" else "")
+            return join(out, trailing)
         }
     }
 
@@ -73,7 +89,19 @@ object LineReview {
     fun build(beforeText: String, afterText: String): Model? {
         val b = split(beforeText)
         val a = split(afterText)
-        val ops = diff(b.lines, a.lines) ?: return null
+        val raw = diff(b.lines, a.lines) ?: return null
+        // A change to the final newline alone: the last line is the same text on both sides, and only its newline
+        // differs. It is shown as that line removed and added again, so the newline change can be chosen like any
+        // other hunk (audit F5). Elsewhere a shared line stays context; compose decides its newline.
+        val ops = ArrayList<Op>(raw.size + 1)
+        for ((k, op) in raw.withIndex()) {
+            if (op.kind == Kind.SAME && b.trailing != a.trailing && k == raw.size - 1) {
+                ops.add(Op(Kind.GONE, op.text))
+                ops.add(Op(Kind.NEW, op.text))
+            } else {
+                ops.add(op)
+            }
+        }
         val n = ops.size
 
         // Maximal runs of changed lines, then runs close enough together share one hunk.

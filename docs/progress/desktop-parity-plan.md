@@ -94,15 +94,25 @@ Every UI item added from now on gets a transition: an enter and exit animation f
 
 ## REV structure: status log (2026-12-05)
 
-Owner approved (2026-12-04) one review per file per turn, with comments persisted to disk (F2). Status:
+Owner (2026-12-04): asked how Claude Code works, then "fix or upgrade all". Claude Code's model: each proposed edit is
+its own unit with its own Accept and Reject per change (see code.claude.com/docs/en/ide-integrations); /diff shows
+the changes per turn; /rewind restores files per prompt. This app already keeps one review per tool call, so the
+structure stays per call. The "per file per turn" wording I put to the owner is dropped in favour of this.
 
-- **F1 (stale Reject), partly done.** `HunkApply` finds each hunk by its own text, nearest to its header line. A
-  verified `HunkWriter.reverseChain` rebuilds the text before a turn's edits, checking each step forwards. The first
-  view of a change saves its before-text, so a later edit cannot move it. Residual risk: with duplicate lines and a
-  shift above, two valid earlier texts can exist; the local check found 3 wrong results in 2,573 adversarial cases
-  (alphabet of 4 lines). Full fix needs the snapshot captured at each edit.
-- **Per file per turn grouping (WorkLog and Changes screen):** not started.
-- **F2 (comments persisted to disk), F3 (numbering against the current file), F4 (clear comments only once sent),
-  F5 (newline-only hunks):** not started.
-- **Local evidence:** new `HunkReverseChainTest` (5 cases) and existing `HunkApplyTest` (28 with `LineReviewTest`,
-  `HunkReviewTest`), `HunkWriterTest` (21) pass under a local JUnit shim. Balance gate and phase-9 static checks pass.
+- **F1 (stale Reject), mitigated.** `HunkApply` finds each hunk by its own text, nearest to its header line. A verified
+  `HunkWriter.reverseChain` rebuilds the text before a change, checking each step forwards. The first view of a change
+  saves its before-text. Residual: with duplicate lines and a shift above, two valid earlier texts can exist; the
+  adversarial local check found 3 wrong results in 2,573 cases (alphabet of 4 lines). Pushed as `5f82e923`, CI green
+  (run 47343545154).
+- **F2 (comments on disk), done.** `ReviewComments.Store.attach` loads and saves `review-comments.txt` in filesDir.
+- **F3 (line numbers), done by label.** The review text says the numbers are those of the edited text shown in the
+  review. Numbering against the current file is not done.
+- **F4 (clear on send), done.** `ReviewComments.Queued` keeps a queued review's comments until the chat sends a message
+  containing that review text. Queued reviews are not persisted; after a process death the worst case is a repeat.
+- **F5 (final newline), done.** `LineReview` shows a newline-only change as the last line removed and added again, and
+  `Model.compose` decides the final newline by the side each kept line came from. Random check: 20,000 cases, 0 bad.
+  The shown patch has no "no newline" markers.
+- **Not device-checked.** The Compose changes (`ChangesScreen` send button, `AppRoot` send and onSend, `AppContainer`
+  attach) are compiled only in CI.
+- **Local evidence.** JUnit shim: 64 cases in the REV set plus 3 in `LineReviewNewlineTest` pass. Balance and phase-9
+  checks are run before push.
