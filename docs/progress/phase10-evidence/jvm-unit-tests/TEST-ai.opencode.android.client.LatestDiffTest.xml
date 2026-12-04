@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ai.opencode.android.client.LatestDiffTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-04T20:12:12" hostname="ip-10-0-136-129" time="0.002">
+  <properties/>
+  <testcase name="the newest turn that touched a file holds its latest diff" classname="ai.opencode.android.client.LatestDiffTest" time="0.001"/>
+  <testcase name="no turns give no latest diffs" classname="ai.opencode.android.client.LatestDiffTest" time="0.0"/>
+  <testcase name="unnamed changes never share one slot" classname="ai.opencode.android.client.LatestDiffTest" time="0.001"/>
+  <testcase name="within one turn the last edit of a file is its latest diff" classname="ai.opencode.android.client.LatestDiffTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
