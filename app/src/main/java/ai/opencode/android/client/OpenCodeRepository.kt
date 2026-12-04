@@ -2223,8 +2223,12 @@ class OpenCodeRepository(
                 val root = workspaceDir
                 val reviews = hunkReviewDir
                 if (root.isNullOrBlank() || reviews == null || HunkReview.isNewFile(server)) return@runCatching null
+                // 2026-12-05 (audit F1): the first view keeps the text before the edit, so a later edit to the file
+                // cannot move the change out of reach. Reject uses this saved text.
                 val base = HunkReviewStore.load(reviews, change.partId)
-                    ?: HunkWriter.reviewStateOf(java.io.File(root), change.file, change.patch)
+                    ?: HunkWriter.reviewStateOf(java.io.File(root), change.file, change.patch)?.also { fresh ->
+                        runCatching { HunkReviewStore.save(reviews, change.partId, fresh) }
+                    }
                     ?: return@runCatching null
                 LineReview.build(base.before, base.after)?.patch?.takeIf { it.hunks.isNotEmpty() }
             }.getOrNull()

@@ -91,3 +91,18 @@ Every UI item added from now on gets a transition: an enter and exit animation f
 - Local check without Gradle: the Kotlin 2.5 compiler and a JDK 25 were taken from npm (`kotlin-compiler`) and PyPI (`jdk4py`). A JUnit shim and an org.json shim ran `LineReviewTest`, `HunkReviewTest`, `HunkWriterTest`, `HunkApplyTest` and `HunkReviewStoreTest`: 52/52 pass. These shims are not the real libraries, so this is a sanity check; CI is the gate.
 - Device checks still owed by the owner, on `bded4cbd`: (1) an edit that adds lines after line 1 shows line 1 as context, not removed; (2) Keep or Reject changes only the tapped hunk; (3) a created file shows the Created card with no Keep or Reject; (4) Reject survives leaving and returning to the screen.
 - Still open: Revert on no-newline files (`HunkApply`) is superseded by the line-diff toggle, not device-verified. Mode icon defect (chat glyph fills at `#FF000000`) not fixed.
+
+## REV structure: status log (2026-12-05)
+
+Owner approved (2026-12-04) one review per file per turn, with comments persisted to disk (F2). Status:
+
+- **F1 (stale Reject), partly done.** `HunkApply` finds each hunk by its own text, nearest to its header line. A
+  verified `HunkWriter.reverseChain` rebuilds the text before a turn's edits, checking each step forwards. The first
+  view of a change saves its before-text, so a later edit cannot move it. Residual risk: with duplicate lines and a
+  shift above, two valid earlier texts can exist; the local check found 3 wrong results in 2,573 adversarial cases
+  (alphabet of 4 lines). Full fix needs the snapshot captured at each edit.
+- **Per file per turn grouping (WorkLog and Changes screen):** not started.
+- **F2 (comments persisted to disk), F3 (numbering against the current file), F4 (clear comments only once sent),
+  F5 (newline-only hunks):** not started.
+- **Local evidence:** new `HunkReverseChainTest` (5 cases) and existing `HunkApplyTest` (28 with `LineReviewTest`,
+  `HunkReviewTest`), `HunkWriterTest` (21) pass under a local JUnit shim. Balance gate and phase-9 static checks pass.

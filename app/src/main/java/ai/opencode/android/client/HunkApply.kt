@@ -3,10 +3,11 @@ package ai.opencode.android.client
 /**
  * Desktop parity, REV-01: applies the accepted hunks of one file's patch to its current text. Pure: no file access.
  *
- * Every accepted hunk must match the text it expects at its position. If one does not (the file changed since the
- * review), the result is a [Result.Conflict] and no text is produced, so the caller writes nothing. Rejected and
- * untouched hunks keep the original lines. The no-newline marker is understood only at the end of the file, and only
- * when it agrees with the file; otherwise the apply is refused rather than guessed at.
+ * A hunk is found by its own text, nearest to the line its header names. A later edit above a change moves that
+ * change's lines, and the review must still find them (audit F1, 2026-12-04). Only when the hunk's text is gone is an
+ * accepted hunk a [Result.Conflict]; then no text is produced, so the caller writes nothing. Rejected and untouched
+ * hunks keep the lines they now have, at the place they are found. The no-newline marker is understood only at the end
+ * of the file, and only when it agrees with the file; otherwise the apply is refused rather than guessed at.
  */
 object HunkApply {
 
@@ -36,14 +37,29 @@ object HunkApply {
             val oldStart = range.groupValues[1].toInt()
             val oldCount = range.groupValues[2].ifEmpty { "1" }.toInt()
             // A zero-length old range names the line after which the hunk inserts, so it is not shifted by one.
-            val start = if (oldCount == 0) oldStart else oldStart - 1
-            if (start < pos || start > src.size) {
-                return Result.Conflict(hunk.index, "the hunk lies outside the file")
-            }
+            val expected = if (oldCount == 0) oldStart else oldStart - 1
             val oldLines = hunk.lines.filter { it.startsWith(" ") || it.startsWith("-") || it.isEmpty() }
                 .map { if (it.isEmpty()) "" else it.substring(1) }
             if (oldLines.size != oldCount) {
                 return Result.Conflict(hunk.index, "the hunk body does not match its header")
+            }
+            val accept = hunk.index in accepted
+            val found = if (oldCount == 0) {
+                expected.takeIf { it >= pos && it <= src.size }
+            } else {
+                locate(src, oldLines, expected, pos)
+            }
+            val start = when {
+                found != null -> found
+                accept -> return Result.Conflict(hunk.index, "the file changed since the review")
+                // Not accepted and its text is gone: keep the lines at the expected place, whatever they are now.
+                else -> expected
+            }
+            if (start < pos || start > src.size) {
+                return Result.Conflict(hunk.index, "the hunk lies outside the file")
+            }
+            if (start + oldCount > src.size) {
+                return Result.Conflict(hunk.index, "the file is shorter than the review expected")
             }
             val marks = marksOf(hunk)
             val atEnd = oldCount > 0 && start + oldCount == src.size
@@ -58,11 +74,7 @@ object HunkApply {
                 out.add(src[pos])
                 pos++
             }
-            if (start + oldCount > src.size) {
-                return Result.Conflict(hunk.index, "the file is shorter than the review expected")
-            }
-            if (hunk.index !in accepted) {
-                // Not accepted: keep the original lines of this hunk, whatever they are now.
+            if (!accept) {
                 for (i in 0 until oldCount) out.add(src[start + i])
                 pos = start + oldCount
                 continue
@@ -88,6 +100,22 @@ object HunkApply {
         }
         val text = out.joinToString("\n")
         return Result.Applied(if (outTrailing && out.isNotEmpty()) text + "\n" else text)
+    }
+
+    /**
+     * Where [want] lines occur in [src] at or after [from]: the position [expected] when the text is there, else the
+     * nearest other position. Null when the text is not there at all.
+     */
+    internal fun locate(src: List<String>, want: List<String>, expected: Int, from: Int): Int? {
+        val last = src.size - want.size
+        if (last < from) return null
+        if (expected in from..last && src.subList(expected, expected + want.size) == want) return expected
+        var best: Int? = null
+        for (s in from..last) {
+            if (src.subList(s, s + want.size) != want) continue
+            if (best == null || kotlin.math.abs(s - expected) < kotlin.math.abs(best - expected)) best = s
+        }
+        return best
     }
 
     /**

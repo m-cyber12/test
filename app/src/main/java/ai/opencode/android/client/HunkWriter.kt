@@ -118,12 +118,46 @@ object HunkWriter {
         val target = resolveInside(projectRoot, relativePath) ?: return null
         if (!target.isFile) return null
         val current = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return null
-        val all = parsed.hunks.map { it.index }.toSet()
-        val before = when (val r = HunkApply.apply(current, HunkReview.reverse(parsed), all)) {
-            is HunkApply.Result.Applied -> r.content
-            is HunkApply.Result.Conflict -> return null
-        }
+        // The same verified reverse as a multi-edit turn (reverseChain), so a rebuilt text is checked forwards too.
+        val before = reverseChain(current, listOf(patch)) ?: return null
         return ReviewState(before = before, after = current, rejected = emptySet())
+    }
+
+    /**
+     * 2026-12-05 (REV structure, per file per turn): the text from before a run of edits to one file, rebuilt by
+     * reversing each edit's patch on the current text, newest edit first. [patches] are the edits in the order the
+     * agent made them. A created file is undone to empty text. Null when any step no longer fits the text.
+     */
+    fun reverseChain(current: String, patches: List<String>): String? {
+        var text = current
+        for (patch in patches.asReversed()) {
+            val parsed = HunkReview.parse(patch)
+            val previous: String = if (HunkReview.isNewFile(parsed)) {
+                ""
+            } else {
+                val reversed = HunkReview.reverse(parsed)
+                val all = reversed.hunks.map { it.index }.toSet()
+                when (val r = HunkApply.apply(text, reversed, all)) {
+                    is HunkApply.Result.Applied -> r.content
+                    is HunkApply.Result.Conflict -> return null
+                }
+            }
+            // Check the step forwards: the rebuilt text must give back exactly the text it was rebuilt from. Where
+            // identical lines make the match ambiguous, the rebuilt text can be a wrong alignment; then nothing is
+            // guessed and the caller shows a conflict.
+            if (!forwardStep(previous, parsed, text)) return null
+            text = previous
+        }
+        return text
+    }
+
+    private fun forwardStep(previous: String, parsed: HunkReview.FilePatch, expected: String): Boolean {
+        if (HunkReview.isNewFile(parsed)) return previous.isEmpty() && expected.isNotEmpty()
+        val all = parsed.hunks.map { it.index }.toSet()
+        return when (val r = HunkApply.apply(previous, parsed, all)) {
+            is HunkApply.Result.Applied -> r.content == expected
+            is HunkApply.Result.Conflict -> false
+        }
     }
 
     /**
