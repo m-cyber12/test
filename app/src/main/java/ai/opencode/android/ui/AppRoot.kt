@@ -2262,6 +2262,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         loadFiles(parent)
                     },
                     onCloseFile = { openFile = null },
+                    // 2026-12-05 (owner): sandbox comments go to the chat as a review, like the Changes screen's.
+                    onSendComments = { key, text ->
+                        ReviewComments.Queued.add(key, text)
+                        val current = repository.state.value.draft
+                        if (!current.contains(text)) {
+                            repository.setDraft(if (current.isBlank()) text else current + "\n" + text)
+                        }
+                        route = ROUTE_CHAT
+                    },
                     onSaveCopy = { rel ->
                         val source = projectDir?.let { File(it, rel) }
                         if (source != null) {

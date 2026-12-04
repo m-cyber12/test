@@ -1,6 +1,8 @@
 package ai.opencode.android.ui.files
 
 import ai.opencode.android.R
+import ai.opencode.android.ui.common.ReviewCommentDialog
+import ai.opencode.android.client.ReviewComments
 import ai.opencode.android.runtime.StorageMode
 import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.common.ArchiveGlyph
@@ -42,14 +44,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +64,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -211,6 +218,8 @@ fun FilesScreen(
      * existing call site (and the U9 gate's fixture) is untouched.
      */
     onSelectTab: ((ProjectTab) -> Unit)? = null,
+    /** 2026-12-05 (owner): sandbox comments go to the chat as a review: (key, text). */
+    onSendComments: (String, String) -> Unit = { _, _ -> },
 ) {
     val chat = ChatTheme.chat
     val where = if (currentPath.isEmpty()) "/" else "/$currentPath"
@@ -378,6 +387,7 @@ fun FilesScreen(
                     projectPath = projectPath,
                     onClose = onCloseFile,
                     onSaveCopy = { onSaveCopy(file.path) },
+                    onSendComments = onSendComments,
                 )
             } else {
                 Listing(
@@ -860,6 +870,7 @@ private fun FileViewer(
     projectPath: String,
     onClose: () -> Unit,
     onSaveCopy: () -> Unit,
+    onSendComments: (String, String) -> Unit,
 ) {
     val chat = ChatTheme.chat
     // v9.6 (owner): a previewable file offers both faces - the source stays
@@ -869,6 +880,14 @@ private fun FileViewer(
     // resolve); markdown reuses the app's own renderer.
     val previewKind = if (file.binary) PreviewKind.NONE else previewKindOf(file.name)
     var showPreview by remember(file.path) { mutableStateOf(false) }
+    // 2026-12-05 (owner): the source is commentable line by line. The comments are kept per file, as a review.
+    val reviewKey = ReviewComments.sandboxKey(file.path)
+    var comments by remember(reviewKey) { mutableStateOf(ReviewComments.Store.all(reviewKey)) }
+    var commenting by remember(reviewKey) { mutableStateOf<Pair<Int, String>?>(null) }
+    var draftComment by remember(reviewKey) { mutableStateOf("") }
+    val sourceLines = remember(file.path, file.text) { file.text.split("\n").map { it.removeSuffix("\r") } }
+    // Only the source has lines to comment on; a binary file or a rendered preview does not.
+    val sourceShown = !file.binary && !(showPreview && previewKind != PreviewKind.NONE)
     Box(
         Modifier
             .fillMaxSize()
@@ -996,6 +1015,13 @@ private fun FileViewer(
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
+                // 2026-12-05 (owner): the source is commentable line by line; the comments go to the chat as a review.
+                Text(
+                    text = stringResource(R.string.files_comment_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = chat.muted,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
@@ -1004,15 +1030,99 @@ private fun FileViewer(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .semantics { testTag = "files_viewer_body" },
                 ) {
-                    Text(
-                        text = file.text,
-                        style = MonoSmall,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(10.dp),
-                    )
+                    SourceLines(lines = sourceLines, comments = comments) { number, line ->
+                        draftComment = ""
+                        commenting = number to line
+                    }
                 }
+            }
+            AnimatedVisibility(
+                visible = sourceShown && comments.isNotEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Button(
+                    // The comments stay until the chat sends the review (audit F4), as for the Changes screen.
+                    onClick = { onSendComments(reviewKey, ReviewComments.formatFiles(comments)) },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .semantics { testTag = "files_send_comments" },
+                ) {
+                    Text(stringResource(R.string.changes_comments_send, comments.size))
+                }
+            }
+            commenting?.let { (number, lineText) ->
+                ReviewCommentDialog(
+                    line = number,
+                    draft = draftComment,
+                    onDraftChange = { draftComment = it },
+                    onAdd = { text ->
+                        comments = ReviewComments.Store.add(
+                            reviewKey,
+                            ReviewComments.Comment(System.nanoTime(), file.path, number, lineText, text.trim()),
+                        )
+                        commenting = null
+                    },
+                    onDismiss = { commenting = null },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The source of a file, one line per row. A LazyColumn of its own, so a long file is composed only as far as it is
+ * shown, and the viewer's other parts keep their own scrolling (2026-12-05).
+ */
+@Composable
+private fun SourceLines(
+    lines: List<String>,
+    comments: List<ReviewComments.Comment>,
+    onComment: (Int, String) -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize().padding(10.dp)) {
+        itemsIndexed(lines) { index, line ->
+            SourceLine(number = index + 1, text = line, comments = comments) { onComment(index + 1, line) }
+        }
+    }
+}
+
+/** One source line of the viewer: its number, its text, and the comments made on it (2026-12-05). */
+@Composable
+private fun SourceLine(
+    number: Int,
+    text: String,
+    comments: List<ReviewComments.Comment>,
+    onComment: () -> Unit,
+) {
+    val chat = ChatTheme.chat
+    Column(Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onComment)) {
+            Text(
+                text = number.toString().padStart(4),
+                style = MonoSmall,
+                color = chat.muted,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = text.ifEmpty { " " },
+                style = MonoSmall,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        comments.filter { it.line == number }.forEach { c ->
+            val appear = remember(c.id) { MutableTransitionState(false).apply { targetState = true } }
+            AnimatedVisibility(
+                visibleState = appear,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Text(
+                    text = stringResource(R.string.changes_comment_quote, c.text),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),
+                )
             }
         }
     }

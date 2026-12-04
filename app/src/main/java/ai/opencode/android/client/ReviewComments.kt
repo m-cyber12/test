@@ -49,11 +49,28 @@ object ReviewComments {
      * The comments as one structured message, grouped by file and ordered by line. Empty when there are none.
      * The agent is asked to revise the change for these comments and to keep the rest.
      */
-    fun format(comments: List<Comment>): String {
+    fun format(comments: List<Comment>): String = render(
+        comments,
+        "Review of your last edit. Please revise the change for these comments and keep the other changes.\n" +
+            "Line numbers are those of the edited text shown in the review.\n",
+    )
+
+    /**
+     * 2026-12-05 (owner, sandbox): comments on a file opened in the sandbox viewer. The file is not an edit, so the
+     * message says so; the line numbers are those of the file as the viewer showed it.
+     */
+    fun formatFiles(comments: List<Comment>): String = render(
+        comments,
+        "Review of files in the sandbox. Please revise the files for these comments and keep the rest.\n" +
+            "Line numbers are those of the file as shown in the viewer.\n",
+    )
+
+    /** The key under which the sandbox viewer keeps the comments of one file. */
+    fun sandboxKey(path: String): String = "sandbox:$path"
+
+    private fun render(comments: List<Comment>, header: String): String {
         if (comments.isEmpty()) return ""
-        val out = StringBuilder()
-        out.append("Review of your last edit. Please revise the change for these comments and keep the other changes.\n")
-        out.append("Line numbers are those of the edited text shown in the review.\n")
+        val out = StringBuilder(header)
         for (file in comments.map { it.file }.distinct().sorted()) {
             out.append("\nFile: ").append(file).append('\n')
             for (c in comments.filter { it.file == file }.sortedBy { it.line }) {

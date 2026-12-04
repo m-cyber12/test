@@ -978,4 +978,6 @@
     <string name="mode_proposal_dismiss">Not now</string>
     <string name="mode_proposal_invalid">The model proposed a mode that cannot be saved.</string>
     <string name="mode_proposal_err_unreadable">The proposal could not be read.</string>
+    <string name="changes_older_note">Hunks are offered only for the latest change to this file. This is an earlier change.</string>
+    <string name="files_comment_hint">Tap a line to comment on it. Comments go to the chat when you send them.</string>
 </resources>

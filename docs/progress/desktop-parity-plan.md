@@ -116,3 +116,18 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
   attach) are compiled only in CI.
 - **Local evidence.** JUnit shim: 64 cases in the REV set plus 3 in `LineReviewNewlineTest` pass. Balance and phase-9
   checks are run before push.
+
+## REV review display and sandbox comments: status log (2026-12-05)
+- **Requested by the owner (2026-12-05):** created-file cards must not open by default and must take comments; hunks are
+  offered only for the latest diff of a file; the sandbox file viewer takes comments too.
+- **Done.** `WorkLog.latestDiffIds` picks the last change to each file, newest turn first; `ChangesScreen` gives hunks
+  only to those rows. Older rows show their patch with a note. `CreatedFileCard` is closed by default, and each line of
+  its contents takes a comment (shared `ReviewCommentDialog`), sent with the same Send as the hunks.
+- **Done.** `FileViewer` shows the source line by line (`SourceLines`); a tap on a line opens the comment box, and the
+  comments are sent to the chat with `ReviewComments.formatFiles` (header: "Review of files in the sandbox"). Keyed
+  `sandbox:<path>`, so they persist like the review comments.
+- **Caveat.** A sandbox comment's line numbers are those of the file as it was when the viewer opened it. If the agent
+  changes the file afterwards, the comment can point at a different line. Not fixed.
+- **Local evidence.** `latestDiffIds` and `formatFiles` compiled and checked with Kotlin 2.5.0 (10/10 cases). Balance
+  gate, phase-9, phase-10 and ui-lists gates clean. The Compose changes (`ChangesScreen`, `FilesScreen`, `AppRoot`) are
+  compiled only in CI and are not device-checked.

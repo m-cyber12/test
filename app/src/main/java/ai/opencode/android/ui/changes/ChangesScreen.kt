@@ -10,6 +10,7 @@ import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.common.EmptyState
 import ai.opencode.android.ui.common.ProjectTab
 import ai.opencode.android.ui.common.ProjectTabs
+import ai.opencode.android.ui.common.ReviewCommentDialog
 import ai.opencode.android.ui.common.StatusPill
 import ai.opencode.android.ui.common.relativeTimeLabel
 import ai.opencode.android.ui.markdown.CodeBlock
@@ -30,9 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.height
@@ -127,6 +126,8 @@ fun ChangesScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
             )
         } else {
+            // 2026-12-05 (owner): only the latest diff of each file offers hunks.
+            val latestIds = remember(turns) { WorkLog.latestDiffIds(turns) }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -135,7 +136,7 @@ fun ChangesScreen(
                     count = turns.size,
                     key = { turns[it].messageID },
                 ) { index ->
-                    TurnCard(turns[index], now, hunkActions)
+                    TurnCard(turns[index], now, hunkActions, latestIds)
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -150,6 +151,7 @@ private fun TurnCard(
     turn: WorkLog.TurnChanges,
     now: Long,
     hunkActions: HunkActions,
+    latestIds: Set<String>,
 ) {
     val chat = ChatTheme.chat
     Surface(
@@ -203,9 +205,9 @@ private fun TurnCard(
                 for (i in turn.changes.indices) {
                     val change = turn.changes[i]
                     if (isCreated(change)) {
-                        CreatedFileCard(change)
+                        CreatedFileCard(change, hunkActions)
                     } else {
-                        ChangeRow(change, hunkActions)
+                        ChangeRow(change, hunkActions, hunksAllowed = change.partId in latestIds)
                     }
                     if (i != turn.changes.lastIndex) Spacer(Modifier.height(6.dp))
                 }
@@ -226,48 +228,151 @@ private const val CREATED_PREVIEW_LINES = 12
 /**
  * 2026-12-04 (owner): a file the agent created is shown in its own card, labelled Created, with its size and, on
  * request, its contents. It has no Keep or Reject, because a new file is not reviewed hunk by hunk.
+ * 2026-12-05 (owner): the card is closed by default, and each line of the contents can be commented on, as a hunk's
+ * lines can. The comments go to the chat as a review, with the same Send as the hunks.
  */
 @Composable
-private fun CreatedFileCard(change: WorkLog.Change) {
+private fun CreatedFileCard(change: WorkLog.Change, hunkActions: HunkActions) {
     val chat = ChatTheme.chat
+    var isOpen by rememberSaveable(change.partId) { mutableStateOf(false) }
     var showAll by rememberSaveable(change.partId) { mutableStateOf(false) }
     val contents = remember(change.patch) { createdContents(change.patch) }
     val shown = if (showAll) contents else contents.take(CREATED_PREVIEW_LINES)
+    var comments by remember(change.partId) { mutableStateOf(ReviewComments.Store.all(change.partId)) }
+    var commenting by remember(change.partId) { mutableStateOf<Pair<Int, String>?>(null) }
+    var draftComment by remember(change.partId) { mutableStateOf("") }
+    val toggleLabel = stringResource(
+        if (isOpen) R.string.chat_tool_collapse else R.string.chat_tool_expand,
+    )
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, chat.success),
         modifier = Modifier.fillMaxWidth().semantics { testTag = "changes_created_${change.partId}" },
     ) {
-        Column(Modifier.fillMaxWidth().padding(10.dp).animateContentSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = change.file.ifBlank { stringResource(R.string.changes_unknown_file) },
-                    style = MonoSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+        Column(Modifier.fillMaxWidth().animateContentSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .clickable { isOpen = !isOpen }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = toggleLabel
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = change.file.ifBlank { stringResource(R.string.changes_unknown_file) },
+                        style = MonoSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.changes_created_lines, contents.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chat.muted,
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 StatusPill(text = stringResource(R.string.changes_created_label), color = chat.success)
             }
-            Text(
-                text = stringResource(R.string.changes_created_lines, contents.size),
-                style = MaterialTheme.typography.labelSmall,
-                color = chat.muted,
-            )
-            if (shown.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                CodeBlock(language = "text", source = shown.joinToString("\n"))
-            }
-            if (contents.size > CREATED_PREVIEW_LINES) {
-                TextButton(onClick = { showAll = !showAll }) {
-                    Text(
-                        stringResource(
-                            if (showAll) R.string.chat_tool_collapse else R.string.changes_created_show_all,
-                        ),
-                    )
+            AnimatedVisibility(
+                visible = isOpen,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
+                    for ((i, line) in shown.withIndex()) {
+                        CreatedLine(number = i + 1, text = line, comments = comments) {
+                            draftComment = ""
+                            commenting = (i + 1) to line
+                        }
+                    }
+                    if (contents.size > CREATED_PREVIEW_LINES) {
+                        TextButton(onClick = { showAll = !showAll }) {
+                            Text(
+                                stringResource(
+                                    if (showAll) R.string.chat_tool_collapse else R.string.changes_created_show_all,
+                                ),
+                            )
+                        }
+                    }
                 }
+            }
+            AnimatedVisibility(
+                visible = comments.isNotEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Button(
+                    onClick = {
+                        // The comments stay until the chat sends the review (audit F4), as for the hunks.
+                        hunkActions.sendReview(change.partId, ReviewComments.format(comments))
+                    },
+                    modifier = Modifier
+                        .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                        .semantics { testTag = "changes_send_review_${change.partId}" },
+                ) {
+                    Text(stringResource(R.string.changes_comments_send, comments.size))
+                }
+            }
+        }
+    }
+    commenting?.let { (number, lineText) ->
+        ReviewCommentDialog(
+            line = number,
+            draft = draftComment,
+            onDraftChange = { draftComment = it },
+            onAdd = { text ->
+                comments = ReviewComments.Store.add(
+                    change.partId,
+                    ReviewComments.Comment(System.nanoTime(), change.file, number, lineText, text.trim()),
+                )
+                commenting = null
+            },
+            onDismiss = { commenting = null },
+        )
+    }
+}
+
+/** One line of a created file: its number, its text, and the comments made on it (2026-12-05). */
+@Composable
+private fun CreatedLine(
+    number: Int,
+    text: String,
+    comments: List<ReviewComments.Comment>,
+    onComment: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onComment)) {
+            Text(
+                text = number.toString().padStart(4),
+                style = MonoSmall,
+                color = ChatTheme.chat.muted,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = text.ifEmpty { " " },
+                style = MonoSmall,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        comments.filter { it.line == number }.forEach { c ->
+            val appear = remember(c.id) { MutableTransitionState(false).apply { targetState = true } }
+            AnimatedVisibility(
+                visibleState = appear,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Text(
+                    text = stringResource(R.string.changes_comment_quote, c.text),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),
+                )
             }
         }
     }
@@ -277,14 +382,15 @@ private fun CreatedFileCard(change: WorkLog.Change) {
 private fun ChangeRow(
     change: WorkLog.Change,
     hunkActions: HunkActions,
+    hunksAllowed: Boolean,
 ) {
     val chat = ChatTheme.chat
     var expanded by rememberSaveable(change.partId) { mutableStateOf(false) }
     val hasPatch = change.patch.isNotBlank()
     // 2026-12-04: the hunks come from the review's own diff, read once the row is opened (see reviewOf).
     var reviewView by remember(change.partId, change.patch) { mutableStateOf<HunkReview.FilePatch?>(null) }
-    LaunchedEffect(expanded, change.partId, change.patch) {
-        if (expanded && reviewView == null) hunkActions.reviewOf(change) { reviewView = it }
+    LaunchedEffect(expanded, hunksAllowed, change.partId, change.patch) {
+        if (expanded && hunksAllowed && reviewView == null) hunkActions.reviewOf(change) { reviewView = it }
     }
     val toggleLabel = stringResource(
         if (expanded) R.string.chat_tool_collapse else R.string.chat_tool_expand,
@@ -336,12 +442,23 @@ private fun ChangeRow(
             }
             if (expanded && hasPatch) {
                 Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
-                    when (val shown = reviewView) {
-                        null -> Unit // the review is still reading the file
-                        else -> if (shown.hunks.isNotEmpty()) {
-                            HunkReviewPanel(change, shown, hunkActions)
-                        } else {
-                            CodeBlock(language = "diff", source = change.patch)
+                    if (!hunksAllowed) {
+                        // 2026-12-05 (owner): hunks are for the latest diff of a file only; an older diff shows its patch.
+                        Text(
+                            text = stringResource(R.string.changes_older_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = chat.muted,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                        CodeBlock(language = "diff", source = change.patch)
+                    } else {
+                        when (val shown = reviewView) {
+                            null -> Unit // the review is still reading the file
+                            else -> if (shown.hunks.isNotEmpty()) {
+                                HunkReviewPanel(change, shown, hunkActions)
+                            } else {
+                                CodeBlock(language = "diff", source = change.patch)
+                            }
                         }
                     }
                 }
@@ -524,36 +641,18 @@ private fun HunkReviewPanel(
             )
         }
         commenting?.let { (number, lineText) ->
-            AlertDialog(
-                onDismissRequest = { commenting = null },
-                title = { Text(stringResource(R.string.changes_comment_title, number)) },
-                text = {
-                    OutlinedTextField(
-                        value = draftComment,
-                        onValueChange = { draftComment = it },
-                        placeholder = { Text(stringResource(R.string.changes_comment_hint)) },
-                        modifier = Modifier.fillMaxWidth(),
+            ReviewCommentDialog(
+                line = number,
+                draft = draftComment,
+                onDraftChange = { draftComment = it },
+                onAdd = { text ->
+                    comments = ReviewComments.Store.add(
+                        change.partId,
+                        ReviewComments.Comment(System.nanoTime(), change.file, number, lineText, text.trim()),
                     )
+                    commenting = null
                 },
-                confirmButton = {
-                    TextButton(
-                        enabled = draftComment.isNotBlank(),
-                        onClick = {
-                            comments = ReviewComments.Store.add(
-                                change.partId,
-                                ReviewComments.Comment(System.nanoTime(), change.file, number, lineText, draftComment.trim()),
-                            )
-                            commenting = null
-                        },
-                    ) {
-                        Text(stringResource(R.string.changes_comment_add))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { commenting = null }) {
-                        Text(stringResource(R.string.changes_comment_cancel))
-                    }
-                },
+                onDismiss = { commenting = null },
             )
         }
     }
