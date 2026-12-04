@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ProviderSetupTest" tests="5" skipped="1" failures="0" errors="0" timestamp="2026-12-03T22:29:55" hostname="runnervmdxvd2" time="0.001">
+<testsuite name="ai.opencode.android.client.ProviderSetupTest" tests="5" skipped="1" failures="0" errors="0" timestamp="2026-12-04T09:32:23" hostname="ip-10-0-143-233" time="0.001">
   <properties/>
   <testcase name="aConnectedZenAloneIsNotAUsableProvider" classname="ai.opencode.android.client.ProviderSetupTest" time="0.0">
     <skipped/>
   </testcase>
-  <testcase name="nothingStoredAndNothingConnectedIsTheNamedEmptyState" classname="ai.opencode.android.client.ProviderSetupTest" time="0.001"/>
+  <testcase name="nothingStoredAndNothingConnectedIsTheNamedEmptyState" classname="ai.opencode.android.client.ProviderSetupTest" time="0.0"/>
   <testcase name="anUnknownProviderListIsUnknownEvenWithStoredKeys" classname="ai.opencode.android.client.ProviderSetupTest" time="0.0"/>
-  <testcase name="aStoredKeyWithoutConnectionIsConfiguredNotConnected" classname="ai.opencode.android.client.ProviderSetupTest" time="0.0"/>
+  <testcase name="aStoredKeyWithoutConnectionIsConfiguredNotConnected" classname="ai.opencode.android.client.ProviderSetupTest" time="0.001"/>
   <testcase name="connectedWinsOverEverything" classname="ai.opencode.android.client.ProviderSetupTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
