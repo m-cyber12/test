@@ -238,8 +238,8 @@ class HunkWriterTest {
         val root = project(after)
         val backups = File(tmp.root, "backups")
         val edit = listOf(
-            "--- a/hello.py",
-            "+++ b/hello.py",
+            "--- a/notes.txt",
+            "+++ b/notes.txt",
             "@@ -1,1 +1,4 @@",
             "-$printLine",
             "\\ No newline at end of file",
@@ -250,11 +250,11 @@ class HunkWriterTest {
             "\\ No newline at end of file",
             "",
         ).joinToString("\n")
-        val (outcome, state) = HunkWriter.toggle(root, "hello.py", edit, null, 0, true, backups)
+        val (outcome, state) = HunkWriter.toggle(root, "notes.txt", edit, null, 0, true, backups)
         assertTrue(outcome is HunkWriter.Outcome.Written)
-        assertEquals(printLine, File(root, "hello.py").readText(Charsets.UTF_8))
-        val (back, _) = HunkWriter.toggle(root, "hello.py", edit, state, 0, false, backups)
+        assertEquals(printLine, File(root, "notes.txt").readText(Charsets.UTF_8))
+        val (back, _) = HunkWriter.toggle(root, "notes.txt", edit, state, 0, false, backups)
         assertTrue(back is HunkWriter.Outcome.Written)
-        assertEquals(after, File(root, "hello.py").readText(Charsets.UTF_8))
+        assertEquals(after, File(root, "notes.txt").readText(Charsets.UTF_8))
     }
 }
