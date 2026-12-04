@@ -1,3 +1,20 @@
+> Task :app:compileDebugUnitTestKotlin FAILED
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:33:31 Unresolved reference: patch
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:34:26 Unresolved reference: patch
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:37:45 Unresolved reference: it
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:45:40 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:46:39 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:54:31 Unresolved reference: patch
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:55:68 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:56:68 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:57:35 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:58:36 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:64:31 Unresolved reference: patch
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:70:41 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:71:36 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:77:26 Unresolved reference: patch
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:83:38 Unresolved reference: compose
+e: file:///home/runner/work/test/test/app/src/test/java/ai/opencode/android/client/LineReviewTest.kt:84:41 Unresolved reference: compose
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 46s
+BUILD FAILED in 2m 14s
