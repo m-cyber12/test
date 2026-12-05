@@ -3,6 +3,7 @@ package ai.opencode.android.projects
 import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
+import org.eclipse.jgit.api.Git
 
 /**
  * The list of on-device project directories the agent can work in.
@@ -127,6 +128,7 @@ class ProjectStore internal constructor(
         }
         val dir = File(root, name)
         dir.mkdirs()
+        ensureGitRepo(dir)
         val now = System.currentTimeMillis()
         prefs.edit()
             .putLong(createdKey(name), now)
@@ -139,7 +141,7 @@ class ProjectStore internal constructor(
     /** Remember which project is open (the server scopes sessions by directory). */
     fun select(name: String) {
         if (name.isEmpty()) return
-        File(root, name).mkdirs()
+        File(root, name).also { it.mkdirs(); ensureGitRepo(it) }
         prefs.edit()
             .putLong(openedKey(name), System.currentTimeMillis())
             .putString(KEY_ACTIVE, name)
@@ -226,6 +228,7 @@ class ProjectStore internal constructor(
     fun adopt(name: String): Project {
         val dir = File(root, name)
         if (!dir.isDirectory) dir.mkdirs()
+        ensureGitRepo(dir)
         val now = System.currentTimeMillis()
         prefs.edit()
             .putLong(createdKey(name), now)
@@ -284,6 +287,21 @@ class ProjectStore internal constructor(
      */
     fun moveFrom(from: File): ProjectMigration.Outcome =
         ProjectMigration.moveAll(from, root, allowTargetNonEmpty = true)
+
+    /**
+     * 2026-12-07 (owner: fix file restore on the timeline): the server only saves file snapshots for a project that
+     * sits in a git repository, and a local project has no `.git` unless the app makes one. So a project folder gets
+     * an empty repository here, the same way the GitHub sync makes one. A folder that already has a `.git` is left
+     * alone, and a failed init never stops the project from opening (restore just stays off for that folder).
+     */
+    private fun ensureGitRepo(dir: File) {
+        if (File(dir, ".git").exists()) return
+        try {
+            Git.init().setDirectory(dir).call().use { }
+        } catch (e: Exception) {
+            android.util.Log.w("ProjectStore", "git init failed for ${dir.name}: ${e.message}")
+        }
+    }
 
     private fun createdKey(name: String) = "created:$name"
     private fun openedKey(name: String) = "opened:$name"
