@@ -157,7 +157,7 @@ openssh arm64-v8a ssh-agent: 413992 bytes
 openssh arm64-v8a ssh-keygen: 534504 bytes
 openssh arm64-v8a ssh-keyscan: 610520 bytes
 node26-v2.zip: 40857227 bytes
-payload tarball: 6727512 bytes sha256=3a539252a2c5f0d25e04039e0245eca70ced40328cf8c61d5e6be89574fbb479
+payload tarball: 6727510 bytes sha256=2791d6ca3614e9ef590fad8ca8bb419750afeef822efea6a8c70b0a9b093add8
 ELF Header:
   Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
   Class:                             ELF64
