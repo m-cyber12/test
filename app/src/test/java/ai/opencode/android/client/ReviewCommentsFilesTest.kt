@@ -28,7 +28,7 @@ class ReviewCommentsFilesTest {
 
     @Test
     fun `sandbox key is separate from a change id`() {
-        assertEquals("sandbox:4:/pj/x:src/a.kt", ReviewComments.sandboxKey("/pj/x", "src/a.kt"))
+        assertEquals("sandbox:5:/pj/x:src/a.kt", ReviewComments.sandboxKey("/pj/x", "src/a.kt"))
     }
 
     @Test
