@@ -207,12 +207,36 @@ object HunkWriter {
         if (next == before) {
             return Outcome.Refused(if (reject) "this hunk is already rejected" else "this hunk is already kept") to base
         }
-        // Reject undoes this hunk's own lines; Keep puts them back. Only this hunk is written.
-        val one = HunkReview.changesOnly(if (reject) HunkReview.reverse(model.patch) else model.patch)
-        return when (val written = applyParsed(projectRoot, relativePath, one, setOf(hunk), backupDir)) {
-            is Outcome.Written -> written to ReviewState(base.before, base.after, next)
-            else -> written to base
+        // The file still shows exactly the choices saved so far (nothing edited since): the whole text is composed from
+        // the saved choices, as before the later edits were allowed. This keeps the newline at the end of the file.
+        val all = (0 until count).toSet()
+        val current = runCatching { target.readText(Charsets.UTF_8) }.getOrNull()
+            ?: return Outcome.Failed("the file could not be read") to base
+        if (model.compose(all - before) == current) {
+            val wanted = model.compose(all - next)
+            if (wanted == current) return Outcome.Written(null, current) to ReviewState(base.before, base.after, next)
+            val backup = runCatching { backupOf(relativePath, current, backupDir) }.getOrNull()
+                ?: return Outcome.Failed("the backup could not be made; nothing was written") to base
+            return try {
+                writeAtomically(target, wanted)
+                Outcome.Written(backup, wanted) to ReviewState(base.before, base.after, next)
+            } catch (e: Exception) {
+                Outcome.Failed("the write failed: ${e.javaClass.simpleName}") to base
+            }
         }
+        // Later edits changed the file. This hunk is then found by its own lines in the file as it stands (its context
+        // may have moved): the hunk as the review shows it first, then the same hunk by its changed lines alone. A
+        // conflict writes nothing, so trying both is safe.
+        val full = if (reject) HunkReview.reverse(model.patch) else model.patch
+        val attempts = listOf(full, HunkReview.changesOnly(full)).distinct()
+        var last: Pair<Outcome, ReviewState?> = Outcome.Refused("the hunk could not be written") to base
+        for (candidate in attempts) {
+            val written = applyParsed(projectRoot, relativePath, candidate, setOf(hunk), backupDir)
+            if (written is Outcome.Written) return written to ReviewState(base.before, base.after, next)
+            last = written to base
+            if (written !is Outcome.Conflict) break
+        }
+        return last
     }
 
     private fun applyParsed(

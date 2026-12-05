@@ -166,3 +166,10 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Open for the owner.** The REV-03 timeline (rail, restore confirmation, "return to the latest state") was pushed
   before its design was confirmed. It stays on the working branch and is not merged until the owner confirms it.
 - **Open.** F9 (`ReviewComments.Queued` persistence) is not started; the owner has not asked for it.
+- **CI `47471014723` (`3d0bfca2`) failed in the Phase 10 pipeline.** The evidence committed by that run shows the cause: one JVM unit test,
+  `HunkWriterTest` "a file with no final newline ... restores the one line" (Gradle: 883 tests, 1 failed). Compile succeeded.
+  Cause: my new write path (applying the hunk by its context) did not know the "no newline at end of file" marker, which
+  `LineReview` does not model. Fix: the whole text is again composed from the saved choices when the file still matches them
+  (as before the later-edit support); the context-based apply runs only after a later edit changed the file, and tries the
+  full hunk first, then the changed lines alone. `HunkReview.changesOnly` also keeps the marker after the last changed
+  line. Verified locally: the shim-run of the pure client unit tests (75 of 75, including all 22 `HunkWriterTest`).

@@ -98,7 +98,9 @@ object HunkReview {
             val m = HUNK_RANGES.find(hunk.header) ?: return@mapNotNull hunk
             val first = hunk.lines.indexOfFirst { it.startsWith("+") || it.startsWith("-") }
             if (first < 0) return@mapNotNull null
-            val last = hunk.lines.indexOfLast { it.startsWith("+") || it.startsWith("-") }
+            var last = hunk.lines.indexOfLast { it.startsWith("+") || it.startsWith("-") }
+            // A "\\ No newline at end of file" marker belongs to the line before it, so it stays with a changed line.
+            while (last + 1 < hunk.lines.size && hunk.lines[last + 1].startsWith("\\")) last++
             val body = hunk.lines.subList(first, last + 1)
             val oldStart = m.groupValues[1].toInt()
             val oldCount0 = m.groupValues[2].ifEmpty { "1" }.toInt()
