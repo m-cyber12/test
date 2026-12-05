@@ -173,3 +173,13 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
   (as before the later-edit support); the context-based apply runs only after a later edit changed the file, and tries the
   full hunk first, then the changed lines alone. `HunkReview.changesOnly` also keeps the marker after the last changed
   line. Verified locally: the shim-run of the pure client unit tests (75 of 75, including all 22 `HunkWriterTest`).
+
+## REV-03 timeline: owner confirmation (2026-12-05)
+- **Owner decision:** the timeline design is confirmed, with trim. Going back restores the files to before a prompt (after a
+  confirmation). "Trim the chat" also commits upstream's staged revert (`POST /api/session/:id/revert/commit`), which removes the
+  later prompts from the session. Without trim, the later prompts stay greyed out as "Undone" until the next message.
+- **Settings.** A settings button at the top right of the Changes (diff) page opens the timeline settings: "Remove later prompts
+  when going back" (a switch). Stored on the device (`client/TimelineSettings.kt`, preferences file `changes_timeline`).
+- **First-use notice.** The first time the timeline is shown, a notice on the page asks "Trim the chat" or "Keep the chat". The
+  answer is saved as the setting, and the notice is not shown again.
+- **Not verified on a device.** Both trim and the notice are compiled only in CI. Trim has not been run against a live server.

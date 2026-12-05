@@ -34,6 +34,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.height
@@ -130,15 +135,35 @@ fun ChangesScreen(
     /** Restore the files to before the prompt with this user message id. */
     onGoBack: (String) -> Unit = {},
     onReturnToLatest: () -> Unit = {},
+    /** 2026-12-05 (owner: trim the chat): when on, going back also removes the later prompts from the chat. */
+    trimChat: Boolean = false,
+    onSetTrimChat: (Boolean) -> Unit = {},
+    /** Shown on the timeline until it is answered: the first-use question whether to trim the chat. */
+    showTrimNotice: Boolean = false,
+    onAnswerTrimNotice: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
     var restoring by remember { mutableStateOf<WorkLog.Checkpoint?>(null) }
+    var settingsOpen by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().semantics { testTag = "changes_screen" }) {
         AppTopBar(
             title = stringResource(R.string.changes_title),
             subtitle = projectName,
             onBack = null,
+            actions = {
+                if (checkpoints != null) {
+                    IconButton(
+                        onClick = { settingsOpen = true },
+                        modifier = Modifier.semantics { testTag = "changes_timeline_settings" },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.changes_timeline_settings_open),
+                        )
+                    }
+                }
+            },
         )
         if (turns.isEmpty() && checkpoints.isNullOrEmpty()) {
             EmptyState(
@@ -165,6 +190,7 @@ fun ChangesScreen(
                     }
                 }
             } else {
+                if (showTrimNotice) TrimNotice(onAnswer = onAnswerTrimNotice)
                 TimelineHeader(restoredFrom = restoredFrom, enabled = timelineEnabled, onReturnToLatest = onReturnToLatest)
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -199,11 +225,49 @@ fun ChangesScreen(
         // v8: the surfaces live in a bottom bar now - same tags as the v7 strip.
         ProjectTabs(current = ProjectTab.CHANGES, onSelect = onSelectTab)
     }
+    if (settingsOpen) {
+        AlertDialog(
+            onDismissRequest = { settingsOpen = false },
+            title = { Text(stringResource(R.string.changes_timeline_settings_title)) },
+            text = {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.changes_timeline_settings_trim),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = trimChat,
+                            onCheckedChange = onSetTrimChat,
+                            modifier = Modifier.semantics { testTag = "changes_timeline_trim_switch" },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.changes_timeline_settings_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChatTheme.chat.muted,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { settingsOpen = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
+    }
     restoring?.let { point ->
         AlertDialog(
             onDismissRequest = { restoring = null },
             title = { Text(stringResource(R.string.changes_timeline_restore_title)) },
-            text = { Text(stringResource(R.string.changes_timeline_restore_body)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (trimChat) R.string.changes_timeline_restore_body_trim else R.string.changes_timeline_restore_body,
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -908,6 +972,53 @@ private fun TimelineRail(
                     .clip(CircleShape)
                     .background(dotColor),
             )
+        }
+    }
+}
+
+/**
+ * 2026-12-05 (owner: trim the chat): the first-use question, shown on the timeline until it is answered. The answer is
+ * kept in the timeline settings and can be changed there.
+ */
+@Composable
+private fun TrimNotice(onAnswer: (Boolean) -> Unit) {
+    val chat = ChatTheme.chat
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .semantics { testTag = "changes_timeline_notice" },
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(R.string.changes_timeline_notice_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.changes_timeline_notice_body),
+                style = MaterialTheme.typography.labelSmall,
+                color = chat.muted,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = { onAnswer(true) },
+                    modifier = Modifier.semantics { testTag = "changes_timeline_notice_trim" },
+                ) {
+                    Text(stringResource(R.string.changes_timeline_notice_trim))
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = { onAnswer(false) },
+                    modifier = Modifier.semantics { testTag = "changes_timeline_notice_keep" },
+                ) {
+                    Text(stringResource(R.string.changes_timeline_notice_keep))
+                }
+            }
         }
     }
 }

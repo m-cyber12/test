@@ -18,6 +18,7 @@ import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.OpenCodeRepository
 import ai.opencode.android.client.ProviderSetupClassifier
 import ai.opencode.android.client.UiError
+import ai.opencode.android.client.TimelineSettings
 import ai.opencode.android.client.WorkLog
 import ai.opencode.android.memory.MemoryState
 import ai.opencode.android.projects.Project
@@ -163,6 +164,14 @@ private data class QueuedPrompt(val text: String, val seq: Long)
 fun AppRoot(onOpenUrl: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    // 2026-12-05 (owner: trim the chat): the Changes timeline's settings, kept on the device; the first-use notice
+    // is shown until it is answered.
+    val timelineSettings = remember {
+        TimelineSettings(context.getSharedPreferences(TimelineSettings.FILE, android.content.Context.MODE_PRIVATE))
+    }
+    var trimChat by remember { mutableStateOf(timelineSettings.trim) }
+    var trimNoticeOpen by remember { mutableStateOf(!timelineSettings.noticeAnswered) }
 
     // Singletons: reached for here and nowhere else in the UI layer.
     val container = remember { AppContainer.get(context) }
@@ -2573,7 +2582,19 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         checkpoints = prompts,
                         restoredFrom = uiState.selectedInfo?.revertMessageID.orEmpty(),
                         timelineEnabled = !uiState.agentRunning,
-                        onGoBack = { id -> repository.revertToTurn(id) },
+                        onGoBack = { id -> repository.revertToTurn(id, trimChat) },
+                        trimChat = trimChat,
+                        onSetTrimChat = { on ->
+                            trimChat = on
+                            timelineSettings.trim = on
+                        },
+                        showTrimNotice = trimNoticeOpen,
+                        onAnswerTrimNotice = { on ->
+                            trimChat = on
+                            timelineSettings.trim = on
+                            timelineSettings.noticeAnswered = true
+                            trimNoticeOpen = false
+                        },
                         onReturnToLatest = { repository.returnToLatestTurn() },
                         // v9.41 (owner item 17): tab page - no navigation button.
                         onBack = null,

@@ -989,5 +989,14 @@
     <string name="changes_timeline_restore_title">Restore this point?</string>
     <string name="changes_timeline_restore_body">The files go back to before this prompt. The later prompts stay in the chat until you send a new message.</string>
     <string name="changes_timeline_restore_confirm">Restore</string>
+    <string name="changes_timeline_restore_body_trim">The files go back to before this prompt, and the later prompts are removed from the chat. This cannot be undone.</string>
+    <string name="changes_timeline_notice_title">Trim the chat when you go back?</string>
+    <string name="changes_timeline_notice_body">Going back restores the files to before a prompt. Trim also removes the later prompts from the chat. Your answer is saved; change it with the settings button at the top right.</string>
+    <string name="changes_timeline_notice_trim">Trim the chat</string>
+    <string name="changes_timeline_notice_keep">Keep the chat</string>
+    <string name="changes_timeline_settings_open">Timeline settings</string>
+    <string name="changes_timeline_settings_title">Timeline</string>
+    <string name="changes_timeline_settings_trim">Remove later prompts when going back</string>
+    <string name="changes_timeline_settings_hint">Off: the later prompts stay in the chat, greyed out, until you send a new message.</string>
     <string name="files_comment_hint">Tap a line to comment on it. Comments go to the chat when you send them.</string>
 </resources>

@@ -2287,12 +2287,14 @@ class OpenCodeRepository(
      * [userMessageID] started, using upstream's staged revert. The later messages stay until the next prompt. Refused
      * while a turn runs, so a restore never races the agent.
      */
-    fun revertToTurn(userMessageID: String) {
+    fun revertToTurn(userMessageID: String, trim: Boolean = false) {
         val sid = _state.value.selectedSession
         if (sid.isEmpty() || userMessageID.isEmpty() || _state.value.agentRunning) return
         scope.launch {
             try {
                 api.revert(sid, userMessageID)
+                // 2026-12-05 (owner: trim the chat): commit the revert, which removes the later prompts from the session.
+                if (trim) api.commitRevert(sid)
                 refreshSessionList(sid)
                 fetchMessages(sid, "reverted to $userMessageID", quiet = true)
                 publishTranscript("reverted to $userMessageID")
