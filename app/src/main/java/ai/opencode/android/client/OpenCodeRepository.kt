@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The Android side of "the app is an OpenCode client".
@@ -439,13 +440,46 @@ class OpenCodeRepository(
      * switch: paint the cache first ([paintCachedSession]), then ask the server,
      * then keep the disk copy current for the next cold start.
      */
+    /**
+     * 2026-12-06 (owner bug: restoring to the first prompt removed every diff): the messages a restore hides from the chat,
+     * from its restore point on, per session. The Changes timeline still shows them, as prompts that were undone.
+     */
+    private val revertedTails = ConcurrentHashMap<String, List<OpenCodeApi.MessageInfo>>()
+
+    /**
+     * The messages the chat shows: everything before the session's restore point. The rest is kept in [revertedTails].
+     * Without a restore point, or when the point is not in the list, nothing is hidden.
+     */
+    private fun visibleMessages(sid: String, all: List<OpenCodeApi.MessageInfo>): List<OpenCodeApi.MessageInfo> {
+        val reverted = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID.orEmpty()
+        val at = if (reverted.isEmpty()) -1 else all.indexOfFirst { it.id == reverted }
+        if (at < 0) {
+            revertedTails.remove(sid)
+            return all
+        }
+        revertedTails[sid] = all.subList(at, all.size).toList()
+        return all.subList(0, at).toList()
+    }
+
+    /**
+     * 2026-12-06: the session as the Changes timeline shows it - the chat's messages plus the hidden tail from a restore
+     * point, so the prompts a restore undid stay on the timeline, greyed out, with their diffs.
+     */
+    fun timelineView(sessionID: String): Transcript.SessionView? {
+        val live = transcript.snapshot().session(sessionID)
+        val tail = revertedTails[sessionID].orEmpty()
+        if (tail.isEmpty()) return live
+        val hidden = Transcript().also { it.loadMessages(sessionID, tail) }.snapshot().session(sessionID)?.messages.orEmpty()
+        val base = live ?: Transcript.SessionView(sessionID = sessionID, busy = false, messages = emptyList(), pending = emptyList())
+        return base.copy(messages = base.messages + hidden)
+    }
+
     private suspend fun fetchMessages(sid: String, status: String, quiet: Boolean = false) {
         runCatching { api.messages(sid) }
             .onSuccess { all ->
                 // 2026-12-03 (owner, item 3): a reverted turn leaves the transcript. Everything from the revert point on
                 // is hidden, so a chat whose only turn was undone is blank again, as it was before the prompt.
-                val reverted = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID.orEmpty()
-                val list = if (reverted.isEmpty()) all else all.takeWhile { it.id != reverted }
+                val list = visibleMessages(sid, all)
                 transcript.loadMessages(sid, list)
                 // Only the SELECTED session's fetch repaints the screen - a
                 // late answer for a session the user left must not yank the
@@ -483,7 +517,7 @@ class OpenCodeRepository(
         messagesFetchInFlight = true
         scope.launch {
             try {
-                val list = api.messages(sid)
+                val list = visibleMessages(sid, api.messages(sid))
                 // The todo list is repaired with the messages: a missed
                 // `todo.updated` frame must not leave the bar on an old step.
                 val todos = runCatching { api.todos(sid) }.getOrNull()
@@ -2249,7 +2283,7 @@ class OpenCodeRepository(
      */
     fun refreshTurnDiffs(sessionID: String) {
         if (sessionID.isEmpty()) return
-        val view = transcript.snapshot().session(sessionID) ?: return
+        val view = timelineView(sessionID) ?: return
         val known = _state.value.turnDiffs
         val wanted = LinkedHashSet<String>()
         // Group the messages by the prompt they answer; the prompt is done when its last reply is complete.

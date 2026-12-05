@@ -216,27 +216,64 @@ object ReviewComments {
 
     /**
      * Reviews queued into the chat draft (audit F4). The comments of a review are cleared only when the chat sends a
-     * message that contains that review's text. Not persisted: after a process death the comments are still there,
-     * so the worst case is that they are sent again.
+     * message that contains that review's text. 2026-12-05 (audit F9): saved next to the comments, so a review queued
+     * before a process death is still matched when the restored draft is sent.
      */
     object Queued {
+        private const val FILE = "review-queued.txt"
         private val byKey = ConcurrentHashMap<String, String>()
+        @Volatile private var dir: File? = null
 
+        /** Loads the queued reviews saved by an earlier run from [directory] and keeps the file up to date from now on. */
+        @Synchronized
+        fun attach(directory: File) {
+            dir = directory
+            byKey.clear()
+            val text = runCatching { File(directory, FILE).readText(Charsets.UTF_8) }.getOrNull() ?: return
+            for (line in text.split("\n")) {
+                val parts = line.split("\t")
+                if (parts.size != 2) continue
+                val key = unescapeField(parts[0])
+                val body = unescapeField(parts[1])
+                if (key.isNotEmpty() && body.isNotBlank()) byKey[key] = body
+            }
+        }
+
+        @Synchronized
         fun add(key: String, text: String) {
-            if (text.isNotBlank()) byKey[key] = text
+            if (text.isBlank()) return
+            byKey[key] = text
+            save()
         }
 
         /** The review text queued for [key], or null. */
         fun textOf(key: String): String? = byKey[key]
 
         /** Clears the comments of every queued review that [sent] contains. Returns the keys cleared. */
+        @Synchronized
         fun sent(sent: String): List<String> {
             val done = byKey.entries.filter { sent.contains(it.value) }.map { it.key }
             for (key in done) {
                 byKey.remove(key)
                 Store.clear(key)
             }
+            if (done.isNotEmpty()) save()
             return done
+        }
+
+        /** Writes every queued review, through a temporary file, so a crash never leaves a half-written file. */
+        private fun save() {
+            val d = dir ?: return
+            val lines = byKey.entries.sortedBy { it.key }.map { (key, text) ->
+                listOf(key, text).joinToString("\t") { escapeField(it) }
+            }
+            runCatching {
+                d.mkdirs()
+                val target = File(d, FILE)
+                val tmp = File(d, "$FILE.tmp")
+                tmp.writeText(lines.joinToString("\n", postfix = if (lines.isEmpty()) "" else "\n"), Charsets.UTF_8)
+                if (!tmp.renameTo(target)) tmp.delete()
+            }
         }
     }
 }

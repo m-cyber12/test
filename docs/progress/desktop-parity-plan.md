@@ -183,3 +183,20 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **First-use notice.** The first time the timeline is shown, a notice on the page asks "Trim the chat" or "Keep the chat". The
   answer is saved as the setting, and the notice is not shown again.
 - **Not verified on a device.** Both trim and the notice are compiled only in CI. Trim has not been run against a live server.
+
+## Owner round (2026-12-06): timeline bug, trim on the page, F9
+- **Bug fixed: restoring to an early prompt removed every diff.** The chat hides the messages from the restore point on
+  (2026-12-03 rule), and the timeline was built from that same hidden view. The repository now keeps the hidden tail per
+  session (`OpenCodeRepository.visibleMessages`) and `timelineView` shows it on the timeline, so the undone prompts stay
+  there, greyed out as "Undone", with their diffs. The stream-repair path now hides the tail too (before, it showed the
+  restored prompts again). The chat itself is unchanged.
+- **Undone diffs cannot be kept or rejected** (their change is not applied to the files now). Their diffs still show.
+- **Trim on the page.** The Trim chat switch is on the Changes page, above the timeline, with a small circled "?" beside its
+  name that opens a short explanation. It is no longer in the settings. The first-use notice is removed.
+- **Settings** keep the top-right button and the dialog, which says there are no options yet. Further options go there.
+- **Swipe.** On a prompt's header, a swipe to the left past 72 dp asks the same restore question as the circle.
+- **F9 fixed.** `ReviewComments.Queued` is saved to `filesDir/review-comments/review-queued.txt`, loaded at startup next to the
+  comment store, and written on every add and on every sent match. Local test `ReviewQueuedPersistenceTest` (3 cases) passes in
+  the shim run (78 of 78 pure client tests).
+- **Not verified:** the Compose changes, the timeline, the swipe and the trim switch compile in CI only. Nothing has run on a
+  device or against a live server.

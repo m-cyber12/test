@@ -171,7 +171,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         TimelineSettings(context.getSharedPreferences(TimelineSettings.FILE, android.content.Context.MODE_PRIVATE))
     }
     var trimChat by remember { mutableStateOf(timelineSettings.trim) }
-    var trimNoticeOpen by remember { mutableStateOf(!timelineSettings.noticeAnswered) }
 
     // Singletons: reached for here and nowhere else in the UI layer.
     val container = remember { AppContainer.get(context) }
@@ -2553,8 +2552,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 }
 
                 ROUTE_CHANGES -> {
-                    val view = remember(uiState.transcript, uiState.selectedSession) {
-                        uiState.transcript.session(uiState.selectedSession)
+                    // 2026-12-06: the timeline includes the prompts a restore undid (see timelineView).
+                    val view = remember(uiState.transcript, uiState.selectedSession, uiState.selectedInfo?.revertMessageID) {
+                        repository.timelineView(uiState.selectedSession)
                     }
                     // 2026-12-05 (owner: Bash edits in the Diff): the server's diff of each finished prompt that ran a shell command.
                     LaunchedEffect(uiState.selectedSession, view) {
@@ -2587,13 +2587,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         onSetTrimChat = { on ->
                             trimChat = on
                             timelineSettings.trim = on
-                        },
-                        showTrimNotice = trimNoticeOpen,
-                        onAnswerTrimNotice = { on ->
-                            trimChat = on
-                            timelineSettings.trim = on
-                            timelineSettings.noticeAnswered = true
-                            trimNoticeOpen = false
                         },
                         onReturnToLatest = { repository.returnToLatestTurn() },
                         // v9.41 (owner item 17): tab page - no navigation button.

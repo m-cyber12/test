@@ -96,6 +96,8 @@ class AppContainer private constructor(private val context: Context) {
         ).also {
             // 2026-12-05 (audit F2): review comments survive a process death.
             ai.opencode.android.client.ReviewComments.Store.attach(java.io.File(context.filesDir, "review-comments"))
+            // 2026-12-05 (audit F9): the queued reviews of the chat draft survive a process death too.
+            ai.opencode.android.client.ReviewComments.Queued.attach(java.io.File(context.filesDir, "review-comments"))
         }
         cached = key to repo
         repo

@@ -65,6 +65,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.border
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -138,9 +143,6 @@ fun ChangesScreen(
     /** 2026-12-05 (owner: trim the chat): when on, going back also removes the later prompts from the chat. */
     trimChat: Boolean = false,
     onSetTrimChat: (Boolean) -> Unit = {},
-    /** Shown on the timeline until it is answered: the first-use question whether to trim the chat. */
-    showTrimNotice: Boolean = false,
-    onAnswerTrimNotice: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
@@ -190,7 +192,7 @@ fun ChangesScreen(
                     }
                 }
             } else {
-                if (showTrimNotice) TrimNotice(onAnswer = onAnswerTrimNotice)
+                TrimChatRow(trimChat = trimChat, onSetTrimChat = onSetTrimChat)
                 TimelineHeader(restoredFrom = restoredFrom, enabled = timelineEnabled, onReturnToLatest = onReturnToLatest)
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -226,29 +228,16 @@ fun ChangesScreen(
         ProjectTabs(current = ProjectTab.CHANGES, onSelect = onSelectTab)
     }
     if (settingsOpen) {
+        // 2026-12-06 (owner): the trim switch moved to the timeline; this dialog stays for further options.
         AlertDialog(
             onDismissRequest = { settingsOpen = false },
             title = { Text(stringResource(R.string.changes_timeline_settings_title)) },
             text = {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.changes_timeline_settings_trim),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(
-                            checked = trimChat,
-                            onCheckedChange = onSetTrimChat,
-                            modifier = Modifier.semantics { testTag = "changes_timeline_trim_switch" },
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.changes_timeline_settings_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ChatTheme.chat.muted,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.changes_timeline_settings_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ChatTheme.chat.muted,
+                )
             },
             confirmButton = {
                 TextButton(onClick = { settingsOpen = false }) {
@@ -864,6 +853,13 @@ private fun CheckpointRow(
 ) {
     val chat = ChatTheme.chat
     val nodeLabel = stringResource(R.string.changes_timeline_node, checkpoint.index)
+    // 2026-12-06 (owner: swipe the timeline as well as tap the circle): a swipe to the left past a short distance asks the
+    // same restore question as the circle does.
+    val swipeDistance = with(LocalDensity.current) { 72.dp.toPx() }
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentAsk by rememberUpdatedState(onAskGoBack)
+    // An undone prompt's diff shows, but it is not applied to the files now, so it cannot be kept or rejected.
+    val diffActions = if (undone) HunkActions.NONE else hunkActions
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -880,36 +876,56 @@ private fun CheckpointRow(
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.changes_timeline_prompt, checkpoint.index),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                if (checkpoint.atMs > 0) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .pointerInput(checkpoint.userMessageID) {
+                        var dragged = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragged = 0f },
+                            onDragCancel = { dragged = 0f },
+                            onDragEnd = {
+                                if (currentEnabled && dragged <= -swipeDistance) currentAsk()
+                                dragged = 0f
+                            },
+                            onHorizontalDrag = { change, amount ->
+                                dragged += amount
+                                change.consume()
+                            },
+                        )
+                    },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = relativeTimeLabel(checkpoint.atMs, now),
+                        text = stringResource(R.string.changes_timeline_prompt, checkpoint.index),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (checkpoint.atMs > 0) {
+                        Text(
+                            text = relativeTimeLabel(checkpoint.atMs, now),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = chat.muted,
+                        )
+                    }
+                }
+                if (checkpoint.prompt.isNotBlank()) {
+                    Text(
+                        text = checkpoint.prompt,
                         style = MaterialTheme.typography.labelSmall,
                         color = chat.muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            if (checkpoint.prompt.isNotBlank()) {
-                Text(
-                    text = checkpoint.prompt,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = chat.muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (current || undone) {
-                Spacer(Modifier.height(4.dp))
-                StatusPill(
-                    text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
-                    color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
-                )
+                if (current || undone) {
+                    Spacer(Modifier.height(4.dp))
+                    StatusPill(
+                        text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
+                        color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
+                    )
+                }
             }
             Spacer(Modifier.height(6.dp))
             if (checkpoint.stages.isEmpty()) {
@@ -920,7 +936,7 @@ private fun CheckpointRow(
                 )
             } else {
                 for (stage in checkpoint.stages) {
-                    TurnCard(stage, now, hunkActions, laterOf)
+                    TurnCard(stage, now, diffActions, laterOf)
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -977,48 +993,58 @@ private fun TimelineRail(
 }
 
 /**
- * 2026-12-05 (owner: trim the chat): the first-use question, shown on the timeline until it is answered. The answer is
- * kept in the timeline settings and can be changed there.
+ * 2026-12-06 (owner: trim chat on the page): the switch that decides whether going back also removes the later prompts
+ * from the chat. The small circled question mark explains it.
  */
 @Composable
-private fun TrimNotice(onAnswer: (Boolean) -> Unit) {
+private fun TrimChatRow(trimChat: Boolean, onSetTrimChat: (Boolean) -> Unit) {
     val chat = ChatTheme.chat
-    Surface(
+    var explaining by remember { mutableStateOf(false) }
+    val helpLabel = stringResource(R.string.changes_timeline_trim_help)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .semantics { testTag = "changes_timeline_notice" },
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium,
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .semantics { testTag = "changes_timeline_trim_row" },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Text(
+            text = stringResource(R.string.changes_timeline_trim_label),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .border(1.dp, chat.muted, CircleShape)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = helpLabel) { explaining = true }
+                .semantics { contentDescription = helpLabel },
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
-                text = stringResource(R.string.changes_timeline_notice_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.changes_timeline_notice_body),
+                text = stringResource(R.string.changes_timeline_trim_help_mark),
                 style = MaterialTheme.typography.labelSmall,
                 color = chat.muted,
             )
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = { onAnswer(true) },
-                    modifier = Modifier.semantics { testTag = "changes_timeline_notice_trim" },
-                ) {
-                    Text(stringResource(R.string.changes_timeline_notice_trim))
-                }
-                Spacer(Modifier.width(8.dp))
-                TextButton(
-                    onClick = { onAnswer(false) },
-                    modifier = Modifier.semantics { testTag = "changes_timeline_notice_keep" },
-                ) {
-                    Text(stringResource(R.string.changes_timeline_notice_keep))
-                }
-            }
         }
+        Spacer(Modifier.weight(1f))
+        Switch(
+            checked = trimChat,
+            onCheckedChange = onSetTrimChat,
+            modifier = Modifier.semantics { testTag = "changes_timeline_trim_switch" },
+        )
+    }
+    if (explaining) {
+        AlertDialog(
+            onDismissRequest = { explaining = false },
+            title = { Text(stringResource(R.string.changes_timeline_trim_info_title)) },
+            text = { Text(stringResource(R.string.changes_timeline_trim_info_body)) },
+            confirmButton = {
+                TextButton(onClick = { explaining = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
     }
 }
