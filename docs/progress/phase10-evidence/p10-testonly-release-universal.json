@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 122112777,
+    "compressed_bytes": 122113114,
     "entry_count": 330,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -66,7 +66,7 @@
       "res": 104,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 217745727
+    "uncompressed_bytes": 217745799
   },
   "findings": [],
   "kind": "apk",
