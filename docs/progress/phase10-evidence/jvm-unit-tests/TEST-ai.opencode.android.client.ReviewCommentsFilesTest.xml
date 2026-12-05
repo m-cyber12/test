@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ReviewCommentsFilesTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-05T07:14:52" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.ReviewCommentsFilesTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-05T08:47:23" hostname="runnervmdxvd2" time="0.002">
   <properties/>
   <testcase name="sandbox key is separate from a change id" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.001"/>
   <testcase name="edit review keeps its own header" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.0"/>
-  <testcase name="sandbox review names the sandbox and not an edit" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.0"/>
-  <testcase name="no comments give an empty review" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.001"/>
+  <testcase name="sandbox review names the sandbox and not an edit" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.001"/>
+  <testcase name="no comments give an empty review" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

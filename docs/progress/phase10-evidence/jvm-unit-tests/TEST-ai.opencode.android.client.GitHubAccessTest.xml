@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.GitHubAccessTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-05T07:14:51" hostname="runnervmdxvd2" time="0.003">
+<testsuite name="ai.opencode.android.client.GitHubAccessTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-05T08:47:23" hostname="runnervmdxvd2" time="0.003">
   <properties/>
   <testcase name="theBlockIsNotDoubled" classname="ai.opencode.android.client.GitHubAccessTest" time="0.001"/>
   <testcase name="theChatViewShowsOnlyTheUsersWords" classname="ai.opencode.android.client.GitHubAccessTest" time="0.002"/>
