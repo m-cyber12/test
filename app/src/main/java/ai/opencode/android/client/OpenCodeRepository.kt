@@ -200,6 +200,11 @@ class OpenCodeRepository(
         val draftKey: String? = null,
         /** 2026-12-01 (item 12): chats with an unsent draft (the pencil marker). */
         val draftChats: Set<String> = emptySet(),
+        /**
+         * 2026-12-05 (owner: Bash edits in the Diff): the server's per-file diff of each completed prompt that ran a shell
+         * command, keyed by the prompt's user message. Filled by [refreshTurnDiffs].
+         */
+        val turnDiffs: Map<String, List<WorkLog.ServerFile>> = emptyMap(),
         /** The session the waiting prompt was sent from; the chat shows the waiting prompt only there. */
         val unacceptedSession: String = "",
         /** Upstream's `GET /session/status` map (idle/busy/retry per session). */
@@ -2180,6 +2185,7 @@ class OpenCodeRepository(
      */
     fun setHunkRejected(
         change: WorkLog.Change,
+        later: List<String>,
         hunk: Int,
         reject: Boolean,
         onDone: (HunkWriter.Outcome, Set<Int>) -> Unit,
@@ -2200,6 +2206,7 @@ class OpenCodeRepository(
                     hunk,
                     reject,
                     backups,
+                    later,
                 )
             }
             val (outcome, next) = result
@@ -2216,7 +2223,7 @@ class OpenCodeRepository(
      * of the text before and after the edit, so a line that was only extended is not shown as rewritten. When that is
      * not possible (a new file, the file no longer matches the edit, or nothing to review), the server's patch is shown.
      */
-    fun reviewOf(change: WorkLog.Change, onDone: (HunkReview.FilePatch) -> Unit) {
+    fun reviewOf(change: WorkLog.Change, later: List<String>, onDone: (HunkReview.FilePatch) -> Unit) {
         scope.launch {
             val server = HunkReview.parse(change.patch)
             val shown = runCatching {
@@ -2226,13 +2233,122 @@ class OpenCodeRepository(
                 // 2026-12-05 (audit F1): the first view keeps the text before the edit, so a later edit to the file
                 // cannot move the change out of reach. Reject uses this saved text.
                 val base = HunkReviewStore.load(reviews, change.partId)
-                    ?: HunkWriter.reviewStateOf(java.io.File(root), change.file, change.patch)?.also { fresh ->
+                    ?: HunkWriter.reviewStateOf(java.io.File(root), change.file, change.patch, later)?.also { fresh ->
                         runCatching { HunkReviewStore.save(reviews, change.partId, fresh) }
                     }
                     ?: return@runCatching null
                 LineReview.build(base.before, base.after)?.patch?.takeIf { it.hunks.isNotEmpty() }
             }.getOrNull()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(shown ?: server) }
+        }
+    }
+
+    /**
+     * 2026-12-05 (owner: Bash edits in the Diff): fetches the server's diff of each completed prompt that ran a shell
+     * command, once per prompt. Only those prompts can change files outside the edit tools, so the others are not asked.
+     */
+    fun refreshTurnDiffs(sessionID: String) {
+        if (sessionID.isEmpty()) return
+        val view = transcript.snapshot().session(sessionID) ?: return
+        val known = _state.value.turnDiffs
+        val wanted = LinkedHashSet<String>()
+        // Group the messages by the prompt they answer; the prompt is done when its last reply is complete.
+        var user = ""
+        val ranShell = HashSet<String>()
+        val lastReply = HashMap<String, Transcript.Message>()
+        for (m in view.messages) {
+            if (m.role == "user") {
+                user = m.id
+                continue
+            }
+            if (m.role != "assistant" || user.isEmpty()) continue
+            lastReply[user] = m
+            if (m.parts.any { it.type == "tool" && ToolKinds.of(it.tool) == ToolKind.SHELL }) ranShell.add(user)
+        }
+        for (u in ranShell) {
+            if (u in known) continue
+            if (lastReply[u]?.completed != true) continue
+            wanted.add(u)
+        }
+        if (wanted.isEmpty()) return
+        scope.launch {
+            val fetched = LinkedHashMap<String, List<WorkLog.ServerFile>>()
+            for (u in wanted) {
+                val files = runCatching { api.sessionDiff(sessionID, u) }.getOrNull() ?: continue
+                fetched[u] = files
+            }
+            if (fetched.isEmpty()) return@launch
+            _state.value = _state.value.copy(turnDiffs = _state.value.turnDiffs + fetched)
+        }
+    }
+
+    /**
+     * 2026-12-05 (owner: a vertical timeline, go back anywhere): restores the files to the state before the prompt that
+     * [userMessageID] started, using upstream's staged revert. The later messages stay until the next prompt. Refused
+     * while a turn runs, so a restore never races the agent.
+     */
+    fun revertToTurn(userMessageID: String) {
+        val sid = _state.value.selectedSession
+        if (sid.isEmpty() || userMessageID.isEmpty() || _state.value.agentRunning) return
+        scope.launch {
+            try {
+                api.revert(sid, userMessageID)
+                refreshSessionList(sid)
+                fetchMessages(sid, "reverted to $userMessageID", quiet = true)
+                publishTranscript("reverted to $userMessageID")
+            } catch (t: Throwable) {
+                fail("revert", t)
+            }
+        }
+    }
+
+    /** 2026-12-05 (owner, timeline): back to the newest state - the staged revert is cleared and its files restored. */
+    fun returnToLatestTurn() {
+        val sid = _state.value.selectedSession
+        if (sid.isEmpty() || _state.value.agentRunning) return
+        scope.launch {
+            try {
+                api.unrevert(sid)
+                refreshSessionList(sid)
+                fetchMessages(sid, "returned to latest", quiet = true)
+                publishTranscript("returned to latest")
+            } catch (t: Throwable) {
+                fail("unrevert", t)
+            }
+        }
+    }
+
+    /**
+     * 2026-12-05 (owner, audit F6 and F7): puts a review's comments into text for the chat. Each file is read again
+     * from the project, and every comment is placed on its line's text (see [ReviewAnchors]); [onDone] gets the review
+     * text, with a note first when a line moved, on the main thread.
+     */
+    fun prepareReview(
+        key: String,
+        comments: List<ReviewComments.Comment>,
+        onDone: (String) -> Unit,
+    ) {
+        scope.launch {
+            val root = workspaceDir
+            val placed = ArrayList<ReviewComments.Comment>()
+            var moved = 0
+            var missing = 0
+            for (file in comments.map { it.file }.distinct()) {
+                val mine = comments.filter { it.file == file }
+                val target = if (root.isNullOrBlank()) null else HunkWriter.resolveInside(java.io.File(root), file)
+                val lines = target?.takeIf { it.isFile }
+                    ?.let { runCatching { it.readText(Charsets.UTF_8) }.getOrNull() }
+                    ?.split("\n")
+                    ?.map { it.trimEnd('\r') }
+                    ?: emptyList()
+                val result = ReviewAnchors.relocate(mine, lines)
+                placed.addAll(result.comments)
+                moved += result.moved
+                missing += result.missing
+            }
+            val note = ReviewAnchors.note(ReviewAnchors.Placed(placed, moved, missing))
+            val text = ReviewComments.formatFor(key, placed, note)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(text) }
         }
     }
 

@@ -131,3 +131,31 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Local evidence.** `latestDiffIds` and `formatFiles` compiled and checked with Kotlin 2.5.0 (10/10 cases). Balance
   gate, phase-9, phase-10 and ui-lists gates clean. The Compose changes (`ChangesScreen`, `FilesScreen`, `AppRoot`) are
   compiled only in CI and are not device-checked.
+
+## Owner decisions and REV-03 timeline: status log (2026-12-05, second round)
+- **Owner choices (2026-12-05):** permission option A (one "edit files" permission, the proposed change is shown in
+  the ask before it is approved; no separate "write files" permission); audit F6, F7 and F8 all option (a); the
+  Keep and Reject buttons must work on earlier diffs (they were removed in the earlier version because taps did nothing);
+  a vertical timeline beside the diff to go back to any point; Bash edits in the Diff.
+- **Keep and Reject on earlier diffs.** Cause of "nothing happens": `HunkWriter.toggle` required the file to equal the
+  text right after that change, so any later edit to the same file made every tap a conflict, and Keep on a kept hunk
+  wrote nothing silently. Now the text after a change is rebuilt by undoing the later edits to that file
+  (`WorkLog.laterPatches`, `HunkWriter.reviewStateOf(..., laterPatches)`), and a hunk is written by its changed lines
+  alone (`HunkReview.changesOnly`), so later edits stay. A conflict or a no-op says why. Not device-verified.
+- **F6 and F7.** Comments are placed again on their line's text when the review is sent (`ReviewAnchors.relocate`,
+  `OpenCodeRepository.prepareReview`). A moved line gets its new number; a line that is gone keeps the comment with a
+  "(this line is no longer in the file)" mark. A note at the top of the review says what moved.
+- **F8.** Earlier diffs keep Keep and Reject (see above).
+- **REV-03 (turn-level timeline).** `WorkLog.checkpoints` lists every prompt, newest first. `ChangesScreen` draws them
+  with a rail; a node asks for confirmation, then `OpenCodeRepository.revertToTurn` stages upstream's revert to that
+  prompt (`POST /api/session/:id/revert/stage`). "Return to the latest state" clears it (`DELETE .../revert`). The
+  timeline is disabled while the agent runs. Named checkpoints are not done.
+- **F10 (Bash edits).** A prompt that ran a shell command has its server diff fetched once it is complete
+  (`GET /api/session/:id/diff?from=<user message>&context=3`, `OpenCodeRepository.refreshTurnDiffs`). A file no edit
+  tool reported is added to that prompt's last stage as a `bash` row. Limits: a file changed by both a shell command and
+  an edit tool shows only the edit tool's diff; the server diff covers the whole prompt, not one step.
+- **Still open.** F9 (`ReviewComments.Queued` is not persisted; Send after a restart may not clear the comments).
+- **Local evidence.** Balance gate 288 files, 0 findings; phase-9 and phase-10 static checks rc=0, zero FAIL; ui-lists
+  and ui-strings clean. `HunkWriter`, `HunkReview.changesOnly`, `ReviewAnchors` and `ReviewComments.formatFor` compiled
+  with Kotlin 2.5.0 and checked with a 20-case program (all pass). The new `HunkWriterTest` case and `ReviewAnchorsTest`
+  run in CI only. Compose, Android and repository code compile only in CI.

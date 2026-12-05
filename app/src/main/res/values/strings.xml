@@ -256,6 +256,7 @@
     <string name="ask_permission_request">Request: %1$s</string>
     <string name="ask_permission_always_scope">Always would cover: %1$s</string>
     <string name="ask_permission_metadata">What the agent sent</string>
+    <string name="ask_permission_proposed">Proposed change</string>
     <string name="ask_permission_once">Allow once</string>
     <string name="ask_permission_always">Always allow</string>
     <string name="ask_permission_reject">Reject</string>
@@ -978,6 +979,15 @@
     <string name="mode_proposal_dismiss">Not now</string>
     <string name="mode_proposal_invalid">The model proposed a mode that cannot be saved.</string>
     <string name="mode_proposal_err_unreadable">The proposal could not be read.</string>
-    <string name="changes_older_note">Hunks are offered only for the latest change to this file. This is an earlier change.</string>
+    <string name="changes_timeline_prompt">Prompt %1$d</string>
+    <string name="changes_timeline_node">Go back to before prompt %1$d</string>
+    <string name="changes_timeline_current">Current</string>
+    <string name="changes_timeline_undone">Undone</string>
+    <string name="changes_timeline_no_changes">No file changes in this prompt.</string>
+    <string name="changes_timeline_latest">Return to the latest state</string>
+    <string name="changes_timeline_busy">Wait for the agent to finish before going back.</string>
+    <string name="changes_timeline_restore_title">Restore this point?</string>
+    <string name="changes_timeline_restore_body">The files go back to before this prompt. The later prompts stay in the chat until you send a new message.</string>
+    <string name="changes_timeline_restore_confirm">Restore</string>
     <string name="files_comment_hint">Tap a line to comment on it. Comments go to the chat when you send them.</string>
 </resources>

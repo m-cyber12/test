@@ -88,6 +88,43 @@ object HunkReview {
     )
 
     /**
+     * 2026-12-05 (owner: Keep and Reject work on earlier diffs): the same hunks with their leading and trailing context
+     * lines taken off. A hunk is then matched by its changed lines alone, so an edit made next to an earlier change,
+     * after it, does not stop that change from being undone. Hunks keep their index; a hunk with no changed line is
+     * dropped. A header that is not understood is kept as it is.
+     */
+    fun changesOnly(file: FilePatch): FilePatch = file.copy(
+        hunks = file.hunks.mapNotNull { hunk ->
+            val m = HUNK_RANGES.find(hunk.header) ?: return@mapNotNull hunk
+            val first = hunk.lines.indexOfFirst { it.startsWith("+") || it.startsWith("-") }
+            if (first < 0) return@mapNotNull null
+            val last = hunk.lines.indexOfLast { it.startsWith("+") || it.startsWith("-") }
+            val body = hunk.lines.subList(first, last + 1)
+            val oldStart = m.groupValues[1].toInt()
+            val oldCount0 = m.groupValues[2].ifEmpty { "1" }.toInt()
+            val newStart = m.groupValues[3].toInt()
+            val newCount0 = m.groupValues[4].ifEmpty { "1" }.toInt()
+            // A hunk with no old lines (a pure insertion) has no leading context to take off.
+            val lead = if (oldCount0 == 0) 0 else first
+            val oldCount = body.count { it.startsWith(" ") || it.startsWith("-") || it.isEmpty() }
+            val newCount = body.count { it.startsWith(" ") || it.startsWith("+") || it.isEmpty() }
+            // A zero-length range names the line after which the hunk inserts, so it moves by the lines taken off above it.
+            val newOld = when {
+                oldCount0 == 0 -> oldStart
+                oldCount == 0 -> oldStart - 1 + lead
+                else -> oldStart + lead
+            }
+            val newNew = when {
+                newCount0 == 0 -> newStart
+                newCount == 0 -> newStart - 1 + lead
+                else -> newStart + lead
+            }
+            val header = "@@ -$newOld,$oldCount +$newNew,$newCount @@${m.groupValues[5]}"
+            Hunk(hunk.index, header, body)
+        },
+    )
+
+    /**
      * Rebuilds the patch with only the hunks whose index is in [accepted]. Order is preserved. With every hunk
      * accepted the result equals the original patch text.
      */

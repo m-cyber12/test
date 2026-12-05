@@ -1420,6 +1420,21 @@ fun PermissionAsk(
                     )
                 }
             }
+            // 2026-12-05 (owner, option A: one "edit files" permission, and the change is shown before it is approved):
+            // the patch the agent proposes, scrollable, so the user reads what the file will hold.
+            val proposed = permissionProposedPatch(prompt.metadata)
+            if (proposed.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.ask_permission_proposed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = chat.onAttentionContainer,
+                )
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    CodeBlock(language = "diff", source = proposed)
+                }
+            }
             if (prompt.always.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -1888,6 +1903,20 @@ private fun permissionKindLabel(permission: String): String = when (permission) 
 }
 
 /** The most useful single line from the ask: the command, the path or a pattern. */
+/**
+ * 2026-12-05 (owner, option A): the change an edit or write permission asks about, read from the metadata the server
+ * sent with the ask (`files[].patch`). Empty when the ask carries no patch, such as a shell command.
+ */
+internal fun permissionProposedPatch(metadata: String): String {
+    val files = runCatching { org.json.JSONObject(metadata).optJSONArray("files") }.getOrNull() ?: return ""
+    val patches = ArrayList<String>()
+    for (i in 0 until files.length()) {
+        val patch = files.optJSONObject(i)?.optString("patch").orEmpty()
+        if (patch.isNotBlank()) patches.add(patch)
+    }
+    return patches.joinToString("\n")
+}
+
 private fun permissionRequestLine(prompt: Transcript.Prompt): String {
     val command = jsonField(prompt.metadata, "command")
     if (command.isNotBlank()) return command

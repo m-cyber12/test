@@ -38,6 +38,8 @@ object WorkLog {
         val turnIndex: Int,
         val atMs: Long,
         val changes: List<Change>,
+        /** The user message that started this stage's prompt (the REV-03 timeline goes back to it). */
+        val userMessageID: String = "",
     ) {
         val additions: Int get() = changes.sumOf { it.additions }
         val deletions: Int get() = changes.sumOf { it.deletions }
@@ -72,19 +74,49 @@ object WorkLog {
         return latest
     }
 
+    /** One file's diff for a whole prompt, as the server computes it (`GET /api/session/:id/diff`). */
+    data class ServerFile(
+        val file: String,
+        val patch: String,
+        val status: String,
+        val additions: Int,
+        val deletions: Int,
+    )
+
+    /**
+     * Row ids of changes the server reported for a whole prompt start with this. Such a diff is not one step of a file's
+     * history, so it never takes part in [laterPatches].
+     */
+    const val SERVER_PREFIX = "srv:"
+
+    private fun isServerRow(change: Change): Boolean = change.partId.startsWith(SERVER_PREFIX)
+
     /**
      * File changes grouped by assistant turn, NEWEST first - the page answers
      * "what just happened", so the latest stage leads. A turn with no file
      * changes is omitted entirely rather than shown empty.
+     *
+     * 2026-12-05 (owner: Bash edits in the Diff): a shell command can change files without any edit tool reporting it.
+     * [serverFiles] is the server's diff of each prompt, keyed by the prompt's user message. A file that no tool call of
+     * that prompt reported is added once, to the prompt's last stage, with the tool name `bash`.
      */
-    fun changes(view: Transcript.SessionView?): List<TurnChanges> {
+    fun changes(
+        view: Transcript.SessionView?,
+        serverFiles: Map<String, List<ServerFile>> = emptyMap(),
+    ): List<TurnChanges> {
         if (view == null) return emptyList()
-        val out = ArrayList<TurnChanges>()
+        class Stage(val message: Transcript.Message, val userID: String, val turnIndex: Int, val rows: ArrayList<Change>)
+        val stages = ArrayList<Stage>()
+        var userID = ""
         var turnIndex = 0
         for (message in view.messages) {
+            if (message.role == "user") {
+                userID = message.id
+                continue
+            }
             if (message.role != "assistant") continue
             turnIndex++
-            val turn = ArrayList<Change>()
+            val rows = ArrayList<Change>()
             for (part in message.parts) {
                 if (part.type != "tool") continue
                 val kind = ToolKinds.of(part.tool)
@@ -95,7 +127,7 @@ object WorkLog {
                 // each with its own patch and counts (owner, B.108).
                 if (meta.files.isNotEmpty()) {
                     meta.files.forEachIndexed { i, f ->
-                        turn.add(
+                        rows.add(
                             Change(
                                 partId = "${part.id}#$i",
                                 file = f.path.ifBlank { f.movePath }.ifBlank { changedPath(part.input, f.patch) }.ifBlank { part.title },
@@ -130,7 +162,7 @@ object WorkLog {
                             lines.joinToString("\n") { "+$it" }
                     }
                 }
-                turn.add(
+                rows.add(
                     Change(
                         partId = part.id,
                         file = file.ifBlank { part.title },
@@ -143,16 +175,92 @@ object WorkLog {
                     ),
                 )
             }
-            if (turn.isNotEmpty()) {
-                out.add(
-                    TurnChanges(
-                        messageID = message.id,
-                        turnIndex = turnIndex,
-                        atMs = message.createdMs,
-                        changes = turn,
+            stages.add(Stage(message, userID, turnIndex, rows))
+        }
+        for (i in stages.indices) {
+            val stage = stages[i]
+            val last = i == stages.lastIndex || stages[i + 1].userID != stage.userID
+            if (!last || stage.userID.isEmpty()) continue
+            val files = serverFiles[stage.userID] ?: continue
+            val covered = HashSet<String>()
+            for (other in stages) if (other.userID == stage.userID) other.rows.forEach { covered.add(it.file) }
+            for (f in files) {
+                if (f.file.isBlank() || f.patch.isBlank() || f.file in covered) continue
+                stage.rows.add(
+                    Change(
+                        partId = "$SERVER_PREFIX${stage.userID}:${f.file}",
+                        file = f.file,
+                        tool = "bash",
+                        status = "completed",
+                        additions = f.additions,
+                        deletions = f.deletions,
+                        patch = f.patch,
+                        atMs = stage.message.createdMs,
                     ),
                 )
             }
+        }
+        val out = ArrayList<TurnChanges>()
+        for (stage in stages) {
+            if (stage.rows.isEmpty()) continue
+            out.add(
+                TurnChanges(
+                    messageID = stage.message.id,
+                    turnIndex = stage.turnIndex,
+                    atMs = stage.message.createdMs,
+                    changes = stage.rows.toList(),
+                    userMessageID = stage.userID,
+                ),
+            )
+        }
+        out.reverse()
+        return out
+    }
+
+    /**
+     * 2026-12-05 (owner: Keep and Reject work on earlier diffs): for each change, the patches of the LATER edits to the
+     * same file, oldest first - the order [HunkWriter.reverseChain] undoes them in. Keyed by the change's row id.
+     */
+    fun laterPatches(turns: List<TurnChanges>): Map<String, List<String>> {
+        val chronological = turns.asReversed().flatMap { it.changes }.filter { it.patch.isNotBlank() }
+        val out = HashMap<String, List<String>>()
+        for (edits in chronological.groupBy { it.file.ifBlank { it.partId } }.values) {
+            for (i in edits.indices) {
+                out[edits[i].partId] = edits.subList(i + 1, edits.size).filterNot { isServerRow(it) }.map { it.patch }
+            }
+        }
+        return out
+    }
+
+    /**
+     * 2026-12-05 (owner: a vertical timeline, go back anywhere): one point in the session where the user can go back to.
+     * It is a prompt: [index] counts the prompts from the first, [prompt] is the start of its text, and [stages] are the
+     * changes its replies made, newest first (empty when the prompt changed no file).
+     */
+    data class Checkpoint(
+        val userMessageID: String,
+        val index: Int,
+        val atMs: Long,
+        val prompt: String,
+        val stages: List<TurnChanges>,
+    )
+
+    /** Every prompt of the session, NEWEST first, with the stages it changed files in. */
+    fun checkpoints(
+        view: Transcript.SessionView?,
+        serverFiles: Map<String, List<ServerFile>> = emptyMap(),
+    ): List<Checkpoint> {
+        if (view == null) return emptyList()
+        val byPrompt = changes(view, serverFiles).groupBy { it.userMessageID }
+        val out = ArrayList<Checkpoint>()
+        var index = 0
+        for (message in view.messages) {
+            if (message.role != "user") continue
+            index++
+            val text = message.parts.filter { it.type == "text" }.joinToString(" ") { it.text }
+                .trim()
+                .replace(Regex("\\s+"), " ")
+            out.add(Checkpoint(message.id, index, message.createdMs, text.take(120), byPrompt[message.id].orEmpty()))
         }
         out.reverse()
         return out

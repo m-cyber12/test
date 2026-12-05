@@ -219,7 +219,7 @@ fun FilesScreen(
      */
     onSelectTab: ((ProjectTab) -> Unit)? = null,
     /** 2026-12-05 (owner): sandbox comments go to the chat as a review: (key, text). */
-    onSendComments: (String, String) -> Unit = { _, _ -> },
+    onSendComments: (String, List<ReviewComments.Comment>) -> Unit = { _, _ -> },
 ) {
     val chat = ChatTheme.chat
     val where = if (currentPath.isEmpty()) "/" else "/$currentPath"
@@ -870,7 +870,7 @@ private fun FileViewer(
     projectPath: String,
     onClose: () -> Unit,
     onSaveCopy: () -> Unit,
-    onSendComments: (String, String) -> Unit,
+    onSendComments: (String, List<ReviewComments.Comment>) -> Unit,
 ) {
     val chat = ChatTheme.chat
     // v9.6 (owner): a previewable file offers both faces - the source stays
@@ -1043,7 +1043,7 @@ private fun FileViewer(
             ) {
                 Button(
                     // The comments stay until the chat sends the review (audit F4), as for the Changes screen.
-                    onClick = { onSendComments(reviewKey, ReviewComments.formatFiles(comments)) },
+                    onClick = { onSendComments(reviewKey, comments) },
                     modifier = Modifier
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .semantics { testTag = "files_send_comments" },

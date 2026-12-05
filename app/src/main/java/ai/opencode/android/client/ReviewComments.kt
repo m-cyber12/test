@@ -68,6 +68,19 @@ object ReviewComments {
     /** The key under which the sandbox viewer keeps the comments of one file. */
     fun sandboxKey(path: String): String = "sandbox:$path"
 
+    /** True for a key made by [sandboxKey]: the review then uses the sandbox header. */
+    fun isSandboxKey(key: String): Boolean = key.startsWith("sandbox:")
+
+    /**
+     * The review text for [key] (the Changes page's diff key, or a sandbox key). [note] is put first when comments
+     * were re-placed on send (see [ReviewAnchors.note]).
+     */
+    fun formatFor(key: String, comments: List<Comment>, note: String = ""): String {
+        val body = if (isSandboxKey(key)) formatFiles(comments) else format(comments)
+        if (note.isBlank() || body.isEmpty()) return body
+        return note + "\n" + body
+    }
+
     private fun render(comments: List<Comment>, header: String): String {
         if (comments.isEmpty()) return ""
         val out = StringBuilder(header)

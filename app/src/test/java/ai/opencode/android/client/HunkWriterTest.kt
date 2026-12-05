@@ -257,4 +257,36 @@ class HunkWriterTest {
         assertTrue(back is HunkWriter.Outcome.Written)
         assertEquals(after, File(root, "notes.txt").readText(Charsets.UTF_8))
     }
+
+    @Test
+    fun `an earlier edit is rejected while a later edit to the same file stays`() {
+        val root = project("a\nB\nc\nD\ne\n")
+        val backups = File(tmp.root, "backups")
+        val first = listOf(
+            "--- a/notes.txt",
+            "+++ b/notes.txt",
+            "@@ -1,5 +1,5 @@",
+            " a",
+            "-b",
+            "+B",
+            " c",
+            " d",
+            " e",
+            "",
+        ).joinToString("\n")
+        val second = listOf(
+            "--- a/notes.txt",
+            "+++ b/notes.txt",
+            "@@ -3,3 +3,3 @@",
+            " c",
+            "-d",
+            "+D",
+            " e",
+            "",
+        ).joinToString("\n")
+        val (outcome, state) = HunkWriter.toggle(root, "notes.txt", first, null, 0, true, backups, listOf(second))
+        assertTrue(outcome is HunkWriter.Outcome.Written)
+        assertEquals("a\nb\nc\nD\ne\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+        assertEquals(setOf(0), state!!.rejected)
+    }
 }

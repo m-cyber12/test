@@ -415,6 +415,27 @@ class OpenCodeApi(
         return org.json.JSONObject()
     }
 
+    /**
+     * 2026-12-05 (owner: Bash edits in the Diff): GET /api/session/:id/diff?from=<user message> - the per-file diffs the
+     * server computed for one whole prompt, from its recorded snapshots, so a shell command's edits are included.
+     * `context=3` asks for hunks, not whole files.
+     */
+    fun sessionDiff(sessionID: String, fromUserMessageID: String): List<WorkLog.ServerFile> {
+        val from = java.net.URLEncoder.encode(fromUserMessageID, "UTF-8")
+        val res = request("GET", "/api/session/$sessionID/diff?from=$from&context=3")
+        val data = org.json.JSONObject(res.body).optJSONArray("data") ?: return emptyList()
+        return (0 until data.length()).map { i ->
+            val o = data.getJSONObject(i)
+            WorkLog.ServerFile(
+                file = o.optString("file"),
+                patch = o.optString("patch"),
+                status = o.optString("status"),
+                additions = o.optInt("additions"),
+                deletions = o.optInt("deletions"),
+            )
+        }
+    }
+
     /** PATCH /api/session/:id — rename a session (upstream owns titles; we only ask). */
     fun updateSessionTitle(sessionID: String, title: String): SessionInfo {
         val body = org.json.JSONObject().put("title", title).toString()

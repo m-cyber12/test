@@ -2263,13 +2263,16 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     },
                     onCloseFile = { openFile = null },
                     // 2026-12-05 (owner): sandbox comments go to the chat as a review, like the Changes screen's.
-                    onSendComments = { key, text ->
-                        ReviewComments.Queued.add(key, text)
-                        val current = repository.state.value.draft
-                        if (!current.contains(text)) {
-                            repository.setDraft(if (current.isBlank()) text else current + "\n" + text)
+                    onSendComments = { key, comments ->
+                        // 2026-12-05 (audit F6): the lines are read again when the review is sent, and placed on their text.
+                        repository.prepareReview(key, comments) { text ->
+                            ReviewComments.Queued.add(key, text)
+                            val current = repository.state.value.draft
+                            if (!current.contains(text)) {
+                                repository.setDraft(if (current.isBlank()) text else current + "\n" + text)
+                            }
+                            route = ROUTE_CHAT
                         }
-                        route = ROUTE_CHAT
                     },
                     onSaveCopy = { rel ->
                         val source = projectDir?.let { File(it, rel) }
@@ -2544,38 +2547,54 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     val view = remember(uiState.transcript, uiState.selectedSession) {
                         uiState.transcript.session(uiState.selectedSession)
                     }
+                    // 2026-12-05 (owner: Bash edits in the Diff): the server's diff of each finished prompt that ran a shell command.
+                    LaunchedEffect(uiState.selectedSession, view) {
+                        repository.refreshTurnDiffs(uiState.selectedSession)
+                    }
+                    // 2026-12-05 (owner: a vertical timeline): every prompt, newest first, with the stages that changed files.
+                    // v9.41 (owner item 4): the app-maintained AGENTS.md is not the model editing the user's project - it never
+                    // appears as a change row. (The file stays fully real on disk; only the surface is quiet.)
+                    val prompts = remember(view, uiState.turnDiffs) {
+                        WorkLog.checkpoints(view, uiState.turnDiffs).map { cp ->
+                            cp.copy(
+                                stages = cp.stages
+                                    .map { t ->
+                                        t.copy(changes = t.changes.filterNot { ch ->
+                                            ai.opencode.android.ui.common.HiddenFromUser.isDiffHidden(ch.file)
+                                        })
+                                    }
+                                    .filter { it.changes.isNotEmpty() },
+                            )
+                        }
+                    }
                     ChangesScreen(
                         projectName = projectName.ifEmpty { stringResource(R.string.projects_title) },
-                        // v9.41 (owner item 4): the app-maintained AGENTS.md is
-                        // not the model editing the user's project - it never
-                        // appears as a change row. (The file stays fully real
-                        // on disk; only the surface is quiet.)
-                        turns = remember(view) {
-                            WorkLog.changes(view)
-                                .map { t ->
-                                    t.copy(changes = t.changes.filterNot { ch ->
-                                        ai.opencode.android.ui.common.HiddenFromUser.isDiffHidden(ch.file)
-                                    })
-                                }
-                                .filter { it.changes.isNotEmpty() }
-                        },
+                        turns = remember(prompts) { prompts.flatMap { it.stages } },
+                        checkpoints = prompts,
+                        restoredFrom = uiState.selectedInfo?.revertMessageID.orEmpty(),
+                        timelineEnabled = !uiState.agentRunning,
+                        onGoBack = { id -> repository.revertToTurn(id) },
+                        onReturnToLatest = { repository.returnToLatestTurn() },
                         // v9.41 (owner item 17): tab page - no navigation button.
                         onBack = null,
                         onSelectTab = { tab -> route = routeForTab(tab) },
-                        // 2026-12-03 (desktop parity, REV-01): reject a hunk = put back the old text, if the file still matches.
+                        // 2026-12-03 (desktop parity, REV-01): Keep or Reject a hunk, written to the file at once.
                         hunkActions = ai.opencode.android.ui.changes.HunkActions(
-                            setRejected = { change, hunk, reject, done -> repository.setHunkRejected(change, hunk, reject, done) },
+                            setRejected = { change, later, hunk, reject, done -> repository.setHunkRejected(change, later, hunk, reject, done) },
                             rejectedOf = { change -> repository.rejectedHunks(change) },
-                            reviewOf = { change, done -> repository.reviewOf(change, done) },
+                            reviewOf = { change, later, done -> repository.reviewOf(change, later, done) },
                             // REV-02: the review goes into the chat's draft; the user reads it and presses Send.
-                            sendReview = { key, text ->
-                                // 2026-12-05 (audit F4): remembered until the chat sends a message with this text.
-                                ReviewComments.Queued.add(key, text)
-                                val current = repository.state.value.draft
-                                if (!current.contains(text)) {
-                                    repository.setDraft(if (current.isBlank()) text else current + "\n" + text)
+                            // 2026-12-05 (audit F6, F7): the comments are placed on their lines again before they are queued.
+                            sendReview = { key, comments ->
+                                repository.prepareReview(key, comments) { text ->
+                                    // 2026-12-05 (audit F4): remembered until the chat sends a message with this text.
+                                    ReviewComments.Queued.add(key, text)
+                                    val current = repository.state.value.draft
+                                    if (!current.contains(text)) {
+                                        repository.setDraft(if (current.isBlank()) text else current + "\n" + text)
+                                    }
+                                    route = ROUTE_CHAT
                                 }
-                                route = ROUTE_CHAT
                             },
                         ),
                     )

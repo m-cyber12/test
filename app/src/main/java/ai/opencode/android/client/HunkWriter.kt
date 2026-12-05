@@ -111,16 +111,23 @@ object HunkWriter {
      * The state of a change that has no saved review yet: the text before the agent's edit, rebuilt by reversing the
      * server's patch on the file as it stands. Null when the file no longer matches that edit.
      */
-    fun reviewStateOf(projectRoot: File, relativePath: String, patch: String): ReviewState? {
+    fun reviewStateOf(
+        projectRoot: File,
+        relativePath: String,
+        patch: String,
+        laterPatches: List<String> = emptyList(),
+    ): ReviewState? {
         if (relativePath.isBlank()) return null
         val parsed = HunkReview.parse(patch)
         if (HunkReview.isNewFile(parsed)) return null
         val target = resolveInside(projectRoot, relativePath) ?: return null
         if (!target.isFile) return null
         val current = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return null
-        // The same verified reverse as a multi-edit turn (reverseChain), so a rebuilt text is checked forwards too.
-        val before = reverseChain(current, listOf(patch)) ?: return null
-        return ReviewState(before = before, after = current, rejected = emptySet())
+        // 2026-12-05 (owner: Keep and Reject work on earlier diffs): the text right after this edit is the file now with
+        // the later edits to it undone, newest first. The text before this edit is that text with this edit undone.
+        val after = reverseChain(current, laterPatches) ?: return null
+        val before = reverseChain(after, listOf(patch)) ?: return null
+        return ReviewState(before = before, after = after, rejected = emptySet())
     }
 
     /**
@@ -162,9 +169,14 @@ object HunkWriter {
 
     /**
      * Keep or Reject for one hunk, written to the file at once (owner, 2026-12-04: no separate confirm or undo step;
-     * tapping the other choice puts the hunk back). The file must still hold what the review last wrote, so an edit
-     * made by hand or by the agent is never overwritten. A backup is made before each write. Returns the outcome and
-     * the state to keep; the state is unchanged when nothing was written.
+     * tapping the other choice puts the hunk back).
+     *
+     * 2026-12-05 (owner: Keep and Reject work on earlier diffs): the hunk is applied to the file as it is NOW, by its own
+     * context lines, so the edits made after this change stay as they are. A hunk whose own lines were changed since
+     * fails with a conflict and nothing is written. A backup is made before each write.
+     *
+     * Returns the outcome and the state to keep: the file's text before and after this change, and the hunks rejected
+     * so far. The state is returned even when nothing was written, so the text first seen is kept.
      */
     fun toggle(
         projectRoot: File,
@@ -174,6 +186,7 @@ object HunkWriter {
         hunk: Int,
         reject: Boolean,
         backupDir: File,
+        laterPatches: List<String> = emptyList(),
     ): Pair<Outcome, ReviewState?> {
         if (relativePath.isBlank()) return Outcome.Refused("the file name for this change is not known") to state
         val parsed = HunkReview.parse(patch)
@@ -183,33 +196,22 @@ object HunkWriter {
         val target = resolveInside(projectRoot, relativePath)
             ?: return Outcome.Refused("the path is outside the project") to state
         if (!target.isFile) return Outcome.Refused("the file is no longer there") to state
-        val current = runCatching { target.readText(Charsets.UTF_8) }.getOrElse {
-            return Outcome.Failed("the file could not be read") to state
-        }
-        val base = state ?: reviewStateOf(projectRoot, relativePath, patch)
-            ?: return Outcome.Conflict(-1, "the file changed since the agent's edit") to state
+        val base = state ?: reviewStateOf(projectRoot, relativePath, patch, laterPatches)
+            ?: return Outcome.Conflict(-1, "the file no longer matches this edit or the edits made after it") to state
         val model = LineReview.build(base.before, base.after)
-            ?: return Outcome.Refused("this change is too large to review line by line") to state
+            ?: return Outcome.Refused("this change is too large to review line by line") to base
         val count = model.patch.hunks.size
-        if (hunk !in 0 until count) return Outcome.Refused("that hunk is not in this change") to state
-        val all = (0 until count).toSet()
+        if (hunk !in 0 until count) return Outcome.Refused("that hunk is not in this change") to base
         val before = base.rejected
         val next = if (reject) before + hunk else before - hunk
-        if (next == before) return Outcome.Written(null, current) to base
-        // The file must still show the choices already saved; anything else was changed by hand or by the agent.
-        if (model.compose(all - before) != current) {
-            return Outcome.Conflict(hunk, "the file changed since the last change here") to state
+        if (next == before) {
+            return Outcome.Refused(if (reject) "this hunk is already rejected" else "this hunk is already kept") to base
         }
-        val wanted = model.compose(all - next)
-        val remembered = ReviewState(base.before, base.after, next)
-        if (wanted == current) return Outcome.Written(null, current) to remembered
-        val backup = runCatching { backupOf(relativePath, current, backupDir) }.getOrNull()
-            ?: return Outcome.Failed("the backup could not be made; nothing was written") to state
-        return try {
-            writeAtomically(target, wanted)
-            Outcome.Written(backup, wanted) to remembered
-        } catch (e: Exception) {
-            Outcome.Failed("the write failed: ${e.javaClass.simpleName}") to state
+        // Reject undoes this hunk's own lines; Keep puts them back. Only this hunk is written.
+        val one = HunkReview.changesOnly(if (reject) HunkReview.reverse(model.patch) else model.patch)
+        return when (val written = applyParsed(projectRoot, relativePath, one, setOf(hunk), backupDir)) {
+            is Outcome.Written -> written to ReviewState(base.before, base.after, next)
+            else -> written to base
         }
     }
 

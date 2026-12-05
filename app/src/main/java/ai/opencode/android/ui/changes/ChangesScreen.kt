@@ -24,21 +24,28 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +56,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,21 +76,21 @@ data class HunkActions(
      * Keep (reject = false) or Reject (reject = true) one hunk, written to the file at once. The outcome and the rejected
      * hunks the file now reflects come back on the main thread.
      */
-    val setRejected: (WorkLog.Change, Int, Boolean, (HunkWriter.Outcome, Set<Int>) -> Unit) -> Unit,
+    val setRejected: (WorkLog.Change, List<String>, Int, Boolean, (HunkWriter.Outcome, Set<Int>) -> Unit) -> Unit,
     /** The review's hunks for this change: the line diff of the edit, or the server's patch when that is not possible. */
-    val reviewOf: (WorkLog.Change, (HunkReview.FilePatch) -> Unit) -> Unit,
+    val reviewOf: (WorkLog.Change, List<String>, (HunkReview.FilePatch) -> Unit) -> Unit,
     /** The hunks the review has rejected for this change, as saved on disk. */
     val rejectedOf: (WorkLog.Change) -> Set<Int>,
     /**
      * Puts the review text into the chat's draft for the user to send (REV-02). The first argument is the change's key,
      * so its comments can be cleared once the chat actually sends the review (audit F4).
      */
-    val sendReview: (String, String) -> Unit,
+    val sendReview: (String, List<ReviewComments.Comment>) -> Unit,
 ) {
     companion object {
         val NONE = HunkActions(
-            setRejected = { _, _, _, _ -> },
-            reviewOf = { change, done -> done(HunkReview.parse(change.patch)) },
+            setRejected = { _, _, _, _, _ -> },
+            reviewOf = { change, _, done -> done(HunkReview.parse(change.patch)) },
             rejectedOf = { _ -> emptySet() },
             sendReview = { _, _ -> },
         )
@@ -109,39 +118,109 @@ fun ChangesScreen(
     onSelectTab: (ProjectTab) -> Unit,
     /** 2026-12-04 (desktop parity, REV-01): Keep and Reject for hunk reviews. */
     hunkActions: HunkActions = HunkActions.NONE,
+    /**
+     * 2026-12-05 (owner: a vertical timeline): the session's prompts, newest first, drawn as a timeline beside the cards.
+     * Null shows the plain list of stages.
+     */
+    checkpoints: List<WorkLog.Checkpoint>? = null,
+    /** The user message the files were restored to, or "" when the session is at its latest state. */
+    restoredFrom: String = "",
+    /** False while the agent runs: the timeline cannot be used then. */
+    timelineEnabled: Boolean = true,
+    /** Restore the files to before the prompt with this user message id. */
+    onGoBack: (String) -> Unit = {},
+    onReturnToLatest: () -> Unit = {},
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
+    var restoring by remember { mutableStateOf<WorkLog.Checkpoint?>(null) }
     Column(modifier.fillMaxSize().semantics { testTag = "changes_screen" }) {
         AppTopBar(
             title = stringResource(R.string.changes_title),
             subtitle = projectName,
             onBack = null,
         )
-        if (turns.isEmpty()) {
+        if (turns.isEmpty() && checkpoints.isNullOrEmpty()) {
             EmptyState(
                 title = stringResource(R.string.changes_empty_title),
                 body = stringResource(R.string.changes_empty_body),
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
             )
         } else {
-            // 2026-12-05 (owner): only the latest diff of each file offers hunks.
-            val latestIds = remember(turns) { WorkLog.latestDiffIds(turns) }
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                items(
-                    count = turns.size,
-                    key = { turns[it].messageID },
-                ) { index ->
-                    TurnCard(turns[index], now, hunkActions, latestIds)
-                    Spacer(Modifier.height(12.dp))
+            // 2026-12-05 (owner: Keep and Reject on earlier diffs too): every diff offers its hunks. The later edits to the
+            // same file are passed, so an earlier hunk can be undone without touching them.
+            val laterOf = remember(turns) { WorkLog.laterPatches(turns) }
+            val prompts = checkpoints
+            if (prompts == null) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    items(
+                        count = turns.size,
+                        key = { turns[it].messageID },
+                    ) { index ->
+                        TurnCard(turns[index], now, hunkActions, laterOf)
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+            } else {
+                TimelineHeader(restoredFrom = restoredFrom, enabled = timelineEnabled, onReturnToLatest = onReturnToLatest)
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    items(
+                        count = prompts.size,
+                        key = { prompts[it].userMessageID },
+                    ) { index ->
+                        val checkpoint = prompts[index]
+                        // Prompts are newest first; the marker is the prompt the files were restored to. Those at or
+                        // after it are undone, and the marker itself is the current point.
+                        val marker = restoredFrom
+                        val undone = marker.isNotEmpty() && checkpoint.userMessageID >= marker
+                        val current = if (marker.isEmpty()) index == 0 else checkpoint.userMessageID == marker
+                        CheckpointRow(
+                            checkpoint = checkpoint,
+                            first = index == 0,
+                            undone = undone,
+                            current = current,
+                            enabled = timelineEnabled && !current,
+                            now = now,
+                            laterOf = laterOf,
+                            hunkActions = hunkActions,
+                            onAskGoBack = { restoring = checkpoint },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
                 }
             }
         }
         // v8: the surfaces live in a bottom bar now - same tags as the v7 strip.
         ProjectTabs(current = ProjectTab.CHANGES, onSelect = onSelectTab)
+    }
+    restoring?.let { point ->
+        AlertDialog(
+            onDismissRequest = { restoring = null },
+            title = { Text(stringResource(R.string.changes_timeline_restore_title)) },
+            text = { Text(stringResource(R.string.changes_timeline_restore_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        restoring = null
+                        onGoBack(point.userMessageID)
+                    },
+                    modifier = Modifier.semantics { testTag = "changes_restore_confirm" },
+                ) {
+                    Text(stringResource(R.string.changes_timeline_restore_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { restoring = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -150,7 +229,7 @@ private fun TurnCard(
     turn: WorkLog.TurnChanges,
     now: Long,
     hunkActions: HunkActions,
-    latestIds: Set<String>,
+    laterOf: Map<String, List<String>>,
 ) {
     val chat = ChatTheme.chat
     Surface(
@@ -206,7 +285,7 @@ private fun TurnCard(
                     if (isCreated(change)) {
                         CreatedFileCard(change, hunkActions)
                     } else {
-                        ChangeRow(change, hunkActions, hunksAllowed = change.partId in latestIds)
+                        ChangeRow(change, hunkActions, later = laterOf[change.partId].orEmpty())
                     }
                     if (i != turn.changes.lastIndex) Spacer(Modifier.height(6.dp))
                 }
@@ -297,7 +376,7 @@ private fun CreatedFileCard(change: WorkLog.Change, hunkActions: HunkActions) {
                 Button(
                     onClick = {
                         // The comments stay until the chat sends the review (audit F4), as for the hunks.
-                        hunkActions.sendReview(change.partId, ReviewComments.format(comments))
+                        hunkActions.sendReview(change.partId, comments)
                     },
                     modifier = Modifier
                         .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
@@ -369,15 +448,15 @@ private fun CreatedLine(
 private fun ChangeRow(
     change: WorkLog.Change,
     hunkActions: HunkActions,
-    hunksAllowed: Boolean,
+    later: List<String>,
 ) {
     val chat = ChatTheme.chat
     var expanded by rememberSaveable(change.partId) { mutableStateOf(false) }
     val hasPatch = change.patch.isNotBlank()
     // 2026-12-04: the hunks come from the review's own diff, read once the row is opened (see reviewOf).
     var reviewView by remember(change.partId, change.patch) { mutableStateOf<HunkReview.FilePatch?>(null) }
-    LaunchedEffect(expanded, hunksAllowed, change.partId, change.patch) {
-        if (expanded && hunksAllowed && reviewView == null) hunkActions.reviewOf(change) { reviewView = it }
+    LaunchedEffect(expanded, change.partId, change.patch) {
+        if (expanded && reviewView == null) hunkActions.reviewOf(change, later) { reviewView = it }
     }
     val toggleLabel = stringResource(
         if (expanded) R.string.chat_tool_collapse else R.string.chat_tool_expand,
@@ -429,23 +508,12 @@ private fun ChangeRow(
             }
             if (expanded && hasPatch) {
                 Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
-                    if (!hunksAllowed) {
-                        // 2026-12-05 (owner): hunks are for the latest diff of a file only; an older diff shows its patch.
-                        Text(
-                            text = stringResource(R.string.changes_older_note),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = chat.muted,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                        CodeBlock(language = "diff", source = change.patch)
-                    } else {
-                        when (val shown = reviewView) {
-                            null -> Unit // the review is still reading the file
-                            else -> if (shown.hunks.isNotEmpty()) {
-                                HunkReviewPanel(change, shown, hunkActions)
-                            } else {
-                                CodeBlock(language = "diff", source = change.patch)
-                            }
+                    when (val shown = reviewView) {
+                        null -> Unit // the review is still reading the file
+                        else -> if (shown.hunks.isNotEmpty()) {
+                            HunkReviewPanel(change, shown, hunkActions, later)
+                        } else {
+                            CodeBlock(language = "diff", source = change.patch)
                         }
                     }
                 }
@@ -464,6 +532,7 @@ private fun HunkReviewPanel(
     change: WorkLog.Change,
     file: HunkReview.FilePatch,
     hunkActions: HunkActions,
+    later: List<String>,
 ) {
     val context = LocalContext.current
     val chat = ChatTheme.chat
@@ -481,7 +550,7 @@ private fun HunkReviewPanel(
         if (busy) return
         busy = true
         message = null
-        hunkActions.setRejected(change, index, reject) { outcome, now ->
+        hunkActions.setRejected(change, later, index, reject) { outcome, now ->
             busy = false
             // The screen shows what the file really holds, not what was asked for.
             rejected = now
@@ -607,7 +676,7 @@ private fun HunkReviewPanel(
                 enabled = !busy,
                 onClick = {
                     // 2026-12-05 (audit F4): the comments stay until the chat sends the review.
-                    hunkActions.sendReview(change.partId, ReviewComments.format(comments))
+                    hunkActions.sendReview(change.partId, comments)
                     message = null
                 },
                 modifier = Modifier.padding(top = 6.dp).semantics { testTag = "changes_send_review_${change.partId}" },
@@ -681,5 +750,164 @@ private fun PlusMinus(additions: Int, deletions: Int) {
             style = MonoSmall,
             color = MaterialTheme.colorScheme.error,
         )
+    }
+}
+
+/**
+ * 2026-12-05 (owner: a vertical timeline, go back anywhere): the line above the prompts, shown while the files are at an
+ * earlier point. "Return to the latest state" clears the restore. Nothing is shown when the session is at its latest
+ * state and the timeline can be used.
+ */
+@Composable
+private fun TimelineHeader(restoredFrom: String, enabled: Boolean, onReturnToLatest: () -> Unit) {
+    val chat = ChatTheme.chat
+    if (restoredFrom.isEmpty() && enabled) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (!enabled) {
+            Text(
+                text = stringResource(R.string.changes_timeline_busy),
+                style = MaterialTheme.typography.labelSmall,
+                color = chat.muted,
+            )
+        }
+        if (restoredFrom.isNotEmpty()) {
+            Button(
+                onClick = onReturnToLatest,
+                enabled = enabled,
+                modifier = Modifier.semantics { testTag = "changes_return_latest" },
+            ) {
+                Text(stringResource(R.string.changes_timeline_latest))
+            }
+        }
+    }
+}
+
+/**
+ * One prompt on the timeline: its node on the rail, its title and text, and the file changes its replies made. The node
+ * asks for a confirmation before the files are restored to before this prompt.
+ */
+@Composable
+private fun CheckpointRow(
+    checkpoint: WorkLog.Checkpoint,
+    first: Boolean,
+    undone: Boolean,
+    current: Boolean,
+    enabled: Boolean,
+    now: Long,
+    laterOf: Map<String, List<String>>,
+    hunkActions: HunkActions,
+    onAskGoBack: () -> Unit,
+) {
+    val chat = ChatTheme.chat
+    val nodeLabel = stringResource(R.string.changes_timeline_node, checkpoint.index)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .semantics { testTag = "changes_checkpoint_${checkpoint.userMessageID}" },
+    ) {
+        TimelineRail(
+            first = first,
+            undone = undone,
+            current = current,
+            enabled = enabled,
+            label = nodeLabel,
+            onClick = onAskGoBack,
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.changes_timeline_prompt, checkpoint.index),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (checkpoint.atMs > 0) {
+                    Text(
+                        text = relativeTimeLabel(checkpoint.atMs, now),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chat.muted,
+                    )
+                }
+            }
+            if (checkpoint.prompt.isNotBlank()) {
+                Text(
+                    text = checkpoint.prompt,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = chat.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (current || undone) {
+                Spacer(Modifier.height(4.dp))
+                StatusPill(
+                    text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
+                    color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            if (checkpoint.stages.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.changes_timeline_no_changes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = chat.muted,
+                )
+            } else {
+                for (stage in checkpoint.stages) {
+                    TurnCard(stage, now, hunkActions, laterOf)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The rail of the timeline: a line down the side and a node for the prompt. The node is a button unless it is the
+ * current point, and its colour says whether the prompt is undone.
+ */
+@Composable
+private fun TimelineRail(
+    first: Boolean,
+    undone: Boolean,
+    current: Boolean,
+    enabled: Boolean,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val chat = ChatTheme.chat
+    val dotColor = when {
+        current -> MaterialTheme.colorScheme.primary
+        undone -> chat.muted
+        else -> chat.success
+    }
+    Box(Modifier.width(28.dp).fillMaxHeight()) {
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (first) 20.dp else 0.dp)
+                .width(2.dp)
+                .fillMaxHeight()
+                .background(chat.toolBorder),
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp)
+                .size(28.dp)
+                .clip(CircleShape)
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(if (current) 14.dp else 10.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+        }
     }
 }
