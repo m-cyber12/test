@@ -219,6 +219,17 @@ fun ChangesScreen(
                         val undone = markerAt >= 0 && index <= markerAt
                         val current = if (markerAt < 0) index == 0 else index == markerAt + 1
                         val oldest = index == prompts.lastIndex
+                        // 2026-12-06 (owner): every prompt's circle keeps that prompt's diff and undoes the newer prompts.
+                        // The newest prompt has none, so its circle returns to the latest state.
+                        val askGoBack: () -> Unit = {
+                            if (index == 0) {
+                                onReturnToLatest()
+                            } else {
+                                restoring = RestoreAsk(prompts[index - 1].userMessageID, undoAll = false)
+                            }
+                        }
+                        // 2026-12-06 (owner): one circle at the bottom of the oldest prompt undoes every prompt.
+                        val askUndoAll: () -> Unit = { restoring = RestoreAsk(checkpoint.userMessageID, undoAll = true) }
                         CheckpointRow(
                             checkpoint = checkpoint,
                             first = index == 0,
@@ -228,13 +239,8 @@ fun ChangesScreen(
                             now = now,
                             laterOf = laterOf,
                             hunkActions = hunkActions,
-                            // 2026-12-06 (owner): every prompt's circle keeps that prompt's diff and undoes the newer prompts.
-                            // The newest prompt has none, so its circle returns to the latest state.
-                            onAskGoBack = {
-                                if (index == 0) onReturnToLatest() else restoring = RestoreAsk(prompts[index - 1].userMessageID, undoAll = false)
-                            },
-                            // 2026-12-06 (owner): one circle at the bottom of the oldest prompt undoes every prompt.
-                            onAskUndoAll = if (oldest) ({ restoring = RestoreAsk(checkpoint.userMessageID, undoAll = true) }) else null,
+                            onAskGoBack = askGoBack,
+                            onAskUndoAll = if (oldest) askUndoAll else null,
                             undoAllEnabled = timelineEnabled && markerAt != index,
                         )
                         Spacer(Modifier.height(4.dp))
