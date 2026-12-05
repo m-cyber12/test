@@ -407,10 +407,6 @@ class OpenCodeApi(
     }
 
     /**
-     * DELETE /api/session/:id/revert — clears a staged revert and restores the files it changed.
-     * This is the "redo" back to the newest state; it only works before the revert is committed.
-     */
-    /**
      * 2026-12-05 (owner: trim the chat): POST /api/session/:id/revert/commit. Upstream then removes the messages after the
      * staged revert point from the session. Without it, those messages stay until the next prompt.
      */
@@ -418,8 +414,12 @@ class OpenCodeApi(
         request("POST", "/api/session/$sessionID/revert/commit")
     }
 
+    /**
+     * 2026-12-07: POST /api/session/:id/revert/clear (protocol `session.revert.clear`). The app used to send DELETE to
+     * /revert, which the pinned server does not define, so "return to latest" failed on the device.
+     */
     fun unrevert(sessionID: String): org.json.JSONObject {
-        request("DELETE", "/api/session/$sessionID/revert")
+        request("POST", "/api/session/$sessionID/revert/clear")
         return org.json.JSONObject()
     }
 

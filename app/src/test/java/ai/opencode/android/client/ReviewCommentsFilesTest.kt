@@ -2,6 +2,7 @@ package ai.opencode.android.client
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,7 +28,14 @@ class ReviewCommentsFilesTest {
 
     @Test
     fun `sandbox key is separate from a change id`() {
-        assertEquals("sandbox:src/a.kt", ReviewComments.sandboxKey("src/a.kt"))
+        assertEquals("sandbox:4:/pj/x:src/a.kt", ReviewComments.sandboxKey("/pj/x", "src/a.kt"))
+    }
+
+    @Test
+    fun `the same file in two projects has two keys`() {
+        // 2026-12-07 (owner): a comment on script.py in one project showed in another project's script.py.
+        assertNotEquals(ReviewComments.sandboxKey("/a/mobile-13", "script.py"), ReviewComments.sandboxKey("/b/mobile-13", "script.py"))
+        assertEquals(ReviewComments.sandboxKey("/a/p", "x"), ReviewComments.sandboxKey("/a/p", "x"))
     }
 
     @Test

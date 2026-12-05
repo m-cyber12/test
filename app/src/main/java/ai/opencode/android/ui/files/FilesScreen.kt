@@ -883,7 +883,7 @@ private fun FileViewer(
     val previewKind = if (file.binary) PreviewKind.NONE else previewKindOf(file.name)
     var showPreview by remember(file.path) { mutableStateOf(false) }
     // 2026-12-05 (owner): the source is commentable line by line. The comments are kept per file, as a review.
-    val reviewKey = ReviewComments.sandboxKey(file.path)
+    val reviewKey = ReviewComments.sandboxKey(projectPath, file.path)
     var comments by remember(reviewKey) { mutableStateOf(ReviewComments.Store.all(reviewKey)) }
     var editing by remember(reviewKey) { mutableStateOf<ReviewComments.Comment?>(null) }
     var commenting by remember(reviewKey) { mutableStateOf<Pair<Int, String>?>(null) }

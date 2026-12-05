@@ -65,8 +65,14 @@ object ReviewComments {
             "Line numbers are those of the file as shown in the viewer.\n",
     )
 
-    /** The key under which the sandbox viewer keeps the comments of one file. */
-    fun sandboxKey(path: String): String = "sandbox:$path"
+    /**
+     * The key under which the sandbox viewer keeps the comments of one file. 2026-12-07 (owner: a comment showed up in
+     * another project's file with the same name): the key includes the project's folder, so two projects with a file of
+     * the same path never share comments. The folder length goes first, so the key cannot be split in two ways.
+     * Keys written before this change ("sandbox:<path>") match nothing now; their lines stay in the file, unshown.
+     */
+    fun sandboxKey(projectPath: String, path: String): String =
+        "sandbox:${projectPath.length}:$projectPath:$path"
 
     /** True for a key made by [sandboxKey]: the review then uses the sandbox header. */
     fun isSandboxKey(key: String): Boolean = key.startsWith("sandbox:")
