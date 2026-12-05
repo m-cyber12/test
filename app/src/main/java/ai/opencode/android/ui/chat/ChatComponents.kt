@@ -1902,7 +1902,6 @@ private fun permissionKindLabel(permission: String): String = when (permission) 
     else -> stringResource(R.string.ask_permission_kind_other, permission)
 }
 
-/** The most useful single line from the ask: the command, the path or a pattern. */
 /**
  * 2026-12-05 (owner, option A): the change an edit or write permission asks about, read from the metadata the server
  * sent with the ask (`files[].patch`). Empty when the ask carries no patch, such as a shell command.
@@ -1917,6 +1916,7 @@ internal fun permissionProposedPatch(metadata: String): String {
     return patches.joinToString("\n")
 }
 
+/** The most useful single line from the ask: the command, the path or a pattern. */
 private fun permissionRequestLine(prompt: Transcript.Prompt): String {
     val command = jsonField(prompt.metadata, "command")
     if (command.isNotBlank()) return command

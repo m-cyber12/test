@@ -57,23 +57,6 @@ object WorkLog {
         val durationMs: Long,
     )
 
-    /**
-     * 2026-12-05 (owner): hunks are offered only for the LATEST diff of each file. Walks the turns newest first and,
-     * inside a turn, the changes last first: the first change seen for a file is its latest diff. Keyed by the file
-     * name, or by the change id when the name is blank, so unnamed changes never share one slot.
-     */
-    fun latestDiffIds(turns: List<TurnChanges>): Set<String> {
-        val seen = HashSet<String>()
-        val latest = HashSet<String>()
-        for (turn in turns) {
-            for (change in turn.changes.asReversed()) {
-                val key = change.file.ifBlank { change.partId }
-                if (seen.add(key)) latest.add(change.partId)
-            }
-        }
-        return latest
-    }
-
     /** One file's diff for a whole prompt, as the server computes it (`GET /api/session/:id/diff`). */
     data class ServerFile(
         val file: String,

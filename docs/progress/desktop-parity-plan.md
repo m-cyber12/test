@@ -159,3 +159,10 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
   and ui-strings clean. `HunkWriter`, `HunkReview.changesOnly`, `ReviewAnchors` and `ReviewComments.formatFor` compiled
   with Kotlin 2.5.0 and checked with a 20-case program (all pass). The new `HunkWriterTest` case and `ReviewAnchorsTest`
   run in CI only. Compose, Android and repository code compile only in CI.
+- **Follow-up (2026-12-05).** `WorkLog.latestDiffIds` and `LatestDiffTest` removed (the latest-only rule is gone).
+  New tests, CI-only: `WorkLogServerDiffTest` (Bash rows, no double-count with an edit tool, `laterPatches`,
+  `checkpoints`) and `HunkReviewChangesOnlyTest`. The `changesOnly` and writer cases were re-run locally (Kotlin 2.5.0,
+  all pass). A misplaced KDoc above `permissionProposedPatch` was moved.
+- **Open for the owner.** The REV-03 timeline (rail, restore confirmation, "return to the latest state") was pushed
+  before its design was confirmed. It stays on the working branch and is not merged until the owner confirms it.
+- **Open.** F9 (`ReviewComments.Queued` persistence) is not started; the owner has not asked for it.
