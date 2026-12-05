@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.ui.markdown.MarkdownTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-04T21:49:07" hostname="runnervmdxvd2" time="0.005">
+<testsuite name="ai.opencode.android.ui.markdown.MarkdownTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-05T03:39:05" hostname="runnervmdxvd2" time="0.004">
   <properties/>
-  <testcase name="inlineSpanTextAlwaysConcatenatesBackToTheVisibleText" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.002"/>
+  <testcase name="inlineSpanTextAlwaysConcatenatesBackToTheVisibleText" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.001"/>
   <testcase name="emptyInputProducesNoBlocks" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="fencedCodeBlockKeepsLanguageAndByteExactSource" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="blockquoteAndRule" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
@@ -12,7 +12,7 @@
   <testcase name="linksCarryLabelAndUrl" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="unterminatedFenceIsStillCodeBecauseTheRestHasNotArrived" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="indentedContinuationJoinsThePreviousItem" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
-  <testcase name="backslashEscapesAreLiteral" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
+  <testcase name="backslashEscapesAreLiteral" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.001"/>
   <testcase name="boldItalicStrikeAndInlineCode" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="paragraphIsOneBlockAndKeepsSoftLineBreaks" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="unterminatedEmphasisStaysLiteralWhileStreaming" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
