@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.github.GitSyncTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-05T11:40:53" hostname="ip-10-0-133-17" time="3.498">
+<testsuite name="ai.opencode.android.github.GitSyncTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-05T14:54:22" hostname="runnervmdxvd2" time="3.745">
   <properties/>
-  <testcase name="cloneLandsOnTheProjectBranchWithTheFilesPresent" classname="ai.opencode.android.github.GitSyncTest" time="3.305"/>
+  <testcase name="cloneLandsOnTheProjectBranchWithTheFilesPresent" classname="ai.opencode.android.github.GitSyncTest" time="3.391"/>
   <testcase name="oneBranchPerProjectNamedAfterIt" classname="ai.opencode.android.github.GitSyncTest" time="0.0"/>
-  <testcase name="theProjectBranchIsPublishedAfterTheFirstCloneAndDefaultBranchIsNot" classname="ai.opencode.android.github.GitSyncTest" time="0.038"/>
-  <testcase name="aConflictingFileBlocksTheCloneAndIsNeverOverwritten" classname="ai.opencode.android.github.GitSyncTest" time="0.029"/>
-  <testcase name="ensureProjectBranchPutsAStrayCheckoutBack" classname="ai.opencode.android.github.GitSyncTest" time="0.032"/>
-  <testcase name="cloneAndBranchIntoANonEmptyFolderStillLandsOnTheProjectBranch" classname="ai.opencode.android.github.GitSyncTest" time="0.024"/>
-  <testcase name="configureAgentWritesTheHelperAndTheIdentityWithoutTheToken" classname="ai.opencode.android.github.GitSyncTest" time="0.027"/>
-  <testcase name="anEmptyRemoteIsDetectedAndAnOrdinaryOneIsNot" classname="ai.opencode.android.github.GitSyncTest" time="0.013"/>
-  <testcase name="githubOriginDetectionReadsTheRemoteUrl" classname="ai.opencode.android.github.GitSyncTest" time="0.002"/>
-  <testcase name="credentialScriptAnswersGetFromTheEnvironmentOnly" classname="ai.opencode.android.github.GitSyncTest" time="0.003"/>
-  <testcase name="cloneIntoAFolderThatAlreadyHoldsAFileKeepsThatFile" classname="ai.opencode.android.github.GitSyncTest" time="0.025"/>
+  <testcase name="theProjectBranchIsPublishedAfterTheFirstCloneAndDefaultBranchIsNot" classname="ai.opencode.android.github.GitSyncTest" time="0.06"/>
+  <testcase name="aConflictingFileBlocksTheCloneAndIsNeverOverwritten" classname="ai.opencode.android.github.GitSyncTest" time="0.038"/>
+  <testcase name="ensureProjectBranchPutsAStrayCheckoutBack" classname="ai.opencode.android.github.GitSyncTest" time="0.048"/>
+  <testcase name="cloneAndBranchIntoANonEmptyFolderStillLandsOnTheProjectBranch" classname="ai.opencode.android.github.GitSyncTest" time="0.068"/>
+  <testcase name="configureAgentWritesTheHelperAndTheIdentityWithoutTheToken" classname="ai.opencode.android.github.GitSyncTest" time="0.041"/>
+  <testcase name="anEmptyRemoteIsDetectedAndAnOrdinaryOneIsNot" classname="ai.opencode.android.github.GitSyncTest" time="0.027"/>
+  <testcase name="githubOriginDetectionReadsTheRemoteUrl" classname="ai.opencode.android.github.GitSyncTest" time="0.005"/>
+  <testcase name="credentialScriptAnswersGetFromTheEnvironmentOnly" classname="ai.opencode.android.github.GitSyncTest" time="0.005"/>
+  <testcase name="cloneIntoAFolderThatAlreadyHoldsAFileKeepsThatFile" classname="ai.opencode.android.github.GitSyncTest" time="0.062"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
 SLF4J: Defaulting to no-operation (NOP) logger implementation

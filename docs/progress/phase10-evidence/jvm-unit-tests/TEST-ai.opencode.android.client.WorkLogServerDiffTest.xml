@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.WorkLogServerDiffTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-05T11:40:53" hostname="ip-10-0-133-17" time="0.003">
+<testsuite name="ai.opencode.android.client.WorkLogServerDiffTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-05T14:54:22" hostname="runnervmdxvd2" time="0.004">
   <properties/>
   <testcase name="withoutServerDiffsTheStagesAreUnchanged" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.001"/>
   <testcase name="aLaterEditToAnotherFileIsNotALaterPatch" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
-  <testcase name="checkpointsOfNothingIsEmpty" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.001"/>
+  <testcase name="checkpointsOfNothingIsEmpty" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
   <testcase name="anEarlierEditSeesTheLaterEditsOfTheSameFile" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
   <testcase name="aFileAlreadyReportedByAnEditToolIsNotAddedTwice" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
-  <testcase name="aBashOnlyPromptShowsItsServerDiffAsABashRow" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
-  <testcase name="checkpointsAreThePromptsNewestFirstWithTheirStages" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.001"/>
+  <testcase name="aBashOnlyPromptShowsItsServerDiffAsABashRow" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.001"/>
+  <testcase name="checkpointsAreThePromptsNewestFirstWithTheirStages" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.LineReviewTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-05T11:40:52" hostname="ip-10-0-133-17" time="0.001">
+<testsuite name="ai.opencode.android.client.LineReviewTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-05T14:54:21" hostname="runnervmdxvd2" time="0.001">
   <properties/>
   <testcase name="a deletion at the end is a hunk that can be rejected" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
-  <testcase name="two far apart edits are two hunks and each can be chosen alone" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
+  <testcase name="two far apart edits are two hunks and each can be chosen alone" classname="ai.opencode.android.client.LineReviewTest" time="0.001"/>
   <testcase name="accepting the hunk gives the edited file and rejecting it gives the file as it was" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
   <testcase name="edits close together share one hunk" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
   <testcase name="identical texts have no hunks" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
