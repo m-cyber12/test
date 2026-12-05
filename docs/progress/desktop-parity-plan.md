@@ -200,3 +200,19 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
   the shim run (78 of 78 pure client tests).
 - **Not verified:** the Compose changes, the timeline, the swipe and the trim switch compile in CI only. Nothing has run on a
   device or against a live server.
+
+## Owner round (2026-12-06, circles): keep the diff, one undo-all
+- **Owner decision.** Every prompt's circle keeps that prompt's own changes and undoes only the prompts after it. Going
+  back to the newest prompt returns to the latest state. A single extra circle sits at the bottom of the oldest prompt and
+  undoes every prompt (back to before the first prompt).
+- **Why the old circle removed the diff.** Upstream `revert/stage` undoes the replies after the chosen user message, and that
+  includes the chosen prompt's own reply. `revert/commit` deletes the messages from the revert point on, so with trim on the
+  tapped prompt was deleted too. The app now passes the NEWER prompt as the restore point; the restore marker is that prompt,
+  the prompt just older than it is the current point, and the marker and newer prompts show as Undone.
+- **Swipe.** The block follows the finger, reveals a Restore strip, and springs back on release. Past 72 dp, letting go asks the
+  same question as the circle.
+- **Not verified.** The file-restore symptom from the 2026-12-06 report (the file was not restored) is not explained by the
+  code read here. Upstream `snapshot.restore` removes a file that did not exist at the restore point. Re-test on a device
+  with a file created by the first prompt.
+- **Not verified on device.** Compose layout, the swipe transition, the bottom circle, and the trim behavior against a live
+  server. No Kotlin compiler is available in this sandbox, so the Kotlin is checked only by the repository gates and CI.

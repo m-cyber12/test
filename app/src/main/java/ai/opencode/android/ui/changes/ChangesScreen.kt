@@ -157,7 +157,7 @@ fun ChangesScreen(
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
-    var restoring by remember { mutableStateOf<WorkLog.Checkpoint?>(null) }
+    var restoring by remember { mutableStateOf<RestoreAsk?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().semantics { testTag = "changes_screen" }) {
         AppTopBar(
@@ -214,11 +214,12 @@ fun ChangesScreen(
                         key = { prompts[it].userMessageID },
                     ) { index ->
                         val checkpoint = prompts[index]
-                        // Prompts are newest first; the marker is the prompt the files were restored to. Those at or
-                        // after it are undone, and the marker itself is the current point.
-                        val marker = restoredFrom
-                        val undone = marker.isNotEmpty() && checkpoint.userMessageID >= marker
-                        val current = if (marker.isEmpty()) index == 0 else checkpoint.userMessageID == marker
+                        // Prompts are newest first. The marker is the user message the files were restored to: that prompt
+                        // and the ones newer than it are undone. The prompt just older than the marker is the current point.
+                        val markerAt = if (restoredFrom.isEmpty()) -1 else prompts.indexOfFirst { it.userMessageID == restoredFrom }
+                        val undone = markerAt >= 0 && index <= markerAt
+                        val current = if (markerAt < 0) index == 0 else index == markerAt + 1
+                        val oldest = index == prompts.lastIndex
                         CheckpointRow(
                             checkpoint = checkpoint,
                             first = index == 0,
@@ -228,7 +229,14 @@ fun ChangesScreen(
                             now = now,
                             laterOf = laterOf,
                             hunkActions = hunkActions,
-                            onAskGoBack = { restoring = checkpoint },
+                            // 2026-12-06 (owner): every prompt's circle keeps that prompt's diff and undoes the newer prompts.
+                            // The newest prompt has none, so its circle returns to the latest state.
+                            onAskGoBack = {
+                                if (index == 0) onReturnToLatest() else restoring = RestoreAsk(prompts[index - 1].userMessageID, undoAll = false)
+                            },
+                            // 2026-12-06 (owner): one circle at the bottom of the oldest prompt undoes every prompt.
+                            onAskUndoAll = if (oldest) ({ restoring = RestoreAsk(checkpoint.userMessageID, undoAll = true) }) else null,
+                            undoAllEnabled = timelineEnabled && markerAt != index,
                         )
                         Spacer(Modifier.height(4.dp))
                     }
@@ -257,22 +265,22 @@ fun ChangesScreen(
             },
         )
     }
-    restoring?.let { point ->
+    restoring?.let { ask ->
+        val bodyRes = when {
+            ask.undoAll && trimChat -> R.string.changes_timeline_undo_all_body_trim
+            ask.undoAll -> R.string.changes_timeline_undo_all_body
+            trimChat -> R.string.changes_timeline_restore_body_trim
+            else -> R.string.changes_timeline_restore_body
+        }
         AlertDialog(
             onDismissRequest = { restoring = null },
-            title = { Text(stringResource(R.string.changes_timeline_restore_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        if (trimChat) R.string.changes_timeline_restore_body_trim else R.string.changes_timeline_restore_body,
-                    ),
-                )
-            },
+            title = { Text(stringResource(if (ask.undoAll) R.string.changes_timeline_undo_all_title else R.string.changes_timeline_restore_title)) },
+            text = { Text(stringResource(bodyRes)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         restoring = null
-                        onGoBack(point.userMessageID)
+                        onGoBack(ask.userMessageID)
                     },
                     modifier = Modifier.semantics { testTag = "changes_restore_confirm" },
                 ) {
@@ -817,6 +825,9 @@ private fun PlusMinus(additions: Int, deletions: Int) {
     }
 }
 
+/** A restore waiting for the owner's confirmation: [userMessageID] is the restore point, [undoAll] the bottom circle. */
+private data class RestoreAsk(val userMessageID: String, val undoAll: Boolean)
+
 /**
  * 2026-12-05 (owner: a vertical timeline, go back anywhere): the line above the prompts, shown while the files are at an
  * earlier point. "Return to the latest state" clears the restore. Nothing is shown when the session is at its latest
@@ -848,7 +859,8 @@ private fun TimelineHeader(restoredFrom: String, enabled: Boolean, onReturnToLat
 
 /**
  * One prompt on the timeline: its node on the rail, its title and text, and the file changes its replies made. The node
- * asks for a confirmation before the files are restored to before this prompt.
+ * asks for a confirmation before the files are restored to the end of this prompt: its own changes stay, and the prompts
+ * after it are undone. The bottom node, on the oldest prompt only, undoes every prompt.
  */
 @Composable
 private fun CheckpointRow(
@@ -861,6 +873,8 @@ private fun CheckpointRow(
     laterOf: Map<String, List<String>>,
     hunkActions: HunkActions,
     onAskGoBack: () -> Unit,
+    onAskUndoAll: (() -> Unit)? = null,
+    undoAllEnabled: Boolean = false,
 ) {
     val chat = ChatTheme.chat
     val nodeLabel = stringResource(R.string.changes_timeline_node, checkpoint.index)
@@ -889,6 +903,9 @@ private fun CheckpointRow(
             enabled = enabled,
             label = nodeLabel,
             onClick = onAskGoBack,
+            undoAllLabel = stringResource(R.string.changes_timeline_undo_all_node),
+            undoAllEnabled = undoAllEnabled,
+            onUndoAll = onAskUndoAll,
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
@@ -1000,6 +1017,9 @@ private fun TimelineRail(
     enabled: Boolean,
     label: String,
     onClick: () -> Unit,
+    undoAllLabel: String = "",
+    undoAllEnabled: Boolean = false,
+    onUndoAll: (() -> Unit)? = null,
 ) {
     val chat = ChatTheme.chat
     val dotColor = when {
@@ -1032,6 +1052,29 @@ private fun TimelineRail(
                     .clip(CircleShape)
                     .background(dotColor),
             )
+        }
+        if (onUndoAll != null) {
+            // 2026-12-06 (owner): the bottom circle of the oldest prompt undoes every prompt.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 4.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = undoAllEnabled, role = Role.Button, onClickLabel = undoAllLabel, onClick = onUndoAll)
+                    .semantics {
+                        contentDescription = undoAllLabel
+                        testTag = "changes_timeline_undo_all"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .border(2.dp, if (undoAllEnabled) MaterialTheme.colorScheme.error else chat.muted, CircleShape),
+                )
+            }
         }
     }
 }

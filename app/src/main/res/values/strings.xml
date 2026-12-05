@@ -980,16 +980,20 @@
     <string name="mode_proposal_invalid">The model proposed a mode that cannot be saved.</string>
     <string name="mode_proposal_err_unreadable">The proposal could not be read.</string>
     <string name="changes_timeline_prompt">Prompt %1$d</string>
-    <string name="changes_timeline_node">Go back to before prompt %1$d</string>
+    <string name="changes_timeline_node">Keep prompt %1$d. Undo the prompts after it.</string>
     <string name="changes_timeline_current">Current</string>
     <string name="changes_timeline_undone">Undone</string>
     <string name="changes_timeline_no_changes">No file changes in this prompt.</string>
     <string name="changes_timeline_latest">Return to the latest state</string>
     <string name="changes_timeline_busy">Wait for the agent to finish before going back.</string>
     <string name="changes_timeline_restore_title">Restore this point?</string>
-    <string name="changes_timeline_restore_body">The files go back to before this prompt. The later prompts stay in the chat until you send a new message.</string>
+    <string name="changes_timeline_restore_body">The files stay as they were at this prompt, and the prompts after it are undone. They stay in the chat until you send a new message.</string>
+    <string name="changes_timeline_undo_all_title">Undo every prompt?</string>
+    <string name="changes_timeline_undo_all_node">Go back to before the first prompt</string>
+    <string name="changes_timeline_undo_all_body">The files go back to before the first prompt, and every prompt is undone. They stay in the chat until you send a new message.</string>
+    <string name="changes_timeline_undo_all_body_trim">The files go back to before the first prompt, and every prompt is removed from the chat. This cannot be undone.</string>
     <string name="changes_timeline_restore_confirm">Restore</string>
-    <string name="changes_timeline_restore_body_trim">The files go back to before this prompt, and the later prompts are removed from the chat. This cannot be undone.</string>
+    <string name="changes_timeline_restore_body_trim">The files stay as they were at this prompt, and the prompts after it are removed from the chat. This cannot be undone.</string>
     <string name="changes_timeline_settings_open">Timeline settings</string>
     <string name="changes_timeline_settings_title">Timeline</string>
     <string name="changes_timeline_settings_empty">There are no options yet.</string>
@@ -997,6 +1001,6 @@
     <string name="changes_timeline_trim_help">What trim chat does</string>
     <string name="changes_timeline_trim_help_mark">?</string>
     <string name="changes_timeline_trim_info_title">Trim chat</string>
-    <string name="changes_timeline_trim_info_body">Going back to a point always restores the files to before the prompt you choose. Normally the later prompts stay in the chat, greyed out as Undone, until you send a new message. With trim chat on, going back also removes the later prompts from the chat, for good.</string>
+    <string name="changes_timeline_trim_info_body">Going back to a prompt keeps that prompt\'s changes and undoes the prompts after it. Normally those prompts stay in the chat, greyed out as Undone, until you send a new message. With trim chat on, they are removed from the chat.</string>
     <string name="files_comment_hint">Tap a line to comment on it. Comments go to the chat when you send them.</string>
 </resources>
