@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.HunkReverseChainTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-05T04:24:12" hostname="runnervmdxvd2" time="0.01">
+<testsuite name="ai.opencode.android.client.HunkReverseChainTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-05T07:14:51" hostname="runnervmdxvd2" time="0.008">
   <properties/>
   <testcase name="stale_reject_after_a_line_is_inserted_above_the_change" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.007"/>
   <testcase name="created_file_in_a_turn_is_undone_to_empty_text" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.0"/>

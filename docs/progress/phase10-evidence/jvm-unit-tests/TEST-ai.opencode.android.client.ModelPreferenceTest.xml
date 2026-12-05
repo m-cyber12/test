@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ModelPreferenceTest" tests="11" skipped="2" failures="0" errors="0" timestamp="2026-12-05T04:24:12" hostname="runnervmdxvd2" time="0.004">
+<testsuite name="ai.opencode.android.client.ModelPreferenceTest" tests="11" skipped="2" failures="0" errors="0" timestamp="2026-12-05T07:14:51" hostname="runnervmdxvd2" time="0.002">
   <properties/>
   <testcase name="starringKeepsTheOrderTheUserStarredInAndUnstarringRemoves" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.001"/>
   <testcase name="aRememberedModelWithNoProviderLeftAtAllGivesNoHintWhileZenIsHidden" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0">
@@ -7,7 +7,7 @@
   </testcase>
   <testcase name="withoutAMemoryTheHeuristicStillRunsIncludingItsPreferenceArgument" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
   <testcase name="aRememberedModelBeatsTheFirstConnectedProvider" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
-  <testcase name="theStoredSpellingIsTrimmedOnTheWayIn" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.002"/>
+  <testcase name="theStoredSpellingIsTrimmedOnTheWayIn" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
   <testcase name="aRememberedModelOnACustomProviderIsAcceptedWithoutADefaultEntry" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.001"/>
   <testcase name="aModelIdContainingASlashSurvivesTheRoundTrip" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
   <testcase name="theLastUsedModelIsWhatComesBackAfterARebuild" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
