@@ -1,6 +1,4 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:161:21 Unresolved reference: fillMaxSize
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:161:47 Unresolved reference: testTag
-> Task :app:compileDebugKotlin FAILED
+> Task :app:testDebugUnitTest FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 1m 38s
+BUILD FAILED in 2m 38s
