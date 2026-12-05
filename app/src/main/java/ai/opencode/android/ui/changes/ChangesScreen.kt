@@ -33,6 +33,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,8 +79,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
@@ -853,10 +864,15 @@ private fun CheckpointRow(
 ) {
     val chat = ChatTheme.chat
     val nodeLabel = stringResource(R.string.changes_timeline_node, checkpoint.index)
-    // 2026-12-06 (owner: swipe the timeline as well as tap the circle): a swipe to the left past a short distance asks the
-    // same restore question as the circle does.
-    val swipeDistance = with(LocalDensity.current) { 72.dp.toPx() }
-    val currentEnabled by rememberUpdatedState(enabled)
+    val restoreLabel = stringResource(R.string.changes_timeline_restore_confirm)
+    // 2026-12-06 (owner: swipe the timeline as well as tap the circle, with a transition): the block follows a swipe to the
+    // left and reveals a Restore strip behind it. Past [swipeDistance], letting go asks the same question as the circle.
+    // Either way the block springs back to its place.
+    val density = LocalDensity.current
+    val swipeDistance = with(density) { 72.dp.toPx() }
+    val maxPull = with(density) { 120.dp.toPx() }
+    val slide = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     val currentAsk by rememberUpdatedState(onAskGoBack)
     // An undone prompt's diff shows, but it is not applied to the files now, so it cannot be kept or rejected.
     val diffActions = if (undone) HunkActions.NONE else hunkActions
@@ -876,68 +892,96 @@ private fun CheckpointRow(
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .pointerInput(checkpoint.userMessageID) {
-                        var dragged = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { dragged = 0f },
-                            onDragCancel = { dragged = 0f },
-                            onDragEnd = {
-                                if (currentEnabled && dragged <= -swipeDistance) currentAsk()
-                                dragged = 0f
+            Box(Modifier.fillMaxWidth()) {
+                // The strip under the block. Its width is how far the block has been pulled.
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+                    val revealed = with(density) { (-slide.value).coerceAtLeast(0f).toDp() }
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .width(revealed)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (revealed > 40.dp) {
+                            Text(
+                                text = restoreLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .offset { IntOffset(slide.value.roundToInt(), 0) }
+                        .draggable(
+                            state = rememberDraggableState { delta ->
+                                scope.launch { slide.snapTo((slide.value + delta).coerceIn(-maxPull, 0f)) }
                             },
-                            onHorizontalDrag = { change, amount ->
-                                dragged += amount
-                                change.consume()
+                            orientation = Orientation.Horizontal,
+                            enabled = enabled,
+                            onDragStopped = {
+                                if (enabled && slide.value <= -swipeDistance) currentAsk()
+                                slide.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
                             },
-                        )
-                    },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.changes_timeline_prompt, checkpoint.index),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (checkpoint.atMs > 0) {
+                        ),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.changes_timeline_prompt, checkpoint.index),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (checkpoint.atMs > 0) {
+                                Text(
+                                    text = relativeTimeLabel(checkpoint.atMs, now),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = chat.muted,
+                                )
+                            }
+                        }
+                        if (checkpoint.prompt.isNotBlank()) {
+                            Text(
+                                text = checkpoint.prompt,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = chat.muted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (current || undone) {
+                            Spacer(Modifier.height(4.dp))
+                            StatusPill(
+                                text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
+                                color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if (checkpoint.stages.isEmpty()) {
                         Text(
-                            text = relativeTimeLabel(checkpoint.atMs, now),
+                            text = stringResource(R.string.changes_timeline_no_changes),
                             style = MaterialTheme.typography.labelSmall,
                             color = chat.muted,
                         )
+                    } else {
+                        for (stage in checkpoint.stages) {
+                            TurnCard(stage, now, diffActions, laterOf)
+                            Spacer(Modifier.height(8.dp))
+                        }
                     }
-                }
-                if (checkpoint.prompt.isNotBlank()) {
-                    Text(
-                        text = checkpoint.prompt,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = chat.muted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (current || undone) {
-                    Spacer(Modifier.height(4.dp))
-                    StatusPill(
-                        text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
-                        color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            if (checkpoint.stages.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.changes_timeline_no_changes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = chat.muted,
-                )
-            } else {
-                for (stage in checkpoint.stages) {
-                    TurnCard(stage, now, diffActions, laterOf)
-                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
