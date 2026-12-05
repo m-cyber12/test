@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.task.AcceptanceCheckTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-05T08:47:29" hostname="runnervmdxvd2" time="0.008">
+<testsuite name="ai.opencode.android.task.AcceptanceCheckTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-05T11:40:58" hostname="ip-10-0-133-17" time="0.004">
   <properties/>
-  <testcase name="rejectsBadSheets" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.002"/>
+  <testcase name="rejectsBadSheets" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.001"/>
   <testcase name="invalidReportsTheReason" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.0"/>
-  <testcase name="completeOnlyWhenEveryCriterionPassesWithEvidenceAndNothingIsUnclear" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.004"/>
+  <testcase name="completeOnlyWhenEveryCriterionPassesWithEvidenceAndNothingIsUnclear" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.002"/>
   <testcase name="parsesTheSheet" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.0"/>
   <testcase name="passWithoutEvidenceIsUnverified" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.0"/>
   <testcase name="reportCountsAndVerdict" classname="ai.opencode.android.task.AcceptanceCheckTest" time="0.0"/>
