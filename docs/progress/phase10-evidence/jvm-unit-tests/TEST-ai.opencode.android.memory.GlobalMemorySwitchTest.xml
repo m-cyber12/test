@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.memory.GlobalMemorySwitchTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-05T03:39:03" hostname="runnervmdxvd2" time="0.005">
+<testsuite name="ai.opencode.android.memory.GlobalMemorySwitchTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-05T04:24:17" hostname="runnervmdxvd2" time="0.003">
   <properties/>
-  <testcase name="repeatedCallsAreHarmless" classname="ai.opencode.android.memory.GlobalMemorySwitchTest" time="0.004"/>
+  <testcase name="repeatedCallsAreHarmless" classname="ai.opencode.android.memory.GlobalMemorySwitchTest" time="0.001"/>
   <testcase name="theLiveFileWinsOverAStaleParkedCopy" classname="ai.opencode.android.memory.GlobalMemorySwitchTest" time="0.0"/>
   <testcase name="offKeepsTheFileAndOnRestoresIt" classname="ai.opencode.android.memory.GlobalMemorySwitchTest" time="0.001"/>
   <testcase name="turningOffWithNoFileDoesNothing" classname="ai.opencode.android.memory.GlobalMemorySwitchTest" time="0.0"/>
