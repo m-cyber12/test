@@ -192,6 +192,15 @@ object ReviewComments {
             return next
         }
 
+        /** 2026-12-07 (owner: tap a comment to edit it): the same comment with new text. */
+        @Synchronized
+        fun update(key: String, id: Long, text: String): List<Comment> {
+            val next = all(key).map { if (it.id == id) it.copy(text = text) else it }
+            byKey[key] = next
+            save()
+            return next
+        }
+
         @Synchronized
         fun clear(key: String) {
             byKey.remove(key)

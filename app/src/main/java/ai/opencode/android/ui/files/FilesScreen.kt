@@ -2,6 +2,7 @@ package ai.opencode.android.ui.files
 
 import ai.opencode.android.R
 import ai.opencode.android.ui.common.ReviewCommentDialog
+import ai.opencode.android.ui.common.ReviewCommentEditDialog
 import ai.opencode.android.ui.common.ReviewCommentLine
 import ai.opencode.android.client.ReviewComments
 import ai.opencode.android.runtime.StorageMode
@@ -884,6 +885,7 @@ private fun FileViewer(
     // 2026-12-05 (owner): the source is commentable line by line. The comments are kept per file, as a review.
     val reviewKey = ReviewComments.sandboxKey(file.path)
     var comments by remember(reviewKey) { mutableStateOf(ReviewComments.Store.all(reviewKey)) }
+    var editing by remember(reviewKey) { mutableStateOf<ReviewComments.Comment?>(null) }
     var commenting by remember(reviewKey) { mutableStateOf<Pair<Int, String>?>(null) }
     var draftComment by remember(reviewKey) { mutableStateOf("") }
     val sourceLines = remember(file.path, file.text) { file.text.split("\n").map { it.removeSuffix("\r") } }
@@ -1038,9 +1040,7 @@ private fun FileViewer(
                             draftComment = ""
                             commenting = number to line
                         },
-                        onRemoveComment = { id ->
-                            comments = ReviewComments.Store.remove(reviewKey, id)
-                        },
+                        onOpenComment = { editing = it },
                     )
                 }
             }
@@ -1058,6 +1058,20 @@ private fun FileViewer(
                 ) {
                     Text(stringResource(R.string.changes_comments_send, comments.size))
                 }
+            }
+            editing?.let { c ->
+                ReviewCommentEditDialog(
+                    comment = c,
+                    onSave = { text ->
+                        comments = ReviewComments.Store.update(reviewKey, c.id, text)
+                        editing = null
+                    },
+                    onRemove = {
+                        comments = ReviewComments.Store.remove(reviewKey, c.id)
+                        editing = null
+                    },
+                    onDismiss = { editing = null },
+                )
             }
             commenting?.let { (number, lineText) ->
                 ReviewCommentDialog(
@@ -1087,7 +1101,7 @@ private fun SourceLines(
     lines: List<String>,
     comments: List<ReviewComments.Comment>,
     onComment: (Int, String) -> Unit,
-    onRemoveComment: (Long) -> Unit,
+    onOpenComment: (ReviewComments.Comment) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(10.dp)) {
         itemsIndexed(lines) { index, line ->
@@ -1096,7 +1110,7 @@ private fun SourceLines(
                 text = line,
                 comments = comments,
                 onComment = { onComment(index + 1, line) },
-                onRemoveComment = onRemoveComment,
+                onOpenComment = onOpenComment,
             )
         }
     }
@@ -1109,7 +1123,7 @@ private fun SourceLine(
     text: String,
     comments: List<ReviewComments.Comment>,
     onComment: () -> Unit,
-    onRemoveComment: (Long) -> Unit,
+    onOpenComment: (ReviewComments.Comment) -> Unit,
 ) {
     val chat = ChatTheme.chat
     Column(Modifier.fillMaxWidth()) {
@@ -1135,7 +1149,7 @@ private fun SourceLine(
             ) {
                 ReviewCommentLine(
                     quote = stringResource(R.string.changes_comment_quote, c.text),
-                    onRemove = { onRemoveComment(c.id) },
+                    onClick = { onOpenComment(c) },
                 )
             }
         }

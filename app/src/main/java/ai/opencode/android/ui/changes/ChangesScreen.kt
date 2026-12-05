@@ -11,6 +11,7 @@ import ai.opencode.android.ui.common.EmptyState
 import ai.opencode.android.ui.common.ProjectTab
 import ai.opencode.android.ui.common.ProjectTabs
 import ai.opencode.android.ui.common.ReviewCommentDialog
+import ai.opencode.android.ui.common.ReviewCommentEditDialog
 import ai.opencode.android.ui.common.ReviewCommentLine
 import ai.opencode.android.ui.common.StatusPill
 import ai.opencode.android.ui.common.relativeTimeLabel
@@ -393,6 +394,7 @@ private fun CreatedFileCard(change: WorkLog.Change, hunkActions: HunkActions) {
     var comments by remember(change.partId) { mutableStateOf(ReviewComments.Store.all(change.partId)) }
     var commenting by remember(change.partId) { mutableStateOf<Pair<Int, String>?>(null) }
     var draftComment by remember(change.partId) { mutableStateOf("") }
+    var editing by remember(change.partId) { mutableStateOf<ReviewComments.Comment?>(null) }
     val toggleLabel = stringResource(
         if (isOpen) R.string.chat_tool_collapse else R.string.chat_tool_expand,
     )
@@ -447,9 +449,7 @@ private fun CreatedFileCard(change: WorkLog.Change, hunkActions: HunkActions) {
                                 draftComment = ""
                                 commenting = (i + 1) to line
                             },
-                            onRemoveComment = { id ->
-                                comments = ReviewComments.Store.remove(change.partId, id)
-                            },
+                            onOpenComment = { editing = it },
                         )
                     }
                 }
@@ -472,6 +472,20 @@ private fun CreatedFileCard(change: WorkLog.Change, hunkActions: HunkActions) {
                 }
             }
         }
+    }
+    editing?.let { c ->
+        ReviewCommentEditDialog(
+            comment = c,
+            onSave = { text ->
+                comments = ReviewComments.Store.update(change.partId, c.id, text)
+                editing = null
+            },
+            onRemove = {
+                comments = ReviewComments.Store.remove(change.partId, c.id)
+                editing = null
+            },
+            onDismiss = { editing = null },
+        )
     }
     commenting?.let { (number, lineText) ->
         ReviewCommentDialog(
@@ -497,7 +511,7 @@ private fun CreatedLine(
     text: String,
     comments: List<ReviewComments.Comment>,
     onComment: () -> Unit,
-    onRemoveComment: (Long) -> Unit,
+    onOpenComment: (ReviewComments.Comment) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onComment)) {
@@ -522,7 +536,7 @@ private fun CreatedLine(
             ) {
                 ReviewCommentLine(
                     quote = stringResource(R.string.changes_comment_quote, c.text),
-                    onRemove = { onRemoveComment(c.id) },
+                    onClick = { onOpenComment(c) },
                 )
             }
         }
@@ -628,6 +642,7 @@ private fun HunkReviewPanel(
     var comments by remember(change.partId) { mutableStateOf(ReviewComments.Store.all(change.partId)) }
     var commenting by remember(change.partId) { mutableStateOf<Pair<Int, String>?>(null) }
     var draftComment by remember(change.partId) { mutableStateOf("") }
+    var editing by remember(change.partId) { mutableStateOf<ReviewComments.Comment?>(null) }
     // Without a file name nothing can be written, so the panel says so and does not try.
     val fileKnown = change.file.isNotBlank()
 
@@ -718,7 +733,7 @@ private fun HunkReviewPanel(
                         ) {
                             ReviewCommentLine(
                                 quote = stringResource(R.string.changes_comment_quote, c.text),
-                                onRemove = { comments = ReviewComments.Store.remove(change.partId, c.id) },
+                                onClick = { editing = c },
                             )
                         }
                     }
@@ -777,6 +792,20 @@ private fun HunkReviewPanel(
                 style = MaterialTheme.typography.labelSmall,
                 color = if (messageIsError) MaterialTheme.colorScheme.error else chat.muted,
                 modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        editing?.let { c ->
+            ReviewCommentEditDialog(
+                comment = c,
+                onSave = { text ->
+                    comments = ReviewComments.Store.update(change.partId, c.id, text)
+                    editing = null
+                },
+                onRemove = {
+                    comments = ReviewComments.Store.remove(change.partId, c.id)
+                    editing = null
+                },
+                onDismiss = { editing = null },
             )
         }
         commenting?.let { (number, lineText) ->
@@ -905,6 +934,8 @@ private fun CheckpointRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            // 2026-12-07 (owner): the rail line must move with the cards, so the row's own height animates too.
+            .animateContentSize()
             .semantics { testTag = "changes_checkpoint_${checkpoint.userMessageID}" },
     ) {
         TimelineRail(

@@ -749,6 +749,11 @@
     <string name="changes_comment_cancel">Cancel</string>
     <string name="changes_comment_quote">&gt; %1$s</string>
     <string name="changes_comment_remove">Remove</string>
+    <string name="changes_comment_save">Save</string>
+    <string name="changes_comment_edit_title">Edit comment on line %1$d</string>
+    <string name="changes_comment_open">Edit or remove comment</string>
+    <!-- 2026-12-07: four blank monospace columns, the width of a line number, so a comment lines up with the code. -->
+    <string name="review_comment_gutter">&#160;&#160;&#160;&#160;</string>
     <string name="changes_comments_send">Send %1$d comment(s) to the chat</string>
 
     <string name="terminal_title">Terminal</string>
