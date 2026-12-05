@@ -2,6 +2,7 @@ package ai.opencode.android.ui.files
 
 import ai.opencode.android.R
 import ai.opencode.android.ui.common.ReviewCommentDialog
+import ai.opencode.android.ui.common.ReviewCommentLine
 import ai.opencode.android.client.ReviewComments
 import ai.opencode.android.runtime.StorageMode
 import ai.opencode.android.ui.common.AppTopBar
@@ -1030,10 +1031,17 @@ private fun FileViewer(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .semantics { testTag = "files_viewer_body" },
                 ) {
-                    SourceLines(lines = sourceLines, comments = comments) { number, line ->
-                        draftComment = ""
-                        commenting = number to line
-                    }
+                    SourceLines(
+                        lines = sourceLines,
+                        comments = comments,
+                        onComment = { number, line ->
+                            draftComment = ""
+                            commenting = number to line
+                        },
+                        onRemoveComment = { id ->
+                            comments = ReviewComments.Store.remove(reviewKey, id)
+                        },
+                    )
                 }
             }
             AnimatedVisibility(
@@ -1079,10 +1087,17 @@ private fun SourceLines(
     lines: List<String>,
     comments: List<ReviewComments.Comment>,
     onComment: (Int, String) -> Unit,
+    onRemoveComment: (Long) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(10.dp)) {
         itemsIndexed(lines) { index, line ->
-            SourceLine(number = index + 1, text = line, comments = comments) { onComment(index + 1, line) }
+            SourceLine(
+                number = index + 1,
+                text = line,
+                comments = comments,
+                onComment = { onComment(index + 1, line) },
+                onRemoveComment = onRemoveComment,
+            )
         }
     }
 }
@@ -1094,6 +1109,7 @@ private fun SourceLine(
     text: String,
     comments: List<ReviewComments.Comment>,
     onComment: () -> Unit,
+    onRemoveComment: (Long) -> Unit,
 ) {
     val chat = ChatTheme.chat
     Column(Modifier.fillMaxWidth()) {
@@ -1117,11 +1133,9 @@ private fun SourceLine(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                Text(
-                    text = stringResource(R.string.changes_comment_quote, c.text),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),
+                ReviewCommentLine(
+                    quote = stringResource(R.string.changes_comment_quote, c.text),
+                    onRemove = { onRemoveComment(c.id) },
                 )
             }
         }

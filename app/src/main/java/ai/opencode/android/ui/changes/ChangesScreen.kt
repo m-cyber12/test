@@ -11,6 +11,7 @@ import ai.opencode.android.ui.common.EmptyState
 import ai.opencode.android.ui.common.ProjectTab
 import ai.opencode.android.ui.common.ProjectTabs
 import ai.opencode.android.ui.common.ReviewCommentDialog
+import ai.opencode.android.ui.common.ReviewCommentLine
 import ai.opencode.android.ui.common.StatusPill
 import ai.opencode.android.ui.common.relativeTimeLabel
 import ai.opencode.android.ui.markdown.CodeBlock
@@ -31,7 +32,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.gestures.Orientation
@@ -438,10 +438,18 @@ private fun CreatedFileCard(change: WorkLog.Change, hunkActions: HunkActions) {
                 Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
                     // 2026-12-05 (owner): the whole content shows when the card is opened; there is no cut-off.
                     for ((i, line) in contents.withIndex()) {
-                        CreatedLine(number = i + 1, text = line, comments = comments) {
-                            draftComment = ""
-                            commenting = (i + 1) to line
-                        }
+                        CreatedLine(
+                            number = i + 1,
+                            text = line,
+                            comments = comments,
+                            onComment = {
+                                draftComment = ""
+                                commenting = (i + 1) to line
+                            },
+                            onRemoveComment = { id ->
+                                comments = ReviewComments.Store.remove(change.partId, id)
+                            },
+                        )
                     }
                 }
             }
@@ -488,6 +496,7 @@ private fun CreatedLine(
     text: String,
     comments: List<ReviewComments.Comment>,
     onComment: () -> Unit,
+    onRemoveComment: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onComment)) {
@@ -510,11 +519,9 @@ private fun CreatedLine(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                Text(
-                    text = stringResource(R.string.changes_comment_quote, c.text),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),
+                ReviewCommentLine(
+                    quote = stringResource(R.string.changes_comment_quote, c.text),
+                    onRemove = { onRemoveComment(c.id) },
                 )
             }
         }
@@ -708,11 +715,9 @@ private fun HunkReviewPanel(
                             enter = fadeIn() + expandVertically(),
                             exit = fadeOut() + shrinkVertically(),
                         ) {
-                            Text(
-                                text = stringResource(R.string.changes_comment_quote, c.text),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 40.dp, bottom = 2.dp),
+                            ReviewCommentLine(
+                                quote = stringResource(R.string.changes_comment_quote, c.text),
+                                onRemove = { comments = ReviewComments.Store.remove(change.partId, c.id) },
                             )
                         }
                     }
@@ -884,9 +889,9 @@ private fun CheckpointRow(
     val chat = ChatTheme.chat
     val nodeLabel = stringResource(R.string.changes_timeline_node, checkpoint.index)
     val restoreLabel = stringResource(R.string.changes_timeline_restore_confirm)
-    // 2026-12-06 (owner: swipe the timeline as well as tap the circle, with a transition): the block follows a swipe to the
-    // left and reveals a Restore strip behind it. Past [swipeDistance], letting go asks the same question as the circle.
-    // Either way the block springs back to its place.
+    // 2026-12-06 (owner: swipe the timeline as well as tap the circle, with a transition): the prompt's header follows a swipe
+    // to the left and reveals a Restore strip behind it. Past [swipeDistance], letting go asks the same question as the circle.
+    // Either way the header springs back to its place. The file cards below are not moved, so they open and close as before.
     val density = LocalDensity.current
     val swipeDistance = with(density) { 72.dp.toPx() }
     val maxPull = with(density) { 120.dp.toPx() }
@@ -915,7 +920,7 @@ private fun CheckpointRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
             Box(Modifier.fillMaxWidth()) {
-                // The strip under the block. Its width is how far the block has been pulled.
+                // The strip under the header. Its width is how far the header has been pulled.
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
                     val revealed = with(density) { (-slide.value).coerceAtLeast(0f).toDp() }
                     Box(
@@ -958,52 +963,50 @@ private fun CheckpointRow(
                             },
                         ),
                 ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.changes_timeline_prompt, checkpoint.index),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (checkpoint.atMs > 0) {
                             Text(
-                                text = stringResource(R.string.changes_timeline_prompt, checkpoint.index),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (checkpoint.atMs > 0) {
-                                Text(
-                                    text = relativeTimeLabel(checkpoint.atMs, now),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = chat.muted,
-                                )
-                            }
-                        }
-                        if (checkpoint.prompt.isNotBlank()) {
-                            Text(
-                                text = checkpoint.prompt,
+                                text = relativeTimeLabel(checkpoint.atMs, now),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = chat.muted,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (current || undone) {
-                            Spacer(Modifier.height(4.dp))
-                            StatusPill(
-                                text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
-                                color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
                             )
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    if (checkpoint.stages.isEmpty()) {
+                    if (checkpoint.prompt.isNotBlank()) {
                         Text(
-                            text = stringResource(R.string.changes_timeline_no_changes),
+                            text = checkpoint.prompt,
                             style = MaterialTheme.typography.labelSmall,
                             color = chat.muted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    } else {
-                        for (stage in checkpoint.stages) {
-                            TurnCard(stage, now, diffActions, laterOf)
-                            Spacer(Modifier.height(8.dp))
-                        }
                     }
+                    if (current || undone) {
+                        Spacer(Modifier.height(4.dp))
+                        StatusPill(
+                            text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
+                            color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            if (checkpoint.stages.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.changes_timeline_no_changes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = chat.muted,
+                )
+            } else {
+                for (stage in checkpoint.stages) {
+                    TurnCard(stage, now, diffActions, laterOf)
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
