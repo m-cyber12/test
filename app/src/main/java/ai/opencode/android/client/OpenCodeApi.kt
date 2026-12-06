@@ -400,8 +400,12 @@ class OpenCodeApi(
      * deleted), so this app never calls `revert/commit`. [partID] is a v1 field and is not sent.
      * Returns the staged revert (`data`).
      */
-    fun revert(sessionID: String, messageID: String, partID: String? = null): org.json.JSONObject {
-        val body = org.json.JSONObject().put("messageID", messageID).toString()
+    fun revert(sessionID: String, messageID: String, partID: String? = null, files: Boolean? = null): org.json.JSONObject {
+        val payload = org.json.JSONObject().put("messageID", messageID)
+        // 2026-12-07: `files` defaults to true on the server (it restores the files from snapshots). The timeline sends
+        // false when the app restores the files itself, so the server only moves the boundary.
+        if (files != null) payload.put("files", files)
+        val body = payload.toString()
         val res = request("POST", "/api/session/$sessionID/revert/stage", body)
         return org.json.JSONObject(res.body).optJSONObject("data") ?: org.json.JSONObject()
     }

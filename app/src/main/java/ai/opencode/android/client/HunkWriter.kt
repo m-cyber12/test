@@ -91,6 +91,47 @@ object HunkWriter {
         }
     }
 
+    /**
+     * 2026-12-07 (timeline restore, app side): sets a file to [restored] (null = remove it), but only if it still holds
+     * [expected] (null = the file is absent). A backup of the current text is kept first. Nothing is written on a
+     * mismatch, so a file the user or the agent changed since the plan is left as it is.
+     */
+    fun restoreText(
+        projectRoot: File,
+        relativePath: String,
+        expected: String?,
+        restored: String?,
+        backupDir: File,
+    ): Outcome {
+        if (relativePath.isBlank()) return Outcome.Refused("the file name for this change is not known")
+        val target = resolveInside(projectRoot, relativePath)
+            ?: return Outcome.Refused("the path is outside the project")
+        if (target.exists() && !target.isFile) return Outcome.Refused("the path is not a file")
+        val current: String? = if (target.isFile) {
+            runCatching { target.readText(Charsets.UTF_8) }.getOrElse {
+                return Outcome.Failed("the file could not be read")
+            }
+        } else {
+            null
+        }
+        if (current != expected) return Outcome.Conflict(-1, "the file changed after the edits")
+        if (current == restored) return Outcome.Written(null, restored.orEmpty())
+        val backup = current?.let {
+            runCatching { backupOf(relativePath, it, backupDir) }.getOrNull()
+                ?: return Outcome.Failed("the backup could not be made; nothing was written")
+        }
+        return try {
+            if (restored == null) {
+                if (!target.delete()) throw IllegalStateException("delete failed")
+            } else {
+                writeAtomically(target, restored)
+            }
+            Outcome.Written(backup, restored.orEmpty())
+        } catch (e: Exception) {
+            Outcome.Failed("the write failed: ${e.javaClass.simpleName}")
+        }
+    }
+
     /** The target if it lies inside [projectRoot] after resolving symlinks, else null. */
     internal fun resolveInside(projectRoot: File, relativePath: String): File? {
         if (relativePath.isBlank()) return null

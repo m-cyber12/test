@@ -367,6 +367,16 @@ class OpenCodeApiHttpTest {
         assertEquals("{\"messageID\":\"msg_2\"}", rec.body)
     }
 
+    /** 2026-12-07: when the app restores the files itself, the stage call says so: `files: false` is sent, nothing else changes. */
+    @Test
+    fun revertWithFilesFalseLeavesTheFilesToTheApp() {
+        responseBody = "{\"data\":{\"messageID\":\"msg_2\"}}"
+        api().revert("ses_1", "msg_2", files = false)
+        val rec = seen.single()
+        assertEquals("/api/session/ses_1/revert/stage", rec.path)
+        assertEquals("{\"messageID\":\"msg_2\",\"files\":false}", rec.body)
+    }
+
     /** Redo (back to the newest state) clears the staged revert with one POST to revert/clear (protocol v2). */
     @Test
     fun unrevertClearsTheStagedRevert() {
