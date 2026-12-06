@@ -294,6 +294,10 @@ class ProjectStore internal constructor(
      * an empty repository here, the same way the GitHub sync makes one. A folder that already has a `.git` is left
      * alone, and a failed init never stops the project from opening (restore just stays off for that folder).
      */
+    fun ensureGitReposForAll() {
+        projects().forEach { ensureGitRepo(it.dir) }
+    }
+
     private fun ensureGitRepo(dir: File) {
         if (File(dir, ".git").exists()) return
         try {

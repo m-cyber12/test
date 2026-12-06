@@ -41,6 +41,21 @@ class ProjectStoreLifecycleTest {
     }
 
     @Test
+    fun startupPassGivesEveryProjectFolderAGitRepo() {
+        // 2026-12-07 (owner): a folder made before the .git change has no
+        // repository, and the server caches "not git" per folder, so the
+        // startup pass must make one for every project, old or new.
+        val root = tmp.newFolder("workspaces")
+        val s = ProjectStore(root, FakePrefs())
+        File(root, "old").mkdirs()
+        s.create("fresh")
+        assertFalse(File(root, "old/.git").exists())
+        s.ensureGitReposForAll()
+        assertTrue(File(root, "old/.git").exists())
+        assertTrue(File(root, "fresh/.git").exists())
+    }
+
+    @Test
     fun createSuffixesCollisions() {
         val s = store()
         val a = s.create("app")

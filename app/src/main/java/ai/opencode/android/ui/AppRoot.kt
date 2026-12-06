@@ -1263,6 +1263,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 return@launch
             }
             val created = withContext(Dispatchers.IO) { store.create(ProjectStore.FIRST_PROJECT_NAME) }
+            runtime.restartServerIfIdle()
             StorageChoice.markWorkspaceConfirmed(context)
             workspaceConfirmed = true
             projectName = created.name
@@ -1960,6 +1961,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         // v6: creating stays on the page (the new row expanded);
                         // entering the chat is the session buttons' job.
                         val created = store.create(name)
+                        // 2026-12-07: a new folder gets a server restart (skipped while a session is busy).
+                        runtime.restartServerIfIdle()
                         projects = store.projects()
                         projectName = created.name
                         expandedProject = created.name
@@ -2097,6 +2100,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         // where the model actually needs it, exactly like the
                         // owner's Arena reference. The marker says which repo.
                         val created = store.create(typedName.ifBlank { repo.name })
+                        // 2026-12-07: a new folder gets a server restart (skipped while a session is busy).
+                        runtime.restartServerIfIdle()
                         ai.opencode.android.github.GithubProjectMeta.write(
                             context, created.name, repo.fullName,
                         )

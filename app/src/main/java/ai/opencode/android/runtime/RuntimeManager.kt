@@ -140,6 +140,51 @@ class RuntimeManager private constructor(private val appContext: Context) {
     }
 
     /**
+     * 2026-12-07 (owner: "for new projects a restart"). Restarts only the server
+     * process, so it re-reads the project folders (see the startup pass in
+     * [supervise]). A restart stops every running turn, so it is skipped when any
+     * session is busy, and when the server is not answering (the next start
+     * reads the folders anyway). Runs on its own thread; never blocks the caller.
+     */
+    fun restartServerIfIdle() {
+        Thread({ restartIfIdle() }, "opencode-restart").apply { isDaemon = true; start() }
+    }
+
+    private fun restartIfIdle() {
+        // Only the status read: OpenCodeApi.dispose() posts /api/location/reload,
+        // which 1.18.23 does not serve, so it is not used here.
+        val busy: Boolean? = runCatching {
+            val password = Secrets.serverPassword(appContext, paths, logger)
+            ai.opencode.android.client.OpenCodeApi(
+                "http://${ai.opencode.android.client.LoopbackGuard.SERVER_BIND_HOSTNAME}:${RuntimeEnv.SERVER_PORT}",
+                RuntimeEnv.SERVER_USER,
+                password,
+            ).sessionStatus().isNotEmpty()
+        }.getOrNull()
+        if (busy != false) {
+            logger.host(
+                if (busy == true) "server restart skipped: a session is busy"
+                else "server restart skipped: server not answering",
+            )
+            return
+        }
+        logger.host("server restart: new project folder")
+        synchronized(restartLock) {
+            running = false
+            userStopRequested = false
+            generation++
+        }
+        process.stop()
+        val gen: Int
+        synchronized(restartLock) {
+            running = true
+            generation++
+            gen = generation
+        }
+        supervise(gen)
+    }
+
+    /**
      * Wipe the extracted payload and bring the runtime back up (corruption
      * recovery test hook). Runs synchronously on one thread: it first forces
      * the current supervisor loop invalid (generation bump + process stop),
@@ -259,6 +304,14 @@ class RuntimeManager private constructor(private val appContext: Context) {
 
             // ---- 3. bin symlinks (exec from nativeLibraryDir) ------------
             ensureBinSymlinks()
+
+            // 2026-12-07 (owner: "run ensureGitRepo on all projects in first start").
+            // The server caches each folder's git state the first time it boots it
+            // and keeps that cache for as long as it runs, so every project must
+            // already be a git repo before this process is spawned below. Runs on
+            // every start; it only touches folders that lack a .git.
+            runCatching { ai.opencode.android.projects.ProjectStore.get(appContext).ensureGitReposForAll() }
+                .onFailure { logger.host("git repos: startup pass failed: ${it.message}") }
 
             val password = Secrets.serverPassword(appContext, paths, logger)
             // Loopback-only bind policy, enforced before the child is launched.
