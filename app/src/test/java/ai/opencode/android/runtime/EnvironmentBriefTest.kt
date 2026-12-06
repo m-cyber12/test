@@ -178,7 +178,10 @@ class EnvironmentBriefTest {
         // -> 880 (measured 865). Owner-driven content, as with the earlier raises.
         // -> 900 (2026-11-23, measured 884): the chat-format index line for tables.
         // The detail lives in topics/chat-format.md, not in this count.
-        assertTrue("main brief grew to $words words - split or trim it", words < 900)
+        // 2026-12-07 (owner): -> 935 (measured 926). Models must change files with the edit, write or apply_patch
+        // tools (the app records those changes, so Restore can undo them) and use the shell only after repeated failure.
+        assertTrue("main brief grew to $words words - split or trim it", words < 935)
+        assertTrue(main.contains("Change files with the edit, write or apply_patch tools"))
         // The core product loop and cost discipline stay in the always-read part.
         assertTrue(main.contains("serve.json"))
         // The checklist rule must ride in the always-read part (see the budget note above).

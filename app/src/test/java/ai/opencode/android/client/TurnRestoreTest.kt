@@ -96,4 +96,21 @@ class TurnRestoreTest {
         assertEquals("one\nTWO\nTHREE\n", File(root, "notes.txt").readText(Charsets.UTF_8))
         assertEquals(1, applied.problems.size)
     }
+
+    @Test
+    fun the_records_survive_a_restart_and_put_the_latest_text_back() {
+        val root = project("p6", "one\nTWO\nTHREE\n")
+        val second = patchOf("notes.txt", "one\nTWO\nthree\n", "one\nTWO\nTHREE\n")
+        val backups = File(tmp.root, "bak6")
+        val dir = File(tmp.root, "records")
+        val applied = TurnRestore.apply(root, TurnRestore.plan(root, listOf(change("b", "notes.txt", second))), backups)
+        val all = applied.records + TurnRestore.Record("created.txt", "kept\n", null) + TurnRestore.Record("new.txt", null, "x\n")
+        TurnRestore.save(dir, "ses_1/x", all)
+        val loaded = TurnRestore.load(dir, "ses_1/x")
+        assertEquals(all, loaded)
+        assertTrue(TurnRestore.reapply(root, loaded.filter { it.file == "notes.txt" }, backups).isEmpty())
+        assertEquals("one\nTWO\nTHREE\n", File(root, "notes.txt").readText(Charsets.UTF_8))
+        TurnRestore.clear(dir, "ses_1/x")
+        assertTrue(TurnRestore.load(dir, "ses_1/x").isEmpty())
+    }
 }

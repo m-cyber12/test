@@ -171,6 +171,9 @@ clients, and OUR prefix's `sh` + ~190 coreutils - prefer ours; Android's
 /system/bin varies by phone. Bun is not installed. Node/npm and Python
 are agent tools. npm installs on shared storage may require `--no-bin-links`.
 
+## Editing files
+Change files with the edit, write or apply_patch tools: the app records each change, so the Changes page and Restore can undo it. Use the shell only after an edit or write call fails three times in a row.
+
 ## Quirks (device-verified)
 - stderr `[seccomp] preload handler installed (rc=0)` is harmless noise.
 - Only 127.0.0.1 is reachable; no LAN address exists.

@@ -1,5 +1,7 @@
 package ai.opencode.android.client
 
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -92,6 +94,53 @@ object TurnRestore {
             }
         }
         return Applied(records, problems)
+    }
+
+    /**
+     * 2026-12-07 (owner: return to latest did not work): the records are kept on disk, one file per session, so they
+     * survive a rebuilt repository (a project switch) and an app restart. Without them the latest text could not be put back.
+     */
+    private fun recordsFile(dir: File, sessionID: String): File =
+        File(dir, sessionID.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".json")
+
+    fun save(dir: File, sessionID: String, records: List<Record>) {
+        dir.mkdirs()
+        val array = JSONArray()
+        for (r in records) {
+            array.put(
+                JSONObject()
+                    .put("file", r.file)
+                    .put("before", r.before ?: JSONObject.NULL)
+                    .put("after", r.after ?: JSONObject.NULL),
+            )
+        }
+        val target = recordsFile(dir, sessionID)
+        val tmp = File(dir, target.name + ".tmp")
+        tmp.writeText(array.toString(), Charsets.UTF_8)
+        if (!tmp.renameTo(target)) {
+            tmp.delete()
+            throw IllegalStateException("rename failed")
+        }
+    }
+
+    fun load(dir: File, sessionID: String): List<Record> {
+        val target = recordsFile(dir, sessionID)
+        if (!target.isFile) return emptyList()
+        return runCatching {
+            val array = JSONArray(target.readText(Charsets.UTF_8))
+            (0 until array.length()).map { i ->
+                val o = array.getJSONObject(i)
+                Record(
+                    file = o.getString("file"),
+                    before = if (o.isNull("before")) null else o.getString("before"),
+                    after = if (o.isNull("after")) null else o.getString("after"),
+                )
+            }
+        }.getOrElse { emptyList() }
+    }
+
+    fun clear(dir: File, sessionID: String) {
+        recordsFile(dir, sessionID).delete()
     }
 
     /** Puts back what a restore wrote, so the files hold their latest text again. Files changed since are left as they are. */

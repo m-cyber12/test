@@ -70,6 +70,8 @@ class OpenCodeRepository(
     /** 2026-12-03 (desktop parity, REV-01): where the backups of hunk reverts are kept (outside the project). */
     private val hunkBackupDir: java.io.File? = null,
     private val hunkReviewDir: java.io.File? = null,
+    /** 2026-12-07: where the files a timeline restore wrote are recorded, so "return to latest" can put them back. */
+    private val turnRestoreDir: java.io.File? = null,
     /**
      * v9.41 (owner item 7): the last successful provider snapshot, on disk.
      * A fresh process starts from yesterday's catalog instead of an empty
@@ -2316,8 +2318,17 @@ class OpenCodeRepository(
         }
     }
 
-    /** 2026-12-07: the files this app restored per session, kept so "return to latest" can put them back. */
+    /** 2026-12-07: the files this app restored per session. Kept in memory and on disk ([turnRestoreDir]). */
     private val turnRestores = ConcurrentHashMap<String, List<TurnRestore.Record>>()
+
+    private fun restoresOf(sid: String): List<TurnRestore.Record> =
+        turnRestores[sid] ?: turnRestoreDir?.let { TurnRestore.load(it, sid) }.orEmpty()
+
+    private fun keepRestores(sid: String, records: List<TurnRestore.Record>) {
+        if (records.isEmpty()) turnRestores.remove(sid) else turnRestores[sid] = records
+        val dir = turnRestoreDir ?: return
+        runCatching { if (records.isEmpty()) TurnRestore.clear(dir, sid) else TurnRestore.save(dir, sid, records) }
+    }
 
     /**
      * 2026-12-05 (owner: a vertical timeline, go back anywhere): restores the files to the state after the prompt just
@@ -2350,14 +2361,15 @@ class OpenCodeRepository(
                     .flatMap { cp -> cp.stages.asReversed().flatMap { it.changes } }
                 // Put back an earlier restore first, so the plan is made from the latest state.
                 val staged = _state.value.selectedInfo?.revertMessageID.orEmpty()
-                val earlier = turnRestores.remove(sid).orEmpty()
+                val earlier = restoresOf(sid)
                 val earlierProblems = TurnRestore.reapply(java.io.File(root.orEmpty()), earlier, backups)
+                keepRestores(sid, emptyList())
                 if (staged.isNotEmpty() || earlier.isNotEmpty()) api.unrevert(sid)
                 val steps = TurnRestore.plan(java.io.File(root.orEmpty()), edits)
                 // The server moves the boundary first, so its own snapshot (if any) is the latest state, not the restored one.
                 api.revert(sid, userMessageID, files = false)
                 val applied = TurnRestore.apply(java.io.File(root.orEmpty()), steps, backups)
-                turnRestores[sid] = applied.records
+                keepRestores(sid, applied.records)
                 // 2026-12-05 (owner: trim the chat): commit the revert, which removes the later prompts from the session.
                 if (trim) api.commitRevert(sid)
                 refreshSessionList(sid)
@@ -2381,19 +2393,22 @@ class OpenCodeRepository(
             try {
                 val root = workspaceDir
                 val backups = hunkBackupDir
-                val earlier = turnRestores.remove(sid).orEmpty()
-                val problems = if (earlier.isEmpty() || root.isNullOrBlank() || backups == null) {
+                val earlier = restoresOf(sid)
+                val problems: List<String> = if (earlier.isEmpty() || root.isNullOrBlank() || backups == null) {
                     emptyList()
                 } else {
                     TurnRestore.reapply(java.io.File(root.orEmpty()), earlier, backups)
                 }
+                keepRestores(sid, emptyList())
                 api.unrevert(sid)
                 refreshSessionList(sid)
                 fetchMessages(sid, "returned to latest", quiet = true)
                 publishTranscript("returned to latest")
-                if (problems.isNotEmpty()) {
-                    _state.value = _state.value.copy(notice = restoreNotice(0, problems))
-                }
+                val put = earlier.size - problems.size
+                val head = if (earlier.isEmpty()) "back to latest" else "back to latest: $put file(s) put back"
+                _state.value = _state.value.copy(
+                    notice = if (problems.isEmpty()) head else "$head; not changed: ${problems.joinToString("; ")}",
+                )
             } catch (t: Throwable) {
                 fail("unrevert", t)
             }
