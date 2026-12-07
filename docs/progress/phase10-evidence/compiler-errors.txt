@@ -1,4 +1,19 @@
-> Task :app:testDebugUnitTest FAILED
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:85:15 Conflicting declarations: public companion object, public companion object
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:106:45 Type mismatch: inferred type is Unit but Boolean was expected
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:106:66 Unresolved reference: TOOLS_ROOT
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:107:90 Unresolved reference: TOOLS_ROOT
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:138:17 Unresolved reference: unpackTar
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:138:46 Cannot infer a type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:138:70 Unresolved reference: TOOLS_ROOT
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:145:22 Unresolved reference: sha256
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:149:44 Unresolved reference: TOOLS_ROOT
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:150:44 Unresolved reference: TOOLS_ROOT
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:151:37 Unresolved reference: TOOLS_ROOT
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:174:29 Unresolved reference: MANIFEST_ASSET
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:187:29 Unresolved reference: PAYLOAD_ASSET
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:212:5 Only one companion object is allowed per class
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/PayloadExtractor.kt:212:15 Conflicting declarations: public companion object, public companion object
+> Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 46s
+BUILD FAILED in 1m 42s
