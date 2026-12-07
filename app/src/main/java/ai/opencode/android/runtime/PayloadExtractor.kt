@@ -41,9 +41,14 @@ class PayloadExtractor(
     }
 
     fun ensureExtractedV2(): Result {
-        if (paths.v2Marker.isFile && paths.v2Entry.isFile && paths.v2Launcher.isFile) {
+        val want = v2Stamp(ServerEngine.V2_VERSION, RuntimeVersion.PAYLOAD_VERSION)
+        val have = if (paths.v2Marker.isFile) paths.v2Marker.readText().trim() else null
+        if (have == want && paths.v2Entry.isFile && paths.v2Launcher.isFile) {
             return Result.V2Ready(fresh = false)
         }
+        // A bundle from an older app build (the marker used to be just "ok") must not be reused:
+        // the server would keep running the old OpenCode version after an update.
+        logger.host("v2 bundle stale (marker=${have ?: "none"}, want=$want) -> re-extracting")
         return try {
             paths.v2Root.deleteRecursively()
             paths.v2Root.mkdirs()
@@ -69,12 +74,21 @@ class PayloadExtractor(
             if (!paths.v2Entry.isFile || !paths.v2Launcher.isFile) {
                 return Result.Failed("v2 payload incomplete: opencode.mjs or launcher-v2.mjs missing")
             }
-            paths.v2Marker.writeText("ok")
+            paths.v2Marker.writeText(want)
             logger.host("v2 bundle extracted to ${paths.v2Root.name}")
             Result.V2Ready(fresh = true)
         } catch (t: Throwable) {
             Result.Failed("v2 payload extraction failed: ${t.message}", t)
         }
+    }
+
+    companion object {
+        /**
+         * Identity of an extracted v2 bundle: the OpenCode engine version and the payload version.
+         * Stored in `.complete`; a mismatch means the bundle on disk is from another build.
+         */
+        fun v2Stamp(engineVersion: String, payloadVersion: Int): String =
+            "opencode=$engineVersion payload=$payloadVersion"
     }
 
     /**
