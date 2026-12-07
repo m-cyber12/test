@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.speech.VoiceCastTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T18:53:28" hostname="runnervmdxvd2" time="0.003">
+<testsuite name="ai.opencode.android.speech.VoiceCastTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-07T14:40:05" hostname="runnervmdxvd2" time="0.001">
   <properties/>
-  <testcase name="a_name_that_says_female_is_female_even_though_it_contains_male" classname="ai.opencode.android.speech.VoiceCastTest" time="0.001"/>
-  <testcase name="the_cast_is_three_male_then_three_female" classname="ai.opencode.android.speech.VoiceCastTest" time="0.002"/>
+  <testcase name="a_name_that_says_female_is_female_even_though_it_contains_male" classname="ai.opencode.android.speech.VoiceCastTest" time="0.0"/>
+  <testcase name="the_cast_is_three_male_then_three_female" classname="ai.opencode.android.speech.VoiceCastTest" time="0.001"/>
   <testcase name="a_short_gender_is_made_up_from_unlabelled_voices" classname="ai.opencode.android.speech.VoiceCastTest" time="0.0"/>
   <testcase name="an_engine_that_names_no_gender_still_gets_a_full_page_without_labels" classname="ai.opencode.android.speech.VoiceCastTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
