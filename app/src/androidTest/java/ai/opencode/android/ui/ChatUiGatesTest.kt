@@ -142,8 +142,6 @@ class ChatUiGatesTest {
     private val questionSkips = mutableListOf<String>()
     private var stops = 0
     private var retries = 0
-    private var undos = 0
-    private var redos = 0
     private var newSessions = 0
     private var openSessions = 0
     private var openProjects = 0
@@ -474,8 +472,6 @@ class ChatUiGatesTest {
             onDraftChange = { drafts.add(it) },
             onStop = { stops++ },
             onRetry = { retries++ },
-            onUndo = { undos++ },
-            onRedo = { redos++ },
             onNewSession = { newSessions++ },
             onOpenSessions = { openSessions++ },
             onOpenProjects = { openProjects++ },
@@ -521,8 +517,6 @@ class ChatUiGatesTest {
             onDraftChange = { drafts.add(it) },
             onStop = { stops++ },
             onRetry = { retries++ },
-            onUndo = { undos++ },
-            onRedo = { redos++ },
             onNewSession = { newSessions++ },
             onOpenSessions = { openSessions++ },
             onOpenProjects = { openProjects++ },
@@ -1507,16 +1501,14 @@ class ChatUiGatesTest {
             ),
             availability = AgentAvailability.READY,
         )
-        // v9.4 (owner's bug 3): Retry/Undo act on the NEWEST turn only, so
-        // exactly one of each even with two finished turns on screen.
+        // v9.4 (owner's bug 3): Retry acts on the NEWEST turn only, so exactly one even with two finished turns on screen.
+        // 2026-12-08 (owner): the Undo last turn button and the redo chip are removed, so neither is offered any more.
         val retryAction = countTag("message_retry") == 1
-        val undoAction = countTag("message_undo") == 1
-        val redoAction = exists("redo_turn")
+        val undoAction = countTag("message_undo") == 0
+        val redoAction = !exists("redo_turn")
         if (retryAction) rule.onAllNodesWithTag("message_retry")[0].performClick()
-        if (undoAction) rule.onAllNodesWithTag("message_undo")[0].performClick()
-        if (redoAction) rule.onAllNodesWithTag("redo_turn")[0].performClick()
         rule.waitForIdle()
-        val acted = retries == 1 && undos == 1 && redos == 1
+        val acted = retries == 1
 
         // v9.2 (owner): Copy / Like / Dislike sit in the same action row. Copy
         // is proven by the exact text that lands on the (test-provided)

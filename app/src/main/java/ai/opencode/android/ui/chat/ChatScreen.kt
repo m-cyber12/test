@@ -205,8 +205,6 @@ fun ChatScreen(
     onDraftChange: (String) -> Unit,
     onStop: () -> Unit,
     onRetry: () -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
     /**
      * v9.42 (owner): the message the user already sent while the agent is
      * still starting. It is IN the conversation - their own words, on screen -
@@ -482,7 +480,6 @@ fun ChatScreen(
             now = now,
             listState = listState,
             onRetry = if (state.canRetryTurn) onRetry else null,
-            onUndo = if (state.canRetryTurn) onUndo else null,
             question = pendingQuestion,
             onQuestionSubmit = { id, answers ->
                 onQuestionSubmit(id, answers)
@@ -528,8 +525,6 @@ fun ChatScreen(
             // 2026-11-21 (owner): no model selected (a fresh install) means no send. The button is
             // disabled; no text is shown (owner, 2026-11-22).
             hasModel = state.model != null,
-            canRedo = state.canRedo,
-            onRedo = onRedo,
             promptFlight = promptFlight,
         )
 
@@ -1730,7 +1725,6 @@ private fun TranscriptPane(
     promptFlight: PromptFlightAnchors = PromptFlightAnchors(),
     listState: LazyListState,
     onRetry: (() -> Unit)?,
-    onUndo: (() -> Unit)?,
     /** v9.32 (owner): the pending question renders as the transcript's tail. */
     question: Transcript.Question? = null,
     /** The turn's failure when no message row carries it: drawn right under the user's prompt that caused it. */
@@ -1988,7 +1982,6 @@ private fun TranscriptPane(
                         now = now,
                         streaming = busy && isLast,
                         onRetry = if (isLast && message.role != "user") onRetry else null,
-                        onUndo = if (isLast && message.role != "user") onUndo else null,
                         // v9.4 (owner's bug 3): Copy/Like/Dislike live under EVERY
                         // completed agent turn (once per turn, at the group's last
                         // message), not only the newest one. Retry/Undo stay on
@@ -2567,8 +2560,6 @@ private fun Composer(
     busy: Boolean,
     canSend: Boolean,
     hasModel: Boolean = true,
-    canRedo: Boolean,
-    onRedo: () -> Unit,
 ) {
     // 2026-11-30 (owner, Claude reference): the input is a pill while idle and a rounded rectangle
     // once it is focused or holds text. The controls move with it (ComposerBar). The trailing slot
@@ -2626,25 +2617,6 @@ private fun Composer(
                     color = chat.muted,
                     modifier = Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp),
                 )
-            }
-            if (canRedo) {
-                // v9: an icon, not a word (owner's request for the turn actions). The label survives
-                // as the accessibility name.
-                val redoLabel = stringResource(R.string.chat_redo_turn)
-                IconButton(
-                    onClick = onRedo,
-                    modifier = Modifier.size(36.dp).semantics {
-                        testTag = "redo_turn"
-                        contentDescription = redoLabel
-                    },
-                ) {
-                    Icon(
-                        imageVector = RedoGlyph,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp).clearAndSetSemantics { },
-                    )
-                }
             }
             Surface(
                 color = chat.toolContainer,

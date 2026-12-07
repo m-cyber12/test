@@ -231,8 +231,7 @@ fun ChangesScreen(
                             }
                         }
                         // 2026-12-06 (owner): one circle at the bottom of the oldest prompt undoes every prompt.
-                        val askUndoAll: () -> Unit = { restoring = RestoreAsk(checkpoint.userMessageID, undoAll = true) }
-                        CheckpointRow(
+                            CheckpointRow(
                             checkpoint = checkpoint,
                             first = index == 0,
                             undone = undone,
@@ -242,7 +241,7 @@ fun ChangesScreen(
                             laterOf = laterOf,
                             hunkActions = hunkActions,
                             onAskGoBack = askGoBack,
-                            onAskUndoAll = if (oldest) askUndoAll else null,
+                            onAskUndoAll = null,
                             undoAllEnabled = timelineEnabled && markerAt != index,
                         )
                         Spacer(Modifier.height(4.dp))
@@ -934,8 +933,6 @@ private fun CheckpointRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            // 2026-12-07 (owner): the rail line must move with the cards, so the row's own height animates too.
-            .animateContentSize()
             .semantics { testTag = "changes_checkpoint_${checkpoint.userMessageID}" },
     ) {
         TimelineRail(

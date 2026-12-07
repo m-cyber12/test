@@ -278,23 +278,6 @@ class OpenCodeRepository(
         /** Undo/retry needs a user message to revert to (upstream's own rule). */
         val canRetryTurn: Boolean get() = messages.any { it.role == "user" }
 
-        /**
-         * Upstream keeps a staged revert on the session; that is redo's
-         * precondition. v9.42 (owner bug: "the yellow icon remains stuck at
-         * the bottom"): upstream does NOT clear the marker when a NEW prompt
-         * follows the undo, and a redo of a superseded undo is not a thing -
-         * so the offer is limited to what is actually redoable: the revert
-         * still sits at the END of the conversation. Once anything newer
-         * exists (a retry, a fresh send), the icon goes.
-         */
-        val canRedo: Boolean
-            get() {
-                val rev = selectedInfo?.revertMessageID ?: ""
-                if (rev.isEmpty()) return false
-                val ids = messages.map { it.id }
-                val at = ids.indexOf(rev)
-                return at == -1 || at == ids.lastIndex
-            }
     }
 
     val api = OpenCodeApi(
@@ -459,8 +442,27 @@ class OpenCodeRepository(
             revertedTails.remove(sid)
             return all
         }
-        revertedTails[sid] = all.subList(at, all.size).toList()
+        revertedTails[sid] = dropUnsentPrompts(all.subList(at, all.size).toList())
         return all.subList(0, at).toList()
+    }
+
+    /**
+     * 2026-12-08 (owner): a prompt stopped before any reply went back into the input. It was never sent, so it is not a
+     * prompt on the timeline or in the diff. A prompt that got a reply stays, even if a later restore undid it.
+     */
+    private fun dropUnsentPrompts(tail: List<OpenCodeApi.MessageInfo>): List<OpenCodeApi.MessageInfo> {
+        val unsent = HashSet<Int>()
+        for (i in tail.indices) {
+            if (tail[i].role != "user") continue
+            var j = i + 1
+            var replied = false
+            while (j < tail.size && tail[j].role != "user") {
+                if (tail[j].role == "assistant") replied = true
+                j++
+            }
+            if (!replied) unsent.add(i)
+        }
+        return tail.filterIndexed { i, _ -> i !in unsent }
     }
 
     /**
@@ -1353,30 +1355,6 @@ class OpenCodeRepository(
     // ---- undo / retry (upstream's own revert choreography) -----------------
 
     /**
-     * Upstream's `session.undo` (packages/tui/src/routes/session/index.tsx): abort
-     * unless the session is idle, revert to the last user message before the revert
-     * marker, then put that message's own text and file parts back in the composer.
-     * The app adds no retry endpoint of its own - upstream has none.
-     */
-    fun undoLastTurn() {
-        val sid = _state.value.selectedSession
-        if (sid.isEmpty()) return
-        scope.launch {
-            try {
-                abortUnlessIdle(sid)
-                val target = lastUserBeforeRevert(sid) ?: return@launch
-                api.revert(sid, target.id)
-                restoreComposer(target)
-                refreshSessionList(sid)
-                fetchMessages(sid, "reverted to ${target.id}", quiet = true)
-                publishTranscript("reverted to ${target.id}")
-            } catch (t: Throwable) {
-                fail("revert", t)
-            }
-        }
-    }
-
-    /**
      * "Retry the last turn": upstream's revert to the last user message, then the
      * same prompt queued again. The server clears its own staged revert when a new
      * prompt runs (`session/prompt.ts`: `if (session.revert) revert.cleanup(...)`),
@@ -1411,29 +1389,6 @@ class OpenCodeRepository(
                 fail("retry", t)
             } finally {
                 setBusy(_state.value.transcript.busySessions().isNotEmpty())
-            }
-        }
-    }
-
-    /** Upstream's `session.redo`: unrevert, or revert forward to the next user message. */
-    fun redoLastTurn() {
-        val sid = _state.value.selectedSession
-        val marker = _state.value.selectedInfo?.revertMessageID ?: ""
-        if (sid.isEmpty() || marker.isEmpty()) return
-        scope.launch {
-            try {
-                val later = transcript.snapshot().session(sid)?.messages
-                    ?.firstOrNull { it.role == "user" && it.id > marker }
-                if (later == null) {
-                    api.unrevert(sid)
-                    _state.value = _state.value.copy(draft = "", attachments = emptyList())
-                } else {
-                    api.revert(sid, later.id)
-                }
-                refreshSessionList(sid)
-                publishTranscript(if (later == null) "unreverted" else "reverted forward")
-            } catch (t: Throwable) {
-                fail("unrevert", t)
             }
         }
     }

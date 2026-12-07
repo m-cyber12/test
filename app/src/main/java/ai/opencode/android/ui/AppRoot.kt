@@ -2699,8 +2699,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         pendingSend = null
                     },
                     onRetry = { repository.retryLastTurn() },
-                    onUndo = { repository.undoLastTurn() },
-                    onRedo = { repository.redoLastTurn() },
                     onNewSession = {
                         // v9.28 (owner): sessions never leave the project branch.
                         githubClone.ensureProjectBranch(projectDir)
