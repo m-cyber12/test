@@ -8,9 +8,9 @@ class ManifestTest {
 
     private val json = """
     {
-      "payloadVersion": 10,
-      "opencodeCommit": "9bbb8ce18c80f099e0e448775f59d965ead40a21",
-      "opencodeVersion": "2.2.5",
+      "payloadVersion": 11,
+      "opencodeCommit": "891bb1ba27226896e237752663fa4d9e5067ed1d",
+      "opencodeVersion": "2.4.5",
       "gitVersion": "v2.48.1",
       "rgVersion": "15.1.0",
       "payloadSha256": "abc",
@@ -24,8 +24,8 @@ class ManifestTest {
     @Test
     fun roundTripsVersionsAndEntries() {
         val m = RuntimeManifest.fromJson(json)
-        assertEquals(10, m.payloadVersion)
-        assertEquals("2.2.5", m.opencodeVersion)
+        assertEquals(11, m.payloadVersion)
+        assertEquals("2.4.5", m.opencodeVersion)
         assertEquals(2, m.entries.size)
         val node = m.entries.first { it.path.endsWith("node.js") }
         assertEquals(12345L, node.size)
