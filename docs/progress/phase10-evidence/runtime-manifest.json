@@ -1,10 +1,10 @@
 {
-  "payloadVersion": 10,
-  "opencodeCommit": "9bbb8ce18c80f099e0e448775f59d965ead40a21",
-  "opencodeVersion": "2.2.5",
+  "payloadVersion": 11,
+  "opencodeCommit": "891bb1ba27226896e237752663fa4d9e5067ed1d",
+  "opencodeVersion": "2.4.5",
   "gitVersion": "v2.48.1",
   "rgVersion": "15.1.0",
-  "payloadSha256": "9692d65784a827a3e7950f374bd398c1cb7778451abbc5c27473428c272e2e49",
+  "payloadSha256": "f22e8e8c845223c28e7e40c524ba83fd714feab76d346d85472462c54ba41fd1",
   "files": {
     "usr/lib/node_modules/npm/.npmrc": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -6235,7 +6235,7 @@
       "size": 6597
     },
     "usr/lib/python3.13.zip": {
-      "sha256": "1e663e1d02fd9154a763d2b91b2b9c7bfa8f8174751e6ca3418aaee70ff49352",
+      "sha256": "42d8a4e6b87ba79888f757d0b63deaa336988790d2939394223da413e8d9fbbc",
       "size": 4495301
     }
   }
