@@ -13,7 +13,7 @@ the shipped artifact by `phase10/scripts/check-apk.py` and the device gate
 
 | Component | Version | Licence | How it is shipped | Pinned source |
 |---|---|---|---|---|
-| **OpenCode** (the agent, its tools, its server) | v2.2.5, commit `9bbb8ce18c80f099e0e448775f59d965ead40a21` | **MIT** | bundled JavaScript (v2 server bundle), unmodified apart from the Android adaptation documented in `docs/ARCHITECTURE.md` | <https://github.com/anomalyco/opencode/releases/tag/v2.2.5> |
+| **OpenCode** (the agent, its tools, its server) | v2.4.5, commit `891bb1ba27226896e237752663fa4d9e5067ed1d` | **MIT** | bundled JavaScript (v2 server bundle), unmodified apart from the Android adaptation documented in `docs/ARCHITECTURE.md` | <https://github.com/anomalyco/opencode/releases/tag/v2.2.5> |
 | **Node.js** (the JavaScript runtime that executes OpenCode) | 26.4.0 | **MIT** (plus the licences of Node's bundled dependencies, listed in its `LICENSE` file) | `arm64-v8a` bionic-linked executable built for Android, packaged as `libnode26.so` so Android will exec it | <https://github.com/nodejs/node/releases/tag/v26.4.0> |
 | **Git** (the agent's version-control tool) | v2.48.1 | **GPL-2.0-only** | statically built for Android from the official release tarball with the NDK toolchain, packaged as `libgit.so` | <https://github.com/git/git/releases/tag/v2.48.1> |
 | **ripgrep** (the agent's search tool) | 15.1.0 | **MIT** (or the Unlicense, at your option) | built for Android with Cargo + NDK, packaged as `librg.so` | <https://github.com/BurntSushi/ripgrep/releases/tag/15.1.0> |

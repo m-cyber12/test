@@ -81,9 +81,9 @@ OPENSSL_PIN="3.6.5"
 ONIGURUMA_PIN="6.9.10"
 # Switch-over (owner 2026-11-16): Bun is removed from the APK and the runtime.
 # The v2 bundle build (CI only) still uses Bun 1.4.4 inside spike/opencode-v2.
-V2_COMMIT="9bbb8ce18c80f099e0e448775f59d965ead40a21"   # tag v2.2.5
+V2_COMMIT="891bb1ba27226896e237752663fa4d9e5067ed1d"   # tag v2.4.5 (2026-12-07; was v2.2.5)
 RG_PIN="15.1.0"
-PAYLOAD_VERSION=10  # 10 = switch-over: Node 26 + v2 bundle + usr/ tool data only; was 9 = launcher takes the server password on stdin (not in env) + config guard (permission-guard.ts); 8 = noexec shell patch (bash tool runs non-exec paths via their interpreter); 7 = Phase 9: bare OPENCODE_VERSION + pre-seeded @opencode-ai/plugin tree (plugin-seed/); 6 = bare version only; 5 = Phase 5 launcher/Keystore layout
+PAYLOAD_VERSION=11  # 11 = OpenCode v2.4.5 (was v2.2.5) + config guard + tool-input delta; 10 = switch-over: Node 26 + v2 bundle + usr/ tool data only; was 9 = launcher takes the server password on stdin (not in env) + config guard (permission-guard.ts); 8 = noexec shell patch (bash tool runs non-exec paths via their interpreter); 7 = Phase 9: bare OPENCODE_VERSION + pre-seeded @opencode-ai/plugin tree (plugin-seed/); 6 = bare version only; 5 = Phase 5 launcher/Keystore layout
 STATUS="$ENGINE/build.status"
 : > "$STATUS"
 note() { echo "$*" | tee -a "$STATUS"; }
@@ -653,9 +653,9 @@ for dirpath, _, names in os.walk(os.path.join(stage, "usr")):
         data = open(p, "rb").read()
         files[rel] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
 manifest = {
-    "payloadVersion": int(os.environ.get("PAYLOAD_VERSION", "10")),
+    "payloadVersion": int(os.environ.get("PAYLOAD_VERSION", "11")),
     "opencodeCommit": commit,
-    "opencodeVersion": "2.2.5",
+    "opencodeVersion": "2.4.5",
     "gitVersion": "v2.48.1",
     "rgVersion": "15.1.0",
     "payloadSha256": payload_sha,

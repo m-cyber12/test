@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Apply the config guard to a pinned OpenCode v2 checkout.
+"""Apply the config guard to a pinned OpenCode v2 checkout (v2.4.5).
 
 Usage: apply-permission-guard.py <v2-root>
 
 Copies permission-guard.ts next to the v2 permission service and wires it in with
-three exact-text edits to packages/core/src/permission.ts. Every anchor must occur
+exact-text edits to packages/core/src/permission.ts. Every anchor must occur
 exactly once; otherwise the script exits 1 and the bundle build stops (fail loud:
 a silent miss would leave config writes unguarded).
+
+v2.4.5 needs two edits, not three: upstream already has `saveDenied`, which turns
+off both the saved-approval lookup and the saving of "always" for a request. The
+guard adds to that switch. (v2.2.5 needed a separate edit for each.)
 
 See permission-guard.ts for what is guarded and the limits.
 """
@@ -22,21 +26,16 @@ GUARD_FILE = os.path.join(CORE_DIR, "permission-guard.ts")
 IMPORT_ANCHOR = 'import { PermissionSaved } from "./permission/saved.js"\n'
 IMPORT_LINE = IMPORT_ANCHOR + 'import { isProtectedRequest } from "./permission-guard.js"\n'
 
-# 1. The live evaluation: a protected request ignores saved approvals.
-EVAL_ANCHOR = "const all = [...rules, ...(yield* savedRules())]"
-EVAL_LINE = "const all = [...rules, ...(isProtectedRequest(input) ? [] : yield* savedRules())]"
-
-# 2. "always" on a protected request approves that request only; nothing is saved.
-ALWAYS_ANCHOR = 'if (input.reply === "always" && existing.request.save?.length) {'
-ALWAYS_LINE = (
-    'if (input.reply === "always" && existing.request.save?.length && '
-    "!isProtectedRequest(existing.request)) {"
+# Protected requests count as "save denied": the live evaluation ignores saved
+# approvals and an "always" on the request approves that request only.
+SAVE_DENIED_ANCHOR = "const saveDenied = ManagedPolicy.saveDenied(statements, input, options)"
+SAVE_DENIED_LINE = (
+    "const saveDenied = isProtectedRequest(input) || ManagedPolicy.saveDenied(statements, input, options)"
 )
 
 EDITS = [
     ("import anchor", IMPORT_ANCHOR, IMPORT_LINE),
-    ("evaluation anchor", EVAL_ANCHOR, EVAL_LINE),
-    ("always anchor", ALWAYS_ANCHOR, ALWAYS_LINE),
+    ("save-denied anchor", SAVE_DENIED_ANCHOR, SAVE_DENIED_LINE),
 ]
 
 

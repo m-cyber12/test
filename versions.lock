@@ -47,8 +47,8 @@ app:                                   # PHASE 10 - the published identity
 
 opencode:
   upstream: https://github.com/anomalyco/opencode
-  commit: 9bbb8ce18c80f099e0e448775f59d965ead40a21   # tag v2.2.5 (switch-over 2026-11-16: v2 is the only server)
-  version: 2.2.5                                      # packages/*/package.json (v2 release tag)
+  commit: 891bb1ba27226896e237752663fa4d9e5067ed1d   # tag v2.4.5 (2026-12-07; was v2.2.5 - switch-over 2026-11-16: v2 is the only server)
+  version: 2.4.5                                      # packages/*/package.json (v2 release tag)
   # PHASE 9: the bundle's OPENCODE_VERSION define is the bare "1.18.23" (was
   # "1.18.23-android" through Phase 8). Upstream config.ts installs
   # @opencode-ai/plugin@<OPENCODE_VERSION> when a plugin is configured, and
@@ -208,7 +208,7 @@ android_host:
   agp: 8.5.2
   gradle: 8.9
   compose_bom: 2024.06.00
-  payload_version: 10    # 10 = switch-over: v2 bundle (node26-v2.zip) + tool data (usr/) only; 9 = stdin password + config guard; 8 = noexec shell patch: bash tool runs non-executable path-like commands through their interpreter; 7 = Phase 9: bare OPENCODE_VERSION define + pre-seeded @opencode-ai/plugin tree)
+  payload_version: 11    # 11 = OpenCode v2.4.5 (was v2.2.5) + config guard + tool-input delta; 10 = switch-over: v2 bundle (node26-v2.zip) + tool data (usr/) only; 9 = stdin password + config guard; 8 = noexec shell patch: bash tool runs non-executable path-like commands through their interpreter; 7 = Phase 9: bare OPENCODE_VERSION define + pre-seeded @opencode-ai/plugin tree)
   # per-ABI JNI executables (Android extracts to nativeLibraryDir, exec-allowed):
   jni_libs:
     - { name: libnode26.so, source: "Node 26.4.0 from source (spike/node26/build-node26-android.sh), Android/Bionic arm64", bionic: true }

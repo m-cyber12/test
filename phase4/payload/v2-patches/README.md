@@ -1,14 +1,14 @@
 # OpenCode v2 patches (migration plan, Phase 2)
 
-Patches applied to the pinned OpenCode v2 source (`v2.2.5`) by `spike/opencode-v2/build-v2-bundle.sh`
+Patches applied to the pinned OpenCode v2 source (`v2.4.5`, moved from `v2.2.5` on 2026-12-07) by `spike/opencode-v2/build-v2-bundle.sh`
 before the Node bundle is built. They port the v1 invariants in `phase4/payload/patches/` to v2.
 
 | Plan item | Patch | Applied to (v2 source) |
 |---|---|---|
-| 4. Permission guard | `apply-permission-guard.py` + `permission-guard.ts` | `packages/core/src/permission.ts` (3 exact-text edits) |
+| 4. Permission guard | `apply-permission-guard.py` + `permission-guard.ts` | `packages/core/src/permission.ts` (2 exact-text edits on v2.4.5) |
 | 5. No-exec shell | `apply-noexec-shell.py` + `noexec-shell.ts` | `packages/core/src/tool/plugin/shell.ts` (2 exact-text edits) |
 | 6. Config writes prompt even when shell is session-allowed | covered by the guard (`shell` with a config token is protected) | same |
-| 7. Tool-argument stream | `apply-tool-input-delta.py` | `packages/core/src/session/runner/publish-llm-event.ts` (1 exact-text insertion) |
+| 7. Tool-argument stream | `apply-tool-input-delta.py` | `packages/core/src/session/runner/publish-stream-event.ts` (1 exact-text insertion on v2.4.5) |
 
 ## What each one does
 
@@ -25,6 +25,17 @@ before the Node bundle is built. They port the v1 invariants in `phase4/payload/
   v2.3.2), so a Write or Edit reached the client only when it had finished. The patch gives the runner's existing
   argument buffer a `delta` callback, so each batch streams as `Tool.Input.Delta` (ephemeral). `Tool.Input.Ended`
   still carries the full text.
+
+## v2.4.5 (2026-12-07)
+
+- Permission guard: v2.4.5 already has `saveDenied`, which turns off saved-approval lookup and saving of "always" for a
+  request. The patch ORs `isProtectedRequest(input)` into it, so the edits are the import and that one line. The old
+  `v2.2.5` third edit is not needed. The apply script refuses a tree that is already patched.
+- Tool-argument stream: upstream still declares `Tool.Input.Delta`, and its test
+  `session-runner-tool-events.test.ts` asserts that no delta is published. This patch reverses that choice on purpose
+  so the app's live write preview works (owner confirmed 2026-12-07). Upstream's test will fail on this tree.
+- Not yet verified on v2.4.5: the shell test needs `V2_SHELL_SCAN` (a copy of `shell/scan.ts` without its self
+  re-export). The bundle build cannot run in the sandbox (OOM), so CI is the first full check.
 
 ## Limits (same as v1, plus one)
 

@@ -7,7 +7,7 @@
 | **Repository baseline** | Commit `35d7ddf18ec7766f6910a638220e4151b2dae1e7` |
 | **Working branch** | `arena/15da374f-test` |
 | **Application version** | `0.0.1-beta` (`versionCode` 8) |
-| **Embedded engine** | OpenCode `2.2.5`, upstream commit `9bbb8ce18c80f099e0e448775f59d965ead40a21` |
+| **Embedded engine** | OpenCode `2.4.5`, upstream commit `891bb1ba27226896e237752663fa4d9e5067ed1d` |
 | **Runtime baseline** | Node.js `26.4.0`, npm `11.17.0`, runtime payload version 10 |
 | **Status** | Source-backed planning baseline; not a vendor-certified score |
 

@@ -4,13 +4,13 @@
 # Output: $V2_OUT/node26-v2.zip, with opencode.mjs and assets/ at the top level.
 # Nothing here touches the release pipeline; phase10 runs it as continue-on-error.
 #
-# Source: anomalyco/opencode at the tag below (v2.2.5). Bun 1.4.4 is the
+# Source: anomalyco/opencode at the tag below (v2.4.5). Bun 1.4.4 is the
 # packageManager pin in that repo.
 set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 V2_REPO="${V2_REPO:-https://github.com/anomalyco/opencode}"
-V2_TAG="${V2_TAG:-v2.2.5}"
+V2_TAG="${V2_TAG:-v2.4.5}"
 V2_WORK="${V2_WORK:-/tmp/v2-src}"
 V2_OUT="${V2_OUT:-/tmp/v2-out}"
 # V2_RELEASE=1 (switch-over 2026-11-16): the release bundle. Real launcher (no stub, no config write),
@@ -64,8 +64,8 @@ bun install --frozen-lockfile 2>&1 | tee -a "$LOG"
 cd packages/cli
 # Zen reads the User-Agent (opencode/<channel>/<version>/opencode) and rejects anything below 1.18.0.
 # Without these two variables the bundle reports "local"/"local" and gets HTTP 426 on free models
-# (device run 4, 2026-11-05). Use the release channel and the v2.2.5 release version.
-OPENCODE_VERSION=2.2.5 OPENCODE_CHANNEL=latest OPENCODE_TARGET=linux-arm64 bun run script/build-node.ts --bundle-only 2>&1 | tee -a "$LOG"
+# (device run 4, 2026-11-05). Use the release channel and the v2.4.5 release version (2026-12-07).
+OPENCODE_VERSION=2.4.5 OPENCODE_CHANNEL=latest OPENCODE_TARGET=linux-arm64 bun run script/build-node.ts --bundle-only 2>&1 | tee -a "$LOG"
 
 [ -f dist-node/opencode.mjs ] || fatal "dist-node/opencode.mjs was not produced"
 [ -d dist-node/assets ] || fatal "dist-node/assets was not produced"

@@ -21,6 +21,6 @@ enum class ServerEngine(
         const val V2_ASSET = "node26-v2.zip"
 
         /** OpenCode version the v2 bundle is built from (spike/opencode-v2 sets OPENCODE_VERSION). */
-        const val V2_VERSION = "2.2.5"
+        const val V2_VERSION = "2.4.5"
     }
 }

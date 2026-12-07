@@ -17,6 +17,6 @@ class ServerEngineTest {
 
     @Test
     fun the_v2_version_is_the_pinned_release() {
-        assertEquals("2.2.5", ServerEngine.V2_VERSION)
+        assertEquals("2.4.5", ServerEngine.V2_VERSION)
     }
 }
