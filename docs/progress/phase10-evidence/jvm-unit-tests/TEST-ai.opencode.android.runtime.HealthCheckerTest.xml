@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.runtime.HealthCheckerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-07T17:53:18" hostname="ip-10-0-140-106" time="1.225">
+<testsuite name="ai.opencode.android.runtime.HealthCheckerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:37:37" hostname="ip-10-0-143-84" time="1.224">
   <properties/>
-  <testcase name="aRefusedSocketIsUnhealthyNotAnException" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.001"/>
+  <testcase name="aRefusedSocketIsUnhealthyNotAnException" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.002"/>
   <testcase name="waitHealthyTimesOutCleanlyWhenNothingAnswers" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.503"/>
-  <testcase name="waitHealthyReturnsOnTheFirstHealthyProbe" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.107"/>
-  <testcase name="aTwoHundredThatDoesNotReportHealthyIsNotHealthy" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.002"/>
-  <testcase name="aWrongPasswordIsUnhealthyWithTheServersStatus" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.002"/>
+  <testcase name="waitHealthyReturnsOnTheFirstHealthyProbe" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.106"/>
+  <testcase name="aTwoHundredThatDoesNotReportHealthyIsNotHealthy" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.001"/>
+  <testcase name="aWrongPasswordIsUnhealthyWithTheServersStatus" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.001"/>
   <testcase name="waitHealthyIsBoundedAndReturnsTheLastObservation" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.608"/>
   <testcase name="aHealthyTwoHundredIsReportedHealthy" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
