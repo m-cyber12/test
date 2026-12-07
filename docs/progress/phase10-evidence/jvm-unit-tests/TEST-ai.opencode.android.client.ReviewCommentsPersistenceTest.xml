@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ReviewCommentsPersistenceTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-07T15:18:45" hostname="ip-10-0-128-200" time="0.004">
+<testsuite name="ai.opencode.android.client.ReviewCommentsPersistenceTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-07T17:53:14" hostname="ip-10-0-140-106" time="0.004">
   <properties/>
   <testcase name="a_line_that_is_not_a_record_is_skipped" classname="ai.opencode.android.client.ReviewCommentsPersistenceTest" time="0.0"/>
-  <testcase name="a_queued_review_keeps_its_comments_until_the_chat_sends_it" classname="ai.opencode.android.client.ReviewCommentsPersistenceTest" time="0.002"/>
+  <testcase name="a_queued_review_keeps_its_comments_until_the_chat_sends_it" classname="ai.opencode.android.client.ReviewCommentsPersistenceTest" time="0.003"/>
   <testcase name="the_format_says_which_line_numbers_it_uses" classname="ai.opencode.android.client.ReviewCommentsPersistenceTest" time="0.0"/>
-  <testcase name="comments_are_still_there_after_the_store_is_loaded_again_from_disk" classname="ai.opencode.android.client.ReviewCommentsPersistenceTest" time="0.002"/>
+  <testcase name="comments_are_still_there_after_the_store_is_loaded_again_from_disk" classname="ai.opencode.android.client.ReviewCommentsPersistenceTest" time="0.001"/>
   <testcase name="a_record_with_tabs_newlines_and_backslashes_round_trips_on_one_line" classname="ai.opencode.android.client.ReviewCommentsPersistenceTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

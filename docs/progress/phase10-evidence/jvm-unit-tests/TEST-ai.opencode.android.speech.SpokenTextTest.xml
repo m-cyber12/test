@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.speech.SpokenTextTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-07T15:18:50" hostname="ip-10-0-128-200" time="0.001">
+<testsuite name="ai.opencode.android.speech.SpokenTextTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-07T17:53:19" hostname="ip-10-0-140-106" time="0.001">
   <properties/>
   <testcase name="blank text speaks nothing" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
-  <testcase name="voice names are unique for many voices" classname="ai.opencode.android.speech.SpokenTextTest" time="0.001"/>
-  <testcase name="fenced code is skipped and the explanation is kept" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
+  <testcase name="voice names are unique for many voices" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
+  <testcase name="fenced code is skipped and the explanation is kept" classname="ai.opencode.android.speech.SpokenTextTest" time="0.001"/>
   <testcase name="markdown marks are removed and links keep their label" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
   <testcase name="synthetic text is not spoken" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
   <testcase name="reasoning and tool calls are never spoken" classname="ai.opencode.android.speech.SpokenTextTest" time="0.0"/>
