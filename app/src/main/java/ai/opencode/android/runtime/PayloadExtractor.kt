@@ -82,15 +82,6 @@ class PayloadExtractor(
         }
     }
 
-    companion object {
-        /**
-         * Identity of an extracted v2 bundle: the OpenCode engine version and the payload version.
-         * Stored in `.complete`; a mismatch means the bundle on disk is from another build.
-         */
-        fun v2Stamp(engineVersion: String, payloadVersion: Int): String =
-            "opencode=$engineVersion payload=$payloadVersion"
-    }
-
     /**
      * Sealed-tool data (`usr/`). Valid when the extraction marker carries the
      * manifest's payloadVersion and every `usr/` file is present with its size;
@@ -210,6 +201,13 @@ class PayloadExtractor(
     }
 
     companion object {
+        /**
+         * Identity of an extracted v2 bundle: the OpenCode engine version and the payload version.
+         * Stored in `.complete`; a mismatch means the bundle on disk is from another build.
+         */
+        fun v2Stamp(engineVersion: String, payloadVersion: Int): String =
+            "opencode=$engineVersion payload=$payloadVersion"
+
         const val MANIFEST_ASSET = "runtime-manifest.json"
         const val PAYLOAD_ASSET = "runtime-payload.tar.gz"
 
