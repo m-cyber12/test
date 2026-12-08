@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.HunkReviewTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-08T08:45:25" hostname="ip-10-0-138-243" time="0.003">
+<testsuite name="ai.opencode.android.client.HunkReviewTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-08T10:45:44" hostname="ip-10-0-139-160" time="0.001">
   <properties/>
   <testcase name="accepting no hunk leaves only the file header" classname="ai.opencode.android.client.HunkReviewTest" time="0.0"/>
-  <testcase name="rejecting one hunk keeps the header and the other hunk" classname="ai.opencode.android.client.HunkReviewTest" time="0.001"/>
+  <testcase name="rejecting one hunk keeps the header and the other hunk" classname="ai.opencode.android.client.HunkReviewTest" time="0.0"/>
   <testcase name="an edit that inserts at the top of a file is not a new file" classname="ai.opencode.android.client.HunkReviewTest" time="0.0"/>
   <testcase name="a patch that starts at line zero is a new file, an edit is not" classname="ai.opencode.android.client.HunkReviewTest" time="0.0"/>
   <testcase name="text with no hunk parses to no hunks and round-trips" classname="ai.opencode.android.client.HunkReviewTest" time="0.0"/>
-  <testcase name="keeping every hunk renders back to the original patch" classname="ai.opencode.android.client.HunkReviewTest" time="0.002"/>
+  <testcase name="keeping every hunk renders back to the original patch" classname="ai.opencode.android.client.HunkReviewTest" time="0.0"/>
   <testcase name="a patch without a trailing newline keeps that shape" classname="ai.opencode.android.client.HunkReviewTest" time="0.0"/>
   <testcase name="per-hunk counts are the body lines only" classname="ai.opencode.android.client.HunkReviewTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>

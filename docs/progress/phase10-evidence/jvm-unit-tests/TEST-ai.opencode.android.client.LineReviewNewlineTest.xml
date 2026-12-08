@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.LineReviewNewlineTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-08T08:45:25" hostname="ip-10-0-138-243" time="0.001">
+<testsuite name="ai.opencode.android.client.LineReviewNewlineTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-08T10:45:44" hostname="ip-10-0-139-160" time="0.001">
   <properties/>
-  <testcase name="adding_only_the_final_newline_is_one_hunk_that_can_be_chosen" classname="ai.opencode.android.client.LineReviewNewlineTest" time="0.0"/>
+  <testcase name="adding_only_the_final_newline_is_one_hunk_that_can_be_chosen" classname="ai.opencode.android.client.LineReviewNewlineTest" time="0.001"/>
   <testcase name="removing_only_the_final_newline_is_one_hunk_that_can_be_chosen" classname="ai.opencode.android.client.LineReviewNewlineTest" time="0.0"/>
   <testcase name="a_newline_change_with_a_line_change_can_be_chosen_apart" classname="ai.opencode.android.client.LineReviewNewlineTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>

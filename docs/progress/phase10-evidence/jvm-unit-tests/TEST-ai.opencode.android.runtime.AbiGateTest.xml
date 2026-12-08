@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.runtime.AbiGateTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-08T08:45:30" hostname="ip-10-0-138-243" time="0.001">
+<testsuite name="ai.opencode.android.runtime.AbiGateTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-08T10:45:48" hostname="ip-10-0-139-160" time="0.001">
   <properties/>
   <testcase name="apiBelow29IsRejectedEvenWithArm64" classname="ai.opencode.android.runtime.AbiGateTest" time="0.001"/>
   <testcase name="x86_64IsNotSupportedSinceTheSwitchOver" classname="ai.opencode.android.runtime.AbiGateTest" time="0.0"/>
