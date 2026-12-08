@@ -229,22 +229,39 @@ object WorkLog {
     )
 
     /**
-     * 2026-12-08 (owner): a prompt stopped before any reply goes back into the input. It was never sent, so it is not a
-     * prompt on the timeline or in the diff. Only the app's own copy (`local-`) is dropped, and only while the session is
-     * idle: a prompt still waiting for its first reply during a turn stays. Without this the stopped prompt stayed in the
-     * Diff timeline, and a restore point could name a message the server never kept.
+     * The one rule for which prompts are checkpoints (bug report, 2026-12-08). Used by the live timeline AND the hidden
+     * tail after a restore, so the two can never disagree.
+     *
+     * A user prompt stays only if the agent answered it: an assistant message comes before the next user prompt. A
+     * prompt that never got an answer went back into the input, so it was never sent and is not on the timeline. The
+     * one exception is the prompt still waiting for its first answer while the session is busy; it stays.
      */
-    internal fun withoutUnsentStandIns(messages: List<Transcript.Message>, busy: Boolean): List<Transcript.Message> {
-        if (busy) return messages
-        val drop = HashSet<String>()
-        for (i in messages.indices) {
-            val m = messages[i]
-            if (m.role != "user" || !m.id.startsWith("local-")) continue
-            val replied = messages.drop(i + 1).takeWhile { it.role != "user" }.any { it.role == "assistant" }
-            if (!replied) drop.add(m.id)
+    internal fun <T> keepCheckpointPrompts(
+        items: List<T>,
+        role: (T) -> String,
+        busy: Boolean,
+    ): List<T> {
+        val drop = HashSet<Int>()
+        val lastUser = items.indexOfLast { role(it) == "user" }
+        for (i in items.indices) {
+            if (role(items[i]) != "user") continue
+            if (busy && i == lastUser) continue
+            var j = i + 1
+            var replied = false
+            while (j < items.size && role(items[j]) != "user") {
+                if (role(items[j]) == "assistant") replied = true
+                j++
+            }
+            if (!replied) drop.add(i)
         }
-        return if (drop.isEmpty()) messages else messages.filterNot { it.id in drop }
+        return if (drop.isEmpty()) items else items.filterIndexed { i, _ -> i !in drop }
     }
+
+    internal fun withoutUnsentPrompts(messages: List<Transcript.Message>, busy: Boolean): List<Transcript.Message> =
+        keepCheckpointPrompts(messages, { it.role }, busy)
+
+    /** A message id the server issued. The app's own copies (`local-`, `steer-`) are not, and never a restore point. */
+    internal fun isServerMessageId(id: String): Boolean = !id.startsWith("local-") && !id.startsWith("steer-")
 
     /** Every prompt of the session, NEWEST first, with the stages it changed files in. */
     fun checkpoints(

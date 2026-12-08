@@ -450,28 +450,16 @@ class OpenCodeRepository(
      * 2026-12-08 (owner): a prompt stopped before any reply went back into the input. It was never sent, so it is not a
      * prompt on the timeline or in the diff. A prompt that got a reply stays, even if a later restore undid it.
      */
-    private fun dropUnsentPrompts(tail: List<OpenCodeApi.MessageInfo>): List<OpenCodeApi.MessageInfo> {
-        val unsent = HashSet<Int>()
-        for (i in tail.indices) {
-            if (tail[i].role != "user") continue
-            var j = i + 1
-            var replied = false
-            while (j < tail.size && tail[j].role != "user") {
-                if (tail[j].role == "assistant") replied = true
-                j++
-            }
-            if (!replied) unsent.add(i)
-        }
-        return tail.filterIndexed { i, _ -> i !in unsent }
-    }
+    private fun dropUnsentPrompts(tail: List<OpenCodeApi.MessageInfo>): List<OpenCodeApi.MessageInfo> =
+        WorkLog.keepCheckpointPrompts(tail, { it.role }, busy = false)
 
     /**
      * 2026-12-06: the session as the Changes timeline shows it - the chat's messages plus the hidden tail from a restore
      * point, so the prompts a restore undid stay on the timeline, greyed out, with their diffs.
      */
     fun timelineView(sessionID: String): Transcript.SessionView? {
-        // 2026-12-08: a stopped prompt that never got a reply is not on the timeline (see WorkLog.withoutUnsentStandIns).
-        val live = transcript.snapshot().session(sessionID)?.let { it.copy(messages = WorkLog.withoutUnsentStandIns(it.messages, it.busy)) }
+        // The same rule as the hidden tail (WorkLog.keepCheckpointPrompts): a prompt the agent never answered is not a checkpoint.
+        val live = transcript.snapshot().session(sessionID)?.let { it.copy(messages = WorkLog.withoutUnsentPrompts(it.messages, it.busy)) }
         val tail = revertedTails[sessionID].orEmpty()
         if (tail.isEmpty()) return live
         val hidden = Transcript().also { it.loadMessages(sessionID, tail) }.snapshot().session(sessionID)?.messages.orEmpty()
@@ -1358,6 +1346,16 @@ class OpenCodeRepository(
     // ---- undo / retry (upstream's own revert choreography) -----------------
 
     /**
+     * Checkpoint restores and return-to-latest run one at a time (bug report, phase 2): two of them on the same session
+     * must never interleave, or the server marker, the restored files and the timeline disagree.
+     */
+    private val restoreLock = Mutex()
+
+    private fun launchRestore(block: suspend () -> Unit) {
+        scope.launch { restoreLock.withLock { block() } }
+    }
+
+    /**
      * "Retry the last turn": upstream's revert to the last user message, then the
      * same prompt queued again. The server clears its own staged revert when a new
      * prompt runs (`session/prompt.ts`: `if (session.revert) revert.cleanup(...)`),
@@ -1371,7 +1369,7 @@ class OpenCodeRepository(
             try {
                 abortUnlessIdle(sid)
                 val target = lastUserBeforeRevert(sid) ?: return@launch
-                api.revert(sid, target.id)
+                if (WorkLog.isServerMessageId(target.id)) api.revert(sid, target.id)
                 val text = userText(target)
                 val files = userFiles(target)
                 _state.value = _state.value.copy(draft = "", attachments = emptyList())
@@ -2298,21 +2296,25 @@ class OpenCodeRepository(
      */
     fun revertToTurn(userMessageID: String, trim: Boolean = false) {
         val sid = _state.value.selectedSession
-        if (sid.isEmpty() || userMessageID.isEmpty() || _state.value.agentRunning) return
-        scope.launch {
+        if (sid.isEmpty() || userMessageID.isEmpty()) return
+        if (_state.value.agentRunning) {
+            _state.value = _state.value.copy(notice = "restore waits until the agent finishes")
+            return
+        }
+        launchRestore {
             try {
                 val root = workspaceDir
                 val backups = hunkBackupDir
                 if (root.isNullOrBlank() || backups == null) {
                     _state.value = _state.value.copy(notice = "restore is not available: no project folder is open")
-                    return@launch
+                    return@launchRestore
                 }
                 val view = timelineView(sid)
                 val prompts = WorkLog.checkpoints(view, _state.value.turnDiffs)
                 val target = prompts.firstOrNull { it.userMessageID == userMessageID }
                 if (target == null) {
                     _state.value = _state.value.copy(notice = "restore: that prompt is not in the timeline")
-                    return@launch
+                    return@launchRestore
                 }
                 // Every prompt from the restore point on, oldest first: their file edits are the ones undone.
                 val edits = prompts.filter { it.index >= target.index }.sortedBy { it.index }
@@ -2346,8 +2348,12 @@ class OpenCodeRepository(
     /** 2026-12-05 (owner, timeline): back to the newest state - the files restored by the app are put back, then the staged revert is cleared. */
     fun returnToLatestTurn() {
         val sid = _state.value.selectedSession
-        if (sid.isEmpty() || _state.value.agentRunning) return
-        scope.launch {
+        if (sid.isEmpty()) return
+        if (_state.value.agentRunning) {
+            _state.value = _state.value.copy(notice = "back to latest waits until the agent finishes")
+            return
+        }
+        launchRestore {
             try {
                 val root = workspaceDir
                 val backups = hunkBackupDir
@@ -2359,6 +2365,7 @@ class OpenCodeRepository(
                 }
                 keepRestores(sid, emptyList())
                 api.unrevert(sid)
+                revertedTails.remove(sid)
                 refreshSessionList(sid)
                 fetchMessages(sid, "returned to latest", quiet = true)
                 publishTranscript("returned to latest")
@@ -2998,7 +3005,10 @@ class OpenCodeRepository(
         val text = userText(target)
         val files = userFiles(target)
         abortUnlessIdle(sessionID)
-        runCatching { api.revert(sessionID, target.id) }.onFailure { fail("revert", it); return }
+        // An app-only copy (`local-`) was never on the server, so there is nothing to revert on the server.
+        if (WorkLog.isServerMessageId(target.id)) {
+            runCatching { api.revert(sessionID, target.id) }.onFailure { fail("revert", it); return }
+        }
         // 2026-12-01 (owner, item 9): the prompt leaves the chat at once; it is back in the input.
         transcript.dropStandInsFor(sessionID, text)
         _state.update { st ->
