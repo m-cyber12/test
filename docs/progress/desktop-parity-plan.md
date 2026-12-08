@@ -231,3 +231,15 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Not built.** Named checkpoints (no server route). Fork before a prompt exists on the server (`POST .../fork`,
   `before`) and is not exposed in the app yet.
 - **Not verified on a device.** Tests: the HTTP test now pins `DELETE /api/session/ses_1/revert`. Compile and CI only.
+
+## Owner round (2026-12-09): trim prompts, no question when moving, restore notice
+- **"Trim chat" is now "Trim prompts".** With it on, going back removes the later prompts from the session, so they leave
+  the Diff page too (`POST .../revert/commit`). With it off, the chat still hides the later prompts, and they stay in the
+  Diff page greyed out as Undone. The old label was wrong about the chat.
+- **The question is asked only with trim prompts on.** Going back from a prompt's circle or swipe is otherwise immediate,
+  since it can be undone by moving again.
+- **"Files do not change" (owner, 2026-12-09).** The server saves file snapshots only for a project that is a git
+  repository, and a capture that fails is logged on the server and not returned. Then `revert/stage` answers with no
+  `snapshot`, and no file is restored, while the chat still moves. The app now reads the answer and says which case it
+  is: no snapshot, nothing changed after the prompt, or how many files were restored (`client/RevertOutcome.kt`, test
+  `RevertOutcomeTest`). The cause on the device is not confirmed; the notice shows it on the next test. Not device-verified.

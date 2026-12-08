@@ -222,11 +222,13 @@ fun ChangesScreen(
                         val oldest = index == prompts.lastIndex
                         // 2026-12-06 (owner): every prompt's circle keeps that prompt's diff and undoes the newer prompts.
                         // The newest prompt has none, so its circle returns to the latest state.
+                        // 2026-12-09 (owner): moving between prompts is easy, so going back needs no question. It asks
+                        // only when trim prompts is on, because then the later prompts are removed for good.
                         val askGoBack: () -> Unit = {
-                            if (index == 0) {
-                                onReturnToLatest()
-                            } else {
-                                restoring = RestoreAsk(prompts[index - 1].userMessageID, undoAll = false)
+                            when {
+                                index == 0 -> onReturnToLatest()
+                                trimChat -> restoring = RestoreAsk(prompts[index - 1].userMessageID, undoAll = false)
+                                else -> onGoBack(prompts[index - 1].userMessageID)
                             }
                         }
                         // 2026-12-06 (owner): one circle at the bottom of the oldest prompt undoes every prompt.
@@ -274,8 +276,7 @@ fun ChangesScreen(
         val bodyRes = when {
             ask.undoAll && trimChat -> R.string.changes_timeline_undo_all_body_trim
             ask.undoAll -> R.string.changes_timeline_undo_all_body
-            trimChat -> R.string.changes_timeline_restore_body_trim
-            else -> R.string.changes_timeline_restore_body
+            else -> R.string.changes_timeline_restore_body_trim
         }
         AlertDialog(
             onDismissRequest = { restoring = null },

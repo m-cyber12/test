@@ -993,20 +993,19 @@
     <string name="changes_timeline_latest">Return to the latest state</string>
     <string name="changes_timeline_busy">Wait for the agent to finish before going back.</string>
     <string name="changes_timeline_restore_title">Restore this point?</string>
-    <string name="changes_timeline_restore_body">The files stay as they were at this prompt, and the prompts after it are undone. They stay in the chat until you send a new message.</string>
     <string name="changes_timeline_undo_all_title">Undo every prompt?</string>
     <string name="changes_timeline_undo_all_node">Go back to before the first prompt</string>
     <string name="changes_timeline_undo_all_body">The files go back to before the first prompt, and every prompt is undone. They stay in the chat until you send a new message.</string>
     <string name="changes_timeline_undo_all_body_trim">The files go back to before the first prompt, and every prompt is removed from the chat. This cannot be undone.</string>
     <string name="changes_timeline_restore_confirm">Restore</string>
-    <string name="changes_timeline_restore_body_trim">The files stay as they were at this prompt, and the prompts after it are removed from the chat. This cannot be undone.</string>
+    <string name="changes_timeline_restore_body_trim">The files stay as they were at this prompt, and the prompts after it are removed from the chat and the Diff page. This cannot be undone.</string>
     <string name="changes_timeline_settings_open">Timeline settings</string>
     <string name="changes_timeline_settings_title">Timeline</string>
     <string name="changes_timeline_settings_empty">There are no options yet.</string>
-    <string name="changes_timeline_trim_label">Trim chat</string>
-    <string name="changes_timeline_trim_help">What trim chat does</string>
+    <string name="changes_timeline_trim_label">Trim prompts</string>
+    <string name="changes_timeline_trim_help">What trim prompts does</string>
     <string name="changes_timeline_trim_help_mark">?</string>
-    <string name="changes_timeline_trim_info_title">Trim chat</string>
-    <string name="changes_timeline_trim_info_body">Going back to a prompt keeps that prompt\'s changes and undoes the prompts after it. Normally those prompts stay in the chat, greyed out as Undone, until you send a new message. With trim chat on, they are removed from the chat.</string>
+    <string name="changes_timeline_trim_info_title">Trim prompts</string>
+    <string name="changes_timeline_trim_info_body">Going back to a prompt keeps that prompt\'s changes and undoes the prompts after it. Those prompts stay in the Diff page, greyed out as Undone, until you send a new message. With trim prompts on, they are removed from the session and from the Diff page, and going back asks you to confirm.</string>
     <string name="files_comment_hint">Tap a line to comment on it. Comments go to the chat when you send them.</string>
 </resources>

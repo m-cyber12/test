@@ -2287,11 +2287,14 @@ class OpenCodeRepository(
         }
         launchRestore {
             try {
-                api.revert(sid, userMessageID)
+                val staged = api.revert(sid, userMessageID)
                 if (trim) api.commitRevert(sid)
                 refreshSessionList(sid)
                 fetchMessages(sid, "reverted to $userMessageID", quiet = true)
                 publishTranscript("reverted to $userMessageID")
+                // 2026-12-09: say what the server did. A missing snapshot means no file was restored at all.
+                val restored = staged.optJSONArray("files")?.length() ?: 0
+                _state.value = _state.value.copy(notice = RevertOutcome.notice(staged.optString("snapshot"), restored))
             } catch (t: Throwable) {
                 fail("revert", t)
             }
@@ -2324,11 +2327,6 @@ class OpenCodeRepository(
     }
 
     /** The one-line result of a restore: how many files changed, and why any did not. */
-    private fun restoreNotice(restored: Int, problems: List<String>): String {
-        val head = "restored $restored file(s)"
-        return if (problems.isEmpty()) head else "$head; not changed: ${problems.joinToString("; ")}"
-    }
-
     /**
      * 2026-12-05 (owner, audit F6 and F7): puts a review's comments into text for the chat. Each file is read again
      * from the project, and every comment is placed on its line's text (see [ReviewAnchors]); [onDone] gets the review
