@@ -59,7 +59,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -929,25 +928,19 @@ private fun CheckpointRow(
     val currentAsk by rememberUpdatedState(onAskGoBack)
     // An undone prompt's diff shows, but it is not applied to the files now, so it cannot be kept or rejected.
     val diffActions = if (undone) HunkActions.NONE else hunkActions
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .semantics { testTag = "changes_checkpoint_${checkpoint.userMessageID}" },
     ) {
-        TimelineRail(
-            first = first,
-            undone = undone,
-            current = current,
-            enabled = enabled,
-            label = nodeLabel,
-            onClick = onAskGoBack,
-            undoAllLabel = stringResource(R.string.changes_timeline_undo_all_node),
-            undoAllEnabled = undoAllEnabled,
-            onUndoAll = onAskUndoAll,
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
+        // 2026-12-08 (owner: the rail is not right yet): the line is a layer the size of this card's content. The card's
+        // open and close animation changes that size frame by frame, so the line follows it. A row with a fixed
+        // intrinsic height made the line jump to the end size.
+        TimelineLine(first = first, modifier = Modifier.matchParentSize())
+        Row(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.width(28.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
             Box(Modifier.fillMaxWidth()) {
                 // The strip under the header. Its width is how far the header has been pulled.
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
@@ -1039,24 +1032,51 @@ private fun CheckpointRow(
                 }
             }
         }
+        }
+        TimelineNode(
+            current = current,
+            undone = undone,
+            enabled = enabled,
+            label = nodeLabel,
+            onClick = onAskGoBack,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+        if (onAskUndoAll != null) {
+            TimelineUndoAll(
+                enabled = undoAllEnabled,
+                label = stringResource(R.string.changes_timeline_undo_all_node),
+                onClick = onAskUndoAll,
+                modifier = Modifier.align(Alignment.BottomStart),
+            )
+        }
     }
 }
 
-/**
- * The rail of the timeline: a line down the side and a node for the prompt. The node is a button unless it is the
- * current point, and its colour says whether the prompt is undone.
- */
+/** The rail's line, down the centre of the 28dp rail column. [modifier] sizes it to the card (see CheckpointRow). */
 @Composable
-private fun TimelineRail(
-    first: Boolean,
-    undone: Boolean,
+private fun TimelineLine(first: Boolean, modifier: Modifier) {
+    val chat = ChatTheme.chat
+    Box(modifier) {
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 13.dp, top = if (first) 20.dp else 0.dp)
+                .width(2.dp)
+                .fillMaxHeight()
+                .background(chat.toolBorder),
+        )
+    }
+}
+
+/** The prompt's node on the rail: a button unless it is the current point. Its colour says whether the prompt is undone. */
+@Composable
+private fun TimelineNode(
     current: Boolean,
+    undone: Boolean,
     enabled: Boolean,
     label: String,
     onClick: () -> Unit,
-    undoAllLabel: String = "",
-    undoAllEnabled: Boolean = false,
-    onUndoAll: (() -> Unit)? = null,
+    modifier: Modifier,
 ) {
     val chat = ChatTheme.chat
     val dotColor = when {
@@ -1064,55 +1084,46 @@ private fun TimelineRail(
         undone -> chat.muted
         else -> chat.success
     }
-    Box(Modifier.width(28.dp).fillMaxHeight()) {
+    Box(
+        modifier
+            .padding(top = 12.dp)
+            .size(28.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = if (first) 20.dp else 0.dp)
-                .width(2.dp)
-                .fillMaxHeight()
-                .background(chat.toolBorder),
-        )
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp)
-                .size(28.dp)
+                .size(if (current) 14.dp else 10.dp)
                 .clip(CircleShape)
-                .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(if (current) 14.dp else 10.dp)
-                    .clip(CircleShape)
-                    .background(dotColor),
-            )
-        }
-        if (onUndoAll != null) {
-            // 2026-12-06 (owner): the bottom circle of the oldest prompt undoes every prompt.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 4.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = undoAllEnabled, role = Role.Button, onClickLabel = undoAllLabel, onClick = onUndoAll)
-                    .semantics {
-                        contentDescription = undoAllLabel
-                        testTag = "changes_timeline_undo_all"
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, if (undoAllEnabled) MaterialTheme.colorScheme.error else chat.muted, CircleShape),
-                )
-            }
-        }
+                .background(dotColor),
+        )
+    }
+}
+
+/** 2026-12-06 (owner): the bottom circle of the oldest prompt undoes every prompt. */
+@Composable
+private fun TimelineUndoAll(enabled: Boolean, label: String, onClick: () -> Unit, modifier: Modifier) {
+    val chat = ChatTheme.chat
+    Box(
+        modifier
+            .padding(bottom = 4.dp)
+            .size(28.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                testTag = "changes_timeline_undo_all"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(14.dp)
+                .clip(CircleShape)
+                .border(2.dp, if (enabled) MaterialTheme.colorScheme.error else chat.muted, CircleShape),
+        )
     }
 }
 
