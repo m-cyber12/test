@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.HunkReviewStoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-08T10:45:44" hostname="ip-10-0-139-160" time="0.009">
+<testsuite name="ai.opencode.android.client.HunkReviewStoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-08T12:04:53" hostname="runnervmdxvd2" time="0.008">
   <properties/>
-  <testcase name="a change with no saved review loads as nothing" classname="ai.opencode.android.client.HunkReviewStoreTest" time="0.004"/>
+  <testcase name="a change with no saved review loads as nothing" classname="ai.opencode.android.client.HunkReviewStoreTest" time="0.003"/>
   <testcase name="a file from the earlier build without a before text is ignored" classname="ai.opencode.android.client.HunkReviewStoreTest" time="0.003"/>
   <testcase name="a saved review comes back after a restart with the same texts and rejected hunks" classname="ai.opencode.android.client.HunkReviewStoreTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
