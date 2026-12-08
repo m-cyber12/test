@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.SessionPinsTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-08T05:41:28" hostname="runnervmdxvd2" time="0.001">
+<testsuite name="ai.opencode.android.client.SessionPinsTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-08T08:45:26" hostname="ip-10-0-138-243" time="0.0">
   <properties/>
   <testcase name="pinningTwiceIsOnce" classname="ai.opencode.android.client.SessionPinsTest" time="0.0"/>
   <testcase name="pinAndUnpinKeepOnlyTheRestingIds" classname="ai.opencode.android.client.SessionPinsTest" time="0.0"/>
