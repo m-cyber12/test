@@ -251,3 +251,9 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Return to latest.** The button stays while the session has a revert marker. Return now clears the marker as soon as the
   server answers (the server's answer is 204), so the button goes away without waiting for the next list refresh. A return
   that is blocked (the agent is running) or fails now says so on the page. Cause on the device not yet confirmed.
+- **CI (2026-12-09).** Run `48085755890` on `348c7c37` failed once in `phase10-release` (the Gradle step; the log was not
+  retrievable). A rerun of the same commit passed (run `48085755890`, attempt 2). The failure was not reproduced. The
+  `unrevert` call is `DELETE /api/session/:id/revert`, covered by `OpenCodeApiHttpTest`.
+- **Next device check.** Go back once with a file changed after the prompt, and read the notice line. "restored N file(s)"
+  means the server restored. "files not restored: the server saved no file snapshot" means the server did not capture a
+  snapshot for that project; that is the cause to chase on the server side (the `git` capture is best-effort).
