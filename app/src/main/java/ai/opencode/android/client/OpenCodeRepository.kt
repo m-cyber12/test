@@ -70,8 +70,6 @@ class OpenCodeRepository(
     /** 2026-12-03 (desktop parity, REV-01): where the backups of hunk reverts are kept (outside the project). */
     private val hunkBackupDir: java.io.File? = null,
     private val hunkReviewDir: java.io.File? = null,
-    /** 2026-12-07: where the files a timeline restore wrote are recorded, so "return to latest" can put them back. */
-    private val turnRestoreDir: java.io.File? = null,
     /**
      * v9.41 (owner item 7): the last successful provider snapshot, on disk.
      * A fresh process starts from yesterday's catalog instead of an empty
@@ -2274,25 +2272,11 @@ class OpenCodeRepository(
         }
     }
 
-    /** 2026-12-07: the files this app restored per session. Kept in memory and on disk ([turnRestoreDir]). */
-    private val turnRestores = ConcurrentHashMap<String, List<TurnRestore.Record>>()
-
-    private fun restoresOf(sid: String): List<TurnRestore.Record> =
-        turnRestores[sid] ?: turnRestoreDir?.let { TurnRestore.load(it, sid) }.orEmpty()
-
-    private fun keepRestores(sid: String, records: List<TurnRestore.Record>) {
-        if (records.isEmpty()) turnRestores.remove(sid) else turnRestores[sid] = records
-        val dir = turnRestoreDir ?: return
-        runCatching { if (records.isEmpty()) TurnRestore.clear(dir, sid) else TurnRestore.save(dir, sid, records) }
-    }
-
     /**
-     * 2026-12-05 (owner: a vertical timeline, go back anywhere): restores the files to the state after the prompt just
-     * before [userMessageID] - [userMessageID] and every later prompt are undone, the prompts before it keep their edits.
-     * The server stages the boundary without touching files ([OpenCodeApi.revert] with `files = false`); the app writes
-     * the files itself from the recorded edits ([TurnRestore]), so the restore does not depend on server snapshots.
-     * A restore already staged is put back first, so a new restore always starts from the latest state. Refused while a
-     * turn runs, so a restore never races the agent.
+     * REV-03 (server only, 2026-12-09): going back to a prompt is the server's staged revert,
+     * `POST /api/session/:id/revert/stage`. The server restores the files from its snapshots and moves the boundary; a
+     * revert already staged is moved by the server too, so nothing is cleared first. Trim also commits the staged revert
+     * (`POST .../revert/commit`), which removes the later prompts. Refused while a turn runs.
      */
     fun revertToTurn(userMessageID: String, trim: Boolean = false) {
         val sid = _state.value.selectedSession
@@ -2303,49 +2287,21 @@ class OpenCodeRepository(
         }
         launchRestore {
             try {
-                val root = workspaceDir
-                val backups = hunkBackupDir
-                if (root.isNullOrBlank() || backups == null) {
-                    _state.value = _state.value.copy(notice = "restore is not available: no project folder is open")
-                    return@launchRestore
-                }
-                val view = timelineView(sid)
-                val prompts = WorkLog.checkpoints(view, _state.value.turnDiffs)
-                val target = prompts.firstOrNull { it.userMessageID == userMessageID }
-                if (target == null) {
-                    _state.value = _state.value.copy(notice = "restore: that prompt is not in the timeline")
-                    return@launchRestore
-                }
-                // Every prompt from the restore point on, oldest first: their file edits are the ones undone.
-                val edits = prompts.filter { it.index >= target.index }.sortedBy { it.index }
-                    .flatMap { cp -> cp.stages.asReversed().flatMap { it.changes } }
-                // Put back an earlier restore first, so the plan is made from the latest state.
-                val staged = _state.value.selectedInfo?.revertMessageID.orEmpty()
-                val earlier = restoresOf(sid)
-                val earlierProblems = TurnRestore.reapply(java.io.File(root.orEmpty()), earlier, backups)
-                keepRestores(sid, emptyList())
-                if (staged.isNotEmpty() || earlier.isNotEmpty()) api.unrevert(sid)
-                val steps = TurnRestore.plan(java.io.File(root.orEmpty()), edits)
-                // The server moves the boundary first, so its own snapshot (if any) is the latest state, not the restored one.
-                api.revert(sid, userMessageID, files = false)
-                val applied = TurnRestore.apply(java.io.File(root.orEmpty()), steps, backups)
-                keepRestores(sid, applied.records)
-                // 2026-12-05 (owner: trim the chat): commit the revert, which removes the later prompts from the session.
+                api.revert(sid, userMessageID)
                 if (trim) api.commitRevert(sid)
                 refreshSessionList(sid)
                 fetchMessages(sid, "reverted to $userMessageID", quiet = true)
                 publishTranscript("reverted to $userMessageID")
-                val problems = earlierProblems + applied.problems
-                _state.value = _state.value.copy(
-                    notice = restoreNotice(applied.records.size, problems),
-                )
             } catch (t: Throwable) {
                 fail("revert", t)
             }
         }
     }
 
-    /** 2026-12-05 (owner, timeline): back to the newest state - the files restored by the app are put back, then the staged revert is cleared. */
+    /**
+     * REV-03 (server only): back to the newest state is the server's clear of the staged revert,
+     * `DELETE /api/session/:id/revert`. The server puts the files back from its snapshots.
+     */
     fun returnToLatestTurn() {
         val sid = _state.value.selectedSession
         if (sid.isEmpty()) return
@@ -2355,25 +2311,12 @@ class OpenCodeRepository(
         }
         launchRestore {
             try {
-                val root = workspaceDir
-                val backups = hunkBackupDir
-                val earlier = restoresOf(sid)
-                val problems: List<String> = if (earlier.isEmpty() || root.isNullOrBlank() || backups == null) {
-                    emptyList()
-                } else {
-                    TurnRestore.reapply(java.io.File(root.orEmpty()), earlier, backups)
-                }
-                keepRestores(sid, emptyList())
                 api.unrevert(sid)
                 revertedTails.remove(sid)
                 refreshSessionList(sid)
                 fetchMessages(sid, "returned to latest", quiet = true)
                 publishTranscript("returned to latest")
-                val put = earlier.size - problems.size
-                val head = if (earlier.isEmpty()) "back to latest" else "back to latest: $put file(s) put back"
-                _state.value = _state.value.copy(
-                    notice = if (problems.isEmpty()) head else "$head; not changed: ${problems.joinToString("; ")}",
-                )
+                _state.value = _state.value.copy(notice = "back to latest")
             } catch (t: Throwable) {
                 fail("unrevert", t)
             }

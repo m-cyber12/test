@@ -590,16 +590,21 @@ Implement:
 - a clear model of the baseline against which each hunk is applied;
 - conflict handling when the file changes while a review is open.
 
-### 1.2 Checkpoint and recovery center
+### 1.2 Checkpoint and recovery center (REV-03, rewritten 2026-12-09: server routes only)
 
-Implement:
+The app uses only what the OpenCode server (protocol of the pinned v2.4.5 engine) provides. Nothing is restored by the phone.
 
-- automatic checkpoints before and after agent turns;
-- named user checkpoints;
-- restore of tracked, new, deleted, and multi-file changes;
-- session fork from a checkpoint;
-- a visual timeline connecting prompt, checkpoint, diff, and test result;
-- safe recovery when restoration itself fails.
+Server capabilities used:
+
+- restore to a prompt: `POST /api/session/:id/revert/stage` (`messageID`). The server restores the files from its own snapshots and moves the boundary. A second restore moves the boundary again; the server keeps the original snapshot;
+- return to the latest state: `DELETE /api/session/:id/revert`. The server puts the staged files back;
+- trim the later prompts: `POST /api/session/:id/revert/commit`;
+- fork a session before a prompt: `POST /api/session/:id/fork` (`before`). Not yet exposed in the app;
+- per-prompt diffs: `GET /api/session/:id/diff?from=` (already shown on the timeline).
+
+Not built, because the server has no such route: named checkpoints, checkpoints stored outside the session, and linking a checkpoint to a test result. Any of these needs a server feature first.
+
+Acceptance: restore, return to latest and repeated restores work on a device against the pinned server, and the log shows `DELETE .../revert` and `POST .../revert/stage` with a 2xx answer.
 
 ### 1.3 Enforced execution policy
 
@@ -745,7 +750,7 @@ The following backlog converts the roadmap into implementable work packages. “
 | VER-02 | P0 | Current test evidence | Run JVM/instrumentation/device gates on the Node 26/OpenCode 2.2.5 generation. | All | Published pass/fail/skip report with no historical substitution. |
 | REV-01 | P1 | Hunk-level review | Parse/apply/reject individual hunks; preserve baseline and detect conflicts. | R1 | Multi-file fixture accepts one hunk, rejects another, and produces the expected tree. |
 | REV-02 | P1 | Review comments | Attach comments to file/line/range and submit them as structured agent feedback. | R1, S4 | Comments survive recomposition and produce a revised diff. |
-| REV-03 | P1 | Checkpoint timeline | Create/name/restore/fork checkpoints across turns and file states. | R2, S1 | Restore recovers new/deleted/multi-file changes and can fork a session. |
+| REV-03 | P1 | Checkpoint timeline | Restore to a prompt, return to latest, trim, and fork before a prompt, using only the server's revert and fork routes. Named checkpoints are not on the server and are not built. | R2, S1 | Restore, return to latest and repeated restores work on a device; the log shows `DELETE .../revert` and `POST .../revert/stage` answered 2xx. |
 | SEC-01 | P1 | Command sandbox | Enforce per-project filesystem roots and explicit extra-directory grants. | R4, A4 | Adversarial path-escape tests fail; allowed project operations pass. |
 | SEC-02 | P1 | Storage/secret scope | Reduce broad default access; isolate credentials by project/backend. | R4, E5 | One project cannot read another project’s granted secrets or files. |
 | GIT-01 | P1 | Worktree manager | Create/list/switch/remove worktrees and bind sessions to them. | S3, S5 | Two agents edit separate worktrees without cross-contamination. |

@@ -148,8 +148,8 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **F8.** Earlier diffs keep Keep and Reject (see above).
 - **REV-03 (turn-level timeline).** `WorkLog.checkpoints` lists every prompt, newest first. `ChangesScreen` draws them
   with a rail; a node asks for confirmation, then `OpenCodeRepository.revertToTurn` stages upstream's revert to that
-  prompt (`POST /api/session/:id/revert/stage`). "Return to the latest state" clears it (`DELETE .../revert`). The
-  timeline is disabled while the agent runs. Named checkpoints are not done.
+  prompt (`POST /api/session/:id/revert/stage`). Return to the latest state uses `DELETE /api/session/:id/revert`.
+  (The phone-side file restore described here at first was removed on 2026-12-09; see the last section.)
 - **F10 (Bash edits).** A prompt that ran a shell command has its server diff fetched once it is complete
   (`GET /api/session/:id/diff?from=<user message>&context=3`, `OpenCodeRepository.refreshTurnDiffs`). A file no edit
   tool reported is added to that prompt's last stage as a `bash` row. Limits: a file changed by both a shell command and
@@ -216,3 +216,18 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
   with a file created by the first prompt.
 - **Not verified on device.** Compose layout, the swipe transition, the bottom circle, and the trim behavior against a live
   server. No Kotlin compiler is available in this sandbox, so the Kotlin is checked only by the repository gates and CI.
+
+## REV-03 rewrite (2026-12-09): server routes only
+- **Cause of the "stuck" state.** The app cleared a staged revert with `POST /api/session/:id/revert/clear`. The pinned
+  engine's protocol defines the clear as `DELETE /api/session/:id/revert` (the same in v2.2.5 and v2.4.5). Every clear got
+  a 404, so the staged revert stayed, and each later restore (which clears first) failed too. The 2026-12-07 change to POST
+  was wrong and is reverted here.
+- **Removed.** The phone-side file restore (`TurnRestore`, its records, and `turn-restores` storage). The server restores
+  the files from its own snapshots; the phone does not write files for REV-03. Leftover `filesDir/turn-restores` files
+  from earlier builds are ignored and can be deleted.
+- **Now.** Restore: `POST /api/session/:id/revert/stage` with no `files` field (the server default restores files). Return
+  to latest: `DELETE /api/session/:id/revert`. Trim: `POST .../revert/commit`. Restore and return both wait while the
+  agent runs and say so. They share one lock, so two of them never overlap.
+- **Not built.** Named checkpoints (no server route). Fork before a prompt exists on the server (`POST .../fork`,
+  `before`) and is not exposed in the app yet.
+- **Not verified on a device.** Tests: the HTTP test now pins `DELETE /api/session/ses_1/revert`. Compile and CI only.

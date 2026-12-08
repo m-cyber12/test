@@ -402,8 +402,7 @@ class OpenCodeApi(
      */
     fun revert(sessionID: String, messageID: String, partID: String? = null, files: Boolean? = null): org.json.JSONObject {
         val payload = org.json.JSONObject().put("messageID", messageID)
-        // 2026-12-07: `files` defaults to true on the server (it restores the files from snapshots). The timeline sends
-        // false when the app restores the files itself, so the server only moves the boundary.
+        // REV-03 (2026-12-09): `files` is left out, so the server restores the files from its snapshots (its default).
         if (files != null) payload.put("files", files)
         val body = payload.toString()
         val res = request("POST", "/api/session/$sessionID/revert/stage", body)
@@ -419,11 +418,13 @@ class OpenCodeApi(
     }
 
     /**
-     * 2026-12-07: POST /api/session/:id/revert/clear (protocol `session.revert.clear`). The app used to send DELETE to
-     * /revert, which the pinned server does not define, so "return to latest" failed on the device.
+     * REV-03 (2026-12-09): DELETE /api/session/:id/revert, the server's `session.revert.clear`. The protocol of both the
+     * v2.2.5 and v2.4.5 engines defines it as DELETE, and the server restores the staged files from its snapshots.
+     * The 2026-12-07 POST to /revert/clear is not a route the server defines: every clear got a 404, so the staged
+     * revert was never cleared and every later restore failed.
      */
     fun unrevert(sessionID: String): org.json.JSONObject {
-        request("POST", "/api/session/$sessionID/revert/clear")
+        request("DELETE", "/api/session/$sessionID/revert")
         return org.json.JSONObject()
     }
 

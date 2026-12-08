@@ -377,15 +377,15 @@ class OpenCodeApiHttpTest {
         assertEquals("{\"messageID\":\"msg_2\",\"files\":false}", rec.body)
     }
 
-    /** Redo (back to the newest state) clears the staged revert with one POST to revert/clear (protocol v2). */
+    /** Return to latest clears the staged revert with DELETE /api/session/:id/revert (the server's session.revert.clear). */
     @Test
     fun unrevertClearsTheStagedRevert() {
         responseStatus = 204
         responseBody = ""
         api().unrevert("ses_1")
         val rec = seen.single()
-        assertEquals("POST", rec.method)
-        assertEquals("/api/session/ses_1/revert/clear", rec.path)
+        assertEquals("DELETE", rec.method)
+        assertEquals("/api/session/ses_1/revert", rec.path)
     }
 
     /** The staged marker from `Session.Info.revert` reaches the app as `revertMessageID`. */
