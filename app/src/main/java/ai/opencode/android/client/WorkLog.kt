@@ -228,6 +228,24 @@ object WorkLog {
         val stages: List<TurnChanges>,
     )
 
+    /**
+     * 2026-12-08 (owner): a prompt stopped before any reply goes back into the input. It was never sent, so it is not a
+     * prompt on the timeline or in the diff. Only the app's own copy (`local-`) is dropped, and only while the session is
+     * idle: a prompt still waiting for its first reply during a turn stays. Without this the stopped prompt stayed in the
+     * Diff timeline, and a restore point could name a message the server never kept.
+     */
+    internal fun withoutUnsentStandIns(messages: List<Transcript.Message>, busy: Boolean): List<Transcript.Message> {
+        if (busy) return messages
+        val drop = HashSet<String>()
+        for (i in messages.indices) {
+            val m = messages[i]
+            if (m.role != "user" || !m.id.startsWith("local-")) continue
+            val replied = messages.drop(i + 1).takeWhile { it.role != "user" }.any { it.role == "assistant" }
+            if (!replied) drop.add(m.id)
+        }
+        return if (drop.isEmpty()) messages else messages.filterNot { it.id in drop }
+    }
+
     /** Every prompt of the session, NEWEST first, with the stages it changed files in. */
     fun checkpoints(
         view: Transcript.SessionView?,
@@ -245,8 +263,8 @@ object WorkLog {
                 .replace(Regex("\\s+"), " ")
             out.add(Checkpoint(message.id, index, message.createdMs, text.take(120), byPrompt[message.id].orEmpty()))
         }
-        out.reverse()
-        return out
+        // One row per prompt: the timeline keys its rows by prompt id, and a repeated id crashes the list.
+        return out.distinctBy { it.userMessageID }.reversed()
     }
 
     /**

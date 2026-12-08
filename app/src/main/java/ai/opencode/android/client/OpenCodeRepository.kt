@@ -470,12 +470,15 @@ class OpenCodeRepository(
      * point, so the prompts a restore undid stay on the timeline, greyed out, with their diffs.
      */
     fun timelineView(sessionID: String): Transcript.SessionView? {
-        val live = transcript.snapshot().session(sessionID)
+        // 2026-12-08: a stopped prompt that never got a reply is not on the timeline (see WorkLog.withoutUnsentStandIns).
+        val live = transcript.snapshot().session(sessionID)?.let { it.copy(messages = WorkLog.withoutUnsentStandIns(it.messages, it.busy)) }
         val tail = revertedTails[sessionID].orEmpty()
         if (tail.isEmpty()) return live
         val hidden = Transcript().also { it.loadMessages(sessionID, tail) }.snapshot().session(sessionID)?.messages.orEmpty()
         val base = live ?: Transcript.SessionView(sessionID = sessionID, busy = false, messages = emptyList(), pending = emptyList())
-        return base.copy(messages = base.messages + hidden)
+        // A message already in the live list is never repeated from the hidden tail (a repeat crashed the Diff list).
+        val seen = base.messages.mapTo(HashSet()) { it.id }
+        return base.copy(messages = base.messages + hidden.filter { it.id !in seen })
     }
 
     private suspend fun fetchMessages(sid: String, status: String, quiet: Boolean = false) {

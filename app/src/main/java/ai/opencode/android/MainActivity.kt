@@ -49,6 +49,9 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 2026-12-08 (owner: the app crashed on opening Diff, and nothing was recorded): an uncaught exception is written
+        // to the crash folder that Diagnostics lists, with its stack trace. The default handler still runs afterwards.
+        installUiCrashRecorder()
         // 2026-11-30 (owner, read-aloud latency): the phone's speech engine starts with the app, not on the first tap.
         ai.opencode.android.speech.ReadAloud.warm(applicationContext)
         // v8 beauty pass (M3-expressive brief): edge-to-edge. The canvas paints
@@ -143,6 +146,19 @@ class MainActivity : ComponentActivity() {
             startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
+        }
+    }
+
+    /** Writes an uncaught UI exception to `files/log/crashes`, the folder Diagnostics reads (same as RuntimePaths.crashDir). */
+    private fun installUiCrashRecorder() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val dir = java.io.File(filesDir, "log/crashes").apply { mkdirs() }
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.US).format(java.util.Date())
+                java.io.File(dir, "ui-crash-$stamp.txt").writeText("thread=${thread.name}\n${error.stackTraceToString()}")
+            }
+            previous?.uncaughtException(thread, error)
         }
     }
 }
