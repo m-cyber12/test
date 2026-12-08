@@ -148,6 +148,10 @@ fun ChangesScreen(
     restoredFrom: String = "",
     /** False while the agent runs: the timeline cannot be used then. */
     timelineEnabled: Boolean = true,
+    /** 2026-12-09 (owner: no notice appeared): the result of the last restore or return, shown on this page. */
+    notice: String = "",
+    /** The last error of a restore or return, shown on this page; it used to reach no screen. */
+    error: String = "",
     /** Restore the files to before the prompt with this user message id. */
     onGoBack: (String) -> Unit = {},
     onReturnToLatest: () -> Unit = {},
@@ -204,6 +208,24 @@ fun ChangesScreen(
                 }
             } else {
                 TrimChatRow(trimChat = trimChat, onSetTrimChat = onSetTrimChat)
+                if (notice.isNotBlank()) {
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ChatTheme.chat.muted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            .semantics { testTag = "changes_timeline_notice" },
+                    )
+                }
+                if (error.isNotBlank()) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            .semantics { testTag = "changes_timeline_error" },
+                    )
+                }
                 TimelineHeader(restoredFrom = restoredFrom, enabled = timelineEnabled, onReturnToLatest = onReturnToLatest)
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),

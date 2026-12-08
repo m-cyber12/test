@@ -2316,6 +2316,11 @@ class OpenCodeRepository(
             try {
                 api.unrevert(sid)
                 revertedTails.remove(sid)
+                // The server answered 204: the staged revert is gone. Clear the marker now, so the button does not wait
+                // for the next list refresh.
+                _state.value = _state.value.copy(
+                    sessions = _state.value.sessions.map { if (it.id == sid) it.copy(revertMessageID = "") else it },
+                )
                 refreshSessionList(sid)
                 fetchMessages(sid, "returned to latest", quiet = true)
                 publishTranscript("returned to latest")

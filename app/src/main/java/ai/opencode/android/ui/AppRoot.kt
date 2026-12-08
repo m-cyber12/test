@@ -2587,6 +2587,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         checkpoints = prompts,
                         restoredFrom = uiState.selectedInfo?.revertMessageID.orEmpty(),
                         timelineEnabled = !uiState.agentRunning,
+                        notice = uiState.notice,
+                        error = uiState.error,
                         onGoBack = { id -> repository.revertToTurn(id, trimChat) },
                         trimChat = trimChat,
                         onSetTrimChat = { on ->

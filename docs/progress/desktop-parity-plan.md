@@ -243,3 +243,11 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
   `snapshot`, and no file is restored, while the chat still moves. The app now reads the answer and says which case it
   is: no snapshot, nothing changed after the prompt, or how many files were restored (`client/RevertOutcome.kt`, test
   `RevertOutcomeTest`). The cause on the device is not confirmed; the notice shows it on the next test. Not device-verified.
+
+## Owner round (2026-12-09, second): no notice, return button still there
+- **No notice appeared.** The restore and return results were set in the app state, but the Changes page never drew
+  them, and neither did its errors. The page now shows the notice and the error in a line above the timeline
+  (`changes_timeline_notice`, `changes_timeline_error`).
+- **Return to latest.** The button stays while the session has a revert marker. Return now clears the marker as soon as the
+  server answers (the server's answer is 204), so the button goes away without waiting for the next list refresh. A return
+  that is blocked (the agent is running) or fails now says so on the page. Cause on the device not yet confirmed.
