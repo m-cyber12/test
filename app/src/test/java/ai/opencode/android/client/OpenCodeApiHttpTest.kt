@@ -388,6 +388,36 @@ class OpenCodeApiHttpTest {
         assertEquals("/api/session/ses_1/revert", rec.path)
     }
 
+    /** 2026-12-09: the turn's start snapshot is read raw, because the mapped message list drops it. */
+    @Test
+    fun turnSnapshotsReadTheStartSnapshotOfEachTurn() {
+        responseBody = """{"data":[
+            {"id":"msg_3","type":"assistant","snapshot":{"start":"tree_c"}},
+            {"id":"msg_2","type":"user","text":"b"},
+            {"id":"msg_1b","type":"assistant"},
+            {"id":"msg_1","type":"user","text":"a","time":{"created":1}}
+        ]}"""
+        val turns = api().turnSnapshots("ses_1")
+        val rec = seen.single()
+        assertEquals("GET", rec.method)
+        assertEquals("/api/session/ses_1/message", rec.path)
+        assertEquals(listOf("msg_3", "msg_2", "msg_1b", "msg_1"), turns.map { it.id })
+        assertEquals("tree_c", turns[0].snapshotStart)
+        assertEquals("", turns[2].snapshotStart)
+        assertEquals(listOf(false, true, false, true), turns.map { it.isUser })
+    }
+
+    /** 2026-12-09: the project list says whether the server sees git (`vcs`); the bare array form is accepted too. */
+    @Test
+    fun projectsCarryVcsOnlyForAGitProject() {
+        responseBody = """[{"id":"p1","canonical":"/d/one","vcs":{"type":"git","store":"/d/one/.git"}},{"id":"p2","canonical":"/d/two"}]"""
+        val list = api().projects()
+        assertEquals("/api/project", seen.single().path)
+        assertEquals("/d/one", list[0].optString("canonical"))
+        assertTrue(list[0].optJSONObject("vcs") != null)
+        assertTrue(list[1].optJSONObject("vcs") == null)
+    }
+
     /** The staged marker from `Session.Info.revert` reaches the app as `revertMessageID`. */
     @Test
     fun sessionListCarriesTheStagedRevertMarker() {

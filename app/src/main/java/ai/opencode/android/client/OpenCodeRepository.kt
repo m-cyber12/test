@@ -2294,11 +2294,35 @@ class OpenCodeRepository(
                 publishTranscript("reverted to $userMessageID")
                 // 2026-12-09: say what the server did. A missing snapshot means no file was restored at all.
                 val restored = staged.optJSONArray("files")?.length() ?: 0
-                _state.value = _state.value.copy(notice = RevertOutcome.notice(staged.optString("snapshot"), restored))
+                val snapshot = staged.optString("snapshot")
+                val gap = if (snapshot.isBlank()) snapshotGap(sid, userMessageID) else SnapshotGap.UNKNOWN
+                _state.value = _state.value.copy(notice = RevertOutcome.notice(snapshot, restored, gap))
             } catch (t: Throwable) {
                 fail("revert", t)
             }
         }
+    }
+
+    /**
+     * 2026-12-09 (owner: files do not change): called only when the server saved no snapshot. Asks the server two things:
+     * is this project a git repository on its side, and did the turns after the prompt record a snapshot. A read that
+     * fails leaves that part unknown; nothing is guessed.
+     */
+    private fun snapshotGap(sid: String, userMessageID: String): SnapshotGap {
+        val dir = _state.value.sessions.firstOrNull { it.id == sid }?.directory.orEmpty()
+        val project = runCatching {
+            api.projects().firstOrNull { p ->
+                val canonical = p.optString("canonical")
+                canonical.isNotEmpty() && (dir == canonical || dir.startsWith("$canonical/"))
+            }
+        }.getOrNull()
+        val projectIsGit: Boolean? = project?.let { it.optJSONObject("vcs") != null }
+        val turns = runCatching { api.turnSnapshots(sid) }.getOrNull() ?: return RevertOutcome.gap(projectIsGit, 0, 0)
+        // Newest first: the replies newer than the boundary prompt are the ones before it in the list.
+        val boundary = turns.indexOfFirst { it.id == userMessageID }
+        if (boundary <= 0) return RevertOutcome.gap(projectIsGit, 0, 0)
+        val replies = turns.subList(0, boundary).filter { !it.isUser }
+        return RevertOutcome.gap(projectIsGit, replies.size, replies.count { it.snapshotStart.isNotEmpty() })
     }
 
     /**

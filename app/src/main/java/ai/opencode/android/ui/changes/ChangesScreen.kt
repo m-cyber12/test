@@ -226,7 +226,7 @@ fun ChangesScreen(
                             .semantics { testTag = "changes_timeline_error" },
                     )
                 }
-                TimelineHeader(restoredFrom = restoredFrom, enabled = timelineEnabled, onReturnToLatest = onReturnToLatest)
+                TimelineHeader(enabled = timelineEnabled)
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -890,31 +890,20 @@ private fun PlusMinus(additions: Int, deletions: Int) {
 private data class RestoreAsk(val userMessageID: String, val undoAll: Boolean)
 
 /**
- * 2026-12-05 (owner: a vertical timeline, go back anywhere): the line above the prompts, shown while the files are at an
- * earlier point. "Return to the latest state" clears the restore. Nothing is shown when the session is at its latest
- * state and the timeline can be used.
+ * 2026-12-05 (owner: a vertical timeline, go back anywhere): the line above the prompts, shown while the session is busy.
+ * 2026-12-09 (owner: the return button had no duty of its own): there is no return button. The newest prompt's circle
+ * returns to the latest state, and the restore notice is shown above this line.
  */
 @Composable
-private fun TimelineHeader(restoredFrom: String, enabled: Boolean, onReturnToLatest: () -> Unit) {
+private fun TimelineHeader(enabled: Boolean) {
     val chat = ChatTheme.chat
-    if (restoredFrom.isEmpty() && enabled) return
+    if (enabled) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (!enabled) {
-            Text(
-                text = stringResource(R.string.changes_timeline_busy),
-                style = MaterialTheme.typography.labelSmall,
-                color = chat.muted,
-            )
-        }
-        if (restoredFrom.isNotEmpty()) {
-            Button(
-                onClick = onReturnToLatest,
-                enabled = enabled,
-                modifier = Modifier.semantics { testTag = "changes_return_latest" },
-            ) {
-                Text(stringResource(R.string.changes_timeline_latest))
-            }
-        }
+        Text(
+            text = stringResource(R.string.changes_timeline_busy),
+            style = MaterialTheme.typography.labelSmall,
+            color = chat.muted,
+        )
     }
 }
 

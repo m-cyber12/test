@@ -257,3 +257,18 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Next device check.** Go back once with a file changed after the prompt, and read the notice line. "restored N file(s)"
   means the server restored. "files not restored: the server saved no file snapshot" means the server did not capture a
   snapshot for that project; that is the cause to chase on the server side (the `git` capture is best-effort).
+
+## Owner round (2026-12-09, third): snapshot diagnosis, return button removed
+- **Return button removed.** The header no longer has "Return to the latest state". The newest prompt's circle does the same
+  thing (it calls the return), so the separate button had no duty of its own. The restore notice still shows above the
+  timeline. The string `changes_timeline_latest` is removed.
+- **The notice now says why no file was restored.** When the server's answer has no snapshot, the app asks two things:
+  1. `GET /api/project`: is the project's `canonical` folder present, and does it carry `vcs`? No `vcs` means the server does
+     not see git ("the server does not see this project as a git repository").
+  2. `GET /api/session/:id/message` (read raw): did the turns after that prompt record `snapshot.start`? If none did, the
+     notice says "the server recorded no file snapshot for the prompts after this one".
+  If a read fails or the project is not in the list, the notice keeps the general text. Nothing is guessed.
+  (`client/RevertOutcome.kt`, `OpenCodeApi.turnSnapshots/projects`, `RevertOutcomeTest`, `OpenCodeApiHttpTest`.)
+- **Edit tool is not the cause.** A snapshot is taken for the whole project at the start and end of each turn, whatever the
+  tool, so bash and edit changes are both covered when a snapshot exists.
+- **Not done.** No device gate yet that restores a file and checks it changed. The next device test is the notice text.

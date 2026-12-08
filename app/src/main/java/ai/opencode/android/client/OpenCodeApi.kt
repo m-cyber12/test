@@ -328,6 +328,50 @@ class OpenCodeApi(
         return (0 until mapped.length()).map { MessageInfo.from(mapped.getJSONObject(it)) }
     }
 
+    /** One message of a session's history as the server stores it, read raw (the mapped [MessageInfo] drops the snapshot). */
+    data class TurnSnapshot(val id: String, val isUser: Boolean, val snapshotStart: String)
+
+    /**
+     * 2026-12-09 (owner: files do not change): GET /api/session/:id/message, newest first, read raw. An assistant turn
+     * carries `snapshot.start` when the server saved a snapshot when the turn began; without it, a restore has nothing
+     * to put back for that turn.
+     */
+    fun turnSnapshots(sessionID: String, limit: Int = 200): List<TurnSnapshot> {
+        val body = org.json.JSONObject(
+            request(
+                "GET",
+                "/api/session/$sessionID/message",
+                query = mapOf("limit" to limit.coerceIn(1, 200).toString(), "order" to "desc"),
+            ).body,
+        )
+        val data = body.optJSONArray("data") ?: return emptyList()
+        return (0 until data.length()).mapNotNull { i ->
+            val o = data.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id")
+            val type = o.optString("type")
+            if (id.isEmpty() || (type != "user" && type != "assistant")) return@mapNotNull null
+            TurnSnapshot(
+                id = id,
+                isUser = type == "user",
+                snapshotStart = o.optJSONObject("snapshot")?.optString("start").orEmpty(),
+            )
+        }
+    }
+
+    /**
+     * 2026-12-09: GET /api/project - the server's project list. Each project has `canonical` (its folder) and `vcs`
+     * when the server sees a git repository there. Accepts the bare array or the `data` wrapper.
+     */
+    fun projects(): List<org.json.JSONObject> {
+        val text = request("GET", "/api/project").body.trim()
+        val arr = if (text.startsWith("[")) {
+            org.json.JSONArray(text)
+        } else {
+            org.json.JSONObject(text).optJSONArray("data") ?: return emptyList()
+        }
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
+
     /**
      * POST /session/:id/prompt_async — queue a user turn and return (204).
      * Progress arrives on the SSE stream; this client never runs the loop.

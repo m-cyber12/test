@@ -990,7 +990,6 @@
     <string name="changes_timeline_current">Current</string>
     <string name="changes_timeline_undone">Undone</string>
     <string name="changes_timeline_no_changes">No file changes in this prompt.</string>
-    <string name="changes_timeline_latest">Return to the latest state</string>
     <string name="changes_timeline_busy">Wait for the agent to finish before going back.</string>
     <string name="changes_timeline_restore_title">Restore this point?</string>
     <string name="changes_timeline_undo_all_title">Undo every prompt?</string>
