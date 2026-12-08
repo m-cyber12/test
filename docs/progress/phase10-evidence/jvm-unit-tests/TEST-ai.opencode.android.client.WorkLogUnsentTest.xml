@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ai.opencode.android.client.WorkLogUnsentTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-08T04:39:29" hostname="ip-10-0-137-71" time="0.0">
+  <properties/>
+  <testcase name="serverPromptsWithoutReplyAreNeverTouched" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
+  <testcase name="aStoppedPromptWithNoReplyIsDropped" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
+  <testcase name="aPromptWaitingForItsFirstReplyStaysWhileTheSessionIsBusy" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
+  <testcase name="aPromptWithAReplyIsKept" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
