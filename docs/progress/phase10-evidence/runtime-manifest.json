@@ -4,7 +4,7 @@
   "opencodeVersion": "2.4.5",
   "gitVersion": "v2.48.1",
   "rgVersion": "15.1.0",
-  "payloadSha256": "f6bf161e5872aa41c6cb6fe1446402b37c4dd32cc1005cd215e2d44e78dc9afc",
+  "payloadSha256": "70ffa6addaa4ae186cf3d9cce23a27abcb97139da57504fda9b4c9b542cea641",
   "files": {
     "usr/lib/node_modules/npm/.npmrc": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -6235,7 +6235,7 @@
       "size": 6597
     },
     "usr/lib/python3.13.zip": {
-      "sha256": "25e1c9a2f27df888708ad84670b287841fcd149bdb63228b9c207e47db2791be",
+      "sha256": "aa9fbbec3b03cda87b4330796dfbb0fd82a797d2f856e1a420b058a0ca2633dd",
       "size": 4495301
     }
   }
