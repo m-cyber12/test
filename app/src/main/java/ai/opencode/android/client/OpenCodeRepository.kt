@@ -2332,7 +2332,8 @@ class OpenCodeRepository(
         }
         launchRestore {
             try {
-                if (!confirmed) {
+                // The confirmation is for trim prompts only: a restore without trim keeps the later prompts, so it asks nothing.
+                if (!confirmed && trim) {
                     val others = otherChatsChangedSince(sid, messageCreatedMs(sid, userMessageID))
                     if (others.isNotEmpty()) {
                         _state.value = _state.value.copy(restoreWarning = RestoreWarning(others, userMessageID, trim))
