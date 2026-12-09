@@ -4,6 +4,10 @@
 name: fork-files-spike
 
 on:
+  # The trigger file starts exactly one run. A new workflow can only be run by hand once it is on the default branch.
+  push:
+    branches: [arena/01a0b9d5-opencode-app]
+    paths: ['docs/progress/fork-files-spike/RUN']
   workflow_dispatch:
 
 jobs:
