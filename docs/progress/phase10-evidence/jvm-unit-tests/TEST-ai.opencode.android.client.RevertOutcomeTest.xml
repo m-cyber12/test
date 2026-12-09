@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.RevertOutcomeTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-09T05:01:16" hostname="ip-10-0-141-53" time="0.001">
+<testsuite name="ai.opencode.android.client.RevertOutcomeTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-09T06:40:06" hostname="runnervmdxvd2" time="0.003">
   <properties/>
   <testcase name="theCauseIsUnknownWhenTheChecksCannotTell" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.001"/>
   <testcase name="aSnapshotWithNoChangedFileSaysSo" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.0"/>
-  <testcase name="noSnapshotMeansNoFileWasRestoredAndTheUserIsTold" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.0"/>
+  <testcase name="noSnapshotMeansNoFileWasRestoredAndTheUserIsTold" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.001"/>
   <testcase name="aRestoreReportsTheFileCount" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.0"/>
-  <testcase name="aProjectWithoutVcsOnTheServerIsNotGit" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.0"/>
+  <testcase name="aProjectWithoutVcsOnTheServerIsNotGit" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.001"/>
   <testcase name="theDevicesOwnGitAnswerIsAddedToTheNotCitLine" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.0"/>
   <testcase name="aGitProjectWhoseTurnsRecordedNoSnapshotSaysThat" classname="ai.opencode.android.client.RevertOutcomeTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
