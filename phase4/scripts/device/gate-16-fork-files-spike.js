@@ -27,25 +27,50 @@ const check = (name, ok, detail = "") => {
 const fileText = (dir) => (existsSync(path.join(dir, FILE)) ? readFileSync(path.join(dir, FILE), "utf8") : null)
 
 // ---- Step 0: probe ---------------------------------------------------------
+// A status tells three things apart: 401/403 = the server wants the password (not a verdict on routes),
+// 404 = the route is missing, anything else = the route exists. Only 404 means "missing".
+const authHelp =
+  "AUTH_REQUIRED: the server rejected the request (HTTP %s). The device server has its own password. " +
+  "Set OPENCODE_SERVER_PASSWORD (and OPENCODE_SERVER_USERNAME if it is not 'opencode') to the server's values, then run again. " +
+  "No route was checked."
+const isAuth = (st) => st === 401 || st === 403
+const exists = (st) => st !== 404 && !isAuth(st)
+
 const info = await get("/api/info")
 log("server info HTTP " + info.status + " " + info.text.slice(0, 200))
+if (isAuth(info.status)) {
+  log(authHelp.replace("%s", info.status))
+  process.exit(3)
+}
+
 const wt = await get("/api/worktree")
-const haveWorktree = wt.status !== 404
-check("probe: /api/worktree exists", haveWorktree, "HTTP " + wt.status)
+if (isAuth(wt.status)) {
+  log(authHelp.replace("%s", wt.status))
+  process.exit(3)
+}
+check("probe: /api/worktree exists", exists(wt.status), "HTTP " + wt.status)
 
 const probeSession = await post("/api/session", { title: "fork-spike probe" })
+if (isAuth(probeSession.status)) {
+  log(authHelp.replace("%s", probeSession.status))
+  process.exit(3)
+}
 const probeID = probeSession.ok ? JSON.parse(probeSession.text).data?.id : null
 let haveMove = false
 if (probeID) {
   const mv = await post(`/api/session/${probeID}/move`, { directory: DIR })
-  haveMove = mv.status !== 404
+  haveMove = exists(mv.status)
   check("probe: /api/session/:id/move exists", haveMove, "HTTP " + mv.status)
 } else {
-  check("probe: session create (for move probe)", false, "HTTP " + probeSession.status)
+  check("probe: session create (for move probe)", false, "HTTP " + probeSession.status + " " + probeSession.text.slice(0, 200))
+  process.exit(1)
 }
 
-if (!haveWorktree || !haveMove) {
-  log("SPIKE_BLOCKED: the server lacks the routes the plan needs. Keep option C (chat-only fork) and update the plan.")
+const missing = []
+if (wt.status === 404) missing.push("/api/worktree")
+if (!haveMove) missing.push("/api/session/:id/move")
+if (missing.length) {
+  log("ROUTES_MISSING (HTTP 404): " + missing.join(", ") + ". The plan's worktree option cannot run on this server. Decide next steps with the owner.")
   process.exit(2)
 }
 

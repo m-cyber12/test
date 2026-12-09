@@ -41,8 +41,8 @@ settled by the docs; the spike's probe settles it.
 ## Plan
 
 **Phase 0 — device spike (gate; no app feature yet).** Script: `phase4/scripts/device/gate-16-fork-files-spike.js`.
-It first probes which routes the device server has. If `/api/worktree` or the session move route is missing, it stops
-with `SPIKE_BLOCKED`. Run with a test project on the phone:
+It first probes which routes the device server has. Exit 3 (`AUTH_REQUIRED`) means the server wants its password: set
+`OPENCODE_SERVER_PASSWORD` first. Exit 2 (`ROUTES_MISSING`) means a route answered 404; only a 404 counts as missing. Run with a test project on the phone:
 1. Create a worktree from the app's server; note where it lands and whether the setup script ran.
 2. Check whether the worktree carries uncommitted files of the project.
 3. Move a fork (made before a prompt) into the worktree; check its history is kept and its next prompt edits the worktree
