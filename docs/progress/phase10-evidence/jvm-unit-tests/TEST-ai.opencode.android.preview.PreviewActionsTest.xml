@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.preview.PreviewActionsTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-08T19:55:06" hostname="ip-10-0-143-42" time="0.008">
+<testsuite name="ai.opencode.android.preview.PreviewActionsTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-09T03:52:46" hostname="runnervmdxvd2" time="0.011">
   <properties/>
-  <testcase name="snapshotListsTappableElements" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.003"/>
-  <testcase name="digestReportsFailureAndSkips" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.002"/>
-  <testcase name="rejectsBadBatches" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.001"/>
+  <testcase name="snapshotListsTappableElements" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.004"/>
+  <testcase name="digestReportsFailureAndSkips" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.003"/>
+  <testcase name="rejectsBadBatches" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.002"/>
   <testcase name="digestSaysOkWhenEveryStepPasses" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
   <testcase name="describesTheBatchForThePrompt" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
   <testcase name="clampsWaitAndScroll" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.001"/>
   <testcase name="scriptsQuoteEveryAgentValue" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
-  <testcase name="parsesEveryStepKind" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
-  <testcase name="outcomeReadsEachAnswer" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.001"/>
+  <testcase name="parsesEveryStepKind" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.001"/>
+  <testcase name="outcomeReadsEachAnswer" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

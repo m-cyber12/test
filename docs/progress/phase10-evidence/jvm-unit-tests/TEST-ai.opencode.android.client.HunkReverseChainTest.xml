@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.HunkReverseChainTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-08T19:55:01" hostname="ip-10-0-143-42" time="0.016">
+<testsuite name="ai.opencode.android.client.HunkReverseChainTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-09T03:52:41" hostname="runnervmdxvd2" time="0.022">
   <properties/>
-  <testcase name="stale_reject_after_a_line_is_inserted_above_the_change" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.015"/>
-  <testcase name="created_file_in_a_turn_is_undone_to_empty_text" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.0"/>
-  <testcase name="stale_reject_after_lines_are_added_above_and_below" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.0"/>
-  <testcase name="two_edits_in_one_turn_are_undone_newest_first" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.0"/>
-  <testcase name="change_edited_again_later_is_a_conflict_not_a_guess" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.001"/>
+  <testcase name="stale_reject_after_a_line_is_inserted_above_the_change" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.013"/>
+  <testcase name="created_file_in_a_turn_is_undone_to_empty_text" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.001"/>
+  <testcase name="stale_reject_after_lines_are_added_above_and_below" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.001"/>
+  <testcase name="two_edits_in_one_turn_are_undone_newest_first" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.003"/>
+  <testcase name="change_edited_again_later_is_a_conflict_not_a_guess" classname="ai.opencode.android.client.HunkReverseChainTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
