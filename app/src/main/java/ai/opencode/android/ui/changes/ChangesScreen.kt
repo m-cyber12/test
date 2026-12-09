@@ -314,7 +314,15 @@ fun ChangesScreen(
         AlertDialog(
             onDismissRequest = onDismissRestoreWarning,
             title = { Text(stringResource(R.string.changes_overwrite_title)) },
-            text = { Text(stringResource(R.string.changes_overwrite_body, warning.chats.joinToString(", "))) },
+            text = {
+                // One line per chat, so a long prompt title does not run into the question.
+                val intro = stringResource(
+                    if (warning.chats.size == 1) R.string.changes_overwrite_intro_one else R.string.changes_overwrite_intro_many,
+                )
+                val items = warning.chats.map { stringResource(R.string.changes_overwrite_item, it) }
+                val outro = stringResource(R.string.changes_overwrite_outro)
+                Text((listOf(intro) + items + listOf("", outro)).joinToString("\n"))
+            },
             confirmButton = {
                 TextButton(
                     onClick = onRestoreAnyway,

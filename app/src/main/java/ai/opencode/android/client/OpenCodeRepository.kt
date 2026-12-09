@@ -1389,7 +1389,7 @@ class OpenCodeRepository(
                         runCatching { api.sessionDiff(other.id, m.id) }.getOrNull().orEmpty().isNotEmpty()
                     RestoreGuard.Prompt(created, changes)
                 }
-            RestoreGuard.OtherChat(other.title.ifBlank { other.id }, prompts)
+            RestoreGuard.OtherChat(RestoreGuard.label(other.title), prompts)
         }
         return RestoreGuard.conflicts(sinceMs, chats)
     }
@@ -2339,16 +2339,29 @@ class OpenCodeRepository(
                         return@launchRestore
                     }
                 }
+                val started = System.currentTimeMillis()
                 val staged = api.revert(sid, userMessageID)
+                Log.i("OpenCode/restore", "revert staged in ${System.currentTimeMillis() - started} ms")
                 if (trim) api.commitRevert(sid)
-                refreshSessionList(sid)
+                // The checkpoint is shown from the restore point itself, so the screen does not wait for the session list.
+                // Trim removes the later prompts on the server, so it refreshes the list first.
+                if (trim) {
+                    refreshSessionList(sid)
+                } else {
+                    _state.value = _state.value.copy(
+                        sessions = _state.value.sessions.map { if (it.id == sid) it.copy(revertMessageID = userMessageID) else it },
+                    )
+                }
                 fetchMessages(sid, "reverted to $userMessageID", quiet = true)
                 publishTranscript("reverted to $userMessageID")
+                Log.i("OpenCode/restore", "checkpoint shown after ${System.currentTimeMillis() - started} ms")
                 // 2026-12-09: say what the server did. A missing snapshot means no file was restored at all.
                 val restored = staged.optJSONArray("files")?.length() ?: 0
                 val snapshot = staged.optString("snapshot")
                 val (gap, detail) = if (snapshot.isBlank()) snapshotGap(sid, userMessageID) else (SnapshotGap.UNKNOWN to "")
                 _state.value = _state.value.copy(notice = RevertOutcome.notice(snapshot, restored, gap, detail))
+                // Sync the session list after the screen is up (trim already did it above).
+                if (!trim) refreshSessionList(sid)
             } catch (t: Throwable) {
                 fail("revert", t)
             }
@@ -2416,22 +2429,20 @@ class OpenCodeRepository(
                         _state.value = _state.value.copy(notice = "forked before this prompt; its files are the files before this prompt")
                     }
                     is ForkFilesOutcome.KeptInOriginal -> {
+                        Log.w("OpenCode/fork", "fork kept in the original folder: ${outcome.reason}")
                         refreshSessionList(outcome.childID)
                         selectSession(outcome.childID)
                         _state.value = _state.value.copy(
-                            notice = "forked before this prompt, but it could not get its own folder (${outcome.reason}); " +
-                                "its files are the current files, not rolled back",
+                            notice = "Forked before this prompt, but it could not get its own folder. " +
+                                "Its files are the current files, not rolled back.",
                         )
                     }
                     is ForkFilesOutcome.Failed -> {
+                        // The full server error goes to the log for audit; the screen gets a short reason.
+                        Log.w("OpenCode/fork", "fork not made at '${outcome.step}': ${outcome.message}")
                         refreshSessionList(sid)
-                        val staged = if (outcome.originalStaged) {
-                            " The chat's files may still be the earlier ones; use back to latest."
-                        } else {
-                            ""
-                        }
                         _state.value = _state.value.copy(
-                            notice = "fork not made (${outcome.step}): ${outcome.message}.$staged",
+                            notice = ForkFailureText.notice(outcome.step, outcome.message, outcome.originalStaged),
                         )
                     }
                 }

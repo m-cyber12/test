@@ -34,4 +34,23 @@ class RestoreGuardTest {
         val other = RestoreGuard.OtherChat("fork", listOf(RestoreGuard.Prompt(1_500L, changesFiles = false)))
         assertEquals(emptyList<String>(), RestoreGuard.conflicts(point, listOf(other)))
     }
+
+    @Test
+    fun aMultiLineTitleBecomesOneShortLine() {
+        val label = RestoreGuard.label("look at file output.txt\nadd this:\n5\n6, make a text file")
+        assertEquals("look at file output.txt add this: 5 6, make a text file", label)
+    }
+
+    @Test
+    fun aLongTitleIsCutAndAForkSuffixIsKept() {
+        val long = "look at file output.txt add this 5 6 make a text file with this content and more words here (fork #1)"
+        val label = RestoreGuard.label(long, max = 40)
+        assertEquals(true, label.endsWith("… (fork #1)"))
+        assertEquals(true, label.length <= 40)
+    }
+
+    @Test
+    fun anEmptyTitleIsUntitled() {
+        assertEquals("Untitled chat", RestoreGuard.label("  \n "))
+    }
 }

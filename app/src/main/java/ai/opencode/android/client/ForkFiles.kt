@@ -98,6 +98,29 @@ class ForkFilesFlow(
     }
 }
 
+/**
+ * The short reason a fork was not made, for the screen. The full server error is logged by the caller, not shown: it is
+ * long and only useful to someone auditing the backend.
+ */
+object ForkFailureText {
+    fun notice(step: String, detail: String, originalStaged: Boolean): String {
+        val why = when {
+            detail.contains("invalid reference: HEAD") -> "this project has no commit yet, and a fork needs one"
+            step == "worktree" -> "its worktree could not be made"
+            step == "copy" -> "its files could not be copied"
+            step == "back to latest" -> "the chat's files could not be put back to latest"
+            step == "fork" -> "the chat could not be forked"
+            else -> "the files could not be set to this prompt"
+        }
+        val tail = if (originalStaged) {
+            "The chat's files may still be the earlier ones; use back to latest."
+        } else {
+            "Nothing was left behind."
+        }
+        return "Fork not made: $why. $tail"
+    }
+}
+
 /** Server calls of [ForkFilesServer] over the app's API. */
 class OpenCodeForkServer(private val api: OpenCodeApi) : ForkFilesServer {
     override fun stageRevert(sessionID: String, messageID: String) {

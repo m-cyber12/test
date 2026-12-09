@@ -147,4 +147,21 @@ class ForkFilesTest {
             assertTrue(e.message.orEmpty().contains("inside the project folder"))
         }
     }
+
+    @Test
+    fun aMissingCommitGetsAShortReasonNotTheServerError() {
+        val notice = ForkFailureText.notice(
+            "worktree",
+            "HTTP 400 on POST /api/worktree: {\"data\":{\"message\":\"fatal: invalid reference: HEAD\"}}",
+            originalStaged = false,
+        )
+        assertEquals("Fork not made: this project has no commit yet, and a fork needs one. Nothing was left behind.", notice)
+        assertFalse(notice.contains("HTTP"))
+    }
+
+    @Test
+    fun aStillStagedOriginalIsSaidInTheNotice() {
+        val notice = ForkFailureText.notice("back to latest", "boom", originalStaged = true)
+        assertTrue(notice.contains("use back to latest"))
+    }
 }

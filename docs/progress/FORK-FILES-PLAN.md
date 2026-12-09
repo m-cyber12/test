@@ -92,6 +92,7 @@ in the fork changes only the fork's worktree; restore and back to latest in the 
 - Phase 1 decisions (owner, 2026-12-09): pre-prompt files by **copy** from the staged original (the server can't restore a snapshot into another folder, so the owner approved copy in its place); worktrees in the server's app-data folder, hidden from the project list; a failed move keeps the fork in the original folder with a notice; deleting a fork removes its worktree.
 - Phase 2 (built, `ForkFiles.kt`, `OpenCodeApi.createWorktree/removeWorktree/moveSession`): the six steps, with rollback before the move. A worktree that cannot be made stops the fork with a notice; no chat-only fallback was chosen.
 - Phase 3 (JVM tests, `ForkFilesTest.kt`): success, failure at each step, the failed-move case, and a failed back to latest. Compiled and run in CI only (no JDK in the development sandbox).
+- Device test (owner, 2026-12-09, mobile-30): the fork was not made. The server answered `fatal: invalid reference: HEAD`: the project has no commit yet, and a worktree starts from HEAD. Open decision: what a fork does in a project with no commit (chat-only fork with a notice, a folder copy, or ask the owner to make a first commit). Until decided, the fork stops with the short notice from `ForkFailureText`.
 - Not done: Phase 4 (device acceptance) and Phase 5 (deleting a fork removes its worktree; the UI delete path still needs wiring).
 
 ## Decisions needed from the owner
