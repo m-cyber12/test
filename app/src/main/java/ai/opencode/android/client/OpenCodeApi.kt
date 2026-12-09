@@ -473,6 +473,18 @@ class OpenCodeApi(
     }
 
     /**
+     * 2026-12-09 (REV-03, desktop parity): POST /api/session/:id/fork with `before` - a new child session holding this
+     * session's history before [beforeMessageID]; with null, the whole history. The original session is kept.
+     */
+    fun forkSession(sessionID: String, beforeMessageID: String?): SessionInfo {
+        val body = org.json.JSONObject()
+        if (beforeMessageID != null) body.put("before", beforeMessageID)
+        val data = org.json.JSONObject(request("POST", "/api/session/$sessionID/fork", body.toString()).body)
+            .getJSONObject("data")
+        return SessionInfo.from(V2Mapping.session(data))
+    }
+
+    /**
      * 2026-12-05 (owner: Bash edits in the Diff): GET /api/session/:id/diff?from=<user message> - the per-file diffs the
      * server computed for one whole prompt, from its recorded snapshots, so a shell command's edits are included.
      * `context=3` asks for hunks, not whole files.

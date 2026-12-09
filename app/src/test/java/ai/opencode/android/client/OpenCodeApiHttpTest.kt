@@ -388,6 +388,18 @@ class OpenCodeApiHttpTest {
         assertEquals("/api/session/ses_1/revert", rec.path)
     }
 
+    /** 2026-12-09 (REV-03 fork): the child session comes back in `data`; `before` is the prompt the fork stops before. */
+    @Test
+    fun forkSendsTheBoundaryAndReturnsTheChildSession() {
+        responseBody = """{"data":{"id":"ses_2","title":"t","location":{"directory":"/p"},"time":{"created":1,"updated":2}}}"""
+        val child = api().forkSession("ses_1", "msg_2")
+        val rec = seen.single()
+        assertEquals("POST", rec.method)
+        assertEquals("/api/session/ses_1/fork", rec.path)
+        assertEquals("{\"before\":\"msg_2\"}", rec.body)
+        assertEquals("ses_2", child.id)
+    }
+
     /** 2026-12-09: the turn's start snapshot is read raw, because the mapped message list drops it. */
     @Test
     fun turnSnapshotsReadTheStartSnapshotOfEachTurn() {

@@ -303,3 +303,18 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Not done.** The server's project path is `/storage/emulated/0/OpenCode/opencode/<project>`, while the docs say
   `Documents/OpenCode/<project>`. The trust list follows the path the server uses, but the docs should be reconciled.
 - **Not verified on a device.** Compile and CI only. Test: `RuntimeEnvTest.gitTrustListsEachProjectFolderOnce`.
+
+## Owner round (2026-12-09, sixth): REV-03 parity, and sending from a restored prompt
+- **Restore works on the device** (owner, 2026-12-09: "yes file restored"). Return to latest, repeated restores and trim
+  still need a device run.
+- **Sending a new prompt from a restored point.** OpenCode (server v2.4.5): the staged revert is committed before the new
+  prompt is admitted. The later messages are deleted, the marker is cleared, and the files stay where the restore left
+  them. The app drops the undone prompts from the Diff once the marker is gone. Claude Code (checkpointing docs): rewound
+  messages stay only until the next prompt, which saves the rewound conversation together with it, and the restored
+  files stay. Both drop the later conversation and keep the files. The Claude docs do not say whether undone prompts
+  leave the rewind menu; that is not confirmed.
+- **Fork before a prompt (REV-03 gap closed in the code).** `OpenCodeApi.forkSession` (`POST /api/session/:id/fork`,
+  `before`), `OpenCodeRepository.forkBefore` (opens the child session; refused while a turn runs). Tests:
+  `forkSendsTheBoundaryAndReturnsTheChildSession`. **No control is on the screen yet.** Where it goes (a menu, a long
+  press, or a line under the prompt) is the owner's decision, since it is a visible UI change.
+- **Parity status:** see `DESKTOP-PARITY.md` section 1.2. Named checkpoints stay out of scope (no server route).

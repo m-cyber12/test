@@ -596,15 +596,16 @@ The app uses only what the OpenCode server (protocol of the pinned v2.4.5 engine
 
 Server capabilities used:
 
-- restore to a prompt: `POST /api/session/:id/revert/stage` (`messageID`). The server restores the files from its own snapshots and moves the boundary. A second restore moves the boundary again; the server keeps the original snapshot;
-- return to the latest state: `DELETE /api/session/:id/revert`. The server puts the staged files back;
-- trim the later prompts: `POST /api/session/:id/revert/commit`;
-- fork a session before a prompt: `POST /api/session/:id/fork` (`before`). Not yet exposed in the app;
+- restore to a prompt: `POST /api/session/:id/revert/stage` (`messageID`). The server restores the files from its own snapshots and moves the boundary. A second restore moves the boundary again; the server keeps the original snapshot. **Device: confirmed 2026-12-09 (files restored).**
+- return to the latest state: `DELETE /api/session/:id/revert`. The server puts the staged files back. Shown as the newest prompt's circle (the separate button was removed). **Device: not yet confirmed.**
+- trim the later prompts: `POST /api/session/:id/revert/commit`. Implemented (the "Trim prompts" switch). **Device: not yet confirmed.**
+- sending a new prompt from a restored point: the server commits the staged revert before it admits the prompt. It deletes the later messages and clears the marker, and the app drops the undone prompts from the Diff. The files stay where the restore left them. Claude Code behaves the same way for the conversation: its rewound messages are saved away when you send the next prompt, and the restored files stay. **Device: not yet confirmed.**
+- fork a session before a prompt: `POST /api/session/:id/fork` with `before`. The API call and the repository path are built (`forkSession`, `forkBefore`, 2026-12-09), and the new session opens. **Not yet in the UI.** The placement of the control needs the owner's decision.
 - per-prompt diffs: `GET /api/session/:id/diff?from=` (already shown on the timeline).
 
 Not built, because the server has no such route: named checkpoints, checkpoints stored outside the session, and linking a checkpoint to a test result. Any of these needs a server feature first.
 
-Acceptance: restore, return to latest and repeated restores work on a device against the pinned server, and the log shows `DELETE .../revert` and `POST .../revert/stage` with a 2xx answer.
+Acceptance: restore, return to latest and repeated restores work on a device against the pinned server, and the log shows `DELETE .../revert` and `POST .../revert/stage` with a 2xx answer. Status 2026-12-09: restore confirmed on the device; return, repeated restore, trim and the fork control still to confirm.
 
 ### 1.3 Enforced execution policy
 

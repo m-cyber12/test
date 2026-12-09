@@ -2336,6 +2336,29 @@ class OpenCodeRepository(
     }
 
     /**
+     * 2026-12-09 (REV-03, desktop parity): fork the selected session before a prompt. The server makes a child session
+     * with the history before that prompt; the original is kept. The child is then opened. Refused while a turn runs.
+     */
+    fun forkBefore(userMessageID: String) {
+        val sid = _state.value.selectedSession
+        if (sid.isEmpty() || userMessageID.isEmpty()) return
+        if (_state.value.agentRunning) {
+            _state.value = _state.value.copy(notice = "fork waits until the agent finishes")
+            return
+        }
+        scope.launch {
+            try {
+                val child = api.forkSession(sid, userMessageID)
+                refreshSessionList(child.id)
+                selectSession(child.id)
+                _state.value = _state.value.copy(notice = "forked before this prompt")
+            } catch (t: Throwable) {
+                fail("fork", t)
+            }
+        }
+    }
+
+    /**
      * REV-03 (server only): back to the newest state is the server's clear of the staged revert,
      * `DELETE /api/session/:id/revert`. The server puts the files back from its snapshots.
      */
