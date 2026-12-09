@@ -1,0 +1,85 @@
+# Fork files plan: make a fork carry the files of its prompt
+
+**Problem (owner, device test):** a fork copies the chat before the chosen prompt, but not the files. The fork's
+timeline says "Prompt 1", while the files on disk are the latest ones. Restoring inside the fork then goes back only to
+the state before the fork's own new prompt. So the fork is of little use for file work.
+
+**Goal:** a fork starts with the files as they were at the chosen prompt, and its own changes never touch the original
+chat's files.
+
+**Non-goals (this plan):** named checkpoints; changing how the original chat restores (already works on device).
+
+## Facts this plan rests on (source: upstream v2.4.5, `891bb1ba`)
+
+- A fork keeps the parent's folder: `projectFork` sets `directory: parent.directory`. The fork route takes `before`.
+- A staged revert on message M restores the files that assistant replies after M changed, each to its earliest
+  `snapshot.start` (`revert.ts` `plan`). Back to latest (`clear`) restores those files to the snapshot taken when the
+  revert was staged.
+- A fork can't restore files on its own: it has no replies after the chosen prompt, so a revert on it restores nothing.
+- Routes that exist: `POST /api/worktree` (creates a local worktree with the project's strategy, then runs the project's
+  setup script), `POST /api/session/:id/move` (move a session to another project directory). Worktrees default to
+  `<global data>/worktree/<project id prefix>`.
+- Open: a worktree starts from git HEAD. Whether it carries the parent's uncommitted files is not verified, and the
+  files this app works with are usually uncommitted.
+- Open: which server the phone runs. `versions.lock` pins 1.18.23, whose fork route takes `messageID` (not `before`).
+  The app sends `before`. The device fork behaviour matches v2.4.5, so this must be confirmed on the phone.
+
+## Options
+
+| Option | How | Server support | Verdict |
+|---|---|---|---|
+| A. Worktree fork (recommended) | Stage a revert on the original at the prompt, copy its pre-prompt files into a new worktree, unstage the original, fork the original, move the fork into the worktree | worktree create, session move, revert, fork | Build after the Phase 0 spike |
+| B. Folder-copy fork | Same as A, but copy the whole folder (with `.git`) instead of a worktree | revert, fork, session move | Fallback if worktrees fail on the phone; costs disk |
+| C. Keep as is, document | Fork copies chat only | fork | Current state; not enough for file work |
+| D. Fork restores files in place | Stage revert on the original, fork, leave the original restored | revert, fork | Rejected: changes the original; the original's back to latest can overwrite the fork |
+
+## Plan
+
+**Phase 0 — device spike (gate; no app feature yet).** Run with a test project on the phone:
+1. Create a worktree from the app's server; note where it lands and whether the setup script ran.
+2. Check whether the worktree carries uncommitted files of the project.
+3. Move a fork (made before a prompt) into the worktree; check its history is kept and its next prompt edits the worktree
+   file, not the original's.
+4. Restore inside the moved fork; check only the worktree files change.
+5. Check the original's files are unchanged by all of the above.
+6. Remove the worktree; check the folder is gone.
+Gate: steps 1–6 pass. If step 2 fails, use option B for the pre-prompt files. If move or restore fails, stop and keep C.
+
+**Phase 1 — decisions (owner).**
+- How the pre-prompt files get into the worktree: copy from the staged state, or restore from the snapshot.
+- Where worktrees live, and whether they show in the project list.
+- A fork whose move fails: delete it, or keep it in the original folder with a notice.
+- Cleanup: deleting a fork removes its worktree.
+
+**Phase 2 — build the orchestration (repository).** Steps for "fork before prompt P":
+1. Refuse while the agent runs (already).
+2. Stage a revert on the original at P (files go to before P).
+3. Create the worktree; copy the pre-P files into it.
+4. Back to latest on the original (its files return to latest).
+5. Fork the original before P.
+6. Move the fork into the worktree.
+7. Select the fork and say "forked before this prompt; its files are the files before this prompt".
+Rollback: any failure after step 2 unstages the original, and removes the worktree and any fork made. The original's
+files are always put back.
+Testing seam: the API calls go behind a small interface, so JVM tests can fail each step.
+
+**Phase 3 — tests.** JVM: success path; failure at each step, checking the rollback. Static checks. CI.
+
+**Phase 4 — device acceptance.** Repeat the owner's test: fork before prompt 2 in a project with files at 3 prompts.
+Expect the fork's file to match prompt 1's end state; edits in the fork don't change the original's files; restore
+in the fork changes only the fork's worktree; restore and back to latest in the original still work.
+
+**Phase 5 — lifecycle.** Deleting a fork removes its worktree; a worktree left behind is listed in the additional options report.
+
+## Risks
+
+- Worktrees and the bundled git: git 2.48.1 supports worktrees, but this has to be run on the phone (Phase 0).
+- Snapshot storage: the snapshots must be readable from the worktree. Verify in Phase 0 step 3–4.
+- Setup script on worktree create may do work or have side effects. Check it in Phase 0 step 1.
+- Large projects: a folder copy (option B) can fill the device. Prefer the worktree.
+- Two sessions in one folder remain possible for the original; the restore guard covers that case.
+
+## Decisions needed from the owner
+
+1. Approve Phase 0 (device spike), which changes no app behaviour.
+2. Phase 1 decisions above.
