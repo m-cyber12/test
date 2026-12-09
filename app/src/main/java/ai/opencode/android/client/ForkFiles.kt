@@ -8,6 +8,8 @@ import java.nio.file.StandardCopyOption
  * 2026-12-09 (fork files, plan option A, owner-approved). The steps of "fork before prompt P" that give the fork the files
  * as they were before P:
  *
+ *  0. if the project has no commit yet (a worktree starts from HEAD), commit its files as they are now, with the app's
+ *     identity if git has none. This is done before anything else, so the commit holds the user's current files;
  *  1. stage a revert on the original at P: the server puts the original's files back to before P;
  *  2. create a worktree of the project (from HEAD, in the server's worktree folder);
  *  3. copy the working files of the project folder into the worktree (they are the files from step 1);
@@ -26,6 +28,12 @@ interface ForkFilesServer {
     fun forkSession(sessionID: String, beforeMessageID: String): String
     fun deleteSession(sessionID: String)
     fun moveSession(sessionID: String, directory: String)
+
+    /** Whether the project's git has a commit to start a worktree from. Default: yes (nothing to do). */
+    fun hasCommit(projectDir: File): Boolean = true
+
+    /** Commits the project's files as they are now, so a worktree can start from HEAD. Default: nothing. */
+    fun makeFirstCommit(projectDir: File) {}
 }
 
 /** What the fork flow ended with. */
@@ -37,7 +45,7 @@ sealed interface ForkFilesOutcome {
     data class KeptInOriginal(val childID: String, val reason: String) : ForkFilesOutcome
 
     /**
-     * Nothing was left behind. [step] names the step that failed. [originalStaged] is true only when the original's staged
+     * No fork was kept. [step] names the step that failed. [originalStaged] is true only when the original's staged
      * revert could not be cleared, so its files may still be the earlier ones.
      */
     data class Failed(val step: String, val message: String, val originalStaged: Boolean) : ForkFilesOutcome
@@ -48,11 +56,13 @@ class ForkFilesFlow(
     private val copyFiles: (File, File) -> Unit = WorkingFiles::mirror,
 ) {
     fun forkBefore(sessionID: String, projectID: String, projectDir: File, messageID: String): ForkFilesOutcome {
-        var step = "revert"
+        var step = "first commit"
         var staged = false
         var worktree: String? = null
         var child: String? = null
         try {
+            if (!server.hasCommit(projectDir)) server.makeFirstCommit(projectDir)
+            step = "revert"
             server.stageRevert(sessionID, messageID)
             staged = true
             step = "worktree"
@@ -106,6 +116,7 @@ object ForkFailureText {
     fun notice(step: String, detail: String, originalStaged: Boolean): String {
         val why = when {
             detail.contains("invalid reference: HEAD") -> "this project has no commit yet, and a fork needs one"
+            step == "first commit" -> "the project could not get its first commit"
             step == "worktree" -> "its worktree could not be made"
             step == "copy" -> "its files could not be copied"
             step == "back to latest" -> "the chat's files could not be put back to latest"
@@ -115,14 +126,22 @@ object ForkFailureText {
         val tail = if (originalStaged) {
             "The chat's files may still be the earlier ones; use back to latest."
         } else {
-            "Nothing was left behind."
+            "No fork was kept."
         }
         return "Fork not made: $why. $tail"
     }
 }
 
 /** Server calls of [ForkFilesServer] over the app's API. */
-class OpenCodeForkServer(private val api: OpenCodeApi) : ForkFilesServer {
+class OpenCodeForkServer(
+    private val api: OpenCodeApi,
+    private val commitCheck: (File) -> Boolean = { true },
+    private val commitMaker: (File) -> Unit = {},
+) : ForkFilesServer {
+    override fun hasCommit(projectDir: File): Boolean = commitCheck(projectDir)
+
+    override fun makeFirstCommit(projectDir: File) = commitMaker(projectDir)
+
     override fun stageRevert(sessionID: String, messageID: String) {
         api.revert(sessionID, messageID)
     }
