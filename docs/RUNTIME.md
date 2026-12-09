@@ -6,7 +6,7 @@ evidence bundle; anything without one is labelled.
 
 ## Current runtime: OpenCode v2 on Node 26 (since the switch-over, 2026-11-16)
 
-- The APK runs **OpenCode v2.2.5** on **Node.js 26.4.0**. Bun is not in the APK
+- The APK runs **OpenCode v2.4.5** (commit `891bb1ba`, `RuntimeVersion.kt`, `versions.lock`) on **Node.js 26.4.0**. Bun is not in the APK
   and not on the device. Bun 1.4.4 is still used at CI build time only, to
   bundle the v2 server.
 - Server: `libnode26.so launcher-v2.mjs opencode.mjs` from `nativeLibraryDir`,
@@ -27,7 +27,7 @@ are kept as evidence and are not a description of the current app.
 
 | Component | Version | Source / build | Verified on |
 |---|---|---|---|
-| OpenCode | v2.2.5, commit `9bbb8ce18c80` (`anomalyco/opencode` tag `v2.2.5`) | `spike/opencode-v2/build-v2-bundle.sh` (release mode) -> `node26-v2.zip`; Bun 1.4.4 at build time only | CI switch-over green (`43836643551`); phone HEALTHY 2026-11-14 (payload 9) |
+| OpenCode | v2.4.5, commit `891bb1ba27226896e237752663fa4d9e5067ed1d` (`anomalyco/opencode` tag `v2.4.5`) | `spike/opencode-v2/build-v2-bundle.sh` (release mode) -> `node26-v2.zip`; Bun 1.4.4 at build time only | CI switch-over green (`43836643551`); phone HEALTHY 2026-11-14 (payload 9) |
 | Node.js | 26.4.0 (`libnode26.so`, Android/Bionic, full ICU) | `spike/node26/build-node26-android.sh`, NDK 28.2.13676358 | CI (node26 spike and payload 10); phone probe OK 2026-11-14 |
 | git | v2.48.1 | upstream source, Android NDK 28.2.13676358, `NO_PERL NO_CURL NO_OPENSSL NO_EXPAT`, bionic | P5 G-gates, P8-LARGE (v1 era; re-check on v2) |
 | ripgrep | 15.1.0 | upstream source, cargo, `x86_64/aarch64-linux-android`, pcre2 | same (v1 era; re-check on v2) |

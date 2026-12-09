@@ -187,7 +187,7 @@ jobs:
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           echo "disk after:"; df -h / | tail -1
 
-      - name: "Node 26 v2 (release): build the OpenCode v2.2.5 Node bundle (linux-arm64 assets)"
+      - name: "Node 26 v2 (release): build the OpenCode v2.4.5 Node bundle (linux-arm64 assets)"
         if: github.event.inputs.gradle_only != 'true'
         env:
           V2_OUT: /tmp/v2-out
