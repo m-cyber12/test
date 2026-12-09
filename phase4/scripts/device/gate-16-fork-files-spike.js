@@ -15,7 +15,7 @@
 // checks read the disk, so run this on the device (Bun) or pass SPIKE_FILE_MODE=adb to skip them.
 import { readFileSync, existsSync } from "fs"
 import path from "path"
-import { call, get, post, log, waitTurnComplete, toolParts, toolOutput } from "./gates-lib.js"
+import { call, get, post, log, promptAsync, waitTurnComplete } from "./gates-lib.js"
 
 const DIR = process.env.OPENCODE_DIRECTORY || "/data/local/tmp/gates/project"
 const FILE = "fork-spike.txt"
@@ -50,49 +50,50 @@ if (!haveWorktree || !haveMove) {
 }
 
 // ---- Steps 1-6 -------------------------------------------------------------
+// The restore only looks at assistant replies (upstream revert.ts plan), and a shell command makes no
+// assistant reply. So every file change here is an agent prompt, which needs a model on the device
+// (the same fixture the other gates use: gates-lib promptAsync + waitTurnComplete).
 const sessionRes = await post("/api/session", { title: "fork-spike original" })
 const original = JSON.parse(sessionRes.text).data
 const projectID = original.projectID
-const shell = (sid, dir, command) =>
-  call("POST", `/session/${sid}/shell`, { agent: "build", command }, { directory: dir })
+const lastUserId = (msgs) => {
+  const users = msgs.filter((m) => (m.info ?? m).role === "user")
+  const u = users[users.length - 1]
+  return u ? (u.info ?? u).id : null
+}
+const messagesOf = async (sid, dir) => JSON.parse((await get(`/session/${sid}/message`, { directory: dir })).text)
 
-// Prepare the original with two known states.
-await shell(original.id, DIR, `printf '1\\n2\\n3\\n' > ${FILE}`)
-await waitTurnComplete(original.id, { timeoutMs: 120000 })
-await shell(original.id, DIR, `printf '1\\n2\\n3\\n4\\n5\\n6\\n' > ${FILE}`)
-await waitTurnComplete(original.id, { timeoutMs: 120000 })
+// Two known states: the original gets "1 2 3" in prompt 1, then "1..6" in prompt 2.
+await promptAsync(original.id, `Write exactly these lines to ${FILE}, nothing else: 1 2 3 (one per line).`)
+await waitTurnComplete(original.id, { timeoutMs: 240000 })
+await promptAsync(original.id, `Append exactly these lines to ${FILE}, nothing else: 4 5 6 (one per line).`)
+await waitTurnComplete(original.id, { timeoutMs: 240000 })
 
 // 1. create a worktree
 const created = await post("/api/worktree", { projectID })
-const wtDir = created.ok ? JSON.parse(created.text).directory : null
+const wtDir = created.ok ? JSON.parse(created.text).data?.directory ?? JSON.parse(created.text).directory : null
 check("1 worktree created", !!wtDir, wtDir ? wtDir : "HTTP " + created.status + " " + created.text.slice(0, 200))
 if (!wtDir) process.exit(1)
 
 // 2. does the worktree carry the uncommitted file?
 const wtText = fileText(wtDir)
-check("2 worktree has uncommitted files", wtText !== null && wtText.includes("6"), JSON.stringify(wtText))
+check("2 worktree has the project's uncommitted files", wtText !== null && wtText.includes("6"), JSON.stringify(wtText))
 
-// 3. fork before the last prompt, move the fork into the worktree, edit there
-// Fork before the original's LAST prompt, so the fork has an earlier file state to restore to.
-const origMsgs = JSON.parse((await get(`/session/${original.id}/message`)).text)
-const origUsers = origMsgs.filter((m) => (m.info ?? m).role === "user")
-const lastPrompt = origUsers[origUsers.length - 1]
-const fork = await post(`/api/session/${original.id}/fork`, { before: (lastPrompt.info ?? lastPrompt).id })
+// 3. fork before the LAST prompt, move the fork into the worktree, edit there with a prompt
+const fork = await post(`/api/session/${original.id}/fork`, { before: lastUserId(await messagesOf(original.id)) })
 const child = fork.ok ? JSON.parse(fork.text).data : null
 if (child) {
-  await post(`/api/session/${child.id}/move`, { directory: wtDir })
-  await shell(child.id, wtDir, `printf 'fork edit\\n' >> ${FILE}`)
-  await waitTurnComplete(child.id, { timeoutMs: 120000 })
+  const mv = await post(`/api/session/${child.id}/move`, { directory: wtDir })
+  check("3a fork moved into the worktree", mv.status >= 200 && mv.status < 300, "HTTP " + mv.status)
+  await promptAsync(child.id, `Append exactly this line to ${FILE}: fork edit`)
+  await waitTurnComplete(child.id, { timeoutMs: 240000 })
   const forkEdited = fileText(wtDir)
-  check("3 fork edits the worktree file", forkEdited && forkEdited.includes("fork edit"), JSON.stringify(forkEdited))
-  // 4. restore inside the fork: back to before its own edit
-  const msgs = await get(`/session/${child.id}/message`, { directory: wtDir })
-  const user = JSON.parse(msgs.text).filter((m) => (m.info ?? m).role === "user").pop()
-  if (user) {
-    await post(`/api/session/${child.id}/revert/stage`, { messageID: (user.info ?? user).id }, { directory: wtDir })
-  }
+  check("3b fork edits the worktree file", forkEdited && forkEdited.includes("fork edit"), JSON.stringify(forkEdited))
+  // 4. restore inside the fork: back to before its own edit (to its last user prompt)
+  const restoreTo = lastUserId(await messagesOf(child.id, wtDir))
+  const st = await post(`/api/session/${child.id}/revert/stage`, { messageID: restoreTo })
   const afterRestore = fileText(wtDir)
-  check("4 restore in fork changes the worktree file", afterRestore !== null && !afterRestore.includes("fork edit"), JSON.stringify(afterRestore))
+  check("4 restore in the fork changes the worktree file", st.ok && afterRestore !== null && !afterRestore.includes("fork edit"), "HTTP " + st.status + " " + JSON.stringify(afterRestore))
 } else {
   check("3 fork created", false, "HTTP " + fork.status + " " + fork.text.slice(0, 200))
 }
