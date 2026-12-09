@@ -318,3 +318,6 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
   `forkSendsTheBoundaryAndReturnsTheChildSession`. **No control is on the screen yet.** Where it goes (a menu, a long
   press, or a line under the prompt) is the owner's decision, since it is a visible UI change.
 - **Parity status:** see `DESKTOP-PARITY.md` section 1.2. Named checkpoints stay out of scope (no server route).
+- **Fork: files stay as they are (owner approved option 1, 2026-12-09).** A fork copies the chat before the prompt. It does
+  not restore files: the server cannot restore files on a fork from its own data, and staging the original first would
+  change the original and risk overwriting the fork's files. The notice says so. Menu placement: on each prompt's ⋮ menu.

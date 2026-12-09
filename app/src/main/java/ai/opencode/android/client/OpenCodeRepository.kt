@@ -2339,6 +2339,11 @@ class OpenCodeRepository(
      * 2026-12-09 (REV-03, desktop parity): fork the selected session before a prompt. The server makes a child session
      * with the history before that prompt; the original is kept. The child is then opened. Refused while a turn runs.
      */
+    /**
+     * REV-03 (owner approved option 1, 2026-12-09): a fork copies the chat history before the prompt, and nothing else. The
+     * server's fork does not copy files and does not restore them, and the project folder is shared, so the files stay as
+     * they are now. The notice says so.
+     */
     fun forkBefore(userMessageID: String) {
         val sid = _state.value.selectedSession
         if (sid.isEmpty() || userMessageID.isEmpty()) return
@@ -2351,7 +2356,8 @@ class OpenCodeRepository(
                 val child = api.forkSession(sid, userMessageID)
                 refreshSessionList(child.id)
                 selectSession(child.id)
-                _state.value = _state.value.copy(notice = "forked before this prompt")
+                // 2026-12-09 (owner approved option 1): a fork copies the chat only; the files are shared and stay as they are.
+                _state.value = _state.value.copy(notice = "forked before this prompt; files were not rolled back, they stay as they are now")
             } catch (t: Throwable) {
                 fail("fork", t)
             }
