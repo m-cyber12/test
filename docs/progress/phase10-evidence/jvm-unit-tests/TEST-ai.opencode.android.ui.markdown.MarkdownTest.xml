@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.ui.markdown.MarkdownTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-09T18:35:32" hostname="runnervmdxvd2" time="0.007">
+<testsuite name="ai.opencode.android.ui.markdown.MarkdownTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-09T20:00:47" hostname="ip-10-0-140-53" time="0.004">
   <properties/>
-  <testcase name="inlineSpanTextAlwaysConcatenatesBackToTheVisibleText" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.003"/>
+  <testcase name="inlineSpanTextAlwaysConcatenatesBackToTheVisibleText" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.001"/>
   <testcase name="emptyInputProducesNoBlocks" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="fencedCodeBlockKeepsLanguageAndByteExactSource" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
-  <testcase name="blockquoteAndRule" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.001"/>
+  <testcase name="blockquoteAndRule" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="pipeTableSplitsCells" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="crlfIsNormalised" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="underscoreInsideAWordIsNotEmphasis" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
@@ -16,7 +16,7 @@
   <testcase name="boldItalicStrikeAndInlineCode" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="paragraphIsOneBlockAndKeepsSoftLineBreaks" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="unterminatedEmphasisStaysLiteralWhileStreaming" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
-  <testcase name="tableCellBrTagsBecomeLineBreaks" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.001"/>
+  <testcase name="tableCellBrTagsBecomeLineBreaks" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="strongUsesDoubleMarkersAndNestsEmphasis" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="languageNormalisationIsLowercaseAndAliasFree" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
   <testcase name="blankLineSeparatesParagraphs" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
