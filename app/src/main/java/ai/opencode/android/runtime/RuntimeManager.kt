@@ -343,7 +343,14 @@ class RuntimeManager private constructor(private val appContext: Context) {
                 if (githubToken != null) "github connector: token -> env 'key' (github project; value withheld)"
                 else "github connector: env 'key' ABSENT (no token, or active project is not a GitHub project)",
             )
-            val env = RuntimeEnv.build(paths, ok.abi, bindHost, githubToken = githubToken)
+            // 2026-12-09 (owner: trust the project folders on shared storage): each project's folder, as it is and as
+            // its real path, is trusted by the server's git. See RuntimeEnv.gitTrustEnv.
+            val trustedGitDirs = runCatching {
+                ai.opencode.android.projects.ProjectStore.get(appContext).projects().flatMap { p ->
+                    listOf(p.dir.absolutePath, p.dir.canonicalPath)
+                }
+            }.getOrDefault(emptyList())
+            val env = RuntimeEnv.build(paths, ok.abi, bindHost, githubToken = githubToken, trustedGitDirs = trustedGitDirs)
 
             // ---- 4. start / health / crash loop --------------------------
             var attempts = 0

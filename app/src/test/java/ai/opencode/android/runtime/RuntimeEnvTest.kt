@@ -171,4 +171,17 @@ class RuntimeEnvTest {
         assertEquals("opencode", RuntimeEnv.SERVER_USER)
         assertTrue("bind hostname must be a loopback literal", LoopbackGuard.isLoopbackLiteral(LoopbackGuard.SERVER_BIND_HOSTNAME))
     }
+
+    /** 2026-12-09: each project folder is one safe.directory entry, as command-line config git 2.31+ reads. */
+    @Test
+    fun gitTrustListsEachProjectFolderOnce() {
+        assertTrue(RuntimeEnv.gitTrustEnv(emptyList()).isEmpty())
+        val env = RuntimeEnv.gitTrustEnv(listOf("/storage/emulated/0/OpenCode/opencode/mobile-27", "", "/storage/emulated/0/OpenCode/opencode/mobile-27", "/a/b"))
+        assertEquals("2", env["GIT_CONFIG_COUNT"])
+        assertEquals("safe.directory", env["GIT_CONFIG_KEY_0"])
+        assertEquals("/storage/emulated/0/OpenCode/opencode/mobile-27", env["GIT_CONFIG_VALUE_0"])
+        assertEquals("safe.directory", env["GIT_CONFIG_KEY_1"])
+        assertEquals("/a/b", env["GIT_CONFIG_VALUE_1"])
+        assertEquals(null, env["GIT_CONFIG_KEY_2"])
+    }
 }

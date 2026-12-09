@@ -50,13 +50,35 @@ object RuntimeEnv {
      * exec-time environment is readable (/proc/<pid>/environ) by every process
      * running as the app UID, including the agent's shell.
      */
+    /**
+     * 2026-12-09 (owner: trust the project folders): git refuses a repository whose folder owner is not the running user
+     * ("dubious ownership"), and shared storage reports another owner. Each project folder is listed as a
+     * `safe.directory` entry. The entries go in as command-line config (GIT_CONFIG_COUNT, git 2.31 or later), so only
+     * the listed folders are trusted, and only by the server's git. A folder created after the server started is
+     * trusted from the next server start.
+     */
+    fun gitTrustEnv(dirs: List<String>): Map<String, String> {
+        val unique = dirs.filter { it.isNotBlank() }.distinct()
+        if (unique.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        out["GIT_CONFIG_COUNT"] = unique.size.toString()
+        unique.forEachIndexed { i, dir ->
+            out["GIT_CONFIG_KEY_$i"] = "safe.directory"
+            out["GIT_CONFIG_VALUE_$i"] = dir
+        }
+        return out
+    }
+
     fun build(
         paths: RuntimePaths,
         abi: String,
         hostname: String = SERVER_BIND_HOSTNAME,
         githubToken: String? = null,
+        trustedGitDirs: List<String> = emptyList(),
     ): Map<String, String> {
         val env = HashMap(System.getenv())
+        // Config from the app process must not leak in and be counted with ours.
+        env.keys.removeAll { it.startsWith("GIT_CONFIG_") }
         // Wipe anything from the app process that could confuse a Linux userspace.
         env["HOME"] = paths.home.absolutePath
         env["XDG_DATA_HOME"] = paths.xdgData.absolutePath
@@ -90,6 +112,8 @@ object RuntimeEnv {
         // device, not our build (Android 14+ keeps it in the Conscrypt APEX,
         // older in /system).
         env["GIT_EXEC_PATH"] = paths.binDir.absolutePath
+        // 2026-12-09: the project folders the server's git may use (see gitTrustEnv).
+        env.putAll(gitTrustEnv(trustedGitDirs))
         systemCaDir()?.let {
             env["GIT_SSL_CAPATH"] = it
             // v9.42 step 1 (slice E): the shipped curl is built WITHOUT a CA

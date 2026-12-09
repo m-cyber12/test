@@ -288,3 +288,18 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
   reason. "git reads the repository (exit 0)" with the server still saying "not git" means the server's project record is
   stale, which is a server-side cache problem.
 - **Not verified on a device.** Compile and CI only. Tests: `GitProbeTest` (wording), `RevertOutcomeTest` (notice).
+
+## Owner round (2026-12-09, fifth): the cause, and the fix chosen
+- **Cause confirmed on the device.** The restore notice, with the device's git added (GitProbe), read: "git exit 128: fatal:
+  detected dubious ownership in repository at '/storage/emulated/0/OpenCode/opencode/mobile-27'". Git refuses a repository
+  whose folder owner is not the running user, and shared storage reports another owner. Without the repository the
+  server never saves a snapshot, so restore cannot change files. The server's own git is the same binary and user, so it
+  is refused the same way (its "not git" answer is the same refusal).
+- **Fix chosen by the owner: trust the project folders by name.** `RuntimeEnv.gitTrustEnv` adds one `safe.directory` entry
+  per project folder (as it is and as its real path) as command-line git config (`GIT_CONFIG_COUNT`, git 2.31 or later;
+  the bundled git is 2.48.1). `RuntimeManager` passes the project list when it starts the server. Only those folders are
+  trusted, and only by the server's git.
+- **Trade-off, accepted.** A project folder created after the server started is trusted from the next server start.
+- **Not done.** The server's project path is `/storage/emulated/0/OpenCode/opencode/<project>`, while the docs say
+  `Documents/OpenCode/<project>`. The trust list follows the path the server uses, but the docs should be reconciled.
+- **Not verified on a device.** Compile and CI only. Test: `RuntimeEnvTest.gitTrustListsEachProjectFolderOnce`.
