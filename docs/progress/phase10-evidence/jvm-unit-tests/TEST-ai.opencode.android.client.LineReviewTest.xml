@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.LineReviewTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-09T11:50:44" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.LineReviewTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-09T18:35:24" hostname="runnervmdxvd2" time="0.001">
   <properties/>
   <testcase name="a deletion at the end is a hunk that can be rejected" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
   <testcase name="two far apart edits are two hunks and each can be chosen alone" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
   <testcase name="accepting the hunk gives the edited file and rejecting it gives the file as it was" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
-  <testcase name="edits close together share one hunk" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
+  <testcase name="edits close together share one hunk" classname="ai.opencode.android.client.LineReviewTest" time="0.001"/>
   <testcase name="identical texts have no hunks" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
   <testcase name="a change at the end decides the final newline" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
   <testcase name="an edit that only adds lines after a file with no final newline shows only the additions" classname="ai.opencode.android.client.LineReviewTest" time="0.0"/>
