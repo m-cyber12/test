@@ -343,17 +343,6 @@ run_gate 11 gate-11-stream.js "$MODEL"
 run_gate 12 gate-12-permission.js "$MODEL"
 run_gate 15 gate-15-e2e.js "$MODEL"
 
-# TEMPORARY (fork-files spike, Phase 0 of docs/progress/FORK-FILES-PLAN.md): one run only, then removed.
-# The server password stays on the runner: this driver gets it the same way the gates above do.
-if [ "${P4_FORK_SPIKE:-0}" = "1" ]; then
-  log "=== FORK-SPIKE gate-16 (temporary; results only in the run artifact) ==="
-  export OPENCODE_DIRECTORY="$WORKDIR"
-  "$HOST_BUN" "$DEVICE_GATES/gate-16-fork-files-spike.js" > "$EV/gate-16-fork-files-spike.log" 2>&1
-  SPIKE_RC=$?
-  log "gate-16 fork-files spike exit $SPIKE_RC"
-  tail -60 "$EV/gate-16-fork-files-spike.log" >> "$LOG" 2>/dev/null || true
-fi
-
 # ---------------------------------------------------------------------------
 log "=== H4 crash detection + restart with backoff ==="
 H4=1

@@ -11,10 +11,9 @@ chat's files.
 
 ## Facts this plan rests on (source: upstream v2.4.5, `891bb1ba`)
 
-**Warning, found while preparing the spike:** `versions.lock` pins OpenCode 1.18.23. In that pinned source there is no
-worktree route group and no session move route, so option A cannot run on that server. The app itself calls `/api/...`
-routes (session list, fork, revert). The device gates call `/session/...` routes. Which server the phone runs is not
-settled by the docs; the spike's probe settles it.
+**Server version (corrected 2026-12-09):** the app pins OpenCode v2.4.5 (`891bb1ba`, `versions.lock`). That source has the
+worktree routes and the session move route listed below. An earlier note said the pinned server lacked them; that was
+wrong, because it looked at the old 1.18.23 tree. Which server the phone runs is still unconfirmed (see the last bullet).
 
 - A fork keeps the parent's folder: `projectFork` sets `directory: parent.directory`. The fork route takes `before`.
 - A staged revert on message M restores the files that assistant replies after M changed, each to its earliest
@@ -86,7 +85,12 @@ in the fork changes only the fork's worktree; restore and back to latest in the 
 - Large projects: a folder copy (option B) can fill the device. Prefer the worktree.
 - Two sessions in one folder remain possible for the original; the restore guard covers that case.
 
+## Status (2026-12-09)
+
+- Phase 0 (device spike): **not run on the device.** The CI attempts failed before gate-16: run 48337118731 and retry 48340001794 stopped at the emulator boot. The x86_64 emulator gates are retired (`docs/progress/v2-full-migration-plan.md`, 2026-11-16). The owner chose to skip the spike (option 2) and to proceed on the source facts. The temporary spike workflow, its trigger file and the `P4_FORK_SPIKE` block were removed. `gate-16-fork-files-spike.js` stays for a future device run.
+- Layout (owner, 2026-12-09): **option A, worktree fork.** Phase 1 has not started.
+- Open Phase 1 decisions (owner): the four items under Phase 1 above.
+
 ## Decisions needed from the owner
 
-1. Approve Phase 0 (device spike), which changes no app behaviour.
-2. Phase 1 decisions above.
+1. Answer the four Phase 1 decisions above before Phase 2 is built.
