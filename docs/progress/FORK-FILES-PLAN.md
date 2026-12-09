@@ -11,6 +11,11 @@ chat's files.
 
 ## Facts this plan rests on (source: upstream v2.4.5, `891bb1ba`)
 
+**Warning, found while preparing the spike:** `versions.lock` pins OpenCode 1.18.23. In that pinned source there is no
+worktree route group and no session move route, so option A cannot run on that server. The app itself calls `/api/...`
+routes (session list, fork, revert). The device gates call `/session/...` routes. Which server the phone runs is not
+settled by the docs; the spike's probe settles it.
+
 - A fork keeps the parent's folder: `projectFork` sets `directory: parent.directory`. The fork route takes `before`.
 - A staged revert on message M restores the files that assistant replies after M changed, each to its earliest
   `snapshot.start` (`revert.ts` `plan`). Back to latest (`clear`) restores those files to the snapshot taken when the
@@ -35,7 +40,9 @@ chat's files.
 
 ## Plan
 
-**Phase 0 — device spike (gate; no app feature yet).** Run with a test project on the phone:
+**Phase 0 — device spike (gate; no app feature yet).** Script: `phase4/scripts/device/gate-16-fork-files-spike.js`.
+It first probes which routes the device server has. If `/api/worktree` or the session move route is missing, it stops
+with `SPIKE_BLOCKED`. Run with a test project on the phone:
 1. Create a worktree from the app's server; note where it lands and whether the setup script ran.
 2. Check whether the worktree carries uncommitted files of the project.
 3. Move a fork (made before a prompt) into the worktree; check its history is kept and its next prompt edits the worktree
