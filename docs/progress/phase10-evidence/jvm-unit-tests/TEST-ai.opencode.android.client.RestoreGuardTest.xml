@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.RestoreGuardTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-09T10:02:47" hostname="ip-10-0-129-152" time="0.001">
+<testsuite name="ai.opencode.android.client.RestoreGuardTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-09T11:50:44" hostname="runnervmdxvd2" time="0.001">
   <properties/>
-  <testcase name="aChangeAfterThePointIsNamed" classname="ai.opencode.android.client.RestoreGuardTest" time="0.001"/>
+  <testcase name="aChangeAfterThePointIsNamed" classname="ai.opencode.android.client.RestoreGuardTest" time="0.0"/>
   <testcase name="aLaterPromptWithoutFilesIsNotAConflict" classname="ai.opencode.android.client.RestoreGuardTest" time="0.0"/>
   <testcase name="aChangeBeforeThePointIsNotOverwritten" classname="ai.opencode.android.client.RestoreGuardTest" time="0.0"/>
   <testcase name="noOtherChatMeansNoWarning" classname="ai.opencode.android.client.RestoreGuardTest" time="0.0"/>
