@@ -2590,6 +2590,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         notice = uiState.notice,
                         error = uiState.error,
                         onGoBack = { id -> repository.revertToTurn(id, trimChat) },
+                        // REV-03 (owner: a menu on each prompt): fork the session from the history before this prompt.
+                        onFork = { id -> repository.forkBefore(id) },
                         trimChat = trimChat,
                         onSetTrimChat = { on ->
                             trimChat = on

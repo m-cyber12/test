@@ -999,6 +999,8 @@
     <string name="changes_timeline_restore_confirm">Restore</string>
     <string name="changes_timeline_restore_body_trim">The files stay as they were at this prompt, and the prompts after it are removed from the chat and the Diff page. This cannot be undone.</string>
     <string name="changes_timeline_settings_open">Timeline settings</string>
+    <string name="changes_prompt_menu_open">Prompt menu</string>
+    <string name="changes_fork_before_prompt">Fork from before this prompt</string>
     <string name="changes_timeline_settings_title">Timeline</string>
     <string name="changes_timeline_settings_empty">There are no options yet.</string>
     <string name="changes_timeline_trim_label">Trim prompts</string>

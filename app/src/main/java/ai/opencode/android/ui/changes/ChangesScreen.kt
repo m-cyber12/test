@@ -52,7 +52,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.height
@@ -154,6 +157,8 @@ fun ChangesScreen(
     error: String = "",
     /** Restore the files to before the prompt with this user message id. */
     onGoBack: (String) -> Unit = {},
+    /** REV-03 (2026-12-09, owner: a menu on each prompt): open a new session copied from the history before this prompt. */
+    onFork: (String) -> Unit = {},
     onReturnToLatest: () -> Unit = {},
     /** 2026-12-05 (owner: trim the chat): when on, going back also removes the later prompts from the chat. */
     trimChat: Boolean = false,
@@ -264,6 +269,13 @@ fun ChangesScreen(
                             laterOf = laterOf,
                             hunkActions = hunkActions,
                             onAskGoBack = askGoBack,
+                            // Only a prompt the server knows can be forked; a local stand-in has no server id.
+                            forkEnabled = timelineEnabled,
+                            onFork = if (WorkLog.isServerMessageId(checkpoint.userMessageID)) {
+                                { onFork(checkpoint.userMessageID) }
+                            } else {
+                                null
+                            },
                             onAskUndoAll = null,
                             undoAllEnabled = timelineEnabled && markerAt != index,
                         )
@@ -923,6 +935,10 @@ private fun CheckpointRow(
     laterOf: Map<String, List<String>>,
     hunkActions: HunkActions,
     onAskGoBack: () -> Unit,
+    /** REV-03: the prompt's menu offers "Fork from before this prompt". Null hides the menu. */
+    onFork: (() -> Unit)? = null,
+    /** False while the agent runs: the menu shows but cannot be used. */
+    forkEnabled: Boolean = false,
     onAskUndoAll: (() -> Unit)? = null,
     undoAllEnabled: Boolean = false,
 ) {
@@ -1011,6 +1027,9 @@ private fun CheckpointRow(
                                 color = chat.muted,
                             )
                         }
+                        if (onFork != null) {
+                            PromptMenu(enabled = forkEnabled, checkpoint = checkpoint, onFork = onFork)
+                        }
                     }
                     if (checkpoint.prompt.isNotBlank()) {
                         Text(
@@ -1059,6 +1078,37 @@ private fun CheckpointRow(
                 label = stringResource(R.string.changes_timeline_undo_all_node),
                 onClick = onAskUndoAll,
                 modifier = Modifier.align(Alignment.BottomStart),
+            )
+        }
+    }
+}
+
+/**
+ * The prompt's "more" menu (REV-03, owner: a menu on each prompt). It holds one action for now: fork the session from the
+ * history before this prompt. Disabled while the agent runs, like the timeline itself.
+ */
+@Composable
+private fun PromptMenu(enabled: Boolean, checkpoint: WorkLog.Checkpoint, onFork: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { open = true },
+            enabled = enabled,
+            modifier = Modifier.size(32.dp).semantics { testTag = "changes_prompt_menu_${checkpoint.userMessageID}" },
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.changes_prompt_menu_open),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.changes_fork_before_prompt)) },
+                onClick = {
+                    open = false
+                    onFork()
+                },
+                modifier = Modifier.semantics { testTag = "changes_fork_before_${checkpoint.userMessageID}" },
             )
         }
     }
