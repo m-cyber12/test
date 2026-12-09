@@ -88,9 +88,12 @@ in the fork changes only the fork's worktree; restore and back to latest in the 
 ## Status (2026-12-09)
 
 - Phase 0 (device spike): **not run on the device.** The CI attempts failed before gate-16: run 48337118731 and retry 48340001794 stopped at the emulator boot. The x86_64 emulator gates are retired (`docs/progress/v2-full-migration-plan.md`, 2026-11-16). The owner chose to skip the spike (option 2) and to proceed on the source facts. The temporary spike workflow, its trigger file and the `P4_FORK_SPIKE` block were removed. `gate-16-fork-files-spike.js` stays for a future device run.
-- Layout (owner, 2026-12-09): **option A, worktree fork.** Phase 1 has not started.
-- Open Phase 1 decisions (owner): the four items under Phase 1 above.
+- Layout (owner, 2026-12-09): **option A, worktree fork.**
+- Phase 1 decisions (owner, 2026-12-09): pre-prompt files by **copy** from the staged original (the server can't restore a snapshot into another folder, so the owner approved copy in its place); worktrees in the server's app-data folder, hidden from the project list; a failed move keeps the fork in the original folder with a notice; deleting a fork removes its worktree.
+- Phase 2 (built, `ForkFiles.kt`, `OpenCodeApi.createWorktree/removeWorktree/moveSession`): the six steps, with rollback before the move. A worktree that cannot be made stops the fork with a notice; no chat-only fallback was chosen.
+- Phase 3 (JVM tests, `ForkFilesTest.kt`): success, failure at each step, the failed-move case, and a failed back to latest. Compiled and run in CI only (no JDK in the development sandbox).
+- Not done: Phase 4 (device acceptance) and Phase 5 (deleting a fork removes its worktree; the UI delete path still needs wiring).
 
 ## Decisions needed from the owner
 
-1. Answer the four Phase 1 decisions above before Phase 2 is built.
+1. Device acceptance (Phase 4) is the owner's test after the build.

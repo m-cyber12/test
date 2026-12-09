@@ -1,0 +1,173 @@
+package ai.opencode.android.client
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/**
+ * 2026-12-09 (fork files, plan option A, owner-approved). The steps of "fork before prompt P" that give the fork the files
+ * as they were before P:
+ *
+ *  1. stage a revert on the original at P: the server puts the original's files back to before P;
+ *  2. create a worktree of the project (from HEAD, in the server's worktree folder);
+ *  3. copy the working files of the project folder into the worktree (they are the files from step 1);
+ *  4. back to latest on the original: its files return to where they were;
+ *  5. fork the original before P;
+ *  6. move the fork into the worktree.
+ *
+ * A failure before step 6 puts the original back to latest and removes what was made. If only the move fails, the fork
+ * stays in the original folder and the caller says so.
+ */
+interface ForkFilesServer {
+    fun stageRevert(sessionID: String, messageID: String)
+    fun unstageRevert(sessionID: String)
+    fun createWorktree(projectID: String): String
+    fun removeWorktree(projectID: String, directory: String)
+    fun forkSession(sessionID: String, beforeMessageID: String): String
+    fun deleteSession(sessionID: String)
+    fun moveSession(sessionID: String, directory: String)
+}
+
+/** What the fork flow ended with. */
+sealed interface ForkFilesOutcome {
+    /** The fork is in its own worktree and has the files as they were before the prompt. */
+    data class Moved(val childID: String, val worktree: String) : ForkFilesOutcome
+
+    /** The fork exists but could not be moved. It stays in the original folder, so its files are not rolled back. */
+    data class KeptInOriginal(val childID: String, val reason: String) : ForkFilesOutcome
+
+    /**
+     * Nothing was left behind. [step] names the step that failed. [originalStaged] is true only when the original's staged
+     * revert could not be cleared, so its files may still be the earlier ones.
+     */
+    data class Failed(val step: String, val message: String, val originalStaged: Boolean) : ForkFilesOutcome
+}
+
+class ForkFilesFlow(
+    private val server: ForkFilesServer,
+    private val copyFiles: (File, File) -> Unit = WorkingFiles::mirror,
+) {
+    fun forkBefore(sessionID: String, projectID: String, projectDir: File, messageID: String): ForkFilesOutcome {
+        var step = "revert"
+        var staged = false
+        var worktree: String? = null
+        var child: String? = null
+        try {
+            server.stageRevert(sessionID, messageID)
+            staged = true
+            step = "worktree"
+            val made = server.createWorktree(projectID)
+            require(made.isNotBlank()) { "the server gave no worktree folder" }
+            worktree = made
+            step = "copy"
+            copyFiles(projectDir, File(made))
+            step = "back to latest"
+            server.unstageRevert(sessionID)
+            staged = false
+            step = "fork"
+            child = server.forkSession(sessionID, messageID)
+        } catch (t: Throwable) {
+            return rollback(step, t, sessionID, projectID, staged, worktree, child)
+        }
+        val wt = checkNotNull(worktree)
+        val id = checkNotNull(child)
+        try {
+            server.moveSession(id, wt)
+        } catch (t: Throwable) {
+            // The worktree is not used once the fork stays where it is, so it goes.
+            runCatching { server.removeWorktree(projectID, wt) }
+            return ForkFilesOutcome.KeptInOriginal(id, t.message ?: t.javaClass.simpleName)
+        }
+        return ForkFilesOutcome.Moved(id, wt)
+    }
+
+    private fun rollback(
+        step: String,
+        t: Throwable,
+        sessionID: String,
+        projectID: String,
+        staged: Boolean,
+        worktree: String?,
+        child: String?,
+    ): ForkFilesOutcome.Failed {
+        var originalStaged = staged
+        if (staged) runCatching { server.unstageRevert(sessionID) }.onSuccess { originalStaged = false }
+        child?.let { runCatching { server.deleteSession(it) } }
+        worktree?.let { runCatching { server.removeWorktree(projectID, it) } }
+        return ForkFilesOutcome.Failed(step, t.message ?: t.javaClass.simpleName, originalStaged)
+    }
+}
+
+/** Server calls of [ForkFilesServer] over the app's API. */
+class OpenCodeForkServer(private val api: OpenCodeApi) : ForkFilesServer {
+    override fun stageRevert(sessionID: String, messageID: String) {
+        api.revert(sessionID, messageID)
+    }
+
+    override fun unstageRevert(sessionID: String) {
+        api.unrevert(sessionID)
+    }
+
+    override fun createWorktree(projectID: String): String = api.createWorktree(projectID)
+
+    override fun removeWorktree(projectID: String, directory: String) {
+        api.removeWorktree(projectID, directory)
+    }
+
+    override fun forkSession(sessionID: String, beforeMessageID: String): String =
+        api.forkSession(sessionID, beforeMessageID).id
+
+    override fun deleteSession(sessionID: String) {
+        api.deleteSession(sessionID)
+    }
+
+    override fun moveSession(sessionID: String, directory: String) {
+        api.moveSession(sessionID, directory)
+    }
+}
+
+/** Copies a project's working files into a worktree. */
+object WorkingFiles {
+    /**
+     * Makes [to] hold the working files of [from]: every regular file and folder, except `.git` and symbolic links. Files in
+     * [to] that [from] does not have are removed, so the worktree matches the folder it copies. Symbolic links in [to] are
+     * never followed or changed.
+     */
+    fun mirror(from: File, to: File) {
+        val source = from.canonicalFile
+        val target = to.canonicalFile
+        require(target != source && !target.path.startsWith(source.path + File.separator)) {
+            "the worktree is inside the project folder"
+        }
+        copyTree(source, target)
+        pruneTree(source, target)
+    }
+
+    private fun isLink(f: File): Boolean = Files.isSymbolicLink(f.toPath())
+
+    private fun copyTree(src: File, dst: File) {
+        if (isLink(dst)) return
+        if (dst.exists() && dst.isDirectory != src.isDirectory) dst.deleteRecursively()
+        if (src.isDirectory) {
+            if (!dst.isDirectory) dst.mkdirs()
+            for (f in src.listFiles().orEmpty()) {
+                if (f.name == ".git" || isLink(f)) continue
+                copyTree(f, File(dst, f.name))
+            }
+        } else {
+            Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun pruneTree(src: File, dst: File) {
+        for (t in dst.listFiles().orEmpty()) {
+            if (t.name == ".git" || isLink(t)) continue
+            val s = File(src, t.name)
+            if (!s.exists() || isLink(s)) {
+                t.deleteRecursively()
+                continue
+            }
+            if (t.isDirectory && s.isDirectory) pruneTree(s, t)
+        }
+    }
+}

@@ -2390,9 +2390,9 @@ class OpenCodeRepository(
      * with the history before that prompt; the original is kept. The child is then opened. Refused while a turn runs.
      */
     /**
-     * REV-03 (owner approved option 1, 2026-12-09): a fork copies the chat history before the prompt, and nothing else. The
-     * server's fork does not copy files and does not restore them, and the project folder is shared, so the files stay as
-     * they are now. The notice says so.
+     * 2026-12-09 (fork files, plan option A, owner-approved): the fork gets the files as they were before the prompt, in its
+     * own worktree (see [ForkFilesFlow]). The original chat's files are put back to latest. A failure before the move leaves
+     * nothing behind; a failed move keeps the fork in the original folder with a notice.
      */
     fun forkBefore(userMessageID: String) {
         val sid = _state.value.selectedSession
@@ -2403,11 +2403,38 @@ class OpenCodeRepository(
         }
         scope.launch {
             try {
-                val child = api.forkSession(sid, userMessageID)
-                refreshSessionList(child.id)
-                selectSession(child.id)
-                // 2026-12-09 (owner approved option 1): a fork copies the chat only; the files are shared and stay as they are.
-                _state.value = _state.value.copy(notice = "forked before this prompt; files were not rolled back, they stay as they are now")
+                val session = _state.value.sessions.firstOrNull { it.id == sid }
+                val projectID = session?.projectID.orEmpty()
+                val dir = session?.directory.orEmpty()
+                if (projectID.isEmpty() || dir.isEmpty()) error("the chat's project folder is not known yet")
+                val outcome = ForkFilesFlow(OpenCodeForkServer(api))
+                    .forkBefore(sid, projectID, java.io.File(dir), userMessageID)
+                when (outcome) {
+                    is ForkFilesOutcome.Moved -> {
+                        refreshSessionList(outcome.childID)
+                        selectSession(outcome.childID)
+                        _state.value = _state.value.copy(notice = "forked before this prompt; its files are the files before this prompt")
+                    }
+                    is ForkFilesOutcome.KeptInOriginal -> {
+                        refreshSessionList(outcome.childID)
+                        selectSession(outcome.childID)
+                        _state.value = _state.value.copy(
+                            notice = "forked before this prompt, but it could not get its own folder (${outcome.reason}); " +
+                                "its files are the current files, not rolled back",
+                        )
+                    }
+                    is ForkFilesOutcome.Failed -> {
+                        refreshSessionList(sid)
+                        val staged = if (outcome.originalStaged) {
+                            " The chat's files may still be the earlier ones; use back to latest."
+                        } else {
+                            ""
+                        }
+                        _state.value = _state.value.copy(
+                            notice = "fork not made (${outcome.step}): ${outcome.message}.$staged",
+                        )
+                    }
+                }
             } catch (t: Throwable) {
                 fail("fork", t)
             }
