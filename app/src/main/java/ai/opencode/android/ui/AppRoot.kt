@@ -2598,6 +2598,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                             timelineSettings.trim = on
                         },
                         onReturnToLatest = { repository.returnToLatestTurn() },
+                        restoreWarning = uiState.restoreWarning,
+                        onRestoreAnyway = { repository.confirmRestoreAnyway() },
+                        onDismissRestoreWarning = { repository.dismissRestoreWarning() },
                         // v9.41 (owner item 17): tab page - no navigation button.
                         onBack = null,
                         onSelectTab = { tab -> route = routeForTab(tab) },

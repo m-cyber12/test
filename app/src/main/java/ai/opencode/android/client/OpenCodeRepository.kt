@@ -170,6 +170,8 @@ class OpenCodeRepository(
         /** True once GET /global/health answered (the local agent is reachable). */
         val serverReachable: Boolean = false,
         val notice: String = "",
+        /** A restore paused because another chat in this folder changed files it would overwrite (see [RestoreGuard]). */
+        val restoreWarning: RestoreWarning? = null,
         /** Result of the custom-provider form, shown under the form (empty when nothing was tried). */
         val customProviderStatus: String = "",
         /** The custom providers in the config file (the ones the user added), for edit and remove. */
@@ -1351,6 +1353,47 @@ class OpenCodeRepository(
      */
     private val restoreLock = Mutex()
 
+    /** The user's answer to the warning: go back anyway. */
+    fun confirmRestoreAnyway() {
+        val w = _state.value.restoreWarning ?: return
+        _state.value = _state.value.copy(restoreWarning = null)
+        if (w.userMessageID.isEmpty()) returnToLatestTurn(confirmed = true)
+        else revertToTurn(w.userMessageID, w.trim, confirmed = true)
+    }
+
+    /** The user's answer to the warning: keep the files as they are. */
+    fun dismissRestoreWarning() {
+        _state.value = _state.value.copy(restoreWarning = null, notice = "restore cancelled; the files were not changed")
+    }
+
+    /** When a prompt of this chat (or its hidden tail) was sent, in ms; 0 when it is not known. */
+    private fun messageCreatedMs(sid: String, messageID: String): Long {
+        transcript.snapshot().session(sid)?.messages?.firstOrNull { it.id == messageID }?.let { return it.createdMs }
+        return revertedTails[sid]?.firstOrNull { it.id == messageID }?.info?.optJSONObject("time")?.optLong("created") ?: 0L
+    }
+
+    /**
+     * The other chats in this chat's project folder whose prompts, sent at or after [sinceMs], changed files. A chat whose
+     * list or diff cannot be read is not named: the guard warns only on what it can see.
+     */
+    private suspend fun otherChatsChangedSince(sid: String, sinceMs: Long): List<String> {
+        val dir = _state.value.sessions.firstOrNull { it.id == sid }?.directory.orEmpty()
+        if (dir.isEmpty()) return emptyList()
+        val others = runCatching { api.listSessions(directory = dir) }.getOrNull().orEmpty().filter { it.id != sid }
+        val chats = others.map { other ->
+            val prompts = runCatching { api.messages(other.id) }.getOrNull().orEmpty()
+                .filter { it.role == "user" }
+                .map { m ->
+                    val created = m.info?.optJSONObject("time")?.optLong("created") ?: 0L
+                    val changes = created >= sinceMs &&
+                        runCatching { api.sessionDiff(other.id, m.id) }.getOrNull().orEmpty().isNotEmpty()
+                    RestoreGuard.Prompt(created, changes)
+                }
+            RestoreGuard.OtherChat(other.title.ifBlank { other.id }, prompts)
+        }
+        return RestoreGuard.conflicts(sinceMs, chats)
+    }
+
     private fun launchRestore(block: suspend () -> Unit) {
         scope.launch { restoreLock.withLock { block() } }
     }
@@ -2280,7 +2323,7 @@ class OpenCodeRepository(
      * revert already staged is moved by the server too, so nothing is cleared first. Trim also commits the staged revert
      * (`POST .../revert/commit`), which removes the later prompts. Refused while a turn runs.
      */
-    fun revertToTurn(userMessageID: String, trim: Boolean = false) {
+    fun revertToTurn(userMessageID: String, trim: Boolean = false, confirmed: Boolean = false) {
         val sid = _state.value.selectedSession
         if (sid.isEmpty() || userMessageID.isEmpty()) return
         if (_state.value.agentRunning) {
@@ -2289,6 +2332,13 @@ class OpenCodeRepository(
         }
         launchRestore {
             try {
+                if (!confirmed) {
+                    val others = otherChatsChangedSince(sid, messageCreatedMs(sid, userMessageID))
+                    if (others.isNotEmpty()) {
+                        _state.value = _state.value.copy(restoreWarning = RestoreWarning(others, userMessageID, trim))
+                        return@launchRestore
+                    }
+                }
                 val staged = api.revert(sid, userMessageID)
                 if (trim) api.commitRevert(sid)
                 refreshSessionList(sid)
@@ -2368,7 +2418,7 @@ class OpenCodeRepository(
      * REV-03 (server only): back to the newest state is the server's clear of the staged revert,
      * `DELETE /api/session/:id/revert`. The server puts the files back from its snapshots.
      */
-    fun returnToLatestTurn() {
+    fun returnToLatestTurn(confirmed: Boolean = false) {
         val sid = _state.value.selectedSession
         if (sid.isEmpty()) return
         if (_state.value.agentRunning) {
@@ -2377,6 +2427,15 @@ class OpenCodeRepository(
         }
         launchRestore {
             try {
+                val marker = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID.orEmpty()
+                if (!confirmed && marker.isNotEmpty()) {
+                    // Back to latest puts back the files as they were when the restore was staged: the change since then is what it would lose.
+                    val others = otherChatsChangedSince(sid, messageCreatedMs(sid, marker))
+                    if (others.isNotEmpty()) {
+                        _state.value = _state.value.copy(restoreWarning = RestoreWarning(others, "", trim = false))
+                        return@launchRestore
+                    }
+                }
                 api.unrevert(sid)
                 revertedTails.remove(sid)
                 // The server answered 204: the staged revert is gone. Clear the marker now, so the button does not wait

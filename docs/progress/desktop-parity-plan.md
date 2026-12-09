@@ -321,3 +321,6 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Fork: files stay as they are (owner approved option 1, 2026-12-09).** A fork copies the chat before the prompt. It does
   not restore files: the server cannot restore files on a fork from its own data, and staging the original first would
   change the original and risk overwriting the fork's files. The notice says so. Menu placement: on each prompt's ⋮ menu.
+- **Additional options (owner, this round).** Parity first, with server features only. Every option we add beyond the server
+  goes into `ADDITIONAL-OPTIONS-REPORT.md`, built or deferred. The restore guard (option 1 there) is built: a restore
+  or back to latest asks first when another chat in the same folder changed the files it would overwrite.

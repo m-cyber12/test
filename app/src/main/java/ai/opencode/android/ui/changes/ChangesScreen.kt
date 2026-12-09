@@ -160,6 +160,10 @@ fun ChangesScreen(
     /** REV-03 (2026-12-09, owner: a menu on each prompt): open a new session copied from the history before this prompt. */
     onFork: (String) -> Unit = {},
     onReturnToLatest: () -> Unit = {},
+    /** A restore paused because another chat in this folder would be overwritten; null when there is none. */
+    restoreWarning: ai.opencode.android.client.RestoreWarning? = null,
+    onRestoreAnyway: () -> Unit = {},
+    onDismissRestoreWarning: () -> Unit = {},
     /** 2026-12-05 (owner: trim the chat): when on, going back also removes the later prompts from the chat. */
     trimChat: Boolean = false,
     onSetTrimChat: (Boolean) -> Unit = {},
@@ -302,6 +306,26 @@ fun ChangesScreen(
             confirmButton = {
                 TextButton(onClick = { settingsOpen = false }) {
                     Text(stringResource(R.string.action_close))
+                }
+            },
+        )
+    }
+    restoreWarning?.let { warning ->
+        AlertDialog(
+            onDismissRequest = onDismissRestoreWarning,
+            title = { Text(stringResource(R.string.changes_overwrite_title)) },
+            text = { Text(stringResource(R.string.changes_overwrite_body, warning.chats.joinToString(", "))) },
+            confirmButton = {
+                TextButton(
+                    onClick = onRestoreAnyway,
+                    modifier = Modifier.semantics { testTag = "changes_overwrite_confirm" },
+                ) {
+                    Text(stringResource(R.string.changes_overwrite_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissRestoreWarning) {
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
