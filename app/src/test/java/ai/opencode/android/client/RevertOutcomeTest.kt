@@ -56,4 +56,13 @@ class RevertOutcomeTest {
             RevertOutcome.notice("", 0, SnapshotGap.UNKNOWN),
         )
     }
+
+    @Test
+    fun theDevicesOwnGitAnswerIsAddedToTheNotCitLine() {
+        assertEquals(
+            "files not restored: the server does not see this project as a git repository " +
+                "(on the device: git exit 128: fatal: detected dubious ownership)",
+            RevertOutcome.notice("", 0, SnapshotGap.NOT_GIT, "git exit 128: fatal: detected dubious ownership"),
+        )
+    }
 }

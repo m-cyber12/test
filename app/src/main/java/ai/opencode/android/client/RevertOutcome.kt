@@ -32,10 +32,21 @@ object RevertOutcome {
         else -> SnapshotGap.UNKNOWN
     }
 
-    fun notice(snapshot: String, restoredFiles: Int, gap: SnapshotGap = SnapshotGap.UNKNOWN): String = when {
+    /**
+     * [detail] is what the device's own git said about the project folder (see GitProbe); it is added to the
+     * NOT_GIT line, so the reason shows on the page.
+     */
+    fun notice(
+        snapshot: String,
+        restoredFiles: Int,
+        gap: SnapshotGap = SnapshotGap.UNKNOWN,
+        detail: String = "",
+    ): String = when {
         snapshot.isBlank() -> when (gap) {
-            SnapshotGap.NOT_GIT ->
-                "files not restored: the server does not see this project as a git repository"
+            SnapshotGap.NOT_GIT -> {
+                val base = "files not restored: the server does not see this project as a git repository"
+                if (detail.isBlank()) base else "$base (on the device: $detail)"
+            }
             SnapshotGap.NO_TURN_SNAPSHOTS ->
                 "files not restored: the server recorded no file snapshot for the prompts after this one"
             SnapshotGap.UNKNOWN ->

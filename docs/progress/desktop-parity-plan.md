@@ -272,3 +272,19 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Edit tool is not the cause.** A snapshot is taken for the whole project at the start and end of each turn, whatever the
   tool, so bash and edit changes are both covered when a snapshot exists.
 - **Not done.** No device gate yet that restores a file and checks it changed. The next device test is the notice text.
+
+## Owner round (2026-12-09, fourth): the device's own git is asked (the server's reason)
+- **Owner's device report:** the restore notice said "the server does not see this project as a git repository". The server
+  lists the project (its folder is known) but gives it no `vcs`.
+- **Why the server drops git (upstream v2.4.5).** Its discovery runs `git rev-parse --git-dir --git-common-dir
+  --show-toplevel` in the folder. Its `run` helper turns any failure into an empty answer, so a git refusal (for example
+  "dubious ownership", a permission error on the storage, or a git that does not run) leaves the project with no `vcs`, and
+  no log line says why. Projects live on shared storage by default (`Documents/OpenCode`), which is the likeliest place
+  for such a refusal, but this is not yet confirmed on the device.
+- **What the app does now.** `runtime/GitProbe.kt` runs the bundled git with the same arguments, in the same folder, as the
+  app's own user, and reports: whether `.git` exists, git's exit code, and git's first message line. That line is added
+  to the NOT_GIT restore notice as "(on the device: ...)". Wiring: `AppContainer` passes the probe to `OpenCodeRepository`.
+- **How to read it.** ".git folder missing" means the JGit init did not leave a repo. "git exit 128: ..." gives git's own
+  reason. "git reads the repository (exit 0)" with the server still saying "not git" means the server's project record is
+  stale, which is a server-side cache problem.
+- **Not verified on a device.** Compile and CI only. Tests: `GitProbeTest` (wording), `RevertOutcomeTest` (notice).

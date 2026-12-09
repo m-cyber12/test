@@ -93,6 +93,8 @@ class AppContainer private constructor(private val context: Context) {
             // 2026-12-03 (desktop parity, REV-01): backups of reverted hunks, in the app's private storage.
             hunkBackupDir = java.io.File(context.filesDir, "hunk-backups"),
             hunkReviewDir = java.io.File(context.filesDir, "hunk-review"),
+            // 2026-12-09: the device's own git, asked what it makes of a project folder the server calls "not git".
+            gitProbe = { dir -> ai.opencode.android.runtime.GitProbe.revParse(paths, java.io.File(dir)) },
         ).also {
             // 2026-12-05 (audit F2): review comments survive a process death.
             ai.opencode.android.client.ReviewComments.Store.attach(java.io.File(context.filesDir, "review-comments"))
