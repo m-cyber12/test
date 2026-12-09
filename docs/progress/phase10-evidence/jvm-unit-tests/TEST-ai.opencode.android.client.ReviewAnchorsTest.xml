@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ReviewAnchorsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-09T03:52:41" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.ReviewAnchorsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-09T05:01:16" hostname="ip-10-0-141-53" time="0.003">
   <properties/>
-  <testcase name="a blank line is not moved by its text" classname="ai.opencode.android.client.ReviewAnchorsTest" time="0.001"/>
+  <testcase name="a blank line is not moved by its text" classname="ai.opencode.android.client.ReviewAnchorsTest" time="0.003"/>
   <testcase name="a line that is gone keeps its comment and says so" classname="ai.opencode.android.client.ReviewAnchorsTest" time="0.0"/>
   <testcase name="a comment follows its line when lines are added above it" classname="ai.opencode.android.client.ReviewAnchorsTest" time="0.0"/>
   <testcase name="a comment on a line that did not move keeps its number and sends no note" classname="ai.opencode.android.client.ReviewAnchorsTest" time="0.0"/>
