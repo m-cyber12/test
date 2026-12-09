@@ -20,6 +20,8 @@ jobs:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       OPENROUTER_MODEL: nvidia/nemotron-3-ultra-550b-a55b:free
       P4_FORK_SPIKE: "1"
+      # Publish the failure digest (docs/progress/ci-failure-digest) back to the branch so the failure is readable.
+      SELF_PUSH: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,4 +48,6 @@ jobs:
           path: |
             phase4/out/evidence/gate-16-fork-files-spike.log
             phase4/out/00-run-phase4.log
+            phase4/out/02-boot-emulator.log
+            phase4/out/emulator.log
           if-no-files-found: warn
