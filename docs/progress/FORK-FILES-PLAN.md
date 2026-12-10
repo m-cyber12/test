@@ -100,3 +100,13 @@ in the fork changes only the fork's worktree; restore and back to latest in the 
 ## Decisions needed from the owner
 
 1. Answer the four Phase 1 decisions above before Phase 2 is built.
+
+## 2026-12-10 (evening): undo of the fork-files work (owner: "undo change that damaged")
+
+- Owner screenshot `Screenshot_20261210-202024.png` (mobile-31, after build `25054985`): plain Restore still fails, `revert failed: HTTP 500 on POST .../revert/stage`, `UnknownError`, ref `err_5071af04`. The owner said the fork did not fix it and the fork changes damaged manual restore.
+- Finding: the plain Restore request (`api.revert`) is the same as before the fork work (`cb9624e8`); the only app-side difference is what the fork flow did to project folders (a commit in the original, worktree records in its git) and the startup repair. Restore cannot be fixed by the repair alone, so the fork-flow commits are undone instead.
+- Undone, as new commits (history kept, nothing force-pushed), newest first: `25054985` (startup repair), `07dad9b5` (fork as a new folder), `88634ac5` (device-git worktree), `4a7eb095` (first commit in the original before a fork), `8341c604` (server worktree and move fork files; `ForkFiles.kt` and its test removed).
+- The fork is the owner-approved option 1 again: copies the chat before the prompt, no file or git change, notice says files were not rolled back.
+- Kept: the restore guard and its label (`2069dc9d`, `1edbbde8`, `5dee43e8`), the diagnostics routing (`cff72a02`), the checkpoint and trim changes, and `cb9624e8` (the safe.directory trust).
+- Not undone by code: any project folder that already has the app's first commit, and any `.git` backup the repair made under app storage (`files/git-repair/`). Those need the owner's decision; see the device check in the notes.
+- Not device-verified. Compiled in CI only.
