@@ -74,10 +74,6 @@ class OpenCodeRepository(
     private val gitProbe: ((String) -> String)? = null,
     /** 2026-12-10: writes a line to the runtime log (Settings > Diagnostics); null falls back to logcat. */
     private val appLog: ((String, String) -> Unit)? = null,
-    /** 2026-12-09 (fork files): asks the device's git whether a project folder has a commit; null means yes. */
-    private val projectHasCommit: ((String) -> Boolean)? = null,
-    /** 2026-12-09 (fork files): commits a project folder's files once, when it has no commit; null does nothing. */
-    private val projectFirstCommit: ((String) -> Unit)? = null,
     /**
      * v9.41 (owner item 7): the last successful provider snapshot, on disk.
      * A fresh process starts from yesterday's catalog instead of an empty
@@ -2427,9 +2423,8 @@ class OpenCodeRepository(
                 val projectID = session?.projectID.orEmpty()
                 val dir = session?.directory.orEmpty()
                 if (projectID.isEmpty() || dir.isEmpty()) error("the chat's project folder is not known yet")
-                val outcome = ForkFilesFlow(
-                    OpenCodeForkServer(api, commitCheck = { projectHasCommit?.invoke(it.path) ?: true }, commitMaker = { projectFirstCommit?.invoke(it.path) }),
-                ).forkBefore(sid, projectID, java.io.File(dir), userMessageID)
+                val outcome = ForkFilesFlow(OpenCodeForkServer(api))
+                    .forkBefore(sid, projectID, java.io.File(dir), userMessageID)
                 when (outcome) {
                     is ForkFilesOutcome.Moved -> {
                         refreshSessionList(outcome.childID)
