@@ -95,17 +95,19 @@ class AppContainer private constructor(private val context: Context) {
             hunkReviewDir = java.io.File(context.filesDir, "hunk-review"),
             // 2026-12-09: the device's own git, asked what it makes of a project folder the server calls "not git".
             gitProbe = { dir -> ai.opencode.android.runtime.GitProbe.revParse(paths, java.io.File(dir)) },
+            // 2026-12-09 (fork files): a project with no commit gets one before a fork, so its worktree has a HEAD.
             appLog = { tag, msg -> ai.opencode.android.runtime.RuntimeManager.get(context).note(tag, msg) },
+            projectHasCommit = { dir -> ai.opencode.android.runtime.GitFirstCommit.hasCommit(paths, java.io.File(dir)) },
             projectFirstCommit = { dir -> ai.opencode.android.runtime.GitFirstCommit.makeFirstCommit(paths, java.io.File(dir)) },
-            // 2026-12-10 (fork files): a fork is a new project folder in the project root, made by the project store.
-            projectCreateFolder = { name -> ai.opencode.android.projects.ProjectStore.get(context).create(name).dir.absolutePath },
-            projectRemoveFolder = { path ->
-                val root = java.io.File(ai.opencode.android.projects.ProjectStore.get(context).rootPath()).canonicalFile
-                val dir = java.io.File(path).canonicalFile
-                // Only a folder made directly inside the project root can be removed here.
-                require(dir.parentFile == root && dir != root) { "not a project folder" }
-                dir.deleteRecursively()
+            // 2026-12-10: the fork's worktree goes in the same folder the server uses (xdg data / opencode / worktree / project).
+            projectWorktreeAdd = { dir, projectID ->
+                ai.opencode.android.runtime.GitFirstCommit.addWorktree(
+                    paths,
+                    java.io.File(dir),
+                    java.io.File(paths.xdgDataOpencode, "worktree/" + projectID.take(6)),
+                )
             },
+            projectWorktreeRemove = { dir, wt -> ai.opencode.android.runtime.GitFirstCommit.removeWorktree(paths, java.io.File(dir), wt) },
         ).also {
             // 2026-12-05 (audit F2): review comments survive a process death.
             ai.opencode.android.client.ReviewComments.Store.attach(java.io.File(context.filesDir, "review-comments"))

@@ -74,12 +74,14 @@ class OpenCodeRepository(
     private val gitProbe: ((String) -> String)? = null,
     /** 2026-12-10: writes a line to the runtime log (Settings > Diagnostics); null falls back to logcat. */
     private val appLog: ((String, String) -> Unit)? = null,
+    /** 2026-12-09 (fork files): asks the device's git whether a project folder has a commit; null means yes. */
+    private val projectHasCommit: ((String) -> Boolean)? = null,
     /** 2026-12-09 (fork files): commits a project folder's files once, when it has no commit; null does nothing. */
     private val projectFirstCommit: ((String) -> Unit)? = null,
-    /** 2026-12-10 (fork files): makes a new project folder called [name] in the project root; returns its path. */
-    private val projectCreateFolder: ((String) -> String)? = null,
-    /** 2026-12-10 (fork files): removes a folder a fork made, when the fork did not stay. */
-    private val projectRemoveFolder: ((String) -> Unit)? = null,
+    /** 2026-12-10 (fork files, carefully): the device git makes the fork's worktree; returns its folder. */
+    private val projectWorktreeAdd: ((String, String) -> String)? = null,
+    /** 2026-12-10 (fork files, carefully): the device git removes a fork's worktree. */
+    private val projectWorktreeRemove: ((String, String) -> Unit)? = null,
     /**
      * v9.41 (owner item 7): the last successful provider snapshot, on disk.
      * A fresh process starts from yesterday's catalog instead of an empty
@@ -2429,23 +2431,20 @@ class OpenCodeRepository(
                 val projectID = session?.projectID.orEmpty()
                 val dir = session?.directory.orEmpty()
                 if (projectID.isEmpty() || dir.isEmpty()) error("the chat's project folder is not known yet")
-                val folderName = java.io.File(dir).name + "-fork"
                 val outcome = ForkFilesFlow(
                     OpenCodeForkServer(
                         api,
-                        makeProjectFolder = { name -> (projectCreateFolder ?: error("the project store is not connected")).invoke(name) },
-                        removeProjectFolder = { path -> (projectRemoveFolder ?: error("the project store is not connected")).invoke(path) },
-                        firstCommit = { folder -> (projectFirstCommit ?: error("the device git is not connected")).invoke(folder.path) },
+                        commitCheck = { projectHasCommit?.invoke(it.path) ?: true },
+                        commitMaker = { projectFirstCommit?.invoke(it.path) },
+                        worktreeAdd = { dir, pid -> projectWorktreeAdd?.invoke(dir.path, pid) ?: error("the device git is not connected") },
+                        worktreeRemove = { dir, wt -> projectWorktreeRemove?.invoke(dir.path, wt) ?: error("the device git is not connected") },
                     ),
-                ).forkBefore(sid, java.io.File(dir), userMessageID, folderName)
+                ).forkBefore(sid, projectID, java.io.File(dir), userMessageID)
                 when (outcome) {
                     is ForkFilesOutcome.Moved -> {
                         refreshSessionList(outcome.childID)
                         selectSession(outcome.childID)
-                        val where = java.io.File(outcome.folder).name
-                        _state.value = _state.value.copy(
-                            notice = "Forked before this prompt into project $where. Its files are as they were before this prompt.",
-                        )
+                        _state.value = _state.value.copy(notice = "forked before this prompt; its files are the files before this prompt")
                     }
                     is ForkFilesOutcome.KeptInOriginal -> {
                         Log.w("OpenCode/fork", "fork kept in the original folder: ${outcome.reason}")
