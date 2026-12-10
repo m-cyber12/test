@@ -28,11 +28,11 @@ object GitFirstCommit {
         if (commit.exit != 0) error("git commit failed: ${commit.firstLine}")
     }
 
-    internal class Result(val exit: Int, val output: String) {
+    private class Result(val exit: Int, val output: String) {
         val firstLine: String get() = output.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty().take(240)
     }
 
-    internal fun run(paths: RuntimePaths, dir: File, args: List<String>): Result {
+    private fun run(paths: RuntimePaths, dir: File, args: List<String>): Result {
         val git = paths.gitBinary()
         if (!git.exists()) return Result(-1, "bundled git is missing")
         val pb = ProcessBuilder(listOf(git.absolutePath) + args).directory(dir).redirectErrorStream(true)
