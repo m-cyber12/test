@@ -23,6 +23,20 @@ class AppContainer private constructor(private val context: Context) {
     val secrets: SecretStore = SecretStore.get(context)
     private var cached: Pair<String, OpenCodeRepository>? = null
 
+    init {
+        // 2026-12-10: undo the app's own first commit in original project folders, so their snapshots line up again
+        // (see GitHistoryRepair). Runs once per project, off the UI thread; failures are logged, not shown.
+        Thread({
+            runCatching {
+                ai.opencode.android.runtime.GitHistoryRepair.run(
+                    paths,
+                    java.io.File(ai.opencode.android.projects.ProjectStore.get(context).rootPath()),
+                    java.io.File(context.filesDir, "git-repair"),
+                ) { msg -> ai.opencode.android.runtime.RuntimeManager.get(context).note("repair", msg) }
+            }
+        }, "git-history-repair").start()
+    }
+
     /**
      * v6.1: the per-provider multi-key ring. Key VALUES live in [secrets]
      * (Keystore-encrypted, one blob per key); only labels/last-4/active-slot
