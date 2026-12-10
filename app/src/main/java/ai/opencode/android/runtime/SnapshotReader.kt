@@ -55,6 +55,27 @@ object SnapshotReader {
         }
     }
 
+    /** How many entries [tree] has, as `ls-tree -r` lists them (a symbolic link is one entry). */
+    fun treeFileCount(git: File, env: Map<String, String>, gitDir: File, tree: String): Int {
+        require(hex.matches(tree)) { "bad tree id" }
+        val r = run(git, env, gitDir, listOf("--git-dir", gitDir.absolutePath, "ls-tree", "-r", "--name-only", tree))
+        if (r.exit != 0) throw Failure("ls-tree failed: ${r.firstLine}")
+        return r.output.lines().count { it.isNotBlank() }
+    }
+
+    /** How many files [folder] holds, not following symbolic links and not counting its top-level `.git`. */
+    fun folderFileCount(folder: File): Int {
+        val root = folder.toPath()
+        return java.nio.file.Files.walk(root).use { stream ->
+            stream
+                .filter { it != root }
+                .filter { !(it.startsWith(root.resolve(".git"))) }
+                .filter { !java.nio.file.Files.isDirectory(it, java.nio.file.LinkOption.NOFOLLOW_LINKS) }
+                .count()
+                .toInt()
+        }
+    }
+
     /** The environment the server's git gets (same HOME and trust), for the device's git. */
     fun env(paths: RuntimePaths): Map<String, String> = mapOf(
         "HOME" to paths.home.absolutePath,

@@ -133,3 +133,10 @@ Recommendation: option 2 without undo in the fork (the fork's undo is off, and t
 - Known gaps: (a) undo inside the fork reads snapshots the fork's project does not have, so it fails (the notice says undo is not available in the fork); (b) files git ignores are not in the snapshot, so they are not in the fork; (c) the move route is not yet verified on a device.
 - Old projects: still broken per the owner. Not explained yet. Cause candidates: a commit the app made in the folder during an earlier fork attempt (the repair that targeted that was undone), or a stale server state. Needs the owner's answer about which projects are old and whether fork attempts ran in them.
 - Not device-verified. CI compiles and runs `ForkFilesTest` and `SnapshotReaderTest` (host git).
+
+### 2026-12-11 (later): device report of fork option 2 (mobile-32)
+- Owner: plain Restore is healthy now. The fork's notice appeared ("Forked before this prompt into project mobile-32-fork-4") but the owner saw no new project in the projects list and no file restored. The folder suffix `-4` means `mobile-32-fork`, `-2` and `-3` already existed (leftovers of earlier attempts; empty or not, not checked).
+- Change: a fork is reported as made only when (a) the folder holds exactly as many files as the snapshot tree (`ls-tree -r`), and (b) the server itself names the new folder for the forked chat (`GET /api/session/:id` directory). Otherwise the folder is removed (a) or the fork stays in the original folder with a notice (b). The notice gives the file count, and the runtime log (Settings > Diagnostics, tag `fork`) gets a line per fork.
+- A file count of 0 is valid: a fork before the first prompt has no files to write. The owner should compare the prompt number with the count.
+- The projects list reloads when the Projects page opens; it is not refreshed by the fork itself.
+- Not device-verified.

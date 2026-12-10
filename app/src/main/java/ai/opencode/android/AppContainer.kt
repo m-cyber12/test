@@ -109,6 +109,9 @@ class AppContainer private constructor(private val context: Context) {
                 override fun findSnapshot(tree: String): java.io.File? = ai.opencode.android.runtime.SnapshotReader.findRepo(
                     paths.gitBinary(), ai.opencode.android.runtime.SnapshotReader.env(paths), java.io.File(paths.xdgDataOpencode, "snapshot"), tree,
                 )
+                override fun treeFileCount(gitDir: java.io.File, tree: String): Int =
+                    ai.opencode.android.runtime.SnapshotReader.treeFileCount(paths.gitBinary(), ai.opencode.android.runtime.SnapshotReader.env(paths), gitDir, tree)
+                override fun folderFileCount(folder: java.io.File): Int = ai.opencode.android.runtime.SnapshotReader.folderFileCount(folder)
                 override fun extract(gitDir: java.io.File, tree: String, into: java.io.File) {
                     ai.opencode.android.runtime.SnapshotReader.extract(
                         paths.gitBinary(), ai.opencode.android.runtime.SnapshotReader.env(paths), gitDir, tree, into,

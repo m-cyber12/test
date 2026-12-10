@@ -2432,14 +2432,17 @@ class OpenCodeRepository(
                         api.forkSession(sessionID, beforeMessageID).id
                     override fun moveSession(sessionID: String, directory: String) = api.moveSession(sessionID, directory)
                     override fun deleteSession(sessionID: String) = api.deleteSession(sessionID)
+                    override fun directoryOf(sessionID: String): String = api.getSession(sessionID).directory
                 }
                 when (val outcome = ForkFilesFlow(server, folders).forkBefore(sid, turns, userMessageID, folderName)) {
                     is ForkFilesOutcome.Moved -> {
+                        appLog?.invoke("fork", "fork made in ${outcome.folder}: ${outcome.files} file(s) written, moved to the new folder")
                         refreshSessionList(outcome.childID)
                         selectSession(outcome.childID)
                         _state.value = _state.value.copy(
-                            notice = "Forked before this prompt into project ${java.io.File(outcome.folder).name}. " +
-                                "Its files are as they were before this prompt. Undo is not available in this fork yet.",
+                            notice = "Forked before this prompt into project ${java.io.File(outcome.folder).name} " +
+                                "(${outcome.files} file(s) written). Its files are as they were before this prompt. " +
+                                "Undo is not available in this fork yet.",
                         )
                     }
                     is ForkFilesOutcome.KeptInOriginal -> {

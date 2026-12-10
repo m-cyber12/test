@@ -22,6 +22,9 @@ interface ForkFilesServer {
     fun forkSession(sessionID: String, beforeMessageID: String): String
     fun moveSession(sessionID: String, directory: String)
     fun deleteSession(sessionID: String)
+
+    /** The folder the server has the session in (its `directory`). */
+    fun directoryOf(sessionID: String): String
 }
 
 /** Folders and snapshot reads for a fork. */
@@ -37,12 +40,18 @@ interface ForkFolders {
 
     /** Writes the files of [tree] from [gitDir] into [into]. Throws on failure. */
     fun extract(gitDir: File, tree: String, into: File)
+
+    /** How many files [tree] holds (symbolic links count as files). */
+    fun treeFileCount(gitDir: File, tree: String): Int
+
+    /** How many files [folder] holds now, not counting its top-level `.git`. */
+    fun folderFileCount(folder: File): Int
 }
 
 /** What the fork flow ended with. */
 sealed interface ForkFilesOutcome {
-    /** The fork is in its own project folder and has the files as they were before the prompt. */
-    data class Moved(val childID: String, val folder: String) : ForkFilesOutcome
+    /** The fork is in its own project folder and has the files as they were before the prompt ([files] of them). */
+    data class Moved(val childID: String, val folder: String, val files: Int) : ForkFilesOutcome
 
     /** The fork exists but could not be moved. It stays in the original folder, so its files are the current ones. */
     data class KeptInOriginal(val childID: String, val reason: String) : ForkFilesOutcome
@@ -65,6 +74,7 @@ class ForkFilesFlow(
             ?: return ForkFilesOutcome.Failed("snapshot", "this prompt has no saved file snapshot")
         var step = "snapshot store"
         var folder: String? = null
+        var files = 0
         try {
             val gitDir = folders.findSnapshot(tree)
                 ?: throw IllegalStateException("the snapshot is not in this project's store")
@@ -72,6 +82,11 @@ class ForkFilesFlow(
             folder = folders.make(folderName)
             step = "files"
             folders.extract(gitDir, tree, File(folder))
+            step = "files"
+            val expected = folders.treeFileCount(gitDir, tree)
+            val written = folders.folderFileCount(File(folder))
+            if (written != expected) throw IllegalStateException("wrote $written of $expected files")
+            files = written
         } catch (t: Throwable) {
             folder?.let { runCatching { folders.drop(it) } }
             return ForkFilesOutcome.Failed(step, t.message ?: t.javaClass.simpleName)
@@ -87,14 +102,20 @@ class ForkFilesFlow(
         }
         try {
             server.moveSession(child, target)
+            // The move is not trusted until the server itself names the new folder for the fork.
+            val now = server.directoryOf(child)
+            if (!sameFolder(now, target)) throw IllegalStateException("the server still has the fork in $now")
         } catch (t: Throwable) {
             runCatching { folders.drop(target) }
             return ForkFilesOutcome.KeptInOriginal(child, t.message ?: t.javaClass.simpleName)
         }
-        return ForkFilesOutcome.Moved(child, target)
+        return ForkFilesOutcome.Moved(child, target, files)
     }
 
     companion object {
+        private fun sameFolder(a: String, b: String): Boolean =
+            runCatching { File(a).canonicalPath == File(b).canonicalPath }.getOrDefault(a == b)
+
         /**
          * The snapshot of the files before [messageID]: the snapshot the server saved when the EARLIEST reply to it began.
          * [turns] are newest first (as the server lists them). Null when the prompt is not there or that reply has no
@@ -121,7 +142,7 @@ object ForkFailureText {
             "snapshot" -> "this prompt has no saved file snapshot"
             "snapshot store" -> "its files are not in the project's snapshot store"
             "folder" -> "its new project folder could not be made"
-            "files" -> "its files could not be written"
+            "files" -> "its files could not be written in full"
             "fork" -> "the chat could not be forked"
             else -> "the fork could not be made"
         }

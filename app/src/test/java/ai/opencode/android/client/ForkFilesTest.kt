@@ -38,9 +38,28 @@ class ForkFilesTest {
         val server = FakeServer()
         val folders = FakeFolders()
         val out = ForkFilesFlow(server, folders).forkBefore("S", turns, "P1", "mobile-1-fork")
-        assertEquals(ForkFilesOutcome.Moved("child", "/projects/mobile-1-fork"), out)
+        assertEquals(ForkFilesOutcome.Moved("child", "/projects/mobile-1-fork", 2), out)
         assertEquals(listOf("fork:S:P1", "move:child:/projects/mobile-1-fork"), server.calls)
         assertEquals(listOf("find:tree-r1", "make:mobile-1-fork", "extract:tree-r1"), folders.calls)
+    }
+
+    @Test
+    fun aFolderThatIsNotFullyWrittenFails() {
+        val server = FakeServer()
+        val folders = FakeFolders(written = 1, expected = 2)
+        val out = ForkFilesFlow(server, folders).forkBefore("S", turns, "P1", "x-fork")
+        assertTrue(out is ForkFilesOutcome.Failed && out.step == "files")
+        assertEquals(emptyList<String>(), server.calls)
+        assertTrue(folders.calls.contains("drop:/projects/x-fork"))
+    }
+
+    @Test
+    fun aMoveThatTheServerDoesNotConfirmIsKeptInOriginal() {
+        val server = FakeServer(elsewhere = true)
+        val folders = FakeFolders()
+        val out = ForkFilesFlow(server, folders).forkBefore("S", turns, "P1", "x-fork")
+        assertTrue(out is ForkFilesOutcome.KeptInOriginal)
+        assertTrue(folders.calls.contains("drop:/projects/x-fork"))
     }
 
     @Test
@@ -72,8 +91,10 @@ class ForkFilesTest {
         assertTrue(folders.calls.contains("drop:/projects/x-fork"))
     }
 
-    private class FakeServer(private val failMove: Boolean = false) : ForkFilesServer {
+    private class FakeServer(private val failMove: Boolean = false, private val elsewhere: Boolean = false) : ForkFilesServer {
         val calls = mutableListOf<String>()
+        private var movedTo = ""
+        override fun directoryOf(sessionID: String): String = if (elsewhere) "/somewhere/else" else movedTo
         override fun forkSession(sessionID: String, beforeMessageID: String): String {
             calls += "fork:$sessionID:$beforeMessageID"
             return "child"
@@ -81,6 +102,7 @@ class ForkFilesTest {
         override fun moveSession(sessionID: String, directory: String) {
             calls += "move:$sessionID:$directory"
             if (failMove) error("move refused")
+            movedTo = directory
         }
         override fun deleteSession(sessionID: String) {
             calls += "delete:$sessionID"
@@ -90,7 +112,11 @@ class ForkFilesTest {
     private class FakeFolders(
         private val snapshot: File? = File("/snap/repo"),
         private val failExtract: Boolean = false,
+        private val written: Int = 2,
+        private val expected: Int = 2,
     ) : ForkFolders {
+        override fun treeFileCount(gitDir: File, tree: String): Int = expected
+        override fun folderFileCount(folder: File): Int = written
         val calls = mutableListOf<String>()
         override fun make(name: String): String {
             calls += "make:$name"
