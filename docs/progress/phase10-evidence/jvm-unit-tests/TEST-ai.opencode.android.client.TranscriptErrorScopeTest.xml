@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.TranscriptErrorScopeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T13:53:57" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.TranscriptErrorScopeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:39:03" hostname="runnervmdxvd2" time="0.006">
   <properties/>
-  <testcase name="anErrorMidReplyKeepsTheTurnRunningUntilTheServerSaysIdle" classname="ai.opencode.android.client.TranscriptErrorScopeTest" time="0.0"/>
+  <testcase name="anErrorMidReplyKeepsTheTurnRunningUntilTheServerSaysIdle" classname="ai.opencode.android.client.TranscriptErrorScopeTest" time="0.004"/>
   <testcase name="anExistingUserMessageUpdateDoesNotClearTheCurrentError" classname="ai.opencode.android.client.TranscriptErrorScopeTest" time="0.001"/>
   <testcase name="aNewPromptAfterAReloadedFailureClearsIt" classname="ai.opencode.android.client.TranscriptErrorScopeTest" time="0.0"/>
   <testcase name="aReloadedErrorOfTheCurrentTurnIsStillShown" classname="ai.opencode.android.client.TranscriptErrorScopeTest" time="0.001"/>

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ForkFilesTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-10T13:53:56" hostname="runnervmdxvd2" time="0.029">
+<testsuite name="ai.opencode.android.client.ForkFilesTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:39:02" hostname="runnervmdxvd2" time="0.032">
   <properties/>
-  <testcase name="successCopiesTheFilesIntoTheNewFolderAndMovesTheForkThere" classname="ai.opencode.android.client.ForkFilesTest" time="0.013"/>
-  <testcase name="mirrorCopiesFoldersAndNeverTouchesGit" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
-  <testcase name="aFailedFolderPutsBackTheOriginalAndMakesNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
-  <testcase name="aFailedFirstCommitRemovesTheFolderAndPutsBackTheOriginal" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
-  <testcase name="aFailedMoveKeepsTheForkInTheOriginalFolderWithTheReason" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
+  <testcase name="successCopiesTheFilesIntoTheNewFolderAndMovesTheForkThere" classname="ai.opencode.android.client.ForkFilesTest" time="0.016"/>
+  <testcase name="mirrorCopiesFoldersAndNeverTouchesGit" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
+  <testcase name="aFailedFolderPutsBackTheOriginalAndMakesNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
+  <testcase name="aFailedFirstCommitRemovesTheFolderAndPutsBackTheOriginal" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
+  <testcase name="aFailedMoveKeepsTheForkInTheOriginalFolderWithTheReason" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
   <testcase name="aFailedForkRemovesTheFolderAndKeepsTheOriginal" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
-  <testcase name="aFailedStageChangesNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
-  <testcase name="aFailedFolderNoticeSaysWhatFailedAndThatNothingIsKept" classname="ai.opencode.android.client.ForkFilesTest" time="0.003"/>
+  <testcase name="aFailedStageChangesNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
+  <testcase name="aFailedFolderNoticeSaysWhatFailedAndThatNothingIsKept" classname="ai.opencode.android.client.ForkFilesTest" time="0.004"/>
   <testcase name="aStillStagedOriginalIsSaidInTheNotice" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
   <testcase name="aFailedBackToLatestIsReportedBecauseTheOriginalMayStillBeStaged" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
   <testcase name="aFailedCopyRemovesTheFolderAndPutsBackTheOriginal" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
