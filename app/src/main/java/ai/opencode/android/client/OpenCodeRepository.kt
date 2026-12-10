@@ -72,6 +72,8 @@ class OpenCodeRepository(
     private val hunkReviewDir: java.io.File? = null,
     /** 2026-12-09: asks the device's git about a project folder (GitProbe); null leaves the restore notice without it. */
     private val gitProbe: ((String) -> String)? = null,
+    /** 2026-12-10: writes a line to the runtime log (Settings > Diagnostics); null falls back to logcat. */
+    private val appLog: ((String, String) -> Unit)? = null,
     /** 2026-12-09 (fork files): asks the device's git whether a project folder has a commit; null means yes. */
     private val projectHasCommit: ((String) -> Boolean)? = null,
     /** 2026-12-09 (fork files): commits a project folder's files once, when it has no commit; null does nothing. */
@@ -2445,7 +2447,9 @@ class OpenCodeRepository(
                     }
                     is ForkFilesOutcome.Failed -> {
                         // The full server error goes to the log for audit; the screen gets a short reason.
-                        Log.w("OpenCode/fork", "fork not made at '${outcome.step}': ${outcome.message}")
+                        val line = "fork not made at '${outcome.step}': ${outcome.message}"
+                        // The runtime log is what Settings > Diagnostics shows; logcat alone is not readable on the phone.
+                        if (appLog != null) appLog.invoke("fork", line) else Log.w("OpenCode/fork", line)
                         refreshSessionList(sid)
                         _state.value = _state.value.copy(
                             notice = ForkFailureText.notice(outcome.step, outcome.message, outcome.originalStaged),

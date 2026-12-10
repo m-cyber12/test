@@ -96,6 +96,7 @@ class AppContainer private constructor(private val context: Context) {
             // 2026-12-09: the device's own git, asked what it makes of a project folder the server calls "not git".
             gitProbe = { dir -> ai.opencode.android.runtime.GitProbe.revParse(paths, java.io.File(dir)) },
             // 2026-12-09 (fork files): a project with no commit gets one before a fork, so its worktree has a HEAD.
+            appLog = { tag, msg -> ai.opencode.android.runtime.RuntimeManager.get(context).note(tag, msg) },
             projectHasCommit = { dir -> ai.opencode.android.runtime.GitFirstCommit.hasCommit(paths, java.io.File(dir)) },
             projectFirstCommit = { dir -> ai.opencode.android.runtime.GitFirstCommit.makeFirstCommit(paths, java.io.File(dir)) },
         ).also {
