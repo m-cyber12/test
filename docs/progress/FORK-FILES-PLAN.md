@@ -99,4 +99,4 @@ in the fork changes only the fork's worktree; restore and back to latest in the 
 
 ## Decisions needed from the owner
 
-1. Device acceptance (Phase 4) is the owner's test after the build.
+1. Answer the four Phase 1 decisions above before Phase 2 is built.

@@ -2406,9 +2406,9 @@ class OpenCodeRepository(
      * with the history before that prompt; the original is kept. The child is then opened. Refused while a turn runs.
      */
     /**
-     * 2026-12-09 (fork files, plan option A, owner-approved): the fork gets the files as they were before the prompt, in its
-     * own worktree (see [ForkFilesFlow]). The original chat's files are put back to latest. A failure before the move leaves
-     * nothing behind; a failed move keeps the fork in the original folder with a notice.
+     * REV-03 (owner approved option 1, 2026-12-09): a fork copies the chat history before the prompt, and nothing else. The
+     * server's fork does not copy files and does not restore them, and the project folder is shared, so the files stay as
+     * they are now. The notice says so.
      */
     fun forkBefore(userMessageID: String) {
         val sid = _state.value.selectedSession
@@ -2419,38 +2419,11 @@ class OpenCodeRepository(
         }
         scope.launch {
             try {
-                val session = _state.value.sessions.firstOrNull { it.id == sid }
-                val projectID = session?.projectID.orEmpty()
-                val dir = session?.directory.orEmpty()
-                if (projectID.isEmpty() || dir.isEmpty()) error("the chat's project folder is not known yet")
-                val outcome = ForkFilesFlow(OpenCodeForkServer(api))
-                    .forkBefore(sid, projectID, java.io.File(dir), userMessageID)
-                when (outcome) {
-                    is ForkFilesOutcome.Moved -> {
-                        refreshSessionList(outcome.childID)
-                        selectSession(outcome.childID)
-                        _state.value = _state.value.copy(notice = "forked before this prompt; its files are the files before this prompt")
-                    }
-                    is ForkFilesOutcome.KeptInOriginal -> {
-                        Log.w("OpenCode/fork", "fork kept in the original folder: ${outcome.reason}")
-                        refreshSessionList(outcome.childID)
-                        selectSession(outcome.childID)
-                        _state.value = _state.value.copy(
-                            notice = "Forked before this prompt, but it could not get its own folder. " +
-                                "Its files are the current files, not rolled back.",
-                        )
-                    }
-                    is ForkFilesOutcome.Failed -> {
-                        // The full server error goes to the log for audit; the screen gets a short reason.
-                        val line = "fork not made at '${outcome.step}': ${outcome.message}"
-                        // The runtime log is what Settings > Diagnostics shows; logcat alone is not readable on the phone.
-                        if (appLog != null) appLog.invoke("fork", line) else Log.w("OpenCode/fork", line)
-                        refreshSessionList(sid)
-                        _state.value = _state.value.copy(
-                            notice = ForkFailureText.notice(outcome.step, outcome.message, outcome.originalStaged),
-                        )
-                    }
-                }
+                val child = api.forkSession(sid, userMessageID)
+                refreshSessionList(child.id)
+                selectSession(child.id)
+                // 2026-12-09 (owner approved option 1): a fork copies the chat only; the files are shared and stay as they are.
+                _state.value = _state.value.copy(notice = "forked before this prompt; files were not rolled back, they stay as they are now")
             } catch (t: Throwable) {
                 fail("fork", t)
             }
