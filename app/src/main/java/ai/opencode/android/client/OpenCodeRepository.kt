@@ -2471,15 +2471,8 @@ class OpenCodeRepository(
         }
         launchRestore {
             try {
-                val marker = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID.orEmpty()
-                if (!confirmed && marker.isNotEmpty()) {
-                    // Back to latest puts back the files as they were when the restore was staged: the change since then is what it would lose.
-                    val others = otherChatsChangedSince(sid, messageCreatedMs(sid, marker))
-                    if (others.isNotEmpty()) {
-                        _state.value = _state.value.copy(restoreWarning = RestoreWarning(others, "", trim = false))
-                        return@launchRestore
-                    }
-                }
+                // No other-chat confirmation here: back to latest only exists after a restore that did not trim, and the
+                // owner's rule is that the confirmation appears only with trim prompts on.
                 api.unrevert(sid)
                 revertedTails.remove(sid)
                 // The server answered 204: the staged revert is gone. Clear the marker now, so the button does not wait

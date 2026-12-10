@@ -1003,8 +1003,8 @@
     <string name="changes_overwrite_intro_one">This chat changed files in this folder after this point:</string>
     <string name="changes_overwrite_intro_many">These chats changed files in this folder after this point:</string>
     <string name="changes_overwrite_item">• %1$s</string>
-    <string name="changes_overwrite_outro">Going back here can overwrite those changes. Go back anyway?</string>
-    <string name="changes_overwrite_confirm">Go back anyway</string>
+    <string name="changes_overwrite_outro">Restoring here can overwrite those changes. Go anyway?</string>
+    <string name="changes_overwrite_confirm">Go anyway</string>
     <string name="changes_prompt_menu_open">Prompt menu</string>
     <string name="changes_fork_before_prompt">Fork from before this prompt</string>
     <string name="changes_timeline_settings_title">Timeline</string>
