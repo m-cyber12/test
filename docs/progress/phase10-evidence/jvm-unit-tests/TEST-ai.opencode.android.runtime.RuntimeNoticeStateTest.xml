@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.runtime.RuntimeNoticeStateTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-10T07:38:59" hostname="runnervmdxvd2" time="0.001">
+<testsuite name="ai.opencode.android.runtime.RuntimeNoticeStateTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-10T09:58:43" hostname="runnervmdxvd2" time="0.001">
   <properties/>
   <testcase name="anAgentStillComingUpIsStartingWithExitOnly" classname="ai.opencode.android.runtime.RuntimeNoticeStateTest" time="0.001"/>
   <testcase name="aPausedTaskOutranksABusyChatAndAnIdleChatIsReady" classname="ai.opencode.android.runtime.RuntimeNoticeStateTest" time="0.0"/>

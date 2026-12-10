@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ForkFilesTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-10T07:38:53" hostname="runnervmdxvd2" time="0.016">
+<testsuite name="ai.opencode.android.client.ForkFilesTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-10T09:58:36" hostname="runnervmdxvd2" time="0.034">
   <properties/>
-  <testcase name="aProjectWithNoCommitGetsOneBeforeTheRevert" classname="ai.opencode.android.client.ForkFilesTest" time="0.004"/>
-  <testcase name="aFailedWorktreeLeavesTheOriginalAsItWasAndNothingMade" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
-  <testcase name="successMovesTheForkIntoTheWorktreeWithTheProjectFiles" classname="ai.opencode.android.client.ForkFilesTest" time="0.003"/>
-  <testcase name="aFailedMoveKeepsTheForkInTheOriginalFolderWithTheReason" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
-  <testcase name="aFailedFirstCommitChangesNothingAndSaysSo" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
-  <testcase name="aFailedCopyPutsBackTheOriginalAndRemovesTheWorktree" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
+  <testcase name="aProjectWithNoCommitGetsOneBeforeTheRevert" classname="ai.opencode.android.client.ForkFilesTest" time="0.01"/>
+  <testcase name="aFailedWorktreeLeavesTheOriginalAsItWasAndNothingMade" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
+  <testcase name="successMovesTheForkIntoTheWorktreeWithTheProjectFiles" classname="ai.opencode.android.client.ForkFilesTest" time="0.006"/>
+  <testcase name="aFailedMoveKeepsTheForkInTheOriginalFolderWithTheReason" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
+  <testcase name="aFailedFirstCommitChangesNothingAndSaysSo" classname="ai.opencode.android.client.ForkFilesTest" time="0.003"/>
+  <testcase name="aFailedCopyPutsBackTheOriginalAndRemovesTheWorktree" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
   <testcase name="aStillStagedOriginalIsSaidInTheNotice" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
-  <testcase name="aFailedBackToLatestIsReportedBecauseTheOriginalMayStillBeStaged" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
-  <testcase name="aMissingCommitGetsAShortReasonNotTheServerError" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
-  <testcase name="aFailedForkRemovesTheWorktreeAndKeepsTheOriginal" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
-  <testcase name="mirrorCopiesFoldersAndNeverTouchesGitOrOutsideTheWorktree" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
+  <testcase name="aFailedBackToLatestIsReportedBecauseTheOriginalMayStillBeStaged" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
+  <testcase name="aMissingCommitGetsAShortReasonNotTheServerError" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
+  <testcase name="aFailedForkRemovesTheWorktreeAndKeepsTheOriginal" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
+  <testcase name="mirrorCopiesFoldersAndNeverTouchesGitOrOutsideTheWorktree" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
