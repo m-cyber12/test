@@ -28,11 +28,11 @@ class ForkFilesTest {
 
         override fun stageRevert(sessionID: String, messageID: String) = call("revert", "stage $messageID")
         override fun unstageRevert(sessionID: String) = call("back to latest", "unstage")
-        override fun createWorktree(projectID: String, projectDir: File): String {
+        override fun createWorktree(projectID: String): String {
             call("worktree", "create")
             return worktree.path
         }
-        override fun removeWorktree(projectID: String, directory: String, projectDir: File) = call("remove", "remove worktree")
+        override fun removeWorktree(projectID: String, directory: String) = call("remove", "remove worktree")
         override fun forkSession(sessionID: String, beforeMessageID: String): String {
             call("fork", "fork $beforeMessageID")
             return "c1"

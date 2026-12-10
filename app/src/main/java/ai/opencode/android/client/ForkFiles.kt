@@ -11,8 +11,7 @@ import java.nio.file.StandardCopyOption
  *  0. if the project has no commit yet (a worktree starts from HEAD), commit its files as they are now, with the app's
  *     identity if git has none. This is done before anything else, so the commit holds the user's current files;
  *  1. stage a revert on the original at P: the server puts the original's files back to before P;
- *  2. create a worktree of the project (from HEAD, in the app's worktree folder, made by the device git so git's own
- *     error is kept);
+ *  2. create a worktree of the project (from HEAD, in the server's worktree folder);
  *  3. copy the working files of the project folder into the worktree (they are the files from step 1);
  *  4. back to latest on the original: its files return to where they were;
  *  5. fork the original before P;
@@ -24,8 +23,8 @@ import java.nio.file.StandardCopyOption
 interface ForkFilesServer {
     fun stageRevert(sessionID: String, messageID: String)
     fun unstageRevert(sessionID: String)
-    fun createWorktree(projectID: String, projectDir: File): String
-    fun removeWorktree(projectID: String, directory: String, projectDir: File)
+    fun createWorktree(projectID: String): String
+    fun removeWorktree(projectID: String, directory: String)
     fun forkSession(sessionID: String, beforeMessageID: String): String
     fun deleteSession(sessionID: String)
     fun moveSession(sessionID: String, directory: String)
@@ -67,7 +66,7 @@ class ForkFilesFlow(
             server.stageRevert(sessionID, messageID)
             staged = true
             step = "worktree"
-            val made = server.createWorktree(projectID, projectDir)
+            val made = server.createWorktree(projectID)
             require(made.isNotBlank()) { "the server gave no worktree folder" }
             worktree = made
             step = "copy"
@@ -78,7 +77,7 @@ class ForkFilesFlow(
             step = "fork"
             child = server.forkSession(sessionID, messageID)
         } catch (t: Throwable) {
-            return rollback(step, t, sessionID, projectID, projectDir, staged, worktree, child)
+            return rollback(step, t, sessionID, projectID, staged, worktree, child)
         }
         val wt = checkNotNull(worktree)
         val id = checkNotNull(child)
@@ -86,7 +85,7 @@ class ForkFilesFlow(
             server.moveSession(id, wt)
         } catch (t: Throwable) {
             // The worktree is not used once the fork stays where it is, so it goes.
-            runCatching { server.removeWorktree(projectID, wt, projectDir) }
+            runCatching { server.removeWorktree(projectID, wt) }
             return ForkFilesOutcome.KeptInOriginal(id, t.message ?: t.javaClass.simpleName)
         }
         return ForkFilesOutcome.Moved(id, wt)
@@ -97,7 +96,6 @@ class ForkFilesFlow(
         t: Throwable,
         sessionID: String,
         projectID: String,
-        projectDir: File,
         staged: Boolean,
         worktree: String?,
         child: String?,
@@ -105,7 +103,7 @@ class ForkFilesFlow(
         var originalStaged = staged
         if (staged) runCatching { server.unstageRevert(sessionID) }.onSuccess { originalStaged = false }
         child?.let { runCatching { server.deleteSession(it) } }
-        worktree?.let { runCatching { server.removeWorktree(projectID, it, projectDir) } }
+        worktree?.let { runCatching { server.removeWorktree(projectID, it) } }
         return ForkFilesOutcome.Failed(step, t.message ?: t.javaClass.simpleName, originalStaged)
     }
 }
@@ -139,8 +137,6 @@ class OpenCodeForkServer(
     private val api: OpenCodeApi,
     private val commitCheck: (File) -> Boolean = { true },
     private val commitMaker: (File) -> Unit = {},
-    private val worktreeAdd: (File, String) -> String = { _, _ -> error("the device git is not connected") },
-    private val worktreeRemove: (File, String) -> Unit = { _, _ -> error("the device git is not connected") },
 ) : ForkFilesServer {
     override fun hasCommit(projectDir: File): Boolean = commitCheck(projectDir)
 
@@ -154,10 +150,10 @@ class OpenCodeForkServer(
         api.unrevert(sessionID)
     }
 
-    override fun createWorktree(projectID: String, projectDir: File): String = worktreeAdd(projectDir, projectID)
+    override fun createWorktree(projectID: String): String = api.createWorktree(projectID)
 
-    override fun removeWorktree(projectID: String, directory: String, projectDir: File) {
-        worktreeRemove(projectDir, directory)
+    override fun removeWorktree(projectID: String, directory: String) {
+        api.removeWorktree(projectID, directory)
     }
 
     override fun forkSession(sessionID: String, beforeMessageID: String): String =
