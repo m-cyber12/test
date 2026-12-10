@@ -484,22 +484,6 @@ class OpenCodeApi(
         return SessionInfo.from(V2Mapping.session(data))
     }
 
-    /**
-     * 2026-12-09 (fork files, option A): POST /api/worktree `{projectID}`. The server makes a git worktree of the project
-     * from HEAD, in its own worktree folder (app data), runs the project's setup script, and answers its directory. The
-     * answer may come wrapped in `data`; both shapes are read.
-     */
-    fun createWorktree(projectID: String): String {
-        val body = org.json.JSONObject().put("projectID", projectID)
-        val o = org.json.JSONObject(request("POST", "/api/worktree", body.toString()).body)
-        return (o.optJSONObject("data") ?: o).optString("directory")
-    }
-
-    /** 2026-12-09 (fork files, option A): DELETE /api/worktree `{projectID, directory, force}` removes a worktree. */
-    fun removeWorktree(projectID: String, directory: String) {
-        val body = org.json.JSONObject().put("projectID", projectID).put("directory", directory).put("force", true)
-        request("DELETE", "/api/worktree", body.toString())
-    }
 
     /** 2026-12-09 (fork files, option A): POST /api/session/:id/move `{directory}` (204). Moves a session into [directory]. */
     fun moveSession(sessionID: String, directory: String) {
