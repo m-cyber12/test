@@ -99,6 +99,15 @@ class AppContainer private constructor(private val context: Context) {
             appLog = { tag, msg -> ai.opencode.android.runtime.RuntimeManager.get(context).note(tag, msg) },
             projectHasCommit = { dir -> ai.opencode.android.runtime.GitFirstCommit.hasCommit(paths, java.io.File(dir)) },
             projectFirstCommit = { dir -> ai.opencode.android.runtime.GitFirstCommit.makeFirstCommit(paths, java.io.File(dir)) },
+            // 2026-12-10: the fork's worktree goes in the same folder the server uses (xdg data / opencode / worktree / project).
+            projectWorktreeAdd = { dir, projectID ->
+                ai.opencode.android.runtime.GitFirstCommit.addWorktree(
+                    paths,
+                    java.io.File(dir),
+                    java.io.File(paths.xdgDataOpencode, "worktree/" + projectID.take(6)),
+                )
+            },
+            projectWorktreeRemove = { dir, wt -> ai.opencode.android.runtime.GitFirstCommit.removeWorktree(paths, java.io.File(dir), wt) },
         ).also {
             // 2026-12-05 (audit F2): review comments survive a process death.
             ai.opencode.android.client.ReviewComments.Store.attach(java.io.File(context.filesDir, "review-comments"))

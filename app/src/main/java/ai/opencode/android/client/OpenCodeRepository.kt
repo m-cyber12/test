@@ -78,6 +78,10 @@ class OpenCodeRepository(
     private val projectHasCommit: ((String) -> Boolean)? = null,
     /** 2026-12-09 (fork files): commits a project folder's files once, when it has no commit; null does nothing. */
     private val projectFirstCommit: ((String) -> Unit)? = null,
+    /** 2026-12-10 (fork files, carefully): the device git makes the fork's worktree; returns its folder. */
+    private val projectWorktreeAdd: ((String, String) -> String)? = null,
+    /** 2026-12-10 (fork files, carefully): the device git removes a fork's worktree. */
+    private val projectWorktreeRemove: ((String, String) -> Unit)? = null,
     /**
      * v9.41 (owner item 7): the last successful provider snapshot, on disk.
      * A fresh process starts from yesterday's catalog instead of an empty
@@ -2428,7 +2432,13 @@ class OpenCodeRepository(
                 val dir = session?.directory.orEmpty()
                 if (projectID.isEmpty() || dir.isEmpty()) error("the chat's project folder is not known yet")
                 val outcome = ForkFilesFlow(
-                    OpenCodeForkServer(api, commitCheck = { projectHasCommit?.invoke(it.path) ?: true }, commitMaker = { projectFirstCommit?.invoke(it.path) }),
+                    OpenCodeForkServer(
+                        api,
+                        commitCheck = { projectHasCommit?.invoke(it.path) ?: true },
+                        commitMaker = { projectFirstCommit?.invoke(it.path) },
+                        worktreeAdd = { dir, pid -> projectWorktreeAdd?.invoke(dir.path, pid) ?: error("the device git is not connected") },
+                        worktreeRemove = { dir, wt -> projectWorktreeRemove?.invoke(dir.path, wt) ?: error("the device git is not connected") },
+                    ),
                 ).forkBefore(sid, projectID, java.io.File(dir), userMessageID)
                 when (outcome) {
                     is ForkFilesOutcome.Moved -> {
