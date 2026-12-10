@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.HunkApplyTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-10T09:58:36" hostname="runnervmdxvd2" time="0.019">
+<testsuite name="ai.opencode.android.client.HunkApplyTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:38:47" hostname="runnervmdxvd2" time="0.016">
   <properties/>
   <testcase name="accepting every hunk gives the reviewed file" classname="ai.opencode.android.client.HunkApplyTest" time="0.005"/>
-  <testcase name="a marker in the middle of the file is refused" classname="ai.opencode.android.client.HunkApplyTest" time="0.001"/>
-  <testcase name="accepting nothing returns the original text" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
+  <testcase name="a marker in the middle of the file is refused" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
+  <testcase name="accepting nothing returns the original text" classname="ai.opencode.android.client.HunkApplyTest" time="0.001"/>
   <testcase name="reversing only one hunk keeps the other change" classname="ai.opencode.android.client.HunkApplyTest" time="0.005"/>
-  <testcase name="an edit that ends a file without a newline applies and the file still ends without one" classname="ai.opencode.android.client.HunkApplyTest" time="0.003"/>
-  <testcase name="a reversed patch applied to the new text gives back the old text" classname="ai.opencode.android.client.HunkApplyTest" time="0.001"/>
+  <testcase name="an edit that ends a file without a newline applies and the file still ends without one" classname="ai.opencode.android.client.HunkApplyTest" time="0.001"/>
+  <testcase name="a reversed patch applied to the new text gives back the old text" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
   <testcase name="the marker on a file that does end with a newline is a conflict" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
   <testcase name="an insertion hunk with a zero-length old range inserts after its line" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
   <testcase name="accepting one hunk changes only that hunk" classname="ai.opencode.android.client.HunkApplyTest" time="0.001"/>
   <testcase name="a change in a rejected hunk does not block the accepted one" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
-  <testcase name="reverting that edit gives back the one-line file without a newline" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
-  <testcase name="an empty original file takes the content of a new file" classname="ai.opencode.android.client.HunkApplyTest" time="0.003"/>
+  <testcase name="reverting that edit gives back the one-line file without a newline" classname="ai.opencode.android.client.HunkApplyTest" time="0.001"/>
+  <testcase name="an empty original file takes the content of a new file" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
   <testcase name="a changed accepted hunk is a conflict and produces no text" classname="ai.opencode.android.client.HunkApplyTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
