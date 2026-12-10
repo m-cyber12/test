@@ -110,3 +110,18 @@ in the fork changes only the fork's worktree; restore and back to latest in the 
 - Kept: the restore guard and its label (`2069dc9d`, `1edbbde8`, `5dee43e8`), the diagnostics routing (`cff72a02`), the checkpoint and trim changes, and `cb9624e8` (the safe.directory trust).
 - Not undone by code: any project folder that already has the app's first commit, and any `.git` backup the repair made under app storage (`files/git-repair/`). Those need the owner's decision; see the device check in the notes.
 - Not device-verified. Compiled in CI only.
+
+## 2026-12-11: new projects, and the fork options that do not touch plain restore
+
+- Owner: plain Restore works in old projects, fails in a new one (mobile-31). Upstream `snapshot.ts` (pinned): the snapshot repository is found by `git.repo.discover`; if git refuses the folder, restore fails. The server's git trust list is built at server start (`RuntimeManager`), so a folder created while the server runs is not trusted until the next start.
+- Change (`GitTrust.kt`, `ProjectStore.ensureGitRepo`): each project folder, as it is and as its real path, is added to `safe.directory` in the server's own `$HOME/.gitconfig`. git reads that file on every command, so a new project works at once, with no server restart. Still only project folders, by name. Not device-verified.
+- Restore code is unchanged by this. Plain Restore still calls only `revert/stage` (and `revert/commit`, `DELETE revert`) as before.
+
+### Fork options (none of them changes plain restore)
+1. **Chat-only fork** (current, owner-approved option 1). Copies the chat before the prompt; files stay as they are now. No file or git change. Undo in the fork works (same project).
+2. **Read-only extraction into the new folder.** Take the snapshot tree of the prompt's first reply (`turnSnapshots`), read it with the device git through a temporary index (`GIT_INDEX_FILE`), write the files into `<name>-fork`. The server's snapshot repository and the original folder are only read. Gap: undo inside the fork would need the snapshot objects in the new project's snapshot repository, which the server creates under the new project's ID. Without that, undo in the fork fails the same way (HTTP 500). Needs the server's snapshot-directory layout.
+3. **Snapshot-copy plus move.** Option 2, plus copy the snapshot objects into the new project's snapshot repository so the fork can undo. Depends on the server's layout (project ID hash, `Hash.fast` of the worktree) and is fragile across server versions.
+4. **Revert the original, copy, then un-revert** (the earlier design). Touches the original's revert state at the moment the fork runs; if the un-revert fails the original stays staged. It is the route that failed on the device.
+5. **Reconstruct from the diff route** (`GET /api/session/:id/diff?from=P`). Reverse the later prompts' diffs on a copy of the current files. Depends on the diff's content, not the snapshot; fragile for binary files and renames.
+
+Recommendation: option 2 without undo in the fork (the fork's undo is off, and the notice says so), or option 1 if the owner wants no file work. Option 3 only after the owner accepts the layout risk.

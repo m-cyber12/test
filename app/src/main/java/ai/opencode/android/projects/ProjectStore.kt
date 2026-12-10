@@ -68,6 +68,8 @@ class ProjectStore internal constructor(
      * the caller can pass every candidate without checking.
      */
     private val legacyRoots: List<File> = emptyList(),
+    /** The server's HOME; its `.gitconfig` lists each project folder as trusted (see [ai.opencode.android.runtime.GitTrust]). */
+    private val gitTrustHome: File? = null,
 ) {
 
     /** Convenience for the single-legacy-root case (unit tests, older callers). */
@@ -299,6 +301,11 @@ class ProjectStore internal constructor(
     }
 
     private fun ensureGitRepo(dir: File) {
+        // 2026-12-11: trust the folder for the server's git at once, even when its .git already exists.
+        gitTrustHome?.let { home ->
+            runCatching { ai.opencode.android.runtime.GitTrust.trust(home, dir) }
+                .onFailure { android.util.Log.w("ProjectStore", "git trust failed for ${dir.name}: ${it.message}") }
+        }
         if (File(dir, ".git").exists()) return
         try {
             Git.init().setDirectory(dir).call().use { }
@@ -362,6 +369,7 @@ class ProjectStore internal constructor(
                         // correct for every combination (public / app-external /
                         // internal) without a branch here.
                         legacyRoots = listOfNotNull(paths.externalWorkspaces, paths.internalWorkspaces),
+                        gitTrustHome = paths.home,
                     )
                 }.also { instance = it }
             }
