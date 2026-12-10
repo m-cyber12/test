@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ForkFilesTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T20:40:50" hostname="runnervmdxvd2" time="0.005">
+<testsuite name="ai.opencode.android.client.ForkFilesTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-10T22:07:42" hostname="ip-10-0-135-226" time="0.008">
   <properties/>
-  <testcase name="aFailedExtractRemovesTheFolderAndForksNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.003"/>
-  <testcase name="successMovesTheForkIntoItsFolderAndNeverCallsRevert" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
-  <testcase name="aMissingSnapshotMakesNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
+  <testcase name="aFailedExtractRemovesTheFolderAndForksNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
+  <testcase name="aMoveThatTheServerDoesNotConfirmIsKeptInOriginal" classname="ai.opencode.android.client.ForkFilesTest" time="0.003"/>
+  <testcase name="successMovesTheForkIntoItsFolderAndNeverCallsRevert" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
+  <testcase name="aMissingSnapshotMakesNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
   <testcase name="stateBeforeIsTheSnapshotOfTheEarliestReplyAfterThePrompt" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
   <testcase name="aFailedMoveKeepsTheForkInTheOriginalAndDropsTheFolder" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
+  <testcase name="aFolderThatIsNotFullyWrittenFails" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
   <testcase name="stateBeforeIsNullWhenThereIsNoLaterReplyOrNoSnapshot" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

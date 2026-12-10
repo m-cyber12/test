@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.runtime.V2StampTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-10T20:40:56" hostname="runnervmdxvd2" time="0.001">
+<testsuite name="ai.opencode.android.runtime.V2StampTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-10T22:07:48" hostname="ip-10-0-135-226" time="0.001">
   <properties/>
   <testcase name="anOlderEngineOrPayloadNeverMatchesTheCurrentStamp" classname="ai.opencode.android.runtime.V2StampTest" time="0.001"/>
   <testcase name="theStampNamesTheEngineAndThePayload" classname="ai.opencode.android.runtime.V2StampTest" time="0.0"/>
