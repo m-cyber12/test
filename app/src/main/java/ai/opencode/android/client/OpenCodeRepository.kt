@@ -74,6 +74,8 @@ class OpenCodeRepository(
     private val gitProbe: ((String) -> String)? = null,
     /** 2026-12-10: writes a line to the runtime log (Settings > Diagnostics); null falls back to logcat. */
     private val appLog: ((String, String) -> Unit)? = null,
+    /** 2026-12-11 (fork option 2): new project folders and snapshot reads for a fork; null means a fork is not possible. */
+    private val forkFolders: ForkFolders? = null,
     /**
      * v9.41 (owner item 7): the last successful provider snapshot, on disk.
      * A fresh process starts from yesterday's catalog instead of an empty
@@ -2406,9 +2408,9 @@ class OpenCodeRepository(
      * with the history before that prompt; the original is kept. The child is then opened. Refused while a turn runs.
      */
     /**
-     * REV-03 (owner approved option 1, 2026-12-09): a fork copies the chat history before the prompt, and nothing else. The
-     * server's fork does not copy files and does not restore them, and the project folder is shared, so the files stay as
-     * they are now. The notice says so.
+     * 2026-12-11 (fork option 2, owner-approved): the fork gets the files as they were before this prompt, in a new project
+     * folder next to the original, read from the server's snapshot store. The original folder and its revert state are not
+     * touched (see [ForkFilesFlow]). The chat is forked before the prompt, then moved into the new folder.
      */
     fun forkBefore(userMessageID: String) {
         val sid = _state.value.selectedSession
@@ -2419,11 +2421,43 @@ class OpenCodeRepository(
         }
         scope.launch {
             try {
-                val child = api.forkSession(sid, userMessageID)
-                refreshSessionList(child.id)
-                selectSession(child.id)
-                // 2026-12-09 (owner approved option 1): a fork copies the chat only; the files are shared and stay as they are.
-                _state.value = _state.value.copy(notice = "forked before this prompt; files were not rolled back, they stay as they are now")
+                val session = _state.value.sessions.firstOrNull { it.id == sid }
+                val dir = session?.directory.orEmpty()
+                if (dir.isEmpty()) error("the chat's project folder is not known yet")
+                val folders = forkFolders ?: error("the project store is not connected")
+                val turns = api.turnSnapshots(sid)
+                val folderName = java.io.File(dir).name + "-fork"
+                val server = object : ForkFilesServer {
+                    override fun forkSession(sessionID: String, beforeMessageID: String): String =
+                        api.forkSession(sessionID, beforeMessageID).id
+                    override fun moveSession(sessionID: String, directory: String) = api.moveSession(sessionID, directory)
+                    override fun deleteSession(sessionID: String) = api.deleteSession(sessionID)
+                }
+                when (val outcome = ForkFilesFlow(server, folders).forkBefore(sid, turns, userMessageID, folderName)) {
+                    is ForkFilesOutcome.Moved -> {
+                        refreshSessionList(outcome.childID)
+                        selectSession(outcome.childID)
+                        _state.value = _state.value.copy(
+                            notice = "Forked before this prompt into project ${java.io.File(outcome.folder).name}. " +
+                                "Its files are as they were before this prompt. Undo is not available in this fork yet.",
+                        )
+                    }
+                    is ForkFilesOutcome.KeptInOriginal -> {
+                        appLog?.invoke("fork", "fork kept in the original folder: ${outcome.reason}")
+                        refreshSessionList(outcome.childID)
+                        selectSession(outcome.childID)
+                        _state.value = _state.value.copy(
+                            notice = "Forked before this prompt, but it could not move to its own folder. " +
+                                "Its files are the current files, not rolled back.",
+                        )
+                    }
+                    is ForkFilesOutcome.Failed -> {
+                        val line = "fork not made at '${outcome.step}': ${outcome.message}"
+                        if (appLog != null) appLog.invoke("fork", line) else Log.w("OpenCode/fork", line)
+                        refreshSessionList(sid)
+                        _state.value = _state.value.copy(notice = ForkFailureText.notice(outcome.step))
+                    }
+                }
             } catch (t: Throwable) {
                 fail("fork", t)
             }

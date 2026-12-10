@@ -140,6 +140,24 @@ class ProjectStore internal constructor(
         return Project(name = name, dir = dir, createdMs = now, lastOpenedMs = now)
     }
 
+    /**
+     * 2026-12-11 (fork option 2): a new project folder for a fork, named from [rawName] (numbered if taken), with the git
+     * trust and an empty repository. Unlike [create], it does NOT make the folder the active project.
+     */
+    fun makeFolder(rawName: String): File {
+        val base = sanitize(rawName).ifEmpty { DEFAULT_NAME }
+        var name = base
+        var n = 2
+        while (File(root, name).exists()) {
+            name = "$base-$n"
+            n += 1
+        }
+        val dir = File(root, name)
+        dir.mkdirs()
+        ensureGitRepo(dir)
+        return dir
+    }
+
     /** Remember which project is open (the server scopes sessions by directory). */
     fun select(name: String) {
         if (name.isEmpty()) return

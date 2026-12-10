@@ -96,6 +96,26 @@ class AppContainer private constructor(private val context: Context) {
             // 2026-12-09: the device's own git, asked what it makes of a project folder the server calls "not git".
             gitProbe = { dir -> ai.opencode.android.runtime.GitProbe.revParse(paths, java.io.File(dir)) },
             appLog = { tag, msg -> ai.opencode.android.runtime.RuntimeManager.get(context).note(tag, msg) },
+            // 2026-12-11 (fork option 2): folders for a fork, and reads from the server's snapshot store (read-only).
+            forkFolders = object : ai.opencode.android.client.ForkFolders {
+                override fun make(name: String): String = ai.opencode.android.projects.ProjectStore.get(context).makeFolder(name).absolutePath
+                override fun drop(path: String) {
+                    val root = java.io.File(ai.opencode.android.projects.ProjectStore.get(context).rootPath()).canonicalFile
+                    val dir = java.io.File(path).canonicalFile
+                    // Only a folder made directly inside the project root can be removed here.
+                    require(dir.parentFile == root && dir != root) { "not a project folder" }
+                    dir.deleteRecursively()
+                }
+                override fun findSnapshot(tree: String): java.io.File? = ai.opencode.android.runtime.SnapshotReader.findRepo(
+                    paths.gitBinary(), ai.opencode.android.runtime.SnapshotReader.env(paths), java.io.File(paths.xdgDataOpencode, "snapshot"), tree,
+                )
+                override fun extract(gitDir: java.io.File, tree: String, into: java.io.File) {
+                    ai.opencode.android.runtime.SnapshotReader.extract(
+                        paths.gitBinary(), ai.opencode.android.runtime.SnapshotReader.env(paths), gitDir, tree, into,
+                        java.io.File(paths.tmp, "fork-index-" + java.util.UUID.randomUUID().toString()),
+                    )
+                }
+            },
         ).also {
             // 2026-12-05 (audit F2): review comments survive a process death.
             ai.opencode.android.client.ReviewComments.Store.attach(java.io.File(context.filesDir, "review-comments"))

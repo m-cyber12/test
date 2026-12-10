@@ -484,6 +484,11 @@ class OpenCodeApi(
         return SessionInfo.from(V2Mapping.session(data))
     }
 
+    /** 2026-12-11 (fork option 2): POST /api/session/:id/move `{directory}` (204). Moves a session into [directory]. */
+    fun moveSession(sessionID: String, directory: String) {
+        request("POST", "/api/session/$sessionID/move", org.json.JSONObject().put("directory", directory).toString())
+    }
+
     /**
      * 2026-12-05 (owner: Bash edits in the Diff): GET /api/session/:id/diff?from=<user message> - the per-file diffs the
      * server computed for one whole prompt, from its recorded snapshots, so a shell command's edits are included.
