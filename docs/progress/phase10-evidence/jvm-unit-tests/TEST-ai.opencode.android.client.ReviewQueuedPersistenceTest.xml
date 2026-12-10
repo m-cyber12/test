@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ReviewQueuedPersistenceTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T19:30:42" hostname="runnervmdxvd2" time="0.006">
+<testsuite name="ai.opencode.android.client.ReviewQueuedPersistenceTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T20:40:51" hostname="runnervmdxvd2" time="0.003">
   <properties/>
   <testcase name="aSentReviewIsForgottenOnDisk" classname="ai.opencode.android.client.ReviewQueuedPersistenceTest" time="0.001"/>
-  <testcase name="aQueuedReviewIsStillMatchedAfterARestart" classname="ai.opencode.android.client.ReviewQueuedPersistenceTest" time="0.005"/>
-  <testcase name="aTabInTheTextDoesNotBreakTheRecord" classname="ai.opencode.android.client.ReviewQueuedPersistenceTest" time="0.0"/>
+  <testcase name="aQueuedReviewIsStillMatchedAfterARestart" classname="ai.opencode.android.client.ReviewQueuedPersistenceTest" time="0.001"/>
+  <testcase name="aTabInTheTextDoesNotBreakTheRecord" classname="ai.opencode.android.client.ReviewQueuedPersistenceTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
