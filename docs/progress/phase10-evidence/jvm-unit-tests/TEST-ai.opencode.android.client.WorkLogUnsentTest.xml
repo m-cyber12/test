@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.WorkLogUnsentTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:39:03" hostname="runnervmdxvd2" time="0.001">
+<testsuite name="ai.opencode.android.client.WorkLogUnsentTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-10T19:30:42" hostname="runnervmdxvd2" time="0.003">
   <properties/>
   <testcase name="aPromptWithAnEmptyAnswerStillCounts" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
   <testcase name="aStandInIsNeverAServerIdAndAServerIdIsNeverAStandIn" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
-  <testcase name="aServerPromptWithoutAnswerIsDroppedWhenIdle" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
-  <testcase name="aStoppedPromptWithNoReplyIsDropped" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
+  <testcase name="aServerPromptWithoutAnswerIsDroppedWhenIdle" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.002"/>
+  <testcase name="aStoppedPromptWithNoReplyIsDropped" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.001"/>
   <testcase name="aPromptWaitingForItsFirstReplyStaysWhileTheSessionIsBusy" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
-  <testcase name="aBusySessionKeepsOnlyItsLatestUnansweredPrompt" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.001"/>
+  <testcase name="aBusySessionKeepsOnlyItsLatestUnansweredPrompt" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
   <testcase name="aPromptWithAReplyIsKept" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

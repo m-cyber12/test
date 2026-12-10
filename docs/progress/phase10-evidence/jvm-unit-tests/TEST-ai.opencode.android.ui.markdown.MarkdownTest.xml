@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.ui.markdown.MarkdownTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:39:09" hostname="runnervmdxvd2" time="0.005">
+<testsuite name="ai.opencode.android.ui.markdown.MarkdownTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-10T19:30:49" hostname="runnervmdxvd2" time="0.006">
   <properties/>
   <testcase name="inlineSpanTextAlwaysConcatenatesBackToTheVisibleText" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.002"/>
   <testcase name="emptyInputProducesNoBlocks" classname="ai.opencode.android.ui.markdown.MarkdownTest" time="0.0"/>
