@@ -1,25 +1,47 @@
 package ai.opencode.android.ui.common
 
 import ai.opencode.android.R
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -32,28 +54,43 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
- * The four project surfaces - conversation, files, file changes, terminal - as a bottom bar. The owner's v8 decision
- * (thumb-reachable) still holds; the look is the floating bar of the navigator design (2026-12-12, the file
- * NavigatorBar.md): a rounded dark bubble with a gold rim, a soft shadow, and a wide gold-edged pill with the icon and
- * the name on the active surface. Every other surface shows its icon only.
+ * The four project surfaces - conversation, files, file changes, terminal - as the bottom bar. The owner's v8 decision
+ * (thumb-reachable) holds. The look is the navigator design (NavigatorBar.md, with the icon motion from the owner's snippet):
+ * a floating dark bubble with a gold rim, the active surface in a wide gold-edged pill with its icon and name, and the
+ * other surfaces as icons that move when they are picked.
  *
- * The contract is unchanged: same enum, same `project_tab_*` tags, same Tab role and selected state, same callback
- * shape, so the UI gates and the device driver's tab walk keep guarding the same surface. The bar stays in the layout
- * flow of each screen (the screen's own inset padding keeps it above the system bar).
+ * The contract is unchanged: the same [ProjectTab] enum, the same `project_tab_*` tags, the Tab role and the selected
+ * state, and the same callback, so the UI gates and the device driver's tab walk keep guarding the same surfaces.
+ * The bar stays in the layout flow of each screen; the screen's own inset padding keeps it above the system bar.
  */
 enum class ProjectTab { CHAT, FILES, CHANGES, TERMINAL }
+
+/** The four surfaces in bar order. The names match [ProjectTab] (they make the `project_tab_*` tags). */
+enum class NavKind(val labelRes: Int) {
+    CHAT(R.string.project_tab_chat),
+    FILES(R.string.project_tab_files),
+    CHANGES(R.string.project_tab_changes),
+    TERMINAL(R.string.project_tab_terminal),
+}
 
 // The navigator design's colours.
 private val BarBgTop = Color(0xFF1B1810)
@@ -62,6 +99,11 @@ private val BarBorder = Color(0xFF2E2A1C)
 private val PuckBg = Color(0xFF241F10)
 private val Gold = Color(0xFFEBC04C)
 private val GoldLight = Color(0xFFF6D77A)
+
+private val TabActiveW: Dp = 126.dp
+private val TabH: Dp = 48.dp
+private val Gap: Dp = 6.dp
+private val Pad: Dp = 8.dp
 
 private class IconPal(
     val light: Color,
@@ -87,40 +129,69 @@ private val OffPal = IconPal(
     ink = Color(0xFF1D1B15),
 )
 
+/** The app's bar: [current] is the surface on screen; a tap on another surface calls [onSelect]. */
 @Composable
 fun ProjectTabs(
     current: ProjectTab,
     onSelect: (ProjectTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bubble = RoundedCornerShape(40.dp)
-    val chat = stringResource(R.string.project_tab_chat)
-    val files = stringResource(R.string.project_tab_files)
-    val changes = stringResource(R.string.project_tab_changes)
-    val terminal = stringResource(R.string.project_tab_terminal)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
+    val tabs = ProjectTab.values()
+    FloatingNavBar(
+        selected = current.ordinal,
+        onSelect = { index -> onSelect(tabs[index]) },
+        modifier = modifier,
+        items = NavKind.values().toList(),
+    )
+}
+
+@Composable
+fun FloatingNavBar(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    items: List<NavKind> = NavKind.values().toList(),
+) {
+    val haptic = LocalHapticFeedback.current
+    val barShape = RoundedCornerShape(40.dp)
+    val puckShape = RoundedCornerShape(24.dp)
+
+    BoxWithConstraints(
+        modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            // floating: a soft black shadow and a faint gold glow
-            .shadow(
-                elevation = 24.dp,
-                shape = bubble,
-                ambientColor = Color.Black,
-                spotColor = Gold.copy(alpha = 0.35f),
-            )
-            .clip(bubble)
+            .fillMaxWidth()
+            .shadow(24.dp, barShape, ambientColor = Color.Black, spotColor = Gold.copy(alpha = 0.35f))
+            .clip(barShape)
             .background(Brush.verticalGradient(listOf(BarBgTop, BarBg)))
-            // glassy rim: lighter gold on top, darker at the bottom
             .border(
-                width = 0.5.dp,
-                brush = Brush.verticalGradient(listOf(Gold.copy(alpha = 0.28f), BarBorder)),
-                shape = bubble,
+                0.5.dp,
+                Brush.verticalGradient(listOf(Gold.copy(alpha = 0.28f), BarBorder)),
+                barShape,
             ),
     ) {
-        // top highlight, like light hitting a bubble
+        // inactive tabs stretch so the row fills the bubble edge to edge
+        val tabW = (maxWidth - Pad * 2 - Gap * (items.size - 1) - TabActiveW) / (items.size - 1)
+
+        val puckX by animateDpAsState(
+            targetValue = (tabW + Gap) * selected,
+            animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+            label = "puckX",
+        )
+
+        // liquid stretch while the puck travels
+        val stretch = remember { Animatable(1f) }
+        var lastSelected by remember { mutableIntStateOf(selected) }
+        LaunchedEffect(selected) {
+            if (selected != lastSelected) {
+                lastSelected = selected
+                stretch.animateTo(1.16f, tween(110))
+                stretch.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessLow))
+            }
+        }
+
+        // top highlight of the bubble
         Box(
-            modifier = Modifier
+            Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth(0.4f)
                 .height(1.dp)
@@ -130,117 +201,176 @@ fun ProjectTabs(
                     ),
                 ),
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val tabs = listOf(
-                ProjectTab.CHAT to chat,
-                ProjectTab.FILES to files,
-                ProjectTab.CHANGES to changes,
-                ProjectTab.TERMINAL to terminal,
+
+        Box(Modifier.padding(Pad)) {
+            Box(
+                Modifier
+                    .offset { IntOffset(puckX.roundToPx(), 0) }
+                    .size(TabActiveW, TabH)
+                    .graphicsLayer {
+                        scaleX = stretch.value
+                        scaleY = 1f - (stretch.value - 1f) * 0.35f
+                    }
+                    .clip(puckShape)
+                    .background(PuckBg)
+                    .border(0.5.dp, Gold.copy(alpha = 0.35f), puckShape)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = Gold,
+                            topLeft = Offset(size.width / 2 - 9.dp.toPx(), 0f),
+                            size = Size(18.dp.toPx(), 3.dp.toPx()),
+                            cornerRadius = CornerRadius(1.5.dp.toPx()),
+                        )
+                    },
             )
-            tabs.forEach { (tab, label) ->
-                val active = tab == current
-                NavTab(
-                    tab = tab,
-                    label = label,
-                    active = active,
-                    onSelect = onSelect,
-                    modifier = Modifier.weight(if (active) 126f else 66f),
-                )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                items.forEachIndexed { i, kind ->
+                    NavTab(
+                        kind = kind,
+                        active = selected == i,
+                        tabW = tabW,
+                        onClick = {
+                            if (selected != i) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(i)
+                            }
+                        },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun NavTab(
-    tab: ProjectTab,
-    label: String,
-    active: Boolean,
-    onSelect: (ProjectTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val puck = RoundedCornerShape(24.dp)
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .then(
-                if (active) {
-                    Modifier
-                        .clip(puck)
-                        .background(PuckBg)
-                        .border(0.5.dp, Gold.copy(alpha = 0.35f), puck)
-                } else {
-                    Modifier
-                },
+private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit) {
+    val width by animateDpAsState(
+        targetValue = if (active) TabActiveW else tabW,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow),
+        label = "tabWidth",
+    )
+    val tone by animateFloatAsState(if (active) 1f else 0f, tween(350), label = "tone")
+
+    // The icon's motion: a 1.2 s timeline that replays on every selection. 1 is the resting pose. Finite on purpose:
+    // the static checks forbid infinite animations in ui/.
+    val play = remember { Animatable(1f) }
+    LaunchedEffect(active) {
+        if (active) {
+            play.snapTo(0f)
+            play.animateTo(1f, tween(1200, easing = LinearEasing))
+        } else {
+            play.snapTo(1f)
+        }
+    }
+    // The terminal's cursor blinks three times during the timeline, then stays on.
+    val p = play.value
+    val blink = if (active && p < 1f) (if ((p * 6f).toInt() % 2 == 0) 1f else 0f) else 1f
+
+    // press squash
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by animateFloatAsState(
+        targetValue = if (pressed) 0.9f else 1f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy),
+        label = "press",
+    )
+
+    val label = stringResource(kind.labelRes)
+    Row(
+        modifier = Modifier
+            .width(width)
+            .height(TabH)
+            .graphicsLayer {
+                scaleX = press
+                scaleY = press
+            }
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
             )
-            .clickable(enabled = !active) { onSelect(tab) }
             // The tag template stays INLINE in the semantics block: the harness selfcheck resolves gate lookups
             // against literals on `testTag` lines, and a tag built on a separate line is invisible to it.
             .semantics {
-                testTag = "project_tab_${tab.name.lowercase()}"
-                role = Role.Tab
+                testTag = "project_tab_${kind.name.lowercase()}"
                 selected = active
                 contentDescription = label
             },
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        if (active) {
-            // a small gold notch on top of the active pill
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .width(18.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(Gold),
+        Icon3D(
+            kind = kind,
+            tone = tone,
+            p = p,
+            blink = blink,
+            modifier = Modifier
+                .size(34.dp)
+                .graphicsLayer {
+                    val s = 1f + 0.12f * tone
+                    scaleX = s
+                    scaleY = s
+                    translationY = -1.5.dp.toPx() * tone
+                },
+        )
+        AnimatedVisibility(
+            visible = active,
+            enter = fadeIn(tween(250, delayMillis = 120)) +
+                expandHorizontally(spring(0.8f, Spring.StiffnessMediumLow)) +
+                slideInHorizontally(tween(300, delayMillis = 100)) { -it / 2 },
+            exit = fadeOut(tween(100)) + shrinkHorizontally(tween(200)),
+        ) {
+            Text(
+                text = label,
+                color = GoldLight,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 6.dp),
             )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            NavIcon(index = tab.ordinal, active = active)
-            if (active) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = label,
-                    color = GoldLight,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }
 
-/** The 3D isometric icon of each surface (96x96 grid, static). Index = [ProjectTab.ordinal]. */
+/**
+ * The 3D isometric icon of a surface (96x96 grid). [tone] (0 = off, 1 = on) moves the colours; [p] (0 to 1, once per
+ * selection) moves the shapes; [blink] is the terminal cursor (1 = shown). At rest p = 1 and blink = 1.
+ */
 @Composable
-private fun NavIcon(index: Int, active: Boolean) {
-    val c = if (active) OnPal else OffPal
-    val iconSize = if (active) 38.dp else 34.dp
+private fun Icon3D(kind: NavKind, tone: Float, p: Float, blink: Float, modifier: Modifier = Modifier) {
+    val c = IconPal(
+        light = lerp(OffPal.light, OnPal.light, tone),
+        gold = lerp(OffPal.gold, OnPal.gold, tone),
+        mid = lerp(OffPal.mid, OnPal.mid, tone),
+        dark = lerp(OffPal.dark, OnPal.dark, tone),
+        ink = lerp(OffPal.ink, OnPal.ink, tone),
+    )
+    // one hop while the icon is picked: 0 at the start and at rest
+    val hop = sin(p * PI).toFloat()
 
-    Canvas(Modifier.size(iconSize)) {
+    Canvas(modifier) {
         val s = this.size.minDimension / 96f
 
         withTransform({ scale(s, s, Offset.Zero) }) {
-            when (index) {
-                // Chat
-                0 -> {
+            when (kind) {
+                // Chat: the bubble hops, and its three dots pop in one after another
+                NavKind.CHAT -> withTransform({ translate(0f, -4f * hop) }) {
                     listOf(7f to c.dark, 3.5f to c.mid, 0f to c.gold).forEach { (d, col) ->
                         rr(col, 12f + d, 20f + d, 64f, 42f, 10f)
                         poly(col, 30f + d, 58f + d, 46f + d, 58f + d, 30f + d, 74f + d)
                     }
                     rro(c.light, 12f, 20f, 64f, 42f, 10f)
-                    dot(c.ink, 30f, 41f, 4f)
-                    dot(c.ink, 44f, 41f, 4f)
-                    dot(c.ink, 58f, 41f, 4f)
+                    for (i in 0..2) {
+                        val k = ((p - i * 0.2f) / 0.35f).coerceIn(0f, 1f)
+                        if (k > 0f) dot(c.ink, 30f + 14f * i, 41f, 4f * k)
+                    }
                 }
 
-                // Sandbox
-                1 -> {
+                // Sandbox: the cube hops
+                NavKind.FILES -> withTransform({ translate(0f, -3f * hop) }) {
                     poly(c.mid, 20f, 34f, 48f, 48f, 48f, 80f, 20f, 66f)
                     poly(c.dark, 48f, 48f, 76f, 34f, 76f, 66f, 48f, 80f)
                     poly(c.ink, 48f, 20f, 76f, 34f, 48f, 48f, 20f, 34f)
@@ -249,20 +379,22 @@ private fun NavIcon(index: Int, active: Boolean) {
                     poly(c.light, 48f, 20f, 76f, 34f, 48f, 48f, 20f, 34f)
                 }
 
-                // Diff
-                2 -> {
+                // Diff: the top sheet slides in from the left
+                NavKind.CHANGES -> {
                     rr(c.dark, 17f, 31f, 44f, 54f, 8f)
                     rr(c.mid, 12f, 26f, 44f, 54f, 8f)
                     rr(c.light, 24f, 50.5f, 20f, 5f, 2.5f)
                     rr(c.mid, 45f, 21f, 44f, 54f, 8f)
-                    rr(c.gold, 40f, 16f, 44f, 54f, 8f)
-                    rro(c.light, 40f, 16f, 44f, 54f, 8f)
-                    rr(c.ink, 52f, 40.5f, 20f, 5f, 2.5f)
-                    rr(c.ink, 59.5f, 33f, 5f, 20f, 2.5f)
+                    withTransform({ translate((1f - p) * -12f, 0f) }) {
+                        rr(c.gold, 40f, 16f, 44f, 54f, 8f)
+                        rro(c.light, 40f, 16f, 44f, 54f, 8f)
+                        rr(c.ink, 52f, 40.5f, 20f, 5f, 2.5f)
+                        rr(c.ink, 59.5f, 33f, 5f, 20f, 2.5f)
+                    }
                 }
 
-                // Terminal
-                else -> {
+                // Terminal: the window hops, and the cursor blinks
+                NavKind.TERMINAL -> withTransform({ translate(0f, -3f * hop) }) {
                     rr(c.dark, 18f, 24f, 72f, 52f, 10f)
                     rr(c.mid, 14f, 20f, 72f, 52f, 10f)
                     rr(c.gold, 10f, 16f, 72f, 52f, 10f)
@@ -280,7 +412,7 @@ private fun NavIcon(index: Int, active: Boolean) {
                         color = c.light,
                         style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
-                    rr(c.light, 36f, 45f, 9f, 3.5f, 1.5f)
+                    if (blink > 0.5f) rr(c.light, 36f, 45f, 9f, 3.5f, 1.5f)
                     rr(c.mid, 24f, 54f, 30f, 3f, 1.5f)
                 }
             }
