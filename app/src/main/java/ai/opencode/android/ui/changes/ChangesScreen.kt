@@ -943,6 +943,20 @@ private fun TimelineHeader(enabled: Boolean) {
     }
 }
 
+// A top-level helper, not an inline call: AnimatedVisibility inside a Box that sits in a Column resolves to the
+// ColumnScope overload, which cannot be used from a BoxScope. Here there is no outer scope, so the plain overload is used.
+@Composable
+private fun RevealedLabel(visible: Boolean, text: String) {
+    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1,
+        )
+    }
+}
+
 /**
  * One prompt on the timeline: its node on the rail, its title and text, and the file changes its replies made. The node
  * asks for a confirmation before the files are restored to the end of this prompt: its own changes stay, and the prompts
@@ -1006,14 +1020,7 @@ private fun CheckpointRow(
                         contentAlignment = Alignment.Center,
                     ) {
                         // 2026-12-12 (owner: jumpy actions): the label fades in when the strip is wide enough, not on a cut.
-                        AnimatedVisibility(visible = revealed > 40.dp, enter = fadeIn(), exit = fadeOut()) {
-                            Text(
-                                text = restoreLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                            )
-                        }
+                        RevealedLabel(visible = revealed > 40.dp, text = restoreLabel)
                     }
                 }
                 Column(
