@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.TranscriptErrorScopeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-11T20:47:42" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.TranscriptErrorScopeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-11T22:20:12" hostname="runnervmdxvd2" time="0.003">
   <properties/>
   <testcase name="anErrorMidReplyKeepsTheTurnRunningUntilTheServerSaysIdle" classname="ai.opencode.android.client.TranscriptErrorScopeTest" time="0.0"/>
   <testcase name="anExistingUserMessageUpdateDoesNotClearTheCurrentError" classname="ai.opencode.android.client.TranscriptErrorScopeTest" time="0.001"/>
