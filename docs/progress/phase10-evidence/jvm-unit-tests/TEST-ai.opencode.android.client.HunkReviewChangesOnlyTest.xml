@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.HunkReviewChangesOnlyTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-11T18:07:01" hostname="runnervmdxvd2" time="0.008">
+<testsuite name="ai.opencode.android.client.HunkReviewChangesOnlyTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-11T20:47:41" hostname="runnervmdxvd2" time="0.004">
   <properties/>
-  <testcase name="theChangedLinesKeepTheirTextAndTheContextIsDropped" classname="ai.opencode.android.client.HunkReviewChangesOnlyTest" time="0.007"/>
-  <testcase name="theHeaderCountsOnlyTheChangedLines" classname="ai.opencode.android.client.HunkReviewChangesOnlyTest" time="0.001"/>
+  <testcase name="theChangedLinesKeepTheirTextAndTheContextIsDropped" classname="ai.opencode.android.client.HunkReviewChangesOnlyTest" time="0.004"/>
+  <testcase name="theHeaderCountsOnlyTheChangedLines" classname="ai.opencode.android.client.HunkReviewChangesOnlyTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

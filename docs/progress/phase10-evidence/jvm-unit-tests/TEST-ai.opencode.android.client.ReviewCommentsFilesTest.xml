@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ReviewCommentsFilesTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-11T18:07:02" hostname="runnervmdxvd2" time="0.004">
+<testsuite name="ai.opencode.android.client.ReviewCommentsFilesTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-11T20:47:42" hostname="runnervmdxvd2" time="0.006">
   <properties/>
-  <testcase name="sandbox key is separate from a change id" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.003"/>
-  <testcase name="edit review keeps its own header" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.001"/>
-  <testcase name="sandbox review names the sandbox and not an edit" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.0"/>
+  <testcase name="sandbox key is separate from a change id" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.004"/>
+  <testcase name="edit review keeps its own header" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.0"/>
+  <testcase name="sandbox review names the sandbox and not an edit" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.001"/>
   <testcase name="the same file in two projects has two keys" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.0"/>
   <testcase name="no comments give an empty review" classname="ai.opencode.android.client.ReviewCommentsFilesTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>

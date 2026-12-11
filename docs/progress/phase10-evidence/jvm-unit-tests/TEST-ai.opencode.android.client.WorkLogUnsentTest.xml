@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.WorkLogUnsentTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-11T18:07:02" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.WorkLogUnsentTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-11T20:47:42" hostname="runnervmdxvd2" time="0.0">
   <properties/>
-  <testcase name="aPromptWithAnEmptyAnswerStillCounts" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.001"/>
+  <testcase name="aPromptWithAnEmptyAnswerStillCounts" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
   <testcase name="aStandInIsNeverAServerIdAndAServerIdIsNeverAStandIn" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
   <testcase name="aServerPromptWithoutAnswerIsDroppedWhenIdle" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
   <testcase name="aStoppedPromptWithNoReplyIsDropped" classname="ai.opencode.android.client.WorkLogUnsentTest" time="0.0"/>
