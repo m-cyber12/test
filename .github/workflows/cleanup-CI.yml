@@ -1,0 +1,36 @@
+
+name: Cleanup Old CI Runs
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * *"
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    name: Delete CI Runs Before Nov 1, 2026
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Delete old CI runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          CUTOFF="2026-11-01T00:00:00Z"
+
+          gh api --paginate \
+            "repos/$REPO/actions/runs?per_page=100" \
+            --jq '.workflow_runs[] | select(.created_at < "'"$CUTOFF"'") | .id' |
+          while read RUN_ID; do
+            echo "Deleting CI run: $RUN_ID"
+
+            gh api \
+              --method DELETE \
+              "repos/$REPO/actions/runs/$RUN_ID"
+
+          done
+          
