@@ -393,6 +393,18 @@ class OpenCodeRepository(
         _state.value = _state.value.copy(streaming = false, streamStatus = "stopped")
     }
 
+    /**
+     * Set by the screen. Called on the main thread after a fork has moved into its own project folder: the screen opens
+     * that project and the fork's chat there. (folder, forked chat id, notice)
+     */
+    @Volatile
+    var onForkMoved: ((String, String, String) -> Unit)? = null
+
+    /** Puts a notice on screen (used when the open project changes under a fork). */
+    fun showNotice(text: String) {
+        _state.value = _state.value.copy(notice = text)
+    }
+
     /** Point the client at another workspace (server-side instance scope). */
     fun setWorkspace(dir: String?) {
         workspaceDir = dir
@@ -2432,26 +2444,38 @@ class OpenCodeRepository(
                         api.forkSession(sessionID, beforeMessageID).id
                     override fun moveSession(sessionID: String, directory: String) = api.moveSession(sessionID, directory)
                     override fun deleteSession(sessionID: String) = api.deleteSession(sessionID)
-                    override fun directoryOf(sessionID: String): String = api.getSession(sessionID).directory
+                    // The folder-scoped list, not getSession: getSession is scoped to the OPEN project and cannot see a
+                    // session that has been moved into another folder.
+                    override fun listedIn(sessionID: String, folder: String): Boolean =
+                        api.listSessions(directory = folder).any { it.id == sessionID }
                 }
                 when (val outcome = ForkFilesFlow(server, folders).forkBefore(sid, turns, userMessageID, folderName)) {
                     is ForkFilesOutcome.Moved -> {
+                        val folderLabel = java.io.File(outcome.folder).name
+                        val notice = "Forked before this prompt into project $folderLabel " +
+                            "(${outcome.files} file(s) written). Its files are as they were before this prompt. " +
+                            "Undo is not available in this fork yet."
                         appLog?.invoke("fork", "fork made in ${outcome.folder}: ${outcome.files} file(s) written, moved to the new folder")
-                        refreshSessionList(outcome.childID)
-                        selectSession(outcome.childID)
-                        _state.value = _state.value.copy(
-                            notice = "Forked before this prompt into project ${java.io.File(outcome.folder).name} " +
-                                "(${outcome.files} file(s) written). Its files are as they were before this prompt. " +
-                                "Undo is not available in this fork yet.",
-                        )
+                        refreshSessionList(sid)
+                        // The open project follows the fork: the screen switches to the fork's folder and opens its chat there.
+                        // It runs on the main thread, where the screen's state is changed.
+                        withContext(Dispatchers.Main) { onForkMoved?.invoke(outcome.folder, outcome.childID, notice) }
                     }
                     is ForkFilesOutcome.KeptInOriginal -> {
                         appLog?.invoke("fork", "fork kept in the original folder: ${outcome.reason}")
-                        refreshSessionList(outcome.childID)
+                        refreshSessionList(sid)
                         selectSession(outcome.childID)
                         _state.value = _state.value.copy(
                             notice = "Forked before this prompt, but it could not move to its own folder. " +
                                 "Its files are the current files, not rolled back.",
+                        )
+                    }
+                    is ForkFilesOutcome.Unconfirmed -> {
+                        appLog?.invoke("fork", "fork not confirmed in ${outcome.folder}: ${outcome.reason}")
+                        refreshSessionList(sid)
+                        _state.value = _state.value.copy(
+                            notice = "Forked before this prompt into ${java.io.File(outcome.folder).name}, but the app could not " +
+                                "confirm it is there. That folder is kept. Check the Projects page; the chat was not opened.",
                         )
                     }
                     is ForkFilesOutcome.Failed -> {

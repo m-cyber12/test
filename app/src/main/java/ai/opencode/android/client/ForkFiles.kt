@@ -23,8 +23,11 @@ interface ForkFilesServer {
     fun moveSession(sessionID: String, directory: String)
     fun deleteSession(sessionID: String)
 
-    /** The folder the server has the session in (its `directory`). */
-    fun directoryOf(sessionID: String): String
+    /**
+     * True when the server lists [sessionID] under [folder]. This uses the same folder-scoped session list as the
+     * Projects page, not a call scoped to the open project (which cannot see a session in another folder).
+     */
+    fun listedIn(sessionID: String, folder: String): Boolean
 }
 
 /** Folders and snapshot reads for a fork. */
@@ -55,6 +58,12 @@ sealed interface ForkFilesOutcome {
 
     /** The fork exists but could not be moved. It stays in the original folder, so its files are the current ones. */
     data class KeptInOriginal(val childID: String, val reason: String) : ForkFilesOutcome
+
+    /**
+     * The move was requested but the server could not confirm where the fork is. The folder is KEPT (the fork may be in
+     * it), so nothing is deleted under a session that may point at it.
+     */
+    data class Unconfirmed(val childID: String, val folder: String, val reason: String) : ForkFilesOutcome
 
     /** Nothing was kept. [step] names the step that failed. */
     data class Failed(val step: String, val message: String) : ForkFilesOutcome
@@ -100,22 +109,34 @@ class ForkFilesFlow(
             runCatching { folders.drop(target) }
             return ForkFilesOutcome.Failed(step, t.message ?: t.javaClass.simpleName)
         }
-        try {
+        // The server decides where the fork is. A failed move call is not trusted alone: the listing is checked too.
+        val moveError: Throwable? = try {
             server.moveSession(child, target)
-            // The move is not trusted until the server itself names the new folder for the fork.
-            val now = server.directoryOf(child)
-            if (!sameFolder(now, target)) throw IllegalStateException("the server still has the fork in $now")
+            null
         } catch (t: Throwable) {
-            runCatching { folders.drop(target) }
-            return ForkFilesOutcome.KeptInOriginal(child, t.message ?: t.javaClass.simpleName)
+            t
         }
-        return ForkFilesOutcome.Moved(child, target, files)
+        val listed: Boolean? = try {
+            server.listedIn(child, target)
+        } catch (t: Throwable) {
+            null
+        }
+        return when {
+            listed == true -> ForkFilesOutcome.Moved(child, target, files)
+            // Unknown: the move may have happened, so the folder stays.
+            listed == null -> ForkFilesOutcome.Unconfirmed(child, target, moveError?.message ?: "the server did not answer the check")
+            // The server does not list the fork in the new folder, and the move call failed: the fork is in the original.
+            moveError != null -> {
+                runCatching { folders.drop(target) }
+                ForkFilesOutcome.KeptInOriginal(child, moveError.message ?: moveError.javaClass.simpleName)
+            }
+            // The move call succeeded but the listing does not show the fork there. It may be somewhere else, so the
+            // folder stays rather than being deleted.
+            else -> ForkFilesOutcome.Unconfirmed(child, target, "the server does not list the fork in the new folder")
+        }
     }
 
     companion object {
-        private fun sameFolder(a: String, b: String): Boolean =
-            runCatching { File(a).canonicalPath == File(b).canonicalPath }.getOrDefault(a == b)
-
         /**
          * The snapshot of the files before [messageID]: the snapshot the server saved when the EARLIEST reply to it began.
          * [turns] are newest first (as the server lists them). Null when the prompt is not there or that reply has no

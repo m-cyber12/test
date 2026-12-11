@@ -54,12 +54,32 @@ class ForkFilesTest {
     }
 
     @Test
-    fun aMoveThatTheServerDoesNotConfirmIsKeptInOriginal() {
-        val server = FakeServer(elsewhere = true)
+    fun aFailedMoveThatTheServerConfirmsIsStillMoved() {
+        // The call failed after the server had moved the fork: the folder must not be deleted under it.
+        val server = FakeServer(failMove = true, listsInFolder = true)
+        val folders = FakeFolders()
+        val out = ForkFilesFlow(server, folders).forkBefore("S", turns, "P1", "x-fork")
+        assertEquals(ForkFilesOutcome.Moved("child", "/projects/x-fork", 2), out)
+        assertTrue(folders.calls.none { it.startsWith("drop:") })
+    }
+
+    @Test
+    fun aMoveThatTheServerDoesNotListInTheFolderIsKeptInOriginal() {
+        val server = FakeServer(failMove = true, listsInFolder = false)
         val folders = FakeFolders()
         val out = ForkFilesFlow(server, folders).forkBefore("S", turns, "P1", "x-fork")
         assertTrue(out is ForkFilesOutcome.KeptInOriginal)
         assertTrue(folders.calls.contains("drop:/projects/x-fork"))
+    }
+
+    @Test
+    fun aMoveThatCannotBeConfirmedKeepsTheFolder() {
+        // The move call succeeded but the listing is not there: the fork may be elsewhere, so nothing is deleted.
+        val server = FakeServer(listsInFolder = false)
+        val folders = FakeFolders()
+        val out = ForkFilesFlow(server, folders).forkBefore("S", turns, "P1", "x-fork")
+        assertTrue(out is ForkFilesOutcome.Unconfirmed)
+        assertTrue(folders.calls.none { it.startsWith("drop:") })
     }
 
     @Test
@@ -84,17 +104,16 @@ class ForkFilesTest {
 
     @Test
     fun aFailedMoveKeepsTheForkInTheOriginalAndDropsTheFolder() {
-        val server = FakeServer(failMove = true)
+        val server = FakeServer(failMove = true, listsInFolder = false)
         val folders = FakeFolders()
         val out = ForkFilesFlow(server, folders).forkBefore("S", turns, "P1", "x-fork")
         assertEquals(ForkFilesOutcome.KeptInOriginal("child", "move refused"), out)
         assertTrue(folders.calls.contains("drop:/projects/x-fork"))
     }
 
-    private class FakeServer(private val failMove: Boolean = false, private val elsewhere: Boolean = false) : ForkFilesServer {
+    private class FakeServer(private val failMove: Boolean = false, private val listsInFolder: Boolean = true) : ForkFilesServer {
         val calls = mutableListOf<String>()
-        private var movedTo = ""
-        override fun directoryOf(sessionID: String): String = if (elsewhere) "/somewhere/else" else movedTo
+        override fun listedIn(sessionID: String, folder: String): Boolean = listsInFolder
         override fun forkSession(sessionID: String, beforeMessageID: String): String {
             calls += "fork:$sessionID:$beforeMessageID"
             return "child"
@@ -102,7 +121,6 @@ class ForkFilesTest {
         override fun moveSession(sessionID: String, directory: String) {
             calls += "move:$sessionID:$directory"
             if (failMove) error("move refused")
-            movedTo = directory
         }
         override fun deleteSession(sessionID: String) {
             calls += "delete:$sessionID"

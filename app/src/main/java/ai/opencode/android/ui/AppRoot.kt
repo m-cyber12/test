@@ -302,6 +302,21 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     }
     val stateFlow = remember(repository) { repository.state }
     val uiState by stateFlow.collectAsState()
+    // A fork moved into its own project folder: the open project follows it, and the fork's chat opens there.
+    // The fork's notice is shown in the fork's own repository (the old one is no longer on screen).
+    DisposableEffect(repository) {
+        repository.onForkMoved = { folder, childID, notice ->
+            val name = File(folder).name
+            store.select(name)
+            projectName = name
+            projects = store.projects()
+            route = ROUTE_CHAT
+            val forked = container.repositoryFor(File(container.workspacesRoot(), name).absolutePath)
+            forked.selectSession(childID)
+            forked.showNotice(notice)
+        }
+        onDispose { repository.onForkMoved = null }
+    }
 
     // v9.34 (owner): the v9.31-v9.33 app-side hand-off (flip mode, wait for
     // the plan turn to end, send an "execute the plan" prompt) is GONE.

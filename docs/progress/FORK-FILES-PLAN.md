@@ -140,3 +140,16 @@ Recommendation: option 2 without undo in the fork (the fork's undo is off, and t
 - A file count of 0 is valid: a fork before the first prompt has no files to write. The owner should compare the prompt number with the count.
 - The projects list reloads when the Projects page opens; it is not refreshed by the fork itself.
 - Not device-verified.
+
+### 2026-12-12: why the fork showed a notice but no project (owner, screenshot `Screenshot_20261211-054906.png`)
+- The Diff header still read `mobile-32` and the chat was the ORIGINAL chat, while the notice named `mobile-32-fork-6`.
+- Cause 1: the app scopes every API call to the OPEN project (`location[directory]`). After the move the app stayed on
+  `mobile-32`, so the fork (now in `mobile-32-fork-6`) could not be seen or opened from there. Nothing switched the open project.
+- Cause 2: the check added in eb79d64f read the fork with `getSession`, which is also scoped to the open project. It
+  could not see the moved fork, so it would have failed and deleted the new folder under a session that already pointed at it.
+  That check is replaced by the folder-scoped session list (the same list the Projects page reads).
+- Change: after a confirmed move, the open project switches to the fork's folder and the fork's chat opens there, with
+  the notice. A failed move call is only trusted when the listing agrees. The folder is deleted only when the server
+  does not list the fork in it AND the move call failed. Otherwise the folder is kept and the notice says so (`Unconfirmed`).
+- Owner's note: the old projects (mobile-29..32) were created in builds before commit `25054985`.
+- Not device-verified; CI compiles it.
