@@ -19,6 +19,7 @@ import ai.opencode.android.ui.markdown.CodeBlock
 import ai.opencode.android.ui.theme.ChatTheme
 import ai.opencode.android.ui.theme.MonoSmall
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -41,6 +42,8 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1062,12 +1065,19 @@ private fun CheckpointRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (current || undone) {
-                        Spacer(Modifier.height(4.dp))
-                        StatusPill(
-                            text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
-                            color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
-                        )
+                    // The status pill fades and grows in when a prompt becomes current or undone, and goes the same way back.
+                    AnimatedVisibility(
+                        visible = current || undone,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+                        exit = fadeOut(tween(160)) + shrinkVertically(tween(160)),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(4.dp))
+                            StatusPill(
+                                text = stringResource(if (current) R.string.changes_timeline_current else R.string.changes_timeline_undone),
+                                color = if (current) MaterialTheme.colorScheme.primary else chat.muted,
+                            )
+                        }
                     }
                 }
             }
@@ -1163,11 +1173,14 @@ private fun TimelineNode(
     modifier: Modifier,
 ) {
     val chat = ChatTheme.chat
-    val dotColor = when {
+    val targetColor = when {
         current -> MaterialTheme.colorScheme.primary
         undone -> chat.muted
         else -> chat.success
     }
+    // 2026-12-12 (owner: most actions had no transition): the dot changes colour and size over a short, finite tween.
+    val dotColor by animateColorAsState(targetValue = targetColor, animationSpec = tween(220), label = "timeline_dot_color")
+    val dotSize by animateDpAsState(targetValue = if (current) 14.dp else 10.dp, animationSpec = tween(220), label = "timeline_dot_size")
     Box(
         modifier
             .padding(top = 12.dp)
@@ -1179,7 +1192,7 @@ private fun TimelineNode(
     ) {
         Box(
             Modifier
-                .size(if (current) 14.dp else 10.dp)
+                .size(dotSize)
                 .clip(CircleShape)
                 .background(dotColor),
         )

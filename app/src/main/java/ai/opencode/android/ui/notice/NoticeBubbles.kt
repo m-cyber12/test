@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -106,7 +105,6 @@ fun NoticeBubbles(
             BubbleBody(
                 text = progress,
                 tone = NoticeTone.PROGRESS,
-                spinner = true,
                 tag = "notice_progress",
             )
         }
@@ -138,7 +136,6 @@ private fun SwipeAwayBubble(bubble: Bubble, onDismiss: () -> Unit) {
     BubbleBody(
         text = bubble.text,
         tone = bubble.tone,
-        spinner = false,
         tag = "notice_bubble",
         modifier = Modifier
             .offset { IntOffset(dragX.value.roundToInt(), 0) }
@@ -168,7 +165,6 @@ private fun SwipeAwayBubble(bubble: Bubble, onDismiss: () -> Unit) {
 private fun BubbleBody(
     text: String,
     tone: NoticeTone,
-    spinner: Boolean,
     tag: String,
     modifier: Modifier = Modifier,
 ) {
@@ -185,11 +181,9 @@ private fun BubbleBody(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (spinner) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
-            } else {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
-            }
+            // A still dot, not a spinner: an indeterminate spinner is an infinite animation, and the UI gates
+            // (Compose test clock) hang on those. The words say what is running.
+            Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
             Spacer(Modifier.width(10.dp))
             Text(
                 text = text,
