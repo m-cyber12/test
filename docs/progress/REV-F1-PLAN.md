@@ -1,4 +1,6 @@
-# REV-02 F1: Reject on an earlier change fails after a later edit above it (plan, not implemented)
+# REV-02 F1: Reject on an earlier change fails after a later edit above it (plan and status)
+
+**Status: Option A implemented, not verified on a device.** See "Implemented" at the end.
 
 Source: `docs/progress/REV-AUDIT-2026-12-04.md`, finding F1 (high). Reproduction: `docs/progress/rev-audit/Stale.kt.txt`.
 
@@ -24,10 +26,11 @@ text for the file, keyed by part id (and the file path). Reject then uses the st
 apply anything.
 
 - **Additive.** Rows with no stored text keep the current `reviewStateOf` path. Nothing that works today is removed.
-- **Persisted.** The store lives in the app's private storage, so it survives a process death (this also helps F2).
-  The store holds the text only for parts that still exist in the session. It is dropped when the session is deleted.
-- **Size limit.** Keep the text only up to a fixed size (for example 256 KB per side). Above it, fall back to the
-  current path. Large files are the rare case, so the fallback covers them.
+- **Persisted.** The store is the existing `HunkReviewStore` (one JSON file per part, in the app's private storage), so it
+  survives a process death (this also helps F2).
+- **Size limit.** Not in this change. Each stored text is the whole file before and after the edit. Add a cap if large
+  files turn out to matter.
+- **Cleanup.** Not in this change. Stored files are not removed when a session is deleted.
 - **Check before use.** Before using a stored before-text, check that the file on disk still matches the stored
   after-text with all later patches undone (`reverseChain`), or that it equals the stored after-text when there are no
   later edits. If neither matches, the file changed outside the app. Then show the existing conflict message. Nothing is
@@ -62,3 +65,20 @@ Change `HunkApply` so a hunk is found by searching the file for its context line
 
 - F2 (comments lost on process death) and F3 (line numbers): separate decisions, owner-led.
 - F4 (Send clears before send): separate fix.
+
+## Implemented (Option A)
+
+- `OpenCodeRepository.captureReviews()` runs on every transcript publish. It takes the selected session's completed,
+  non-Bash edits and, for each one with no stored review, calls `HunkWriter.reviewStateOf` with the later edits and saves
+  the result with `HunkReviewStore`.
+- Jobs are serialised by a lock. Each job takes a fresh snapshot, so the last frame's edits are captured.
+- A success is remembered in memory. A failure is retried on later frames, up to 20 tries per part, because the file may
+  hold a later edit that the snapshot did not show yet.
+- `reviewOf`, `setHunkRejected`, `HunkWriter`, and plain Restore are unchanged. The existing reject path uses the stored text
+  when it exists.
+- Test: `HunkWriterStaleReviewTest` (F1 sequence with the stored text). Not run locally (no JDK in this sandbox); CI runs it.
+
+Limits that remain:
+- An edit the app never saw complete (for example, made while the app was closed) has no stored text. It keeps the old path.
+- Bash edits (server rows) are not in the later-edit list. This matches the existing code.
+- Edits are captured only for the selected session.

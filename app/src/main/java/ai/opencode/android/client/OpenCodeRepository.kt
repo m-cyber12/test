@@ -2316,6 +2316,60 @@ class OpenCodeRepository(
         }
     }
 
+    // 2026-12-12 (REV-02 F1, plan docs/progress/REV-F1-PLAN.md): the text before and after each edit is kept the first
+    // time the app sees that edit completed, while the file still holds the state right after it. A later edit that
+    // lands above an earlier one then cannot break Reject, because the earlier edit's text is already stored.
+    private val reviewCaptureLock = Any()
+    private val reviewCaptured: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val reviewCaptureAttempts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /**
+     * Runs on every transcript publish. Takes its own snapshot of the selected session's edits (cheap on the main thread),
+     * then stores the missing review texts on the IO thread. Jobs are serialised by [reviewCaptureLock], so the last
+     * frame's snapshot is always captured.
+     */
+    private fun captureReviews() {
+        val dir = hunkReviewDir ?: return
+        val root = workspaceDir?.takeIf { it.isNotBlank() } ?: return
+        val sid = _state.value.selectedSession
+        if (sid.isEmpty()) return
+        val view = timelineView(sid) ?: return
+        val turns = WorkLog.changes(view, _state.value.turnDiffs)
+        scope.launch(Dispatchers.IO) {
+            synchronized(reviewCaptureLock) { captureEdits(java.io.File(root), dir, turns) }
+        }
+    }
+
+    /**
+     * Stores the review text of every completed edit that has none yet. A success is remembered, so later frames do not
+     * read the file again. A failure is retried on later frames, up to a limit: the file may hold a later edit this
+     * snapshot did not show yet.
+     */
+    private fun captureEdits(root: java.io.File, dir: java.io.File, turns: List<WorkLog.TurnChanges>) {
+        val chronological = turns.asReversed().flatMap { it.changes }.filter {
+            it.patch.isNotBlank() && it.status == "completed" && !it.partId.startsWith(WorkLog.SERVER_PREFIX)
+        }
+        for (edits in chronological.groupBy { it.file.ifBlank { it.partId } }.values) {
+            for (i in edits.indices) {
+                val edit = edits[i]
+                if (edit.partId in reviewCaptured) continue
+                val tries = (reviewCaptureAttempts[edit.partId] ?: 0) + 1
+                reviewCaptureAttempts[edit.partId] = tries
+                if (tries > 20) continue
+                runCatching {
+                    if (HunkReviewStore.load(dir, edit.partId) != null) {
+                        reviewCaptured.add(edit.partId)
+                        return@runCatching
+                    }
+                    val later = edits.subList(i + 1, edits.size).map { it.patch }
+                    val fresh = HunkWriter.reviewStateOf(root, edit.file, edit.patch, later) ?: return@runCatching
+                    HunkReviewStore.save(dir, edit.partId, fresh)
+                    reviewCaptured.add(edit.partId)
+                }
+            }
+        }
+    }
+
     /**
      * 2026-12-05 (owner: Bash edits in the Diff): fetches the server's diff of each completed prompt that ran a shell
      * command, once per prompt. Only those prompts can change files outside the edit tools, so the others are not asked.
@@ -3367,6 +3421,7 @@ class OpenCodeRepository(
         maybeFailoverKey(snap, prev)
         maybeAutoCompact(snap)
         ensureChildPoll()
+        captureReviews()
     }
 
     /**
