@@ -17,7 +17,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          CUTOFF="2026-11-01T00:00:00Z"
+          CUTOFF="2026-11-20T00:00:00Z"
 
           gh api --paginate \
             "repos/$GH_REPO/actions/artifacts?per_page=100" \
