@@ -217,24 +217,7 @@ fun ChangesScreen(
                 }
             } else {
                 TrimChatRow(trimChat = trimChat, onSetTrimChat = onSetTrimChat)
-                if (notice.isNotBlank()) {
-                    Text(
-                        text = notice,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ChatTheme.chat.muted,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            .semantics { testTag = "changes_timeline_notice" },
-                    )
-                }
-                if (error.isNotBlank()) {
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            .semantics { testTag = "changes_timeline_error" },
-                    )
-                }
+                // 2026-12-12 (owner): notices and errors are bubbles now (see NoticeBubbles), not lines above the timeline.
                 TimelineHeader(enabled = timelineEnabled)
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -249,7 +232,13 @@ fun ChangesScreen(
                         // and the ones newer than it are undone. The prompt just older than the marker is the current point.
                         val markerAt = if (restoredFrom.isEmpty()) -1 else prompts.indexOfFirst { it.userMessageID == restoredFrom }
                         val undone = markerAt >= 0 && index <= markerAt
-                        val current = if (markerAt < 0) index == 0 else index == markerAt + 1
+                        // 2026-12-12 (audit R1): when the files were restored to a prompt that is not in this list (trimmed away, or a
+                        // fork), no prompt is marked current. The old rule marked the newest prompt, which was wrong.
+                        val current = when {
+                            restoredFrom.isEmpty() -> index == 0
+                            markerAt < 0 -> false
+                            else -> index == markerAt + 1
+                        }
                         val oldest = index == prompts.lastIndex
                         // 2026-12-06 (owner): every prompt's circle keeps that prompt's diff and undoes the newer prompts.
                         // The newest prompt has none, so its circle returns to the latest state.
@@ -1013,7 +1002,8 @@ private fun CheckpointRow(
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (revealed > 40.dp) {
+                        // 2026-12-12 (owner: jumpy actions): the label fades in when the strip is wide enough, not on a cut.
+                        AnimatedVisibility(visible = revealed > 40.dp, enter = fadeIn(), exit = fadeOut()) {
                             Text(
                                 text = restoreLabel,
                                 style = MaterialTheme.typography.labelMedium,

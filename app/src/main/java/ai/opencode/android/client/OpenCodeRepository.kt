@@ -174,6 +174,12 @@ class OpenCodeRepository(
         /** True once GET /global/health answered (the local agent is reachable). */
         val serverReachable: Boolean = false,
         val notice: String = "",
+        /** 2026-12-12: what kind of notice [notice] is (green, yellow, red, plain). */
+        val noticeTone: NoticeTone = NoticeTone.INFO,
+        /** 2026-12-12: counts every notice set, so the same text twice still shows as a new bubble. */
+        val noticeSeq: Int = 0,
+        /** 2026-12-12: what is running that needs time (a restore, a return, a fork); empty when nothing is. */
+        val progress: String = "",
         /** A restore paused because another chat in this folder changed files it would overwrite (see [RestoreGuard]). */
         val restoreWarning: RestoreWarning? = null,
         /** Result of the custom-provider form, shown under the form (empty when nothing was tried). */
@@ -400,9 +406,25 @@ class OpenCodeRepository(
     @Volatile
     var onForkMoved: ((String, String, String) -> Unit)? = null
 
+    /**
+     * 2026-12-12: the yellow "in progress" line of a restore, a return or a fork. Counted, so two overlapping pieces of work
+     * keep it up until the last one ends (a plain set would clear it when the first one finished).
+     */
+    private val workCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private fun beginWork(text: String) {
+        workCount.incrementAndGet()
+        _state.value = _state.value.copy(progress = text)
+    }
+
+    private fun endWork() {
+        val left = workCount.updateAndGet { if (it > 0) it - 1 else 0 }
+        if (left == 0) _state.value = _state.value.copy(progress = "")
+    }
+
     /** Puts a notice on screen (used when the open project changes under a fork). */
-    fun showNotice(text: String) {
-        _state.value = _state.value.copy(notice = text)
+    fun showNotice(text: String, tone: NoticeTone = NoticeTone.SUCCESS) {
+        _state.value = _state.value.copy(noticeTone = tone, noticeSeq = _state.value.noticeSeq + 1, notice = text)
     }
 
     /** Point the client at another workspace (server-side instance scope). */
@@ -923,7 +945,7 @@ class OpenCodeRepository(
                 _state.value = _state.value.copy(
                     sessions = rest,
                     selectedSession = if (_state.value.selectedSession == sessionID) (rest.firstOrNull()?.id ?: "") else _state.value.selectedSession,
-                    notice = "session deleted",
+                    noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "session deleted",
                 )
                 publishTranscript("session deleted")
             }.onFailure { fail("delete session", it) }
@@ -1379,7 +1401,7 @@ class OpenCodeRepository(
 
     /** The user's answer to the warning: keep the files as they are. */
     fun dismissRestoreWarning() {
-        _state.value = _state.value.copy(restoreWarning = null, notice = "restore cancelled; the files were not changed")
+        _state.value = _state.value.copy(restoreWarning = null, noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "restore cancelled; the files were not changed")
     }
 
     /** When a prompt of this chat (or its hidden tail) was sent, in ms; 0 when it is not known. */
@@ -1464,7 +1486,7 @@ class OpenCodeRepository(
                 check(sid.isNotEmpty()) { "unknown permission request $requestID" }
                 api.replyPermission(sid, requestID, reply)
             }
-                .onSuccess { _state.value = _state.value.copy(notice = "permission $reply for $requestID") }
+                .onSuccess { _state.value = _state.value.copy(noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "permission $reply for $requestID") }
                 .onFailure { fail("permission reply", it) }
         }
     }
@@ -1480,7 +1502,7 @@ class OpenCodeRepository(
                 check(sid.isNotEmpty()) { "unknown question $requestID" }
                 api.replyQuestion(sid, requestID, answers)
             }
-                .onSuccess { _state.value = _state.value.copy(notice = "question answered") }
+                .onSuccess { _state.value = _state.value.copy(noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "question answered") }
                 .onFailure { fail("question reply", it) }
         }
     }
@@ -1492,7 +1514,7 @@ class OpenCodeRepository(
                 check(sid.isNotEmpty()) { "unknown question $requestID" }
                 api.rejectQuestion(sid, requestID)
             }
-                .onSuccess { _state.value = _state.value.copy(notice = "question declined") }
+                .onSuccess { _state.value = _state.value.copy(noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "question declined") }
                 .onFailure { fail("question reject", it) }
         }
     }
@@ -1509,14 +1531,14 @@ class OpenCodeRepository(
         scope.launch {
             runCatching { api.addMcp(name, config) }
                 .onSuccess {
-                    _state.value = _state.value.copy(notice = "mcp $name -> ${it.optString("status")}")
+                    _state.value = _state.value.copy(noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "mcp $name -> ${it.optString("status")}")
                     runCatching { api.mcpEntries() }.onSuccess { m -> _state.value = _state.value.copy(mcp = m) }
                 }
                 .onFailure { fail("mcp add", it) }
             if (persist) {
                 val patch = JSONObject().put("mcp", JSONObject().put(name, config))
                 runCatching { api.patchGlobalConfig(patch) }
-                    .onSuccess { _state.value = _state.value.copy(notice = "mcp $name saved to global config") }
+                    .onSuccess { _state.value = _state.value.copy(noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "mcp $name saved to global config") }
                     .onFailure { fail("mcp persist", it) }
             }
         }
@@ -1543,7 +1565,7 @@ class OpenCodeRepository(
     fun refreshMcp() {
         scope.launch {
             if (_state.value.busy) {
-                _state.value = _state.value.copy(notice = "MCP: finish the current turn, then refresh statuses")
+                _state.value = _state.value.copy(noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "MCP: finish the current turn, then refresh statuses")
                 runCatching { api.mcpEntries() }
                     .onSuccess { _state.value = _state.value.copy(mcp = it) }
                 return@launch
@@ -1596,7 +1618,7 @@ class OpenCodeRepository(
         }
         if (connected > 0 || refused.isNotEmpty()) {
             val tail = if (refused.isEmpty()) "" else "; refused: " + refused.joinToString(" | ")
-            _state.value = _state.value.copy(notice = "MCP: connected $connected from opencode.json$tail")
+            _state.value = _state.value.copy(noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "MCP: connected $connected from opencode.json$tail")
         }
     }
 
@@ -1633,7 +1655,7 @@ class OpenCodeRepository(
                 _state.value = _state.value.copy(
                     providers = p,
                     model = next,
-                    notice = "credential stored (Keystore) for $providerID; " +
+                    noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "credential stored (Keystore) for $providerID; " +
                         "OpenCode reports connected=" + p.connected.contains(providerID) +
                         (if (next != null && next != cur) "; model -> ${next.providerID}/${next.modelID}" else ""),
                     error = "",
@@ -1667,7 +1689,7 @@ class OpenCodeRepository(
             _state.value = st.copy(
                 providers = p ?: st.providers,
                 model = if (p != null && cur?.providerID == providerID) defaultModelHint(p) else cur,
-                notice = if (problems.isEmpty()) "credential revoked for $providerID" else "revoke $providerID: ${problems.joinToString("; ")}",
+                noticeTone = if (problems.isEmpty()) NoticeTone.SUCCESS else NoticeTone.ERROR, noticeSeq = _state.value.noticeSeq + 1, notice = if (problems.isEmpty()) "credential revoked for $providerID" else "revoke $providerID: ${problems.joinToString("; ")}",
                 customProviderStatus = if (problems.isEmpty()) {
                     "Removed the key for $providerID."
                 } else {
@@ -1693,7 +1715,7 @@ class OpenCodeRepository(
                 api.setProviderAuth(providerID, value)
                 val p = applyCredentialChange(providerID)
                 val label = ring.active(providerID)?.label ?: slot
-                _state.value = _state.value.copy(providers = p, notice = "now using '$label' for $providerID", error = "")
+                _state.value = _state.value.copy(providers = p, noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "now using '$label' for $providerID", error = "")
             } catch (t: Throwable) {
                 fail("activate key", t)
             }
@@ -1743,7 +1765,7 @@ class OpenCodeRepository(
             val p = runCatching { applyCredentialChange(providerID) }.getOrNull()
             _state.value = _state.value.copy(
                 providers = p ?: _state.value.providers,
-                notice = message,
+                noticeTone = if (push.isSuccess) NoticeTone.SUCCESS else NoticeTone.ERROR, noticeSeq = _state.value.noticeSeq + 1, notice = message,
                 customProviderStatus = scrubbed(message),
             )
         }
@@ -1821,7 +1843,7 @@ class OpenCodeRepository(
                 _state.value = _state.value.copy(
                     providers = p,
                     model = next,
-                    notice = "custom provider $id stored (config + Keystore); " +
+                    noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "custom provider $id stored (config + Keystore); " +
                         "the agent reports it in the catalog: " + listed,
                     error = "",
                     errorKind = AgentAvailability.READY,
@@ -1946,7 +1968,7 @@ class OpenCodeRepository(
         // A failed dispose is not fatal for the credential write, but it means
         // the running instance may still be stale - say so instead of hiding it.
         runCatching { api.dispose() }.onFailure {
-            _state.value = _state.value.copy(notice = "warning: instance reset after $providerID credential change failed: ${it.message}")
+            _state.value = _state.value.copy(noticeTone = NoticeTone.ERROR, noticeSeq = _state.value.noticeSeq + 1, notice = "warning: instance reset after $providerID credential change failed: ${it.message}")
         }
         // Reads started before this point may describe the old credentials; refresh() drops them.
         credentialEpoch++
@@ -1984,7 +2006,7 @@ class OpenCodeRepository(
         _state.value = _state.value.copy(
             model = ref,
             thinkingVariant = if (keep) current else "",
-            notice = "model -> $providerID/$modelID",
+            noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "model -> $providerID/$modelID",
         )
     }
 
@@ -2343,9 +2365,10 @@ class OpenCodeRepository(
         val sid = _state.value.selectedSession
         if (sid.isEmpty() || userMessageID.isEmpty()) return
         if (_state.value.agentRunning) {
-            _state.value = _state.value.copy(notice = "restore waits until the agent finishes")
+            _state.value = _state.value.copy(noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "restore waits until the agent finishes")
             return
         }
+        beginWork("Restoring files…")
         launchRestore {
             try {
                 // The confirmation is for trim prompts only: a restore without trim keeps the later prompts, so it asks nothing.
@@ -2376,11 +2399,13 @@ class OpenCodeRepository(
                 val restored = staged.optJSONArray("files")?.length() ?: 0
                 val snapshot = staged.optString("snapshot")
                 val (gap, detail) = if (snapshot.isBlank()) snapshotGap(sid, userMessageID) else (SnapshotGap.UNKNOWN to "")
-                _state.value = _state.value.copy(notice = RevertOutcome.notice(snapshot, restored, gap, detail))
+                _state.value = _state.value.copy(noticeTone = if (restored > 0) NoticeTone.SUCCESS else NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = RevertOutcome.notice(snapshot, restored, gap, detail))
                 // Sync the session list after the screen is up (trim already did it above).
                 if (!trim) refreshSessionList(sid)
             } catch (t: Throwable) {
                 fail("revert", t)
+            } finally {
+                endWork()
             }
         }
     }
@@ -2428,9 +2453,10 @@ class OpenCodeRepository(
         val sid = _state.value.selectedSession
         if (sid.isEmpty() || userMessageID.isEmpty()) return
         if (_state.value.agentRunning) {
-            _state.value = _state.value.copy(notice = "fork waits until the agent finishes")
+            _state.value = _state.value.copy(noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "fork waits until the agent finishes")
             return
         }
+        beginWork("Making the fork…")
         scope.launch {
             try {
                 val session = _state.value.sessions.firstOrNull { it.id == sid }
@@ -2466,7 +2492,7 @@ class OpenCodeRepository(
                         refreshSessionList(sid)
                         selectSession(outcome.childID)
                         _state.value = _state.value.copy(
-                            notice = "Forked before this prompt, but it could not move to its own folder. " +
+                            noticeTone = NoticeTone.ERROR, noticeSeq = _state.value.noticeSeq + 1, notice = "Forked before this prompt, but it could not move to its own folder. " +
                                 "Its files are the current files, not rolled back.",
                         )
                     }
@@ -2474,7 +2500,7 @@ class OpenCodeRepository(
                         appLog?.invoke("fork", "fork not confirmed in ${outcome.folder}: ${outcome.reason}")
                         refreshSessionList(sid)
                         _state.value = _state.value.copy(
-                            notice = "Forked before this prompt into ${java.io.File(outcome.folder).name}, but the app could not " +
+                            noticeTone = NoticeTone.ERROR, noticeSeq = _state.value.noticeSeq + 1, notice = "Forked before this prompt into ${java.io.File(outcome.folder).name}, but the app could not " +
                                 "confirm it is there. That folder is kept. Check the Projects page; the chat was not opened.",
                         )
                     }
@@ -2482,11 +2508,13 @@ class OpenCodeRepository(
                         val line = "fork not made at '${outcome.step}': ${outcome.message}"
                         if (appLog != null) appLog.invoke("fork", line) else Log.w("OpenCode/fork", line)
                         refreshSessionList(sid)
-                        _state.value = _state.value.copy(notice = ForkFailureText.notice(outcome.step))
+                        _state.value = _state.value.copy(noticeTone = NoticeTone.ERROR, noticeSeq = _state.value.noticeSeq + 1, notice = ForkFailureText.notice(outcome.step))
                     }
                 }
             } catch (t: Throwable) {
                 fail("fork", t)
+            } finally {
+                endWork()
             }
         }
     }
@@ -2499,9 +2527,10 @@ class OpenCodeRepository(
         val sid = _state.value.selectedSession
         if (sid.isEmpty()) return
         if (_state.value.agentRunning) {
-            _state.value = _state.value.copy(notice = "back to latest waits until the agent finishes")
+            _state.value = _state.value.copy(noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "back to latest waits until the agent finishes")
             return
         }
+        beginWork("Returning to latest…")
         launchRestore {
             try {
                 // No other-chat confirmation here: back to latest only exists after a restore that did not trim, and the
@@ -2516,9 +2545,11 @@ class OpenCodeRepository(
                 refreshSessionList(sid)
                 fetchMessages(sid, "returned to latest", quiet = true)
                 publishTranscript("returned to latest")
-                _state.value = _state.value.copy(notice = "back to latest")
+                _state.value = _state.value.copy(noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "back to latest")
             } catch (t: Throwable) {
                 fail("unrevert", t)
+            } finally {
+                endWork()
             }
         }
     }
@@ -2785,7 +2816,7 @@ class OpenCodeRepository(
             if (!_state.value.workflowAutoAdd) {
                 // Not saved without the owner's option: say so, so the missing worker is explained.
                 _state.value = _state.value.copy(
-                    notice = "Super agent: the model proposed ${proposed.size} worker(s). Turn on \"Let the model add workers\" to save them.",
+                    noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "Super agent: the model proposed ${proposed.size} worker(s). Turn on \"Let the model add workers\" to save them.",
                 )
                 continue
             }
@@ -2794,7 +2825,7 @@ class OpenCodeRepository(
             val added = proposed.filter { WorkflowAgents.idFor(it.name) !in known }.distinctBy { WorkflowAgents.idFor(it.name) }
             if (added.isEmpty()) continue
             saveWorkers(current + added)
-            _state.value = _state.value.copy(notice = "Super agent: the model added ${added.size} worker(s)")
+            _state.value = _state.value.copy(noticeTone = NoticeTone.SUCCESS, noticeSeq = _state.value.noticeSeq + 1, notice = "Super agent: the model added ${added.size} worker(s)")
         }
     }
 
@@ -2869,7 +2900,7 @@ class OpenCodeRepository(
     fun saveWorkers(workers: List<Worker>) {
         val problems = WorkflowAgents.problems(workers)
         if (problems.isNotEmpty()) {
-            _state.value = _state.value.copy(notice = "Super agent: ${problems.first()}")
+            _state.value = _state.value.copy(noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "Super agent: ${problems.first()}")
             return
         }
         // 2026-11-28 (owner): the list changes at once. The config write and the server reload run
@@ -2944,7 +2975,7 @@ class OpenCodeRepository(
 
     /** Clear the client-side model hint so the server applies its own default. */
     fun clearModel() {
-        _state.value = _state.value.copy(model = null, notice = "model hint cleared (server default)")
+        _state.value = _state.value.copy(model = null, noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "model hint cleared (server default)")
     }
 
     /**
@@ -3008,6 +3039,7 @@ class OpenCodeRepository(
             _state.update { st ->
                 st.copy(
                     permissionPolicy = parsePermissionPolicy(cfg) + pendingPermission,
+                    noticeSeq = if (notice.isEmpty()) st.noticeSeq else st.noticeSeq + 1,
                     notice = if (notice.isEmpty()) st.notice else notice,
                 )
             }
@@ -3195,9 +3227,16 @@ class OpenCodeRepository(
     }
 
     private fun fail(what: String, t: Throwable) {
-        // v11 (owner, B.108): error text can carry the app-data path; scrub it on the way in.
+        // 2026-12-12 (owner: the error is too big to show): the full text goes to the log under a reference (ErrorManager);
+        // the screen gets one short line. The same line is the red notice bubble.
+        val reported = ErrorManager.report(what, t) { area, line ->
+            if (appLog != null) appLog.invoke(area, line) else Log.w("OpenCode/$area", line)
+        }
         _state.value = _state.value.copy(
-            error = AccountRedaction.scrub("$what failed: ${t.message}").take(500),
+            error = reported.text,
+            noticeTone = NoticeTone.ERROR,
+            noticeSeq = _state.value.noticeSeq + 1,
+            notice = reported.text,
         )
         noteCallFailure(t)
     }
@@ -3364,7 +3403,7 @@ class OpenCodeRepository(
             runCatching { api.summarizeSession(sid, model.providerID, model.modelID, auto = true) }
                 .onSuccess {
                     _state.value = _state.value.copy(
-                        notice = "that turn re-sent ~${kTokens}k tokens - compacting the chat automatically so the next ones stay cheap",
+                        noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "that turn re-sent ~${kTokens}k tokens - compacting the chat automatically so the next ones stay cheap",
                     )
                 }
                 .onFailure { fail("auto-compact", it) }
@@ -3398,7 +3437,7 @@ class OpenCodeRepository(
                 val p = applyCredentialChange(pid)
                 _state.value = _state.value.copy(
                     providers = p,
-                    notice = "key limit hit on $pid; switched to '${hop.first.label}' automatically - send again to use it (Settings > $pid to override)",
+                    noticeTone = NoticeTone.INFO, noticeSeq = _state.value.noticeSeq + 1, notice = "key limit hit on $pid; switched to '${hop.first.label}' automatically - send again to use it (Settings > $pid to override)",
                 )
             }.onFailure { fail("key failover", it) }
         }

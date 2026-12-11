@@ -54,6 +54,7 @@ import ai.opencode.android.ui.settings.ProvidersCatalogSection
 import ai.opencode.android.ui.settings.ProvidersScreen
 import ai.opencode.android.ui.settings.SettingsScreen
 import ai.opencode.android.ui.terminal.TerminalScreen
+import ai.opencode.android.ui.notice.NoticeBubbles
 import ai.opencode.android.ui.theme.OpenCodeTheme
 import ai.opencode.android.ui.welcome.WelcomeScreen
 import android.app.Activity
@@ -86,6 +87,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -2897,6 +2899,16 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }
             }
             }
+            }
+            // 2026-12-12 (owner): every notice is a bubble from the right, over whichever page is open.
+            Box(Modifier.fillMaxSize()) {
+                NoticeBubbles(
+                    notice = uiState.notice,
+                    tone = uiState.noticeTone,
+                    seq = uiState.noticeSeq,
+                    progress = uiState.progress,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
             }
         }
     }

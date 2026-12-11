@@ -324,3 +324,35 @@ structure stays per call. The "per file per turn" wording I put to the owner is 
 - **Additional options (owner, this round).** Parity first, with server features only. Every option we add beyond the server
   goes into `ADDITIONAL-OPTIONS-REPORT.md`, built or deferred. The restore guard (option 1 there) is built: a restore
   or back to latest asks first when another chat in the same folder changed the files it would overwrite.
+
+## Round 2026-12-12: notices as bubbles, colours, one error manager, REV-02/REV-03 audit
+
+**Owner asks:** every notice as a bubble from the right; it leaves to the right after 3 s, or when the user drags it to the
+right; colours (green done, yellow working, red failed); one error manager that keeps the full error out of the UI; audit
+REV-02 and REV-03 for bugs; transitions where actions were jumpy.
+
+**Built (not device-verified; CI compiles it):**
+- **Notice bubbles** (`ui/notice/NoticeBubbles.kt`, placed over every page from `AppRoot`). A queue of up to 3. Slides in from
+  the right, leaves to the right after 3 s (6 s for errors), or sooner by a drag to the right (past 64 dp). A drag to the left
+  does nothing. A yellow progress bubble shows while a restore, a return to latest or a fork runs.
+- **Colours** (`NoticeTone`): SUCCESS green, PROGRESS yellow (`goldBright`), ERROR red, INFO grey. Set per notice in the repository.
+- **Every notice goes through the counter** (`noticeSeq`), so the same text twice still shows. The Changes page no longer shows
+  its own notice and error lines; they are bubbles now.
+- **Error manager** (`client/ErrorManager.kt`). `fail()` logs the full scrubbed text under a reference (`err_xxxxxxxx`) and the
+  screen gets one short line, for example "Restore did not finish. The agent failed on the server. Try again. (ref err_…)".
+  Tests in `ErrorManagerTest.kt`.
+- **Transitions:** the bubble animations; the restored-point label fades in on the timeline.
+
+**Audit of REV-02 (review comments):** the findings in `docs/progress/REV-AUDIT-2026-12-04.md` still stand, none fixed in this round.
+F1 (high): Reject of an earlier change fails after a later edit above it. F2 (owner decision): comments are lost on process death.
+F3 (medium): a comment's line number can differ from the file after a Reject or a later edit. F4 (low): Send clears the comments
+before the message is sent. F5 (low): a change that only adds or removes the final newline has no hunk.
+
+**Audit of REV-03 (checkpoints), found while reading the code this round:**
+- R1 (fixed): when the restored prompt is not in the list (trimmed away, or a fork), the newest prompt was marked "current".
+  Now no prompt is marked current in that case.
+- R2 (fixed): two overlapping restores/returns/forks cleared the yellow progress when the first one finished. Now counted.
+- R3 (open, owner decision): after a fork, the child's undo reads snapshots the new project does not have (known gap, in the notice).
+- R4 (open, minor): a restore of a prompt that was already trimmed away is not checked against the list before the call.
+
+**Not done:** transitions for the rest of the chat screen. The owner should name the jumpy actions (screen and tap) for the next round.
