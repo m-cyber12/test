@@ -353,6 +353,5 @@ before the message is sent. F5 (low): a change that only adds or removes the fin
   Now no prompt is marked current in that case.
 - R2 (fixed): two overlapping restores/returns/forks cleared the yellow progress when the first one finished. Now counted.
 - R3 (open, owner decision): after a fork, the child's undo reads snapshots the new project does not have (known gap, in the notice).
-- R4 (open, minor): a restore of a prompt that was already trimmed away is not checked against the list before the call.
 
 **Not done:** transitions for the rest of the chat screen. The owner should name the jumpy actions (screen and tap) for the next round.
