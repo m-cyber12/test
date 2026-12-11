@@ -70,11 +70,13 @@ fun NoticeBubbles(
     tone: NoticeTone,
     seq: Int,
     progress: String,
+    // A bubble that is new when the screen opens (the fork's notice, shown on the chat page it opens): its [seq] counts.
+    startWithNotice: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val queue = remember { mutableStateListOf<Bubble>() }
-    // The counter this screen starts with is not a new notice: only a change makes one.
-    var lastSeq by remember { mutableStateOf(seq) }
+    // The counter this screen starts with is not a new notice: only a change makes one (unless [startWithNotice]).
+    var lastSeq by remember { mutableStateOf(if (startWithNotice) seq - 1 else seq) }
     LaunchedEffect(seq) {
         if (seq != lastSeq) {
             lastSeq = seq

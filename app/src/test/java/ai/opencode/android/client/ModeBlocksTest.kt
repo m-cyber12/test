@@ -43,6 +43,27 @@ class ModeBlocksTest {
     }
 
     @Test
+    fun fileRulesGoInFrontAndStripBackToTheUserText() {
+        val sent = ModeBlocks.withFileRules("Edit line 2")
+        assertTrue(sent.startsWith(ModeBlocks.FILE_OPEN))
+        assertTrue(sent.contains("edit tool"))
+        assertEquals("Edit line 2", ModeBlocks.strip(sent))
+    }
+
+    @Test
+    fun resendingWithFileRulesDoesNotStackTheBlock() {
+        val once = ModeBlocks.withFileRules("Again")
+        assertEquals(once, ModeBlocks.withFileRules(ModeBlocks.strip(once)))
+    }
+
+    @Test
+    fun chatWrapperRemovesTheFileRules() {
+        val chat = ModeBlocks.chat(ModeBlocks.withFileRules("Hi"))
+        assertEquals("Hi", ModeBlocks.strip(chat))
+        assertFalse(chat.contains(ModeBlocks.FILE_OPEN))
+    }
+
+    @Test
     fun textWithoutBlocksIsUnchanged() {
         assertEquals("No blocks here", ModeBlocks.strip("No blocks here"))
         assertFalse(ModeBlocks.strip("A <b>tag</b>").contains(ModeBlocks.CHAT_OPEN))

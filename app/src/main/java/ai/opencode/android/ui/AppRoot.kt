@@ -16,6 +16,7 @@ import ai.opencode.android.ui.common.HiddenFromUser
 import ai.opencode.android.client.CustomProviderConfig
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.OpenCodeRepository
+import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.client.ProviderSetupClassifier
 import ai.opencode.android.client.UiError
 import ai.opencode.android.client.TimelineSettings
@@ -139,6 +140,9 @@ private const val ROUTE_FILES = "files"
 // v7 redesign: two more project surfaces beside the chat - the agent's file
 // changes stage by stage, and the shell commands it ran, as a console.
 private const val ROUTE_CHANGES = "changes"
+
+/** The fork notice shown on the chat page it opens. [seq] makes each fork's notice new; empty [text] shows nothing. */
+private data class ForkBubble(val seq: Int, val text: String)
 private const val ROUTE_TERMINAL = "terminal"
 
 /**
@@ -218,6 +222,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             ) ROUTE_CHAT else ROUTE_WELCOME
         )
     }
+    // The fork's notice, shown as a bubble on the chat page that the fork opens (see the overlay at the end of this screen).
+    // Leaving the chat page clears it, so it does not come back later.
+    var forkBubble by remember { mutableStateOf(ForkBubble(0, "")) }
+    LaunchedEffect(route) { if (route != ROUTE_CHAT) forkBubble = ForkBubble(forkBubble.seq, "") }
     // v9.41 (owner item 1): the theme was `rememberSaveable` only - it survived
     // rotation but a process death reset the app to dark, and the DEFAULT was
     // dark too. It is a user choice now: persisted in the app's own prefs file
@@ -312,6 +320,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             store.select(name)
             projectName = name
             projects = store.projects()
+            forkBubble = ForkBubble(forkBubble.seq + 1, notice)
             route = ROUTE_CHAT
             val forked = container.repositoryFor(File(container.workspacesRoot(), name).absolutePath)
             forked.selectSession(childID)
@@ -2900,15 +2909,31 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }
             }
             }
-            // 2026-12-12 (owner): every notice is a bubble from the right, over whichever page is open.
-            Box(Modifier.fillMaxSize()) {
-                NoticeBubbles(
-                    notice = uiState.notice,
-                    tone = uiState.noticeTone,
-                    seq = uiState.noticeSeq,
-                    progress = uiState.progress,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
+            // The notice bubbles belong to the Diff page: they sit on its top bar, below the status bar. Leaving the page
+            // removes them (and their queue), so nothing stays on the screen of another page. Restore and fork keep
+            // running in the background; their bubbles leave with the page.
+            if (route == ROUTE_CHANGES) {
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+                    NoticeBubbles(
+                        notice = uiState.notice,
+                        tone = uiState.noticeTone,
+                        seq = uiState.noticeSeq,
+                        progress = uiState.progress,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                }
+            } else if (route == ROUTE_CHAT && forkBubble.text.isNotEmpty()) {
+                // The one bubble on a chat page: the notice of a fork that has just opened this chat.
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+                    NoticeBubbles(
+                        notice = forkBubble.text,
+                        tone = NoticeTone.SUCCESS,
+                        seq = forkBubble.seq,
+                        progress = "",
+                        startWithNotice = true,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                }
             }
         }
     }

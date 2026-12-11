@@ -2799,7 +2799,8 @@ class OpenCodeRepository(
             WorkflowAgents.withRules(text, st.workflowWorkers, models)
         }
         // 2026-12-02 (slice 5): a Chat conversation gets the Chat rules; a chat in a custom mode gets that mode's text.
-        val withMode = when (modeOfSession(sid, st.workflowChats, st.chatSessions)) {
+        val sessionMode = modeOfSession(sid, st.workflowChats, st.chatSessions)
+        val withMode = when (sessionMode) {
             AppMode.CHAT -> ModeBlocks.chat(base)
             AppMode.AGENT -> {
                 val id = customModeSessions.all()[sid]
@@ -2808,7 +2809,9 @@ class OpenCodeRepository(
             }
             AppMode.WORKFLOW -> base
         }
-        return if (st.appMode != AppMode.CHAT && sid in st.githubChats) GitHubAccess.withAccess(withMode) else withMode
+        // Every Agent prompt tells the model how to change files (the edit tool first). Chat has no file changes.
+        val withRules = if (sessionMode == AppMode.CHAT) withMode else ModeBlocks.withFileRules(withMode)
+        return if (st.appMode != AppMode.CHAT && sid in st.githubChats) GitHubAccess.withAccess(withRules) else withRules
     }
 
     /** Subagent calls this app saw running (live), and the ones whose error was already forwarded. */
