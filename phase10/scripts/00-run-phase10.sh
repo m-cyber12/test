@@ -139,7 +139,8 @@ record_fatal() {
   echo "FATAL: $1" | tee -a "$MAINLOG"
   note_gate "P10-BUILD FAIL: $1"
   note_gate "P10_SUMMARY gates not reached (build/environment failure) - see 00-run-phase10.log"
-  grep -aE '^(e: file:|FAILURE:|BUILD FAILED|> Task .*FAILED|\* What went wrong|.*: error:)' "$MAINLOG" 2>/dev/null | tail -200 > "$EV/compiler-errors.txt" || true
+  # Kotlin 1.9 prints errors as 'e: /abs/path.kt:L:C msg' or 'e: file:///...'; both are kept (2026-12-11).
+grep -aE '^(e: |FAILURE:|BUILD FAILED|> Task .*FAILED|> Compilation error|\* What went wrong|.*: error:)' "$MAINLOG" 2>/dev/null | tail -400 > "$EV/compiler-errors.txt" || true
   collect_evidence; push_evidence
   echo "=== PHASE 10 END $(date -u +%FT%TZ) FATAL: $1 ===" | tee -a "$MAINLOG"
   exit 1
