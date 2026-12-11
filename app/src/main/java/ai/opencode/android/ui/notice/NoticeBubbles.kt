@@ -3,7 +3,6 @@ package ai.opencode.android.ui.notice
 import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,19 +48,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** One notice on the queue. [id] is the counter value it was set with. */
+/** One notice on the screen. [id] is the counter value it was set with; progress uses [PROGRESS_ID]. */
 private data class Bubble(val id: Int, val text: String, val tone: NoticeTone) {
     /** How long it stays before it leaves to the right. Errors stay a little longer: they are the ones to read. */
     val holdMs: Long get() = if (tone == NoticeTone.ERROR) 6_000L else 3_000L
 }
 
+private const val PROGRESS_ID = -1
+
 /**
  * 2026-12-12 (owner): every notice appears as a bubble from the right edge of the screen, in the colour of what it says:
- * green when it worked, yellow while a restore or fork is still running, red when it failed, grey otherwise. A bubble
- * leaves to the right after 3 seconds (6 for errors), or sooner when the user drags it to the right.
+ * green when it worked, yellow while a restore or fork is still running, red when it failed, grey otherwise.
  *
- * [notice] with its [seq] queues a bubble. The repository bumps [seq] for every notice, so the same text twice still
- * shows. [progress] shows its own yellow bubble while it is not empty; that one does not leave by itself.
+ * There is one bubble at a time. A new notice does not stack under the one on the screen: it replaces it, and the
+ * words change with a transition. A quick action (a plain restore) is therefore one bubble that goes from "working"
+ * to "done". The bubble leaves to the right after 3 seconds (6 for errors), or sooner when the user drags it to the
+ * right. While [progress] is not empty, its words show in the same place (yellow, and they do not leave by themselves);
+ * the result replaces them when the work ends.
+ *
+ * [notice] with its [seq] is a new notice. The repository bumps [seq] for every notice, so the same text twice still
+ * shows. [startWithNotice] makes the notice that the screen starts with count as new (the fork's notice on the chat page
+ * it opens).
  */
 @Composable
 fun NoticeBubbles(
@@ -70,56 +76,44 @@ fun NoticeBubbles(
     tone: NoticeTone,
     seq: Int,
     progress: String,
-    // A bubble that is new when the screen opens (the fork's notice, shown on the chat page it opens): its [seq] counts.
     startWithNotice: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val queue = remember { mutableStateListOf<Bubble>() }
+    var current by remember { mutableStateOf<Bubble?>(null) }
     // The counter this screen starts with is not a new notice: only a change makes one (unless [startWithNotice]).
     var lastSeq by remember { mutableStateOf(if (startWithNotice) seq - 1 else seq) }
     LaunchedEffect(seq) {
         if (seq != lastSeq) {
             lastSeq = seq
-            if (notice.isNotBlank()) {
-                queue.add(Bubble(seq, notice, tone))
-                // A burst of notices must not pile up off the screen: the oldest waiting ones go first.
-                while (queue.size > 3) queue.removeAt(0)
-            }
+            if (notice.isNotBlank()) current = Bubble(seq, notice, tone)
         }
     }
-    val head = queue.firstOrNull()
-    // The timer belongs to the bubble on top. When it ends, that bubble leaves and the next one starts its own timer.
-    LaunchedEffect(head?.id) {
-        val current = head ?: return@LaunchedEffect
-        delay(current.holdMs)
-        queue.remove(current)
+    val working = progress.isNotEmpty()
+    // The timer belongs to the bubble on the screen. It does not run while work is shown: the result waits for the work.
+    LaunchedEffect(current?.id, working) {
+        val now = current ?: return@LaunchedEffect
+        if (working) return@LaunchedEffect
+        delay(now.holdMs)
+        if (current == now) current = null
     }
+    val shown = if (working) Bubble(PROGRESS_ID, progress, NoticeTone.PROGRESS) else current
 
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.End,
     ) {
-        AnimatedVisibility(
-            visible = progress.isNotEmpty(),
-            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
-            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
-        ) {
-            BubbleBody(
-                text = progress,
-                tone = NoticeTone.PROGRESS,
-                tag = "notice_progress",
-            )
-        }
         AnimatedContent(
-            targetState = head,
+            targetState = shown,
             transitionSpec = {
                 (slideInHorizontally(initialOffsetX = { it }) + fadeIn()) togetherWith
                     (slideOutHorizontally(targetOffsetX = { it }) + fadeOut())
             },
             label = "notice_bubble",
-        ) { shown ->
-            if (shown != null) {
-                SwipeAwayBubble(bubble = shown, onDismiss = { queue.remove(shown) })
+        ) { bubble ->
+            when {
+                bubble == null -> Unit
+                bubble.id == PROGRESS_ID -> BubbleBody(text = bubble.text, tone = bubble.tone, tag = "notice_progress")
+                else -> SwipeAwayBubble(bubble = bubble, onDismiss = { if (current == bubble) current = null })
             }
         }
     }
