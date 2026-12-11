@@ -1,3 +1,6 @@
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:2916:77 Unresolved reference: statusBars
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:2927:77 Unresolved reference: statusBars
+> Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 46s
+BUILD FAILED in 1m 52s
