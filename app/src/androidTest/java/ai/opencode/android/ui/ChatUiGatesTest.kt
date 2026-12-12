@@ -73,6 +73,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -1916,17 +1918,15 @@ class ChatUiGatesTest {
         rule.waitForIdle()
         val switched = selectedSessions.contains("ses_40")
 
-        // v9.41 (owner item 15): Delete/Rename moved behind the row's
-        // three-dot menu - open it, then tap the item. The menu item carries
-        // the SAME tag as the old direct icon, so only the extra open-tap is
-        // new; the assertions are untouched.
-        rule.onNodeWithTag("session_menu_ses_38").performClick()
+        // 2026-12-12 (owner): the chat menu opens on a LONG PRESS of the row (the three-dot
+        // button is gone). The menu items keep their tags, so the assertions are untouched.
+        rule.onNodeWithTag("session_row_ses_38").performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithTag("session_delete_ses_38").performClick()
         rule.waitForIdle()
         val deleted = deletedSessions.contains("ses_38")
 
-        rule.onNodeWithTag("session_menu_ses_37").performClick()
+        rule.onNodeWithTag("session_row_ses_37").performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithTag("session_rename_ses_37").performClick()
         rule.waitForIdle()

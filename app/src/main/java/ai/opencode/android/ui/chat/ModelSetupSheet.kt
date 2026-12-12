@@ -2,31 +2,35 @@ package ai.opencode.android.ui.chat
 
 import ai.opencode.android.R
 import ai.opencode.android.ui.theme.ChatTheme
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,20 +39,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.offset
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -86,13 +97,26 @@ fun rememberModelSetupSheetState(): ModelSetupSheetState = remember { ModelSetup
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 /**
- * The one sheet, 62.5% of the screen tall (half plus 25%), with two underline tabs (Model, Setup) when [hasSetup] is true.
+ * The sheet's background: the chat page's cream in the light theme, the surface in the dark theme.
+ * The list uses the same colour for its top fade.
+ */
+@Composable
+internal fun sheetSurface(): Color {
+    val chat = ChatTheme.chat
+    return if (chat.backdropTop.luminance() < 0.5f) MaterialTheme.colorScheme.surface else chat.backdropTop
+}
+
+/**
+ * The one sheet, 62.5% of the screen tall (half plus 25%), with two underline tabs (Model, Setup) when [hasSetup]
+ * is true.
+ *
+ * This is a plain dialog sheet, not a ModalBottomSheet: a ModalBottomSheet drags whenever a scroll reaches its
+ * edge, and this Material version cannot turn that off. Here only the faint handle at the top drags the sheet
+ * (down past a quarter of its height closes it; less snaps back). Scrolling the list never moves the sheet.
  *
  * The sheet keeps the tags the UI gates use: the Model tab carries `model_quick_switch_menu`, the Setup tab
- * carries `mode_menu`. It closes with its own slide-down before it leaves composition, as the old half-screen
- * sheets did. [modelContent] and [setupContent] get the close function, so a pick can shut the sheet first.
+ * carries `mode_menu`. [modelContent] and [setupContent] get the close function, so a pick can shut the sheet first.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelSetupSheet(
     state: ModelSetupSheetState,
@@ -101,50 +125,88 @@ fun ModelSetupSheet(
     setupContent: @Composable (close: () -> Unit) -> Unit = {},
 ) {
     if (!state.open) return
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val sheetHeight = (LocalConfiguration.current.screenHeightDp * 0.625f).dp
-    // Close with the slide-down animation first, then leave composition.
-    val close: () -> Unit = {
-        scope.launch { sheetState.hide() }.invokeOnCompletion { state.hide() }
-    }
     val chat = ChatTheme.chat
-    // Light theme: the chat page's cream, so the sheet belongs to the page. Dark theme: the surface, as before.
-    val sheetColor = if (chat.backdropTop.luminance() < 0.5f) MaterialTheme.colorScheme.surface else chat.backdropTop
+    val sheetHeight = (LocalConfiguration.current.screenHeightDp * 0.625f).dp
+    val heightPx = with(LocalDensity.current) { sheetHeight.toPx() }
+    // How far the sheet sits below its resting place: starts at its own height and slides up.
+    val offsetY = remember(heightPx) { Animatable(heightPx) }
+    LaunchedEffect(heightPx) { offsetY.animateTo(0f, tween(260)) }
+    val close: () -> Unit = {
+        scope.launch { offsetY.animateTo(heightPx, tween(200)) }.invokeOnCompletion { state.hide() }
+    }
     val onModelTab = !hasSetup || state.tab == ModelSetupSheetState.MODEL_TAB
-    ModalBottomSheet(
-        onDismissRequest = { state.hide() },
-        sheetState = sheetState,
-        containerColor = Color.Transparent,
-        dragHandle = null,
-        modifier = Modifier.semantics {
-            testTag = if (onModelTab) "model_quick_switch_menu" else "mode_menu"
-        },
+    val scrim = (1f - offsetY.value / heightPx).coerceIn(0f, 1f) * 0.5f
+
+    Dialog(
+        onDismissRequest = close,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .height(sheetHeight)
-                .clip(SheetShape)
-                .background(sheetColor)
-                .border(1.dp, chat.toolBorder, SheetShape),
-        ) {
-            // The sheet's own handle is off; this one is drawn here.
+        Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(chat.muted.copy(alpha = 0.4f)),
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrim))
+                    .clickable(onClick = close),
             )
-            if (hasSetup) {
-                SheetTabs(tab = state.tab, onSelect = { state.selectTab(it) })
-            }
-            HorizontalDivider(color = chat.toolBorder)
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (onModelTab) modelContent(close) else setupContent(close)
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(sheetHeight)
+                    .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                    .semantics {
+                        testTag = if (onModelTab) "model_quick_switch_menu" else "mode_menu"
+                    }
+                    .clip(SheetShape)
+                    .background(sheetSurface())
+                    .border(1.dp, chat.toolBorder, SheetShape),
+            ) {
+                // The handle is the only part that drags the sheet.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .pointerInput(heightPx) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (offsetY.value > heightPx * 0.25f) {
+                                        close()
+                                    } else {
+                                        scope.launch { offsetY.animateTo(0f, tween(200)) }
+                                    }
+                                },
+                                onDragCancel = { scope.launch { offsetY.animateTo(0f, tween(200)) } },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    scope.launch {
+                                        offsetY.snapTo((offsetY.value + dragAmount).coerceAtLeast(0f))
+                                    }
+                                },
+                            )
+                        }
+                        .padding(top = 10.dp, bottom = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(chat.muted.copy(alpha = 0.4f)),
+                    )
+                }
+                if (hasSetup) {
+                    SheetTabs(tab = state.tab, onSelect = { state.selectTab(it) })
+                }
+                HorizontalDivider(color = chat.toolBorder)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .windowInsetsPadding(WindowInsets.navigationBars),
+                ) {
+                    if (onModelTab) modelContent(close) else setupContent(close)
+                }
             }
         }
     }

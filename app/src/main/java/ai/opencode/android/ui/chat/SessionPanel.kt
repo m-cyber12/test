@@ -19,11 +19,23 @@ import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -247,6 +259,15 @@ fun SessionList(
     }
 }
 
+/** The chat menu: the design's narrow panel. */
+private val ChatMenuWidth = 124.dp
+
+/**
+ * One chat in the list: a borderless row. The open chat has a gold bar on its left edge. A long press opens
+ * the chat menu (2026-12-12, owner); the pencil marks a chat with an unsent draft and stays in its own slot,
+ * so a long title never pushes it out of sight.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SessionRow(
     session: OpenCodeApi.SessionInfo,
@@ -267,6 +288,7 @@ private fun SessionRow(
     onRemoveLock: (String) -> Boolean = { true },
 ) {
     val chat = ChatTheme.chat
+    val gold = MaterialTheme.colorScheme.primary
     var setLockOpen by rememberSaveable(session.id) { mutableStateOf(false) }
     var removeLockOpen by rememberSaveable(session.id) { mutableStateOf(false) }
     var editing by rememberSaveable(session.id) { mutableStateOf(false) }
@@ -283,161 +305,137 @@ private fun SessionRow(
         else -> ""
     }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics {
-                testTag = "session_row_${session.id}"
-                role = Role.Button
-                this.selected = selected
-            }
-            .clickable(onClick = onSelect),
-        color = if (selected) chat.selectedContainer else MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, if (selected) chat.attention else chat.toolBorder),
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    Column(Modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) chat.selectedContainer else Color.Transparent)
+                    .drawBehind {
+                        if (selected) drawRect(color = gold, size = Size(3.dp.toPx(), size.height))
+                    }
+                    .combinedClickable(onClick = onSelect, onLongClick = { menuOpen = true })
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .semantics {
+                        testTag = "session_row_${session.id}"
+                        role = Role.Button
+                        this.selected = selected
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 if (stateLabel.isNotEmpty()) {
+                    Spacer(Modifier.width(6.dp))
                     StatusPill(
                         text = stateLabel,
                         color = if (waiting > 0) chat.attention else chat.success,
                     )
-                    Spacer(Modifier.width(6.dp))
                 }
-                // v9.41 (owner item 15): one quiet three-dot affordance; Delete
-                // and Rename live in the small menu it opens (Delete first, as
-                // the owner listed them). The per-action testTags moved INTO the
-                // menu items, so every existing driver keeps its anchors.
                 if (draftChat) {
-                    // 2026-12-01 (item 12): a pencil marks a chat with an unsent draft.
+                    // 2026-12-01 (item 12): a pencil marks a chat with an unsent draft. Fixed slot, always shown.
+                    Spacer(Modifier.width(8.dp))
                     Icon(
                         imageVector = Icons.Filled.Edit,
                         contentDescription = stringResource(R.string.chat_draft_marker),
-                        tint = chat.muted,
+                        tint = gold,
                         modifier = Modifier.size(16.dp).semantics { testTag = "session_draft_${session.id}" },
                     )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Box {
-                    // The semantics builder is NOT a composable context - the label
-                    // is read here, where composition is.
-                    val menuDesc = stringResource(R.string.sessions_actions, title)
-                    IconButton(
-                        onClick = { menuOpen = true },
-                        modifier = Modifier.semantics {
-                            testTag = "session_menu_${session.id}"
-                            contentDescription = menuDesc
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = null,
-                            tint = chat.muted,
-                            modifier = Modifier.clearAndSetSemantics { },
-                        )
-                    }
-                    if (setLockOpen) {
-                        SetLockDialog(
-                            onDismiss = { setLockOpen = false },
-                            onConfirm = { pw ->
-                                onSetLock(pw)
-                                setLockOpen = false
-                            },
-                        )
-                    }
-                    if (removeLockOpen) {
-                        RemoveLockDialog(
-                            onDismiss = { removeLockOpen = false },
-                            onConfirm = { pw ->
-                                val ok = onRemoveLock(pw)
-                                if (ok) removeLockOpen = false
-                                ok
-                            },
-                        )
-                    }
-                    MaterialTheme(
-                        shapes = MaterialTheme.shapes.copy(extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
-                    ) {
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sessions_action_delete)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Delete,
-                                        contentDescription = null,
-                                        tint = chat.muted,
-                                        modifier = Modifier.clearAndSetSemantics { },
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onDelete()
-                                },
-                                modifier = Modifier.semantics {
-                                    testTag = "session_delete_${session.id}"
-                                    contentDescription = deleteLabel
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (locked) R.string.chat_lock_remove else R.string.chat_lock_set)) },
-                                onClick = {
-                                    menuOpen = false
-                                    if (locked) removeLockOpen = true else setLockOpen = true
-                                },
-                                modifier = Modifier.semantics { testTag = "session_lock_${session.id}" },
-                            )
-                            if (canMove) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_move)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onOpenMove()
-                                    },
-                                    modifier = Modifier.semantics { testTag = "session_move_${session.id}" },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (pinned) R.string.sessions_action_unpin else R.string.sessions_action_pin)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onTogglePin()
-                                },
-                                modifier = Modifier.semantics { testTag = "session_pin_${session.id}" },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sessions_action_rename)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Edit,
-                                        contentDescription = null,
-                                        tint = chat.muted,
-                                        modifier = Modifier.clearAndSetSemantics { },
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    editing = true
-                                },
-                                modifier = Modifier.semantics {
-                                    testTag = "session_rename_${session.id}"
-                                    contentDescription = renameLabel
-                                },
-                            )
-                        }
-                    }
                 }
             }
-            if (editing) {
-                Spacer(Modifier.height(6.dp))
+            if (setLockOpen) {
+                SetLockDialog(
+                    onDismiss = { setLockOpen = false },
+                    onConfirm = { pw ->
+                        onSetLock(pw)
+                        setLockOpen = false
+                    },
+                )
+            }
+            if (removeLockOpen) {
+                RemoveLockDialog(
+                    onDismiss = { removeLockOpen = false },
+                    onConfirm = { pw ->
+                        val ok = onRemoveLock(pw)
+                        if (ok) removeLockOpen = false
+                        ok
+                    },
+                )
+            }
+            // The menu hangs off the row, which is its anchor. Order and icons follow the design.
+            MaterialTheme(
+                shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(16.dp)),
+            ) {
+                // Right-aligned under the row, as in the design.
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    modifier = Modifier.width(ChatMenuWidth).semantics { testTag = "session_menu_${session.id}" },
+                    offset = DpOffset(maxWidth - ChatMenuWidth, 0.dp),
+                    containerColor = chat.toolContainer,
+                ) {
+                    ChatMenuItem(
+                        text = stringResource(if (pinned) R.string.sessions_action_unpin else R.string.sessions_action_pin),
+                        icon = R.drawable.ic_chat_menu_pin,
+                        tag = "session_pin_${session.id}",
+                        onClick = {
+                            menuOpen = false
+                            onTogglePin()
+                        },
+                    )
+                    ChatMenuItem(
+                        text = stringResource(R.string.sessions_action_rename),
+                        icon = R.drawable.ic_chat_menu_edit,
+                        tag = "session_rename_${session.id}",
+                        description = renameLabel,
+                        onClick = {
+                            menuOpen = false
+                            editing = true
+                        },
+                    )
+                    if (canMove) {
+                        ChatMenuItem(
+                            text = stringResource(R.string.chat_move),
+                            icon = R.drawable.ic_chat_menu_folder,
+                            tag = "session_move_${session.id}",
+                            onClick = {
+                                menuOpen = false
+                                onOpenMove()
+                            },
+                        )
+                    }
+                    ChatMenuItem(
+                        text = stringResource(if (locked) R.string.chat_lock_remove else R.string.chat_lock_set),
+                        icon = R.drawable.ic_chat_menu_lock,
+                        tag = "session_lock_${session.id}",
+                        onClick = {
+                            menuOpen = false
+                            if (locked) removeLockOpen = true else setLockOpen = true
+                        },
+                    )
+                    HorizontalDivider(color = chat.toolBorder, modifier = Modifier.padding(vertical = 4.dp))
+                    ChatMenuItem(
+                        text = stringResource(R.string.sessions_action_delete),
+                        icon = R.drawable.ic_chat_menu_delete,
+                        tag = "session_delete_${session.id}",
+                        description = deleteLabel,
+                        color = MaterialTheme.colorScheme.error,
+                        onClick = {
+                            menuOpen = false
+                            onDelete()
+                        },
+                    )
+                }
+            }
+        }
+        if (editing) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -462,6 +460,34 @@ private fun SessionRow(
             }
         }
     }
+}
+
+/** One item of the chat menu: an outline icon and its label. */
+@Composable
+private fun ChatMenuItem(
+    text: String,
+    icon: Int,
+    tag: String,
+    description: String? = null,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(text, color = color, style = MaterialTheme.typography.bodyMedium) },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
+        },
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            testTag = tag
+            if (description != null) contentDescription = description
+        },
+    )
 }
 
 /** 2026-12-01 (item 11): set a chat's password. The two entries must match. */

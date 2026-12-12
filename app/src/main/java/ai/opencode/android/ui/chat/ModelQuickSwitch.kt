@@ -39,6 +39,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -396,121 +398,132 @@ private fun QuickModelList(
         }
         ModelSearchField(query = query, onQuery = onQuery)
 
-        // ---- the scrolling part: the groups ----
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 24.dp),
-        ) {
-            // ---- the selected model, first in the list (2026-12-12, owner) ----
-            if (current != null) {
-                val currentLabel = names[current] ?: current.modelID.substringAfterLast('/')
-                if (modelMatches(q, currentLabel + " " + current.modelID)) {
-                    item(key = "current_row") {
-                        ModelLineRow(
-                            model = QuickModel(current, currentLabel),
-                            onPick = { onPick(current.providerID, current.modelID) },
-                            rowTag = "model_current_row",
-                            current = current,
-                        )
+        // ---- the scrolling part: the groups. A fading band sits over its top edge (2026-12-12, owner: the
+        // rows under the search field fade out instead of being cut off). ----
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                // ---- the selected model, first in the list (2026-12-12, owner) ----
+                if (current != null) {
+                    val currentLabel = names[current] ?: current.modelID.substringAfterLast('/')
+                    if (modelMatches(q, currentLabel + " " + current.modelID)) {
+                        item(key = "current_row") {
+                            ModelLineRow(
+                                model = QuickModel(current, currentLabel),
+                                onPick = { onPick(current.providerID, current.modelID) },
+                                rowTag = "model_current_row",
+                                current = current,
+                            )
+                        }
                     }
                 }
-            }
 
-            // ---- Free Models (Zen), collapsible, expanded by default --------
-            if (freeShown.isNotEmpty()) {
-                item(key = "free_head") {
-                    QuickGroupHeader(
-                        title = stringResource(R.string.chat_model_free_title),
-                        count = freeModels.size,
-                        expanded = freeOpen,
-                        tag = "model_free_header",
-                        onToggle = { freeOpen = !freeOpen },
-                    )
-                }
-                // The list opens and closes with a transition (2026-12-12, owner).
-                item(key = "free_rows") {
-                    AnimatedVisibility(
-                        visible = freeOpen || q.isNotEmpty(),
-                        enter = expandVertically(tween(260)) + fadeIn(tween(260)),
-                        exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
-                    ) {
-                        Column {
-                            freeShown.forEach { iv ->
-                                val qm = iv.value
-                                ModelLineRow(
-                                    model = qm,
-                                    onPick = { onPick(qm.ref.providerID, qm.ref.modelID) },
-                                    rowTag = "model_free_${iv.index}",
-                                    current = current,
-                                )
+                // ---- Free Models (Zen), collapsible, expanded by default --------
+                if (freeShown.isNotEmpty()) {
+                    item(key = "free_head") {
+                        QuickGroupHeader(
+                            title = stringResource(R.string.chat_model_free_title),
+                            count = freeModels.size,
+                            expanded = freeOpen,
+                            tag = "model_free_header",
+                            onToggle = { freeOpen = !freeOpen },
+                        )
+                    }
+                    // The list opens and closes with a transition (2026-12-12, owner).
+                    item(key = "free_rows") {
+                        AnimatedVisibility(
+                            visible = freeOpen || q.isNotEmpty(),
+                            enter = expandVertically(tween(260)) + fadeIn(tween(260)),
+                            exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+                        ) {
+                            Column {
+                                freeShown.forEach { iv ->
+                                    val qm = iv.value
+                                    ModelLineRow(
+                                        model = qm,
+                                        onPick = { onPick(qm.ref.providerID, qm.ref.modelID) },
+                                        rowTag = "model_free_${iv.index}",
+                                        current = current,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // ---- the starred shortlist ---------------------------------------
-            item(key = "starred_head") {
-                Row(
-                    modifier = Modifier.padding(horizontal = SheetSidePad, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp).clearAndSetSemantics { },
-                    )
-                    Text(
-                        text = stringResource(R.string.chat_model_starred_title),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = chat.muted,
-                    )
+                // ---- the starred shortlist ---------------------------------------
+                item(key = "starred_head") {
+                    Row(
+                        modifier = Modifier.padding(horizontal = SheetSidePad, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp).clearAndSetSemantics { },
+                        )
+                        Text(
+                            text = stringResource(R.string.chat_model_starred_title),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = chat.muted,
+                        )
+                    }
                 }
-            }
-            if (starred.isEmpty()) {
-                item(key = "starred_empty") {
-                    Text(
-                        text = stringResource(R.string.chat_model_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = chat.muted,
+                if (starred.isEmpty()) {
+                    item(key = "starred_empty") {
+                        Text(
+                            text = stringResource(R.string.chat_model_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = chat.muted,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = SheetSidePad, vertical = 6.dp)
+                                .semantics { testTag = "model_quick_switch_empty" },
+                        )
+                    }
+                } else {
+                    items(starShown, key = { "star_${it.index}" }) { iv ->
+                        val ref = iv.value
+                        val pid = ref.providerID
+                        val mid = ref.modelID
+                        ModelLineRow(
+                            model = QuickModel(ref, names[ref] ?: mid.substringAfterLast('/')),
+                            onPick = { onPick(pid, mid) },
+                            rowTag = "model_pick_${iv.index}",
+                            current = current,
+                        )
+                    }
+                }
+
+                item(key = "manage") {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = SheetSidePad, vertical = 6.dp)
-                            .semantics { testTag = "model_quick_switch_empty" },
-                    )
-                }
-            } else {
-                items(starShown, key = { "star_${it.index}" }) { iv ->
-                    val ref = iv.value
-                    val pid = ref.providerID
-                    val mid = ref.modelID
-                    ModelLineRow(
-                        model = QuickModel(ref, names[ref] ?: mid.substringAfterLast('/')),
-                        onPick = { onPick(pid, mid) },
-                        rowTag = "model_pick_${iv.index}",
-                        current = current,
-                    )
+                            .heightIn(min = 48.dp)
+                            .clickable(onClick = onOpenSettings)
+                            .padding(horizontal = SheetSidePad, vertical = 10.dp)
+                            .semantics {
+                                testTag = "model_quick_switch_settings"
+                                role = Role.Button
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.chat_model_open_settings), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
-
-            item(key = "manage") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = SheetSidePad, vertical = 10.dp)
-                        .semantics {
-                            testTag = "model_quick_switch_settings"
-                            role = Role.Button
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.chat_model_open_settings), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            // The fade band over the top edge of the list: the list's colour, then transparent.
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(Brush.verticalGradient(listOf(sheetSurface(), Color.Transparent))),
+            )
         }
     }
 }
