@@ -1,14 +1,15 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ModelQuickSwitch.kt:440:25 'fun ColumnScope.AnimatedVisibility(visible: Boolean, modifier: Modifier = ..., enter: EnterTransition = ..., exit: ExitTransition = ..., label: String = ..., content: AnimatedVisibilityScope.() -> Unit): Unit' can't be called in this context by implicit receiver. Use the explicit one if necessary
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ModelSetupSheet.kt:49:35 Unresolved reference: offset
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ModelSetupSheet.kt:145:22 Unresolved reference: fillMaxSize
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ModelSetupSheet.kt:148:22 Unresolved reference: fillMaxSize
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ModelSetupSheet.kt:157:22 Unresolved reference: offset
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/ModelSetupSheet.kt:159:25 Unresolved reference. None of the following candidates is applicable because of receiver type mismatch: 
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/chat/SessionPanel.kt:381:21 Cannot find a parameter with this name: containerColor
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ProjectTabs.kt:267:17 Not enough information to infer type variable T
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ProjectTabs.kt:267:28 Not enough information to infer type variable V
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ProjectTabs.kt:267:48 Unresolved reference: VectorConverter
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ProjectTabs.kt:305:17 Unresolved reference: scaleX
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ProjectTabs.kt:306:17 Unresolved reference: scaleY
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ProjectTabs.kt:317:17 Unresolved reference: testTag
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ProjectTabs.kt:318:17 Unresolved reference: selected
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/ProjectTabs.kt:319:17 Unresolved reference: contentDescription
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 1m 56s
+BUILD FAILED in 1m 47s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
