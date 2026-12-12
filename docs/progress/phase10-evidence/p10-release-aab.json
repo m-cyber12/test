@@ -20,8 +20,8 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 111311833,
-    "entry_count": 344,
+    "compressed_bytes": 111320480,
+    "entry_count": 349,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
       "arm64-v8a/libchildshim.so": 8184,
@@ -48,7 +48,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 111387681,
+    "size_bytes": 111397274,
     "top_level": {
       "BundleConfig.pb": 1,
       "assets": 5,
@@ -60,11 +60,11 @@
       "lib": 24,
       "manifest": 1,
       "native.pb": 1,
-      "res": 113,
+      "res": 118,
       "resources.pb": 1,
       "root": 191
     },
-    "uncompressed_bytes": 222020268
+    "uncompressed_bytes": 222035466
   },
   "findings": [],
   "kind": "aab",

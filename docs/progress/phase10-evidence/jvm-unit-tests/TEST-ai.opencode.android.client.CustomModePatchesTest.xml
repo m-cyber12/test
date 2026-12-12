@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.CustomModePatchesTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-12T09:41:21" hostname="ip-10-0-133-112" time="0.013">
+<testsuite name="ai.opencode.android.client.CustomModePatchesTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-12T14:22:37" hostname="runnervmdxvd2" time="0.015">
   <properties/>
-  <testcase name="the log is capped per mode, and the oldest entries go first" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.007"/>
-  <testcase name="the log store writes and reads back through CustomModePatchLog" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.003"/>
+  <testcase name="the log is capped per mode, and the oldest entries go first" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.008"/>
+  <testcase name="the log store writes and reads back through CustomModePatchLog" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.004"/>
   <testcase name="append adds at the end and keeps other modes apart" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.0"/>
-  <testcase name="an out-of-range step count in the log is read as no limit" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.0"/>
-  <testcase name="the log survives a round trip through its JSON" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.001"/>
-  <testcase name="an unreadable document gives an empty log, and a broken entry is skipped" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.0"/>
-  <testcase name="undo target is the value before the latest change" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.001"/>
+  <testcase name="an out-of-range step count in the log is read as no limit" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.001"/>
+  <testcase name="the log survives a round trip through its JSON" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.0"/>
+  <testcase name="an unreadable document gives an empty log, and a broken entry is skipped" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.001"/>
+  <testcase name="undo target is the value before the latest change" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.0"/>
   <testcase name="a create has no before, and nothing to undo" classname="ai.opencode.android.client.CustomModePatchesTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ReviewCommentsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-12T09:41:22" hostname="ip-10-0-133-112" time="0.002">
+<testsuite name="ai.opencode.android.client.ReviewCommentsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-12T14:22:38" hostname="runnervmdxvd2" time="0.003">
   <properties/>
   <testcase name="the format groups by file, orders by line, and asks for a revision" classname="ai.opencode.android.client.ReviewCommentsTest" time="0.001"/>
   <testcase name="a removed line has no line number to comment on" classname="ai.opencode.android.client.ReviewCommentsTest" time="0.0"/>
   <testcase name="no comments give an empty message" classname="ai.opencode.android.client.ReviewCommentsTest" time="0.0"/>
   <testcase name="new line numbers skip removed lines and count context and added lines" classname="ai.opencode.android.client.ReviewCommentsTest" time="0.0"/>
-  <testcase name="the store keeps comments per key until they are removed" classname="ai.opencode.android.client.ReviewCommentsTest" time="0.0"/>
+  <testcase name="the store keeps comments per key until they are removed" classname="ai.opencode.android.client.ReviewCommentsTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
