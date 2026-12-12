@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.common
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.core.FastOutSlowInEasing
 import ai.opencode.android.R
@@ -274,14 +275,20 @@ private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit
 
     // The icon's motion: a 1.2 s timeline that replays on every selection. 1 is the resting pose. Finite on purpose:
     // the static checks forbid infinite animations in ui/.
+    // The icon plays on a tap only. A bar is built again on every page, and a tab that is active from its first
+    // frame must not start from 0: that is what made the icons vanish and come back on each page change.
     val play = remember { Animatable(1f) }
+    val seen = remember { mutableStateOf(false) }
     LaunchedEffect(active) {
         if (active) {
-            play.snapTo(0f)
-            play.animateTo(1f, tween(1200, easing = LinearEasing))
+            if (seen.value) {
+                play.snapTo(0f)
+                play.animateTo(1f, tween(1200, easing = LinearEasing))
+            }
         } else {
             play.snapTo(1f)
         }
+        seen.value = true
     }
     // The terminal's cursor blinks three times during the timeline, then stays on.
     val p = play.value

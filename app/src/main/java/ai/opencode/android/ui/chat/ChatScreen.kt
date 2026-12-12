@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.chat
 
+import androidx.compose.material.icons.filled.Search
 import ai.opencode.android.client.CustomModeRefusal
 import ai.opencode.android.client.ModeProposal
 import ai.opencode.android.client.proposalCallID
@@ -2241,7 +2242,8 @@ private fun ChatConversationDrawer(
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
                 border = BorderStroke(1.dp, chat.toolBorder),
-                modifier = Modifier.fillMaxHeight().fillMaxWidth(),
+                // 2026-12-12 (owner): the drawer is 20% narrower than the screen was.
+                modifier = Modifier.fillMaxHeight().fillMaxWidth(0.8f),
             ) {
                 Column(
                     Modifier
@@ -2251,12 +2253,7 @@ private fun ChatConversationDrawer(
                     // 2026-12-01 (owner): the mode menu sits above the project card and uses the same dropdown as New.
                     var modeMenuOpen by remember { mutableStateOf(false) }
                     Box {
-                        DrawerAction(
-                            tag = "mode_switcher",
-                            label = stringResource(R.string.app_mode_menu_label, appModeLabel(appMode)),
-                            icon = Icons.Filled.KeyboardArrowDown,
-                            onClick = { modeMenuOpen = true },
-                        )
+                        DrawerModeCard(appMode = appMode, onClick = { modeMenuOpen = true })
                         AppModeMenu(
                             expanded = modeMenuOpen,
                             onDismiss = { modeMenuOpen = false },
@@ -2338,10 +2335,7 @@ private fun ChatConversationDrawer(
                     Spacer(Modifier.height(6.dp))
                     var newMenuOpen by remember { mutableStateOf(false) }
                     Box {
-                        DrawerAction(
-                            tag = "new_session",
-                            label = stringResource(R.string.chat_new_action),
-                            icon = Icons.Filled.Add,
+                        DrawerNewCard(
                             onClick = {
                                 // 2026-12-01 (owner): New follows the mode. Agent starts a chat, Chat offers two
                                 // options, Workflow goes straight to Workflow Discovery.
@@ -2372,8 +2366,17 @@ private fun ChatConversationDrawer(
                         text = stringResource(R.string.sessions_title),
                         style = MaterialTheme.typography.labelSmall,
                         color = chat.muted,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
                     )
+                    // 2026-12-12 (owner): a search over the chat titles, under the Chats label.
+                    var chatQuery by rememberSaveable { mutableStateOf("") }
+                    DrawerSearch(query = chatQuery, onQuery = { chatQuery = it })
+                    Spacer(Modifier.height(4.dp))
+                    val shownSessions = remember(sessions, chatQuery) {
+                        val q = chatQuery.trim()
+                        if (q.isEmpty()) sessions else sessions.filter { it.title.contains(q, ignoreCase = true) }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (!ready || !sessionsLoaded) {
                         // 2026-11-20 (owner): while the agent starts the chats are not gone - show
                         // a spinner and say what is happening, never an empty list.
@@ -2398,9 +2401,16 @@ private fun ChatConversationDrawer(
                             color = chat.muted,
                             modifier = Modifier.padding(8.dp),
                         )
+                    } else if (shownSessions.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.drawer_search_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = chat.muted,
+                            modifier = Modifier.padding(8.dp),
+                        )
                     } else {
                         SessionList(
-                            sessions = sessions,
+                            sessions = shownSessions,
                             pinned = pinned,
                             draftChats = draftChats,
                             onTogglePin = onTogglePin,
@@ -2414,29 +2424,29 @@ private fun ChatConversationDrawer(
                             onDelete = onDelete,
                             workflowChats = workflowChats,
                             listTag = "drawer_session_list",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxSize(),
+                            bottomInset = 64.dp,
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(chat.toolBorder),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    DrawerAction(
-                        tag = "open_providers",
-                        label = stringResource(R.string.chat_open_providers),
-                        icon = Icons.Filled.Lock,
-                        onClick = onOpenProviders,
-                    )
-                    DrawerAction(
-                        tag = "open_settings",
-                        label = stringResource(R.string.chat_open_settings),
-                        icon = Icons.Filled.Settings,
-                        onClick = onOpenSettings,
-                    )
+                    // 2026-12-12 (owner): the two icon circles float over the list, with no background behind them.
+                    Row(
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        DockCircle(
+                            tag = "open_providers",
+                            label = stringResource(R.string.chat_open_providers),
+                            icon = Icons.Filled.Lock,
+                            onClick = onOpenProviders,
+                        )
+                        DockCircle(
+                            tag = "open_settings",
+                            label = stringResource(R.string.chat_open_settings),
+                            icon = Icons.Filled.Settings,
+                            onClick = onOpenSettings,
+                        )
+                    }
+                    }
                 }
             }
         }
@@ -2444,27 +2454,145 @@ private fun ChatConversationDrawer(
 }
 
 @Composable
-private fun DrawerAction(
-    tag: String,
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-) {
+private fun DrawerModeCard(appMode: AppMode, onClick: () -> Unit) {
+    val chat = ChatTheme.chat
+    val label = stringResource(R.string.app_mode_menu_label, appModeLabel(appMode))
+    Surface(
+        onClick = onClick,
+        color = chat.toolContainer,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, chat.toolBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { testTag = "mode_switcher"; role = Role.Button; contentDescription = label },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(modeIconRes(appMode)),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp).clearAndSetSemantics {},
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.drawer_mode_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = chat.muted,
+                )
+                Text(
+                    text = appModeLabel(appMode),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = chat.muted,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics {},
+            )
+        }
+    }
+}
+
+/** The New button: a larger gold-tinted rounded rectangle. */
+@Composable
+private fun DrawerNewCard(onClick: () -> Unit) {
+    val gold = MaterialTheme.colorScheme.primary
+    Surface(
+        onClick = onClick,
+        color = gold.copy(alpha = 0.10f),
+        contentColor = gold,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, gold.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .semantics { testTag = "new_session"; role = Role.Button },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(22.dp).clearAndSetSemantics {})
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.chat_new_action),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/** The drawer's search line over the chat titles. */
+@Composable
+private fun DrawerSearch(query: String, onQuery: (String) -> Unit) {
+    val chat = ChatTheme.chat
+    val placeholder = stringResource(R.string.drawer_search_placeholder)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(chat.toolContainer)
+            .border(1.dp, chat.toolBorder, RoundedCornerShape(50))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Search,
+            contentDescription = null,
+            tint = chat.muted,
+            modifier = Modifier.size(18.dp).clearAndSetSemantics {},
+        )
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = chat.muted)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth().semantics { testTag = "drawer_search" },
+            )
+        }
+    }
+}
+
+/** An icon-only circle for the drawer's bottom dock: a thin ring, no fill. */
+@Composable
+private fun DockCircle(tag: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     val chat = ChatTheme.chat
     Surface(
         onClick = onClick,
         color = androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().semantics { testTag = tag; role = Role.Button },
+        contentColor = chat.muted,
+        shape = CircleShape,
+        border = BorderStroke(1.dp, chat.toolBorder),
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { testTag = tag; role = Role.Button; contentDescription = label },
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, tint = chat.muted, modifier = Modifier.size(18.dp).clearAndSetSemantics { })
-            Spacer(Modifier.width(10.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(22.dp).clearAndSetSemantics {})
         }
     }
 }

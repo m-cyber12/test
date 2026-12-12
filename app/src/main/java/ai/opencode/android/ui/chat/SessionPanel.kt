@@ -222,6 +222,8 @@ fun SessionList(
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
     listTag: String = "session_list",
+    /** 2026-12-12 (owner): space the list leaves at its bottom, for things that float over it. */
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     pinned: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
     lockActions: ChatLockActions = NO_CHAT_LOCKS,
@@ -230,13 +232,18 @@ fun SessionList(
     /** 2026-11-30: chats started from a workflow, by session id, get a marker. */
     workflowChats: Map<String, WorkflowChatRef> = emptyMap(),
 ) {
+    // 2026-12-12 (owner): date groups - Pinned, Recently, Yesterday, Previous 7 days, Older.
+    val rows = remember(sessions, pinned, now) { chatRows(sessions, pinned, now) }
     LazyColumn(
         modifier = modifier.fillMaxSize().semantics { testTag = listTag },
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // 2026-12-01 (item 11): pinned chats first; the rest keep their order.
-        items(items = sessions.sortedBy { if (it.id in pinned) 0 else 1 }, key = { it.id }) { session ->
+        items(items = rows, key = { row -> if (row is ChatGroup) "group_${row.name}" else (row as OpenCodeApi.SessionInfo).id }) { row ->
+            if (row is ChatGroup) {
+                ChatGroupHead(row)
+            } else {
+            val session = row as OpenCodeApi.SessionInfo
             SessionRow(
                 session = session,
                 selected = session.id == selectedSession,
@@ -255,8 +262,68 @@ fun SessionList(
                 canMove = moveActions.modeTargetOf(session.id) != null || moveActions.projectTargetsOf(session.id).isNotEmpty(),
                 onOpenMove = { moveActions.onOpenMove(session.id) },
             )
+            }
         }
     }
+}
+
+/** The groups of the chat list, in the order they show. */
+private enum class ChatGroup { PINNED, RECENT, YESTERDAY, WEEK, OLDER }
+
+/**
+ * The list in order: each non-empty group's heading, then its chats (in the order they came). Pinned chats
+ * come first; the rest group by when they last changed, in local time.
+ */
+private fun chatRows(sessions: List<OpenCodeApi.SessionInfo>, pinned: Set<String>, now: Long): List<Any> {
+    val cal = java.util.Calendar.getInstance().apply {
+        timeInMillis = now
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val todayStart = cal.timeInMillis
+    cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+    val yesterdayStart = cal.timeInMillis
+    cal.add(java.util.Calendar.DAY_OF_YEAR, -6)
+    val weekStart = cal.timeInMillis
+    val byGroup = sessions.groupBy { s ->
+        when {
+            s.id in pinned -> ChatGroup.PINNED
+            s.updatedAt >= todayStart -> ChatGroup.RECENT
+            s.updatedAt >= yesterdayStart -> ChatGroup.YESTERDAY
+            s.updatedAt >= weekStart -> ChatGroup.WEEK
+            else -> ChatGroup.OLDER
+        }
+    }
+    val rows = ArrayList<Any>()
+    for (g in ChatGroup.values()) {
+        val list = byGroup[g].orEmpty()
+        if (list.isEmpty()) continue
+        rows.add(g)
+        rows.addAll(list)
+    }
+    return rows
+}
+
+/** A group heading in the chat list. */
+@Composable
+private fun ChatGroupHead(group: ChatGroup) {
+    val label = stringResource(
+        when (group) {
+            ChatGroup.PINNED -> R.string.chat_group_pinned
+            ChatGroup.RECENT -> R.string.chat_group_recent
+            ChatGroup.YESTERDAY -> R.string.chat_group_yesterday
+            ChatGroup.WEEK -> R.string.chat_group_week
+            ChatGroup.OLDER -> R.string.chat_group_older
+        },
+    )
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = ChatTheme.chat.muted,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+    )
 }
 
 /** The chat menu: the design's narrow panel. */
@@ -327,7 +394,7 @@ private fun SessionRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )

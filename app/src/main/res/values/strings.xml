@@ -1021,4 +1021,13 @@
     <string name="changes_timeline_trim_info_title">Trim prompts</string>
     <string name="changes_timeline_trim_info_body">Going back to a prompt keeps that prompt\'s changes and undoes the prompts after it. Those prompts stay in the Diff page, greyed out as Undone, until you send a new message. With trim prompts on, they are removed from the session and from the Diff page, and going back asks you to confirm.</string>
     <string name="files_comment_hint">Tap a line to comment on it. Comments go to the chat when you send them.</string>
+    <!-- 2026-12-12 (owner): drawer search and chat date groups. -->
+    <string name="drawer_search_placeholder">Search chats</string>
+    <string name="drawer_search_empty">No chats match</string>
+    <string name="drawer_mode_label">Mode</string>
+    <string name="chat_group_pinned">Pinned</string>
+    <string name="chat_group_recent">Recently</string>
+    <string name="chat_group_yesterday">Yesterday</string>
+    <string name="chat_group_week">Previous 7 days</string>
+    <string name="chat_group_older">Older</string>
 </resources>
