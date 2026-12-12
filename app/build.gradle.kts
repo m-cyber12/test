@@ -258,8 +258,6 @@ dependencies {
     // syntax highlighting are implemented in-repo (ui/markdown) so the dependency
     // list stays as small and as pinnable as Phase 5 left it.
     implementation("androidx.compose.material:material-icons-core")
-    // The model/setup sheet's tab icons (Memory, Tune) are in the extended set.
-    implementation("androidx.compose.material:material-icons-extended")
     // v9.41 (owner item 12): the pinned material3 hardcodes rememberRipple()
     // per surface; the only public app-wide switch is LocalRippleTheme, which
     // lives in this artifact. BOM-aligned like the two lines above - no new

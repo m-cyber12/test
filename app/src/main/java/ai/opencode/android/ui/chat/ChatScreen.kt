@@ -92,7 +92,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
@@ -167,8 +169,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Checklist
 
 /**
  * The conversation screen: the app's main surface.
@@ -870,7 +870,7 @@ private fun ModeSetupBody(
     ) {
         SetupSectionLabel(stringResource(R.string.chat_setup_mode))
         ModeCard(
-            icon = Icons.Rounded.Build,
+            icon = Icons.Filled.Build,
             title = buildTitle,
             body = stringResource(R.string.chat_mode_build_body),
             active = !plan,
@@ -884,7 +884,7 @@ private fun ModeSetupBody(
             },
         )
         ModeCard(
-            icon = Icons.Rounded.Checklist,
+            icon = Icons.Filled.Create,
             title = planTitle,
             body = stringResource(R.string.chat_mode_plan_body),
             active = plan,

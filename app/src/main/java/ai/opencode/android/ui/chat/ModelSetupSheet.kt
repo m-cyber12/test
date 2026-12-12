@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -149,8 +149,8 @@ private fun SheetTabs(tab: Int, onSelect: (Int) -> Unit) {
     val chat = ChatTheme.chat
     val gold = MaterialTheme.colorScheme.primary
     val tabs = listOf(
-        Triple(R.string.chat_sheet_tab_model, Icons.Outlined.Memory, "sheet_tab_model"),
-        Triple(R.string.chat_sheet_tab_setup, Icons.Outlined.Tune, "sheet_tab_setup"),
+        Triple(R.string.chat_sheet_tab_model, Icons.Filled.List, "sheet_tab_model"),
+        Triple(R.string.chat_sheet_tab_setup, Icons.Filled.Settings, "sheet_tab_setup"),
     )
     Row(
         modifier = Modifier.padding(horizontal = 20.dp),
