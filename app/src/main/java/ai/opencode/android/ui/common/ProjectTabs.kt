@@ -6,6 +6,7 @@ import ai.opencode.android.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -259,11 +260,16 @@ fun FloatingNavBar(
 
 @Composable
 private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit) {
-    val width by animateDpAsState(
-        targetValue = if (active) TabActiveW else tabW,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
-        label = "tabWidth",
-    )
+    // Each page builds its own bar, so a tab is new on every page. Its width starts at the inactive width and eases
+    // to the target on the first frame; a state that starts at the target never animates (the owner's device showed
+    // no transition for that reason).
+    val widthTarget = if (active) TabActiveW else tabW
+    val width = remember { Animatable(tabW, Dp.VectorConverter) }
+    LaunchedEffect(widthTarget) { width.animateTo(widthTarget, tween(320, easing = FastOutSlowInEasing)) }
+    // The label starts hidden and is told it is shown on the first frame, so it always enters. "Shown" as the
+    // start state would skip the transition.
+    val labelShown = remember { MutableTransitionState(false) }
+    LaunchedEffect(active) { labelShown.targetState = active }
     val tone by animateFloatAsState(if (active) 1f else 0f, tween(350), label = "tone")
 
     // The icon's motion: a 1.2 s timeline that replays on every selection. 1 is the resting pose. Finite on purpose:
@@ -293,7 +299,7 @@ private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit
     val label = stringResource(kind.labelRes)
     Row(
         modifier = Modifier
-            .width(width)
+            .width(width.value)
             .height(TabH)
             .graphicsLayer {
                 scaleX = press
@@ -330,7 +336,7 @@ private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit
                 },
         )
         AnimatedVisibility(
-            visible = active,
+            visibleState = labelShown,
             // Soft left-to-right reveal: the name fades in while it slides out from the icon, clipped to its own space.
             enter = fadeIn(tween(280, delayMillis = 60, easing = FastOutSlowInEasing)) +
                 expandHorizontally(tween(300, easing = FastOutSlowInEasing)) +
