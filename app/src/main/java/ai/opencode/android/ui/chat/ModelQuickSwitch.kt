@@ -5,6 +5,11 @@ import ai.opencode.android.client.ModelRefCodec
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.ui.common.rememberLoadingPulse
 import ai.opencode.android.ui.theme.ChatTheme
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -396,6 +401,21 @@ private fun QuickModelList(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
+            // ---- the selected model, first in the list (2026-12-12, owner) ----
+            if (current != null) {
+                val currentLabel = names[current] ?: current.modelID.substringAfterLast('/')
+                if (modelMatches(q, currentLabel + " " + current.modelID)) {
+                    item(key = "current_row") {
+                        ModelLineRow(
+                            model = QuickModel(current, currentLabel),
+                            onPick = { onPick(current.providerID, current.modelID) },
+                            rowTag = "model_current_row",
+                            current = current,
+                        )
+                    }
+                }
+            }
+
             // ---- Free Models (Zen), collapsible, expanded by default --------
             if (freeShown.isNotEmpty()) {
                 item(key = "free_head") {
@@ -407,15 +427,24 @@ private fun QuickModelList(
                         onToggle = { freeOpen = !freeOpen },
                     )
                 }
-                if (freeOpen || q.isNotEmpty()) {
-                    items(freeShown, key = { "free_${it.index}" }) { iv ->
-                        val qm = iv.value
-                        ModelLineRow(
-                            model = qm,
-                            onPick = { onPick(qm.ref.providerID, qm.ref.modelID) },
-                            rowTag = "model_free_${iv.index}",
-                            current = current,
-                        )
+                // The list opens and closes with a transition (2026-12-12, owner).
+                item(key = "free_rows") {
+                    AnimatedVisibility(
+                        visible = freeOpen || q.isNotEmpty(),
+                        enter = expandVertically(tween(260)) + fadeIn(tween(260)),
+                        exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+                    ) {
+                        Column {
+                            freeShown.forEach { iv ->
+                                val qm = iv.value
+                                ModelLineRow(
+                                    model = qm,
+                                    onPick = { onPick(qm.ref.providerID, qm.ref.modelID) },
+                                    rowTag = "model_free_${iv.index}",
+                                    current = current,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -699,12 +728,19 @@ private fun ProviderMark(providerID: String, modelID: String) {
             )
         } else {
             Text(
-                text = providerID.take(2).uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = chat.muted,
+                text = providerLetters(providerID),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
+}
+
+/** The letters shown when no logo is bundled. Zen (opencode) is "OC"; others use their first two letters. */
+internal fun providerLetters(providerID: String): String = when (providerID.lowercase()) {
+    "opencode" -> "OC"
+    "openrouter" -> "OR"
+    else -> providerID.take(2).uppercase()
 }
 
 /** The logo drawable for a model's vendor, or null when none is bundled. The model id is read first. */

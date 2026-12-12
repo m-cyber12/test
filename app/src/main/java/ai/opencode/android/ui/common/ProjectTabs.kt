@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -57,6 +58,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -146,6 +149,10 @@ fun ProjectTabs(
     )
 }
 
+/** The bar is the dark gold bubble in the dark theme and the paper bubble in the light theme. */
+@Composable
+private fun navDarkTheme(): Boolean = ChatTheme.chat.backdropTop.luminance() < 0.5f
+
 @Composable
 fun FloatingNavBar(
     selected: Int,
@@ -154,6 +161,8 @@ fun FloatingNavBar(
     items: List<NavKind> = NavKind.values().toList(),
 ) {
     val haptic = LocalHapticFeedback.current
+    val dark = navDarkTheme()
+    val chat = ChatTheme.chat
     val barShape = RoundedCornerShape(40.dp)
     val puckShape = RoundedCornerShape(24.dp)
 
@@ -163,10 +172,12 @@ fun FloatingNavBar(
             .fillMaxWidth()
             .shadow(24.dp, barShape, ambientColor = Color.Black, spotColor = Gold.copy(alpha = 0.35f))
             .clip(barShape)
-            .background(Brush.verticalGradient(listOf(BarBgTop, BarBg)))
+            .background(
+                if (dark) Brush.verticalGradient(listOf(BarBgTop, BarBg)) else SolidColor(chat.toolContainer),
+            )
             .border(
                 0.5.dp,
-                Brush.verticalGradient(listOf(Gold.copy(alpha = 0.28f), BarBorder)),
+                if (dark) Brush.verticalGradient(listOf(Gold.copy(alpha = 0.28f), BarBorder)) else SolidColor(chat.toolBorder),
                 barShape,
             ),
     ) {
@@ -213,7 +224,7 @@ fun FloatingNavBar(
                         scaleY = 1f - (stretch.value - 1f) * 0.35f
                     }
                     .clip(puckShape)
-                    .background(PuckBg)
+                    .background(if (dark) PuckBg else chat.selectedContainer)
                     .border(0.5.dp, Gold.copy(alpha = 0.35f), puckShape)
                     .drawBehind {
                         drawRoundRect(
@@ -325,7 +336,7 @@ private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit
         ) {
             Text(
                 text = label,
-                color = GoldLight,
+                color = if (navDarkTheme()) GoldLight else ChatTheme.chat.goldDeep,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -81,7 +86,7 @@ fun rememberModelSetupSheetState(): ModelSetupSheetState = remember { ModelSetup
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 /**
- * The one sheet, half the screen tall, with two underline tabs (Model, Setup) when [hasSetup] is true.
+ * The one sheet, 62.5% of the screen tall (half plus 25%), with two underline tabs (Model, Setup) when [hasSetup] is true.
  *
  * The sheet keeps the tags the UI gates use: the Model tab carries `model_quick_switch_menu`, the Setup tab
  * carries `mode_menu`. It closes with its own slide-down before it leaves composition, as the old half-screen
@@ -98,12 +103,14 @@ fun ModelSetupSheet(
     if (!state.open) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val halfHeight = (LocalConfiguration.current.screenHeightDp / 2).dp
+    val sheetHeight = (LocalConfiguration.current.screenHeightDp * 0.625f).dp
     // Close with the slide-down animation first, then leave composition.
     val close: () -> Unit = {
         scope.launch { sheetState.hide() }.invokeOnCompletion { state.hide() }
     }
     val chat = ChatTheme.chat
+    // Light theme: the chat page's cream, so the sheet belongs to the page. Dark theme: the surface, as before.
+    val sheetColor = if (chat.backdropTop.luminance() < 0.5f) MaterialTheme.colorScheme.surface else chat.backdropTop
     val onModelTab = !hasSetup || state.tab == ModelSetupSheetState.MODEL_TAB
     ModalBottomSheet(
         onDismissRequest = { state.hide() },
@@ -117,9 +124,9 @@ fun ModelSetupSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .height(halfHeight)
+                .height(sheetHeight)
                 .clip(SheetShape)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(sheetColor)
                 .border(1.dp, chat.toolBorder, SheetShape),
         ) {
             // The sheet's own handle is off; this one is drawn here.
@@ -143,7 +150,10 @@ fun ModelSetupSheet(
     }
 }
 
-/** The two underline tabs. The active one is gold; the other is muted. */
+/**
+ * The two tabs. The row has a fixed height and each tab wraps its own label. The gold underline is drawn
+ * inside the tab, so it never stretches the tab across the row (that stretch pushed Setup off the sheet).
+ */
 @Composable
 private fun SheetTabs(tab: Int, onSelect: (Int) -> Unit) {
     val chat = ChatTheme.chat
@@ -153,41 +163,42 @@ private fun SheetTabs(tab: Int, onSelect: (Int) -> Unit) {
         Triple(R.string.chat_sheet_tab_setup, Icons.Filled.Settings, "sheet_tab_setup"),
     )
     Row(
-        modifier = Modifier.padding(horizontal = 20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(28.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { i, (labelRes, icon, tag) ->
             val active = i == tab
-            Column(
+            Row(
                 modifier = Modifier
+                    .fillMaxHeight()
                     .clickable(role = Role.Tab, onClick = { onSelect(i) })
+                    .drawBehind {
+                        if (active) {
+                            val h = 2.dp.toPx()
+                            drawRect(color = gold, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
+                        }
+                    }
                     .semantics {
                         testTag = tag
                         selected = active
                     },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (active) gold else chat.muted,
-                        modifier = Modifier.size(18.dp).clearAndSetSemantics { },
-                    )
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (active) MaterialTheme.colorScheme.onSurface else chat.muted,
-                    )
-                }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(if (active) gold else Color.Transparent),
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (active) gold else chat.muted,
+                    modifier = Modifier.size(18.dp).clearAndSetSemantics { },
+                )
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (active) MaterialTheme.colorScheme.onSurface else chat.muted,
                 )
             }
         }
