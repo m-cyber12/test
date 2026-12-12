@@ -437,11 +437,7 @@ private fun QuickModelList(
                     }
                     // The list opens and closes with a transition (2026-12-12, owner).
                     item(key = "free_rows") {
-                        AnimatedVisibility(
-                            visible = freeOpen || q.isNotEmpty(),
-                            enter = expandVertically(tween(260)) + fadeIn(tween(260)),
-                            exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
-                        ) {
+                        RevealRows(visible = freeOpen || q.isNotEmpty()) {
                             Column {
                                 freeShown.forEach { iv ->
                                     val qm = iv.value
@@ -823,3 +819,14 @@ fun quickCatalogOf(providers: OpenCodeApi.ProviderSnapshot?): QuickCatalog {
     return QuickCatalog(free, groups) { pid, mid -> index["$pid/$mid"] ?: emptyList() }
 }
 
+/** The reveal of a group's rows. A top-level helper, so the call never meets the Column scope's extension. */
+@Composable
+private fun RevealRows(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(tween(260)) + fadeIn(tween(260)),
+        exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+    ) {
+        content()
+    }
+}

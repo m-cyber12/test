@@ -1,5 +1,7 @@
 package ai.opencode.android.ui.common
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.FastOutSlowInEasing
 import ai.opencode.android.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -259,7 +261,7 @@ fun FloatingNavBar(
 private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit) {
     val width by animateDpAsState(
         targetValue = if (active) TabActiveW else tabW,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow),
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
         label = "tabWidth",
     )
     val tone by animateFloatAsState(if (active) 1f else 0f, tween(350), label = "tone")
@@ -329,10 +331,11 @@ private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit
         )
         AnimatedVisibility(
             visible = active,
-            enter = fadeIn(tween(250, delayMillis = 120)) +
-                expandHorizontally(spring(0.8f, Spring.StiffnessMediumLow)) +
-                slideInHorizontally(tween(300, delayMillis = 100)) { -it / 2 },
-            exit = fadeOut(tween(100)) + shrinkHorizontally(tween(200)),
+            // Soft left-to-right reveal: the name fades in while it slides out from the icon, clipped to its own space.
+            enter = fadeIn(tween(280, delayMillis = 60, easing = FastOutSlowInEasing)) +
+                expandHorizontally(tween(300, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 2 },
+            exit = fadeOut(tween(140)) + shrinkHorizontally(tween(180, easing = FastOutSlowInEasing)),
         ) {
             Text(
                 text = label,
@@ -341,7 +344,7 @@ private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.clipToBounds().padding(start = 6.dp),
             )
         }
     }

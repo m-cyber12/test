@@ -378,7 +378,6 @@ private fun SessionRow(
                     onDismissRequest = { menuOpen = false },
                     modifier = Modifier.width(ChatMenuWidth).semantics { testTag = "session_menu_${session.id}" },
                     offset = DpOffset(maxWidth - ChatMenuWidth, 0.dp),
-                    containerColor = chat.toolContainer,
                 ) {
                     ChatMenuItem(
                         text = stringResource(if (pinned) R.string.sessions_action_unpin else R.string.sessions_action_pin),
