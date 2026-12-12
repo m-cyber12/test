@@ -157,6 +157,9 @@ fun ModelQuickSwitch(
     currentName: String = "",
     /** The one sheet this capsule opens (the chat header shares one). Null = the capsule keeps its own model sheet. */
     sheet: ModelSetupSheetState? = null,
+    /** 2026-12-12 (owner): the workflow page's sheet also has a Setup tab. Only used when the capsule owns its sheet. */
+    hasSetup: Boolean = false,
+    setupContent: @Composable (close: () -> Unit) -> Unit = {},
 ) {
     val ownSheet = rememberModelSetupSheetState()
     val sheetState = sheet ?: ownSheet
@@ -226,7 +229,8 @@ fun ModelQuickSwitch(
     if (sheet == null) {
         ModelSetupSheet(
             state = ownSheet,
-            hasSetup = false,
+            hasSetup = hasSetup,
+            setupContent = setupContent,
             modelContent = { close ->
                 ModelListSheetBody(
                     current = current,

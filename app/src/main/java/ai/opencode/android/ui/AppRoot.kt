@@ -102,6 +102,7 @@ import ai.opencode.android.ui.workflow.WorkflowBuilderDraft
 import ai.opencode.android.ui.workflow.WorkflowCreateScreen
 import ai.opencode.android.ui.workflow.WorkflowDiscoveryScreen
 import ai.opencode.android.workflow.CustomWorkflows
+import ai.opencode.android.ui.chat.ModeSetupBody
 import ai.opencode.android.ui.chat.ModelQuickSwitch
 import ai.opencode.android.ui.chat.quickCatalogOf
 
@@ -2173,6 +2174,28 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                                 providerGroups = quick.groups,
                                 variantsOf = quick.variantsOf,
                                 modelsLoading = uiState.providers == null,
+                                hasSetup = true,
+                                setupContent = { close ->
+                                    // Setup for the workflow page: every item of the chat's Setup except Super agent,
+                                    // and no GitHub (its switch belongs to a chat, and this page has none).
+                                    ModeSetupBody(
+                                        agentMode = uiState.agentMode,
+                                        workers = uiState.workflowWorkers,
+                                        workflowOn = uiState.workflowOn,
+                                        autoAdd = uiState.workflowAutoAdd,
+                                        showSuper = false,
+                                        onPickMode = { mode -> repository.setAgentMode(mode) },
+                                        onSetWorkflow = { on -> repository.setWorkflowOn(on) },
+                                        onSetAutoAdd = { on -> repository.setWorkflowAutoAdd(on) },
+                                        onOpenWorkers = { route = ROUTE_WORKERS },
+                                        githubOn = false,
+                                        onSetGithub = {},
+                                        githubConnected = false,
+                                        onConnectGithub = {},
+                                        showGithub = false,
+                                        close = close,
+                                    )
+                                },
                             )
                         },
                         generate = { request, model -> repository.generateWorkflow(request, model) },

@@ -840,7 +840,7 @@ private fun ModeSwitch(
  * Build/Plan sheet already had; their function is unchanged.
  */
 @Composable
-private fun ModeSetupBody(
+internal fun ModeSetupBody(
     agentMode: String,
     workers: List<Worker>,
     workflowOn: Boolean,

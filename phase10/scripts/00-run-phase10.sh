@@ -56,6 +56,33 @@ run_c() {
   [ "$rc" = 0 ] || { echo "STEP_FAILED rc=$rc: ${*}" | tee -a "$MAINLOG"; return 1; }
 }
 
+# 2026-12-12 (owner approved): Maven Central sometimes answers HTTP 429 (Too Many Requests) to CI while Gradle
+# downloads its dependencies. Such a run stops before any Kotlin compile. This wrapper retries a Gradle step up to
+# three times, only when the failure is a dependency download; a real compile error ("e: ...") is never retried.
+run_gradle() {
+  local t="$1"; shift
+  local try rc logf
+  for try in 1 2 3; do
+    logf="$OUT/gradle.$$.$try.out"
+    timeout -k 60 "$t" bash -c "${*}" > "$logf" 2>&1
+    rc=$?
+    tail -c 200000 "$logf" 2>/dev/null
+    cat "$logf" >> "$MAINLOG" 2>/dev/null
+    if [ "$rc" = 0 ]; then rm -f "$logf"; return 0; fi
+    if grep -aq '^e: ' "$logf" 2>/dev/null || ! grep -aqE 'Could not (resolve|GET|get)|status code 429|Too Many Requests' "$logf" 2>/dev/null; then
+      rm -f "$logf"
+      break
+    fi
+    rm -f "$logf"
+    if [ "$try" -lt 3 ]; then
+      echo "GRADLE_RETRY try=$try: dependency download failed (HTTP 429 or unresolved); retrying in 120s" | tee -a "$MAINLOG"
+      sleep 120
+    fi
+  done
+  echo "STEP_FAILED rc=$rc: ${*}" | tee -a "$MAINLOG"
+  return 1
+}
+
 echo "=== PHASE 10 START $(date -u +%FT%TZ) ===" | tee -a "$MAINLOG"
 SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
@@ -204,7 +231,7 @@ else
 fi
 
 step "2/9 compile + JVM unit tests (fast fail before the payload build)"
-run_c 2400 "SKIP_PAYLOAD=1 '$ROOT/gradlew' -p '$ROOT' :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest -PskipPayload --no-daemon --stacktrace" \
+run_gradle 2400 "SKIP_PAYLOAD=1 '$ROOT/gradlew' -p '$ROOT' :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest -PskipPayload --no-daemon --stacktrace" \
   || record_fatal "kotlin compile or JVM unit tests failed (compiler-errors.txt)"
 UT=$(python3 - "$ROOT/app/build/test-results/testDebugUnitTest" <<'EOF'
 import glob, sys, xml.etree.ElementTree as ET
@@ -286,7 +313,7 @@ note_gate "P10-DEVICE PASS: fresh exact API 36 AVD on $(sed -n 's/^android_relea
 
 fi
 step "5/9 debug APKs + Phase 6 UI gates (F1-F4, U1-U8) - did the polish break anything?"
-run_c 3000 "'$ROOT/gradlew' -p '$ROOT' :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace" \
+run_gradle 3000 "'$ROOT/gradlew' -p '$ROOT' :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace" \
   || record_fatal "debug APK build failed"
 if [ "$X86_RETIRED" = 1 ]; then retired_skip P6-UI; else
 P6RC=0
