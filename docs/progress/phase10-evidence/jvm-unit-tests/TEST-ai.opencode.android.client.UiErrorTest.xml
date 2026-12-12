@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.UiErrorTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-12T08:04:59" hostname="ip-10-0-141-154" time="0.001">
+<testsuite name="ai.opencode.android.client.UiErrorTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-12T09:41:22" hostname="ip-10-0-133-112" time="0.001">
   <properties/>
   <testcase name="errorStatusIsServerSideOnly" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="aRateLimitTriggersTheKeySwitch" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
@@ -16,7 +16,7 @@
   <testcase name="aStoppedAbortIsNotKeyLimitOrError" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="runtimeStatesMapOntoStartingVersusUnavailable" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="aProviderFailureNeverMakesTheWholeAppLookBroken" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
-  <testcase name="retryableApiErrorIsTreatedAsReachabilityNotAsABug" classname="ai.opencode.android.client.UiErrorTest" time="0.001"/>
+  <testcase name="retryableApiErrorIsTreatedAsReachabilityNotAsABug" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="unknownNamesFallBackToMessageHints" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="modelSideLimitsGetTheirOwnKind" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>

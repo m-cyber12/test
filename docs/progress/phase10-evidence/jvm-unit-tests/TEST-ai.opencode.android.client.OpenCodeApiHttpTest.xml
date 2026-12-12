@@ -1,42 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.OpenCodeApiHttpTest" tests="45" skipped="1" failures="0" errors="0" timestamp="2026-12-12T08:04:59" hostname="ip-10-0-141-154" time="0.452">
+<testsuite name="ai.opencode.android.client.OpenCodeApiHttpTest" tests="45" skipped="1" failures="0" errors="0" timestamp="2026-12-12T09:41:21" hostname="ip-10-0-133-112" time="0.462">
   <properties/>
-  <testcase name="projectsCarryVcsOnlyForAGitProject" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.012"/>
+  <testcase name="projectsCarryVcsOnlyForAGitProject" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.015"/>
   <testcase name="promptSyncsModelAndAgentThenSendsTheText" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.007"/>
-  <testcase name="rejectQuestionCancelsTheForm" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
-  <testcase name="messagesAreMappedOldestFirstWithStablePartIds" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.006"/>
+  <testcase name="rejectQuestionCancelsTheForm" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
+  <testcase name="messagesAreMappedOldestFirstWithStablePartIds" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.008"/>
   <testcase name="unrevertClearsTheStagedRevert" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
-  <testcase name="non2xxBecomesTypedError" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.004"/>
-  <testcase name="sessionCreateIsLocationScopedAndMapsTheV2Envelope" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
+  <testcase name="non2xxBecomesTypedError" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.009"/>
+  <testcase name="sessionCreateIsLocationScopedAndMapsTheV2Envelope" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.007"/>
   <testcase name="sessionListUsesTheTopLevelDirectoryFilter" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
   <testcase name="sessionListCarriesTheStagedRevertMarker" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
   <testcase name="setProviderAuthSendsTheFormAnswersWithTheKey" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.004"/>
-  <testcase name="formsBecomeQuestionsWithTheirOptions" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
+  <testcase name="formsBecomeQuestionsWithTheirOptions" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.005"/>
   <testcase name="mcpAddSendsTheV2ConfigAndReadsBackTheStatus" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.005"/>
-  <testcase name="formsWithAWebStepAreNotOffered" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
-  <testcase name="providersAreBuiltFromTheV2Routes" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.012"/>
-  <testcase name="deleteProviderAuthRemovesEveryKeyCredential" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.007"/>
-  <testcase name="pendingPermissionsMapTheV2RequestShape" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
+  <testcase name="formsWithAWebStepAreNotOffered" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
+  <testcase name="providersAreBuiltFromTheV2Routes" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.007"/>
+  <testcase name="deleteProviderAuthRemovesEveryKeyCredential" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.005"/>
+  <testcase name="pendingPermissionsMapTheV2RequestShape" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.004"/>
   <testcase name="todosAreEmptyWithoutARequestOnV2" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
-  <testcase name="turnSnapshotsReadTheStartSnapshotOfEachTurn" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
+  <testcase name="turnSnapshotsReadTheStartSnapshotOfEachTurn" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
   <testcase name="revertWithFilesFalseLeavesTheFilesToTheApp" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
-  <testcase name="promptDoesNotResendAnUnchangedModel" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.006"/>
-  <testcase name="portsNotDoneYetFailWithoutSendingARequest" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
+  <testcase name="promptDoesNotResendAnUnchangedModel" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.005"/>
+  <testcase name="portsNotDoneYetFailWithoutSendingARequest" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.0"/>
   <testcase name="disposeReloadsTheLocationWithZeroLengthFraming" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
   <testcase name="deleteProviderAuthWithNoKeyIsFalseAndSendsNoDelete" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
   <testcase name="aMissingModelIsRefusedBeforeAnyRequest" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.0"/>
   <testcase name="forkSendsTheBoundaryAndReturnsTheChildSession" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
-  <testcase name="revertStagesTheBoundaryAndSendsOnlyTheMessageId" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
-  <testcase name="eventStreamTranslatesV2EnvelopesAndReconnects" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.306"/>
+  <testcase name="revertStagesTheBoundaryAndSendsOnlyTheMessageId" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
+  <testcase name="eventStreamTranslatesV2EnvelopesAndReconnects" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.308"/>
   <testcase name="portedAsEmptyListsMakeNoRequest" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
-  <testcase name="configWriteKeepsCommentsSetsThePolicyAndReloads" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.009"/>
+  <testcase name="configWriteKeepsCommentsSetsThePolicyAndReloads" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.008"/>
   <testcase name="activeSessionsBecomeBusyStatus" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
-  <testcase name="summarizeSessionPostsToTheV2CompactRoute" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
-  <testcase name="promptOmitsFilesWhenNoneAndMapsAttachmentsToUri" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.006"/>
+  <testcase name="summarizeSessionPostsToTheV2CompactRoute" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.004"/>
+  <testcase name="promptOmitsFilesWhenNoneAndMapsAttachmentsToUri" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.005"/>
   <testcase name="healthIsApiInfoAndCarriesBasicAuth" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
   <testcase name="configWriteRefusesToTouchABrokenFile" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
-  <testcase name="mcpListReadsEveryServerWithItsStatusAndError" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
-  <testcase name="setProviderAuthStoresTheNewKeyThenRemovesTheOlderOnes" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
+  <testcase name="mcpListReadsEveryServerWithItsStatusAndError" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
+  <testcase name="setProviderAuthStoresTheNewKeyThenRemovesTheOlderOnes" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.004"/>
   <testcase name="abortInterruptsTheSession" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
   <testcase name="mcpConnectAndDisconnectUseTheServerRoutes" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
   <testcase name="fileListPassesTheRelativePathAndScopesToTheWorkspace" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
@@ -44,9 +44,9 @@
   <testcase name="zenIsRefusedBeforeAnyRequestWhileItIsComingSoon" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001">
     <skipped/>
   </testcase>
-  <testcase name="permissionReplyPostsTheDecisionThroughTheSession" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
+  <testcase name="permissionReplyPostsTheDecisionThroughTheSession" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
   <testcase name="fileReadEncodesEachSegmentAndReturnsTheText" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
-  <testcase name="assistantErrorBecomesANamedErrorObject" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.001"/>
+  <testcase name="assistantErrorBecomesANamedErrorObject" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.002"/>
   <testcase name="replyQuestionConvertsLabelsToTheFormAnswer" classname="ai.opencode.android.client.OpenCodeApiHttpTest" time="0.003"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
