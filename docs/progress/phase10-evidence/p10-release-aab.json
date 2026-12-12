@@ -20,8 +20,8 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 111293538,
-    "entry_count": 335,
+    "compressed_bytes": 115500682,
+    "entry_count": 337,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
       "arm64-v8a/libchildshim.so": 8184,
@@ -48,7 +48,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 111367720,
+    "size_bytes": 115575278,
     "top_level": {
       "BundleConfig.pb": 1,
       "assets": 5,
@@ -56,15 +56,15 @@
       "com.android.tools.build.gradle": 1,
       "com.android.tools.build.libraries": 1,
       "com.android.tools.build.profiles": 2,
-      "dex": 2,
+      "dex": 3,
       "lib": 24,
       "manifest": 1,
       "native.pb": 1,
       "res": 104,
       "resources.pb": 1,
-      "root": 191
+      "root": 192
     },
-    "uncompressed_bytes": 221961970
+    "uncompressed_bytes": 244703743
   },
   "findings": [],
   "kind": "aab",
