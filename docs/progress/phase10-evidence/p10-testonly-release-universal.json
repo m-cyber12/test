@@ -9,8 +9,8 @@
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(7279B)",
-        "dexopt/baseline.profm(348B)",
+        "dexopt/baseline.prof(6414B)",
+        "dexopt/baseline.profm(323B)",
         "node26-v2.zip(45245940B)",
         "runtime-manifest.json(290642B)",
         "runtime-payload.tar(14551040B)",
@@ -22,8 +22,8 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 149390352,
-    "entry_count": 332,
+    "compressed_bytes": 126678540,
+    "entry_count": 330,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
       "arm64-v8a/libchildshim.so": 8184,
@@ -50,16 +50,15 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 149445795,
+    "size_bytes": 126737401,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
-      "META-INF": 48,
+      "META-INF": 47,
       "OSGI-INF": 2,
       "assets": 7,
       "classes.dex": 1,
       "classes2.dex": 1,
-      "classes3.dex": 1,
       "kotlin": 7,
       "kotlin-tooling-metadata.json": 1,
       "lib": 24,
@@ -67,7 +66,7 @@
       "res": 104,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 245046612
+    "uncompressed_bytes": 222334384
   },
   "findings": [],
   "kind": "apk",
@@ -109,7 +108,7 @@
     "label_raw": "0x7f0b000f",
     "minSdk": 29,
     "networkSecurityConfig": true,
-    "package": "io.github.NoxiferaDev.opencode",
+    "package": "<app>",
     "permissions": [
       "android.permission.FOREGROUND_SERVICE",
       "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
@@ -117,7 +116,7 @@
       "android.permission.MANAGE_EXTERNAL_STORAGE",
       "android.permission.POST_NOTIFICATIONS",
       "android.permission.RECORD_AUDIO",
-      "io.github.NoxiferaDev.opencode.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+      "<app>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     ],
     "platformBuildVersionCode": 36,
     "round_icon_declared": true,
