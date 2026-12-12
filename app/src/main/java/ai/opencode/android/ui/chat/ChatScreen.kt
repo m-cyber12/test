@@ -744,10 +744,10 @@ private fun ChatHeader(
             modelContent = { close ->
                 ModelListSheetBody(
                     current = model,
-                    currentName = currentName,
                     modelsLoading = modelsLoading,
                     starred = starred,
                     freeModels = freeModels,
+                    allModels = freeModels + providerGroups.flatMap { it.models },
                     variantsOf = variantsOf,
                     variants = thinkingVariants,
                     activeVariant = thinkingVariant,

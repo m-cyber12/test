@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -369,14 +370,16 @@ private fun Icon3D(kind: NavKind, tone: Float, p: Float, blink: Float, modifier:
                     }
                 }
 
-                // Sandbox: the cube hops
-                NavKind.FILES -> withTransform({ translate(0f, -3f * hop) }) {
-                    poly(c.mid, 20f, 34f, 48f, 48f, 48f, 80f, 20f, 66f)
-                    poly(c.dark, 48f, 48f, 76f, 34f, 76f, 66f, 48f, 80f)
-                    poly(c.ink, 48f, 20f, 76f, 34f, 48f, 48f, 20f, 34f)
-                    poly(c.gold, 20f, 34f, 48f, 48f, 48f, 53f, 20f, 39f)
-                    poly(c.mid, 48f, 48f, 76f, 34f, 76f, 39f, 48f, 53f)
-                    poly(c.light, 48f, 20f, 76f, 34f, 48f, 48f, 20f, 34f)
+                // Sandbox: the cube hops high and rocks side to side as it lands (one finite cycle per selection).
+                NavKind.FILES -> withTransform({ translate(0f, -11f * hop) }) {
+                    rotate(degrees = 9f * sin(p * 2f * PI).toFloat() * hop, pivot = Offset(48f, 60f)) {
+                        poly(c.mid, 20f, 34f, 48f, 48f, 48f, 80f, 20f, 66f)
+                        poly(c.dark, 48f, 48f, 76f, 34f, 76f, 66f, 48f, 80f)
+                        poly(c.ink, 48f, 20f, 76f, 34f, 48f, 48f, 20f, 34f)
+                        poly(c.gold, 20f, 34f, 48f, 48f, 48f, 53f, 20f, 39f)
+                        poly(c.mid, 48f, 48f, 76f, 34f, 76f, 39f, 48f, 53f)
+                        poly(c.light, 48f, 20f, 76f, 34f, 48f, 48f, 20f, 34f)
+                    }
                 }
 
                 // Diff: the top sheet slides in from the left

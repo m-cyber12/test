@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,6 +65,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -219,10 +223,10 @@ fun ModelQuickSwitch(
             modelContent = { close ->
                 ModelListSheetBody(
                     current = current,
-                    currentName = currentName,
                     modelsLoading = modelsLoading,
                     starred = starred,
                     freeModels = freeModels,
+                    allModels = freeModels + providerGroups.flatMap { it.models },
                     variantsOf = variantsOf,
                     variants = variants,
                     activeVariant = activeVariant,
@@ -250,13 +254,17 @@ internal fun currentModelText(current: OpenCodeApi.ModelRef?, currentName: Strin
  * The Model tab's body: the current model and its thinking levels, the search, Free Models, the starred
  * models and Manage models. [close] shuts the sheet before a pick, as the old menu did.
  */
+/** The side inset of the sheet's rows and fields. 16 dp (was 20 dp): the rows run a little wider. */
+private val SheetSidePad = 16.dp
+
 @Composable
 internal fun ModelListSheetBody(
     current: OpenCodeApi.ModelRef?,
-    currentName: String,
     modelsLoading: Boolean,
     starred: List<OpenCodeApi.ModelRef>,
     freeModels: List<QuickModel>,
+    /** Every model in the catalog, for the display names of the starred rows. */
+    allModels: List<QuickModel> = emptyList(),
     variantsOf: (String, String) -> List<String>,
     variants: List<String>,
     activeVariant: String,
@@ -270,12 +278,12 @@ internal fun ModelListSheetBody(
     var query by rememberSaveable { mutableStateOf("") }
     QuickModelList(
         current = current,
-        currentText = currentModelText(current, currentName, modelsLoading),
         activeVariant = activeVariant,
         levels = levelsOfCurrent,
         modelsLoading = modelsLoading,
         starred = starred,
         freeModels = freeModels,
+        allModels = allModels,
         onPick = { p, m ->
             close()
             onPick(p, m)
@@ -302,7 +310,7 @@ private fun ModelSearchField(query: String, onQuery: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .padding(horizontal = SheetSidePad, vertical = 6.dp)
             .height(44.dp)
             .clip(RoundedCornerShape(50))
             .background(chat.toolContainer)
@@ -334,22 +342,21 @@ private fun ModelSearchField(query: String, onQuery: (String) -> Unit) {
 }
 
 /**
- * The lazy body of the sheet. Every group is a lazy section; a fold costs nothing.
+ * The sheet body. The thinking level and the search line sit at the top and stay put; only the model
+ * groups scroll below them (2026-12-12, owner: the levels must not scroll away with the list).
  *
- * v11 (owner, B.108): the thinking level sits at the TOP, beside the current model,
- * as a row of level chips. The per-model triangles and inline level lists are gone,
- * and so are the stars (the star icon belongs to Settings' Models card only). The
- * providers that are not connected no longer appear at the bottom of the menu.
+ * v11 (owner, B.108): the thinking level is a chip row for the CURRENT model. The per-model triangles
+ * and inline level lists are gone, and so are the stars on the rows.
  */
 @Composable
 private fun QuickModelList(
     current: OpenCodeApi.ModelRef?,
-    currentText: String,
     activeVariant: String,
     levels: List<String>,
     modelsLoading: Boolean,
     starred: List<OpenCodeApi.ModelRef>,
     freeModels: List<QuickModel>,
+    allModels: List<QuickModel>,
     onPick: (String, String) -> Unit,
     onPickVariant: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -361,121 +368,119 @@ private fun QuickModelList(
     val q = query.trim()
     val freeShown = freeModels.withIndex().filter { modelMatches(q, it.value.label + " " + it.value.ref.modelID) }
     val starShown = starred.withIndex().filter { modelMatches(q, ModelRefCodec.encode(it.value)) }
+    val names = remember(allModels) { allModels.associate { it.ref to it.label } }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().semantics { testTag = "model_quick_list" },
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
-        // ---- the current model, and its thinking level (top of the menu) ----
+    Column(Modifier.fillMaxSize().semantics { testTag = "model_quick_list" }) {
+        // ---- fixed at the top: the current model's thinking level, then the search ----
         if (current != null) {
-            item(key = "current") {
-                val variantSuffix = activeVariant.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                Column {
-                    Text(
-                        text = currentText + variantSuffix,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 10.dp)
-                            .semantics { testTag = "model_current_row" },
-                    )
-                    if (levels.isEmpty() && !modelsLoading) {
-                        // The catalog has answered and this model reports no levels.
-                        // While it is still loading, the menu says nothing (no claim).
-                        Text(
-                            text = stringResource(R.string.chat_thinking_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = chat.muted,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 6.dp)
-                                .semantics { testTag = "thinking_empty" },
-                        )
-                    } else if (levels.isNotEmpty()) {
-                        ThinkingLevelRow(levels = levels, activeVariant = activeVariant, onPick = onPickVariant)
-                    }
-                    HorizontalDivider(color = chat.toolBorder)
-                }
-            }
-        }
-
-        item(key = "search") {
-            ModelSearchField(query = query, onQuery = onQuery)
-        }
-
-        // ---- Free Models (Zen), collapsible, expanded by default --------
-        if (freeShown.isNotEmpty()) {
-            item(key = "free_head") {
-                QuickGroupHeader(
-                    title = stringResource(R.string.chat_model_free_title),
-                    expanded = freeOpen,
-                    tag = "model_free_header",
-                    onToggle = { freeOpen = !freeOpen },
-                )
-            }
-            if (freeOpen || q.isNotEmpty()) {
-                items(freeShown, key = { "free_${it.index}" }) { iv ->
-                    val qm = iv.value
-                    ModelLineRow(
-                        model = qm,
-                        onPick = { onPick(qm.ref.providerID, qm.ref.modelID) },
-                        rowTag = "model_free_${iv.index}",
-                        current = current,
-                    )
-                }
-            }
-        }
-
-        // ---- the starred shortlist ---------------------------------------
-        item(key = "starred_head") {
-            Text(
-                text = stringResource(R.string.chat_model_starred_title),
-                style = MaterialTheme.typography.labelSmall,
-                color = chat.muted,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-        }
-        if (starred.isEmpty()) {
-            item(key = "starred_empty") {
+            if (levels.isEmpty() && !modelsLoading) {
+                // The catalog has answered and this model reports no levels.
+                // While it is still loading, the menu says nothing (no claim).
                 Text(
-                    text = stringResource(R.string.chat_model_empty),
+                    text = stringResource(R.string.chat_thinking_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = chat.muted,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .semantics { testTag = "model_quick_switch_empty" },
+                        .padding(horizontal = SheetSidePad, vertical = 6.dp)
+                        .semantics { testTag = "thinking_empty" },
                 )
-            }
-        } else {
-            items(starShown, key = { "star_${it.index}" }) { iv ->
-                val ref = iv.value
-                val pid = ref.providerID
-                val mid = ref.modelID
-                ModelLineRow(
-                    model = QuickModel(ref, ModelRefCodec.encode(ref)),
-                    onPick = { onPick(pid, mid) },
-                    rowTag = "model_pick_${iv.index}",
-                    current = current,
-                )
+            } else if (levels.isNotEmpty()) {
+                ThinkingLevelRow(levels = levels, activeVariant = activeVariant, onPick = onPickVariant)
             }
         }
+        ModelSearchField(query = query, onQuery = onQuery)
 
-        item(key = "manage") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                    .semantics {
-                        testTag = "model_quick_switch_settings"
-                        role = Role.Button
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.chat_model_open_settings), style = MaterialTheme.typography.bodyMedium)
+        // ---- the scrolling part: the groups ----
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            // ---- Free Models (Zen), collapsible, expanded by default --------
+            if (freeShown.isNotEmpty()) {
+                item(key = "free_head") {
+                    QuickGroupHeader(
+                        title = stringResource(R.string.chat_model_free_title),
+                        count = freeModels.size,
+                        expanded = freeOpen,
+                        tag = "model_free_header",
+                        onToggle = { freeOpen = !freeOpen },
+                    )
+                }
+                if (freeOpen || q.isNotEmpty()) {
+                    items(freeShown, key = { "free_${it.index}" }) { iv ->
+                        val qm = iv.value
+                        ModelLineRow(
+                            model = qm,
+                            onPick = { onPick(qm.ref.providerID, qm.ref.modelID) },
+                            rowTag = "model_free_${iv.index}",
+                            current = current,
+                        )
+                    }
+                }
+            }
+
+            // ---- the starred shortlist ---------------------------------------
+            item(key = "starred_head") {
+                Row(
+                    modifier = Modifier.padding(horizontal = SheetSidePad, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp).clearAndSetSemantics { },
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_model_starred_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chat.muted,
+                    )
+                }
+            }
+            if (starred.isEmpty()) {
+                item(key = "starred_empty") {
+                    Text(
+                        text = stringResource(R.string.chat_model_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = chat.muted,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SheetSidePad, vertical = 6.dp)
+                            .semantics { testTag = "model_quick_switch_empty" },
+                    )
+                }
+            } else {
+                items(starShown, key = { "star_${it.index}" }) { iv ->
+                    val ref = iv.value
+                    val pid = ref.providerID
+                    val mid = ref.modelID
+                    ModelLineRow(
+                        model = QuickModel(ref, names[ref] ?: mid.substringAfterLast('/')),
+                        onPick = { onPick(pid, mid) },
+                        rowTag = "model_pick_${iv.index}",
+                        current = current,
+                    )
+                }
+            }
+
+            item(key = "manage") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(onClick = onOpenSettings)
+                        .padding(horizontal = SheetSidePad, vertical = 10.dp)
+                        .semantics {
+                            testTag = "model_quick_switch_settings"
+                            role = Role.Button
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.chat_model_open_settings), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
@@ -499,7 +504,7 @@ private fun ThinkingLevelRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = SheetSidePad, vertical = 8.dp)
             .semantics { testTag = "thinking_level_row" },
     ) {
         Text(
@@ -555,10 +560,11 @@ private fun ThinkingLevelRow(
     }
 }
 
-/** A group header. */
+/** A group header: the title, its count, and the fold chevron. */
 @Composable
 private fun QuickGroupHeader(
     title: String,
+    count: Int,
     expanded: Boolean,
     tag: String,
     onToggle: () -> Unit,
@@ -570,7 +576,7 @@ private fun QuickGroupHeader(
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clickable(onClick = onToggle)
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = SheetSidePad, vertical = 8.dp)
             .semantics {
                 testTag = tag
                 role = Role.Button
@@ -583,8 +589,18 @@ private fun QuickGroupHeader(
             color = chat.muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
         )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = chat.muted,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(chat.toolContainer)
+                .padding(horizontal = 7.dp, vertical = 1.dp),
+        )
+        Spacer(Modifier.weight(1f))
         Icon(
             imageVector = Icons.Filled.KeyboardArrowDown,
             contentDescription = null,
@@ -595,8 +611,8 @@ private fun QuickGroupHeader(
 }
 
 /**
- * One model line: the name, and a check mark on the active model. No star and no
- * triangle here (v11, owner B.108): thinking levels live at the top of the menu.
+ * One model, as a rounded container: the provider's logo, the model's name in bold, its full id
+ * (provider/model) in a smaller monospace line below, and a check on the active model.
  */
 @Composable
 private fun ModelLineRow(
@@ -605,15 +621,20 @@ private fun ModelLineRow(
     rowTag: String,
     current: OpenCodeApi.ModelRef?,
 ) {
+    val chat = ChatTheme.chat
     val primary = MaterialTheme.colorScheme.primary
     val isSelected = current != null &&
         current.providerID == model.ref.providerID && current.modelID == model.ref.modelID
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .padding(horizontal = SheetSidePad, vertical = 4.dp)
+            .clip(shape)
+            .background(if (isSelected) primary.copy(alpha = 0.10f) else chat.toolContainer)
+            .border(1.dp, if (isSelected) primary.copy(alpha = 0.45f) else chat.toolBorder, shape)
             .clickable(onClick = onPick)
-            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .semantics {
                 testTag = rowTag
                 contentDescription = model.label
@@ -621,15 +642,26 @@ private fun ModelLineRow(
                 selected = isSelected
             },
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = model.label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isSelected) primary else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        ProviderMark(providerID = model.ref.providerID, modelID = model.ref.modelID)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = model.label,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (isSelected) primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = ModelRefCodec.encode(model.ref),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = chat.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
         if (isSelected) {
             Icon(
                 imageVector = Icons.Filled.Check,
@@ -638,6 +670,61 @@ private fun ModelLineRow(
                 modifier = Modifier.size(18.dp).clearAndSetSemantics { },
             )
         }
+    }
+}
+
+/**
+ * The provider's logo in a small square. A model's own vendor wins over the router it is served by
+ * (openrouter/openai/gpt-4o-mini shows OpenAI). With no known logo, the square shows the provider's
+ * first two letters.
+ */
+@Composable
+private fun ProviderMark(providerID: String, modelID: String) {
+    val chat = ChatTheme.chat
+    val logo = providerLogoRes(providerID, modelID)
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(chat.toolBorder.copy(alpha = 0.35f))
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (logo != null) {
+            Icon(
+                painter = painterResource(logo),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
+        } else {
+            Text(
+                text = providerID.take(2).uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                color = chat.muted,
+            )
+        }
+    }
+}
+
+/** The logo drawable for a model's vendor, or null when none is bundled. The model id is read first. */
+internal fun providerLogoRes(providerID: String, modelID: String): Int? {
+    val m = modelID.lowercase()
+    val p = providerID.lowercase()
+    return when {
+        "gpt" in m || "openai" in m -> R.drawable.ai_logo_openai
+        "gemini" in m || "gemma" in m || "google" in m -> R.drawable.ai_logo_googlegemini
+        "claude" in m || "anthropic" in m -> R.drawable.ai_logo_anthropic
+        "nemotron" in m || "nvidia" in m -> R.drawable.ai_logo_nvidia
+        "llama" in m || "meta-" in m -> R.drawable.ai_logo_meta
+        "mistral" in m || "mixtral" in m -> R.drawable.ai_logo_mistralai
+        "deepseek" in m -> R.drawable.ai_logo_deepseek
+        "qwen" in m -> R.drawable.ai_logo_qwen
+        "gpt" in p || "openai" in p -> R.drawable.ai_logo_openai
+        "gemini" in p || "google" in p -> R.drawable.ai_logo_googlegemini
+        "claude" in p || "anthropic" in p -> R.drawable.ai_logo_anthropic
+        p == "openrouter" -> R.drawable.ai_logo_openrouter
+        else -> null
     }
 }
 
