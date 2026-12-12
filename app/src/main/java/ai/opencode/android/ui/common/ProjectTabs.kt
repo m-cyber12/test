@@ -264,8 +264,8 @@ private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit
     // to the target on the first frame; a state that starts at the target never animates (the owner's device showed
     // no transition for that reason).
     val widthTarget = if (active) TabActiveW else tabW
-    val width = remember { Animatable(tabW, Dp.VectorConverter) }
-    LaunchedEffect(widthTarget) { width.animateTo(widthTarget, tween(320, easing = FastOutSlowInEasing)) }
+    val width = remember { Animatable(tabW.value) }
+    LaunchedEffect(widthTarget) { width.animateTo(widthTarget.value, tween(320, easing = FastOutSlowInEasing)) }
     // The label starts hidden and is told it is shown on the first frame, so it always enters. "Shown" as the
     // start state would skip the transition.
     val labelShown = remember { MutableTransitionState(false) }
@@ -299,7 +299,7 @@ private fun NavTab(kind: NavKind, active: Boolean, tabW: Dp, onClick: () -> Unit
     val label = stringResource(kind.labelRes)
     Row(
         modifier = Modifier
-            .width(width.value)
+            .width(width.value.dp)
             .height(TabH)
             .graphicsLayer {
                 scaleX = press
