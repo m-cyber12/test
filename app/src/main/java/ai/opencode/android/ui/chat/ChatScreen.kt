@@ -660,6 +660,8 @@ private fun ChatHeader(
     modelsLoading: Boolean = false,
 ) {
     val chat = ChatTheme.chat
+    // One sheet for the header: the model capsule opens its Model tab, the Build/Plan capsule its Setup tab.
+    val sheet = rememberModelSetupSheetState()
     val newLabel = stringResource(R.string.chat_new_conversation)
     // The catalog's display name for the current model (the capsule shows only this).
     val currentName = remember(model, freeModels, providerGroups) {
@@ -724,28 +726,54 @@ private fun ChatHeader(
                 variantsOf = variantsOf,
                 modelsLoading = modelsLoading,
                 providerGroups = providerGroups,
+                sheet = sheet,
             )
         }
         if (appMode != AppMode.CHAT) {
             Spacer(Modifier.width(8.dp))
-            ModeSwitch(
-                agentMode = agentMode,
-                workers = workflowWorkers,
-                workflowOn = workflowOn,
-                autoAdd = workflowAutoAdd,
-                onPickMode = onPickMode,
-                onOpenWorkers = onOpenWorkers,
-                onSetWorkflow = onSetWorkflow,
-                onSetAutoAdd = onSetAutoAdd,
-                githubOn = githubOn,
-                onSetGithub = onSetGithub,
-                githubConnected = githubConnected,
-                onConnectGithub = onConnectGithub,
-                showGithub = githubAvailable && appMode != AppMode.CHAT,
-                showSuper = appMode == AppMode.AGENT,
-            )
+            ModeSwitch(agentMode = agentMode, sheet = sheet)
             Spacer(Modifier.width(8.dp))
         }
+        // The one sheet of the header. Chat has no Build/Plan, so its sheet has only the Model tab.
+        ModelSetupSheet(
+            state = sheet,
+            hasSetup = appMode != AppMode.CHAT,
+            modelContent = { close ->
+                ModelListSheetBody(
+                    current = model,
+                    currentName = currentName,
+                    modelsLoading = modelsLoading,
+                    starred = starred,
+                    freeModels = freeModels,
+                    variantsOf = variantsOf,
+                    variants = thinkingVariants,
+                    activeVariant = thinkingVariant,
+                    onPickVariant = onPickThinking,
+                    onPick = onPickModel,
+                    onOpenSettings = onOpenProviders,
+                    close = close,
+                )
+            },
+            setupContent = { close ->
+                ModeSetupBody(
+                    agentMode = agentMode,
+                    workers = workflowWorkers,
+                    workflowOn = workflowOn,
+                    autoAdd = workflowAutoAdd,
+                    showSuper = appMode == AppMode.AGENT,
+                    onPickMode = onPickMode,
+                    onSetWorkflow = onSetWorkflow,
+                    onSetAutoAdd = onSetAutoAdd,
+                    onOpenWorkers = onOpenWorkers,
+                    githubOn = githubOn,
+                    onSetGithub = onSetGithub,
+                    githubConnected = githubConnected,
+                    onConnectGithub = onConnectGithub,
+                    showGithub = githubAvailable && appMode != AppMode.CHAT,
+                    close = close,
+                )
+            },
+        )
         StatusOrb(busy = busy, availability = availability)
     }
 }
@@ -763,23 +791,9 @@ private fun ChatHeader(
 @Composable
 private fun ModeSwitch(
     agentMode: String,
-    workers: List<Worker>,
-    workflowOn: Boolean,
-    autoAdd: Boolean,
-    /** Super agent is an Agent-mode feature (2026-12-01); Workflow mode leaves it out. */
-    showSuper: Boolean = true,
-    onPickMode: (String) -> Unit,
-    onSetWorkflow: (Boolean) -> Unit,
-    onSetAutoAdd: (Boolean) -> Unit,
-    onOpenWorkers: () -> Unit,
-    githubOn: Boolean = false,
-    onSetGithub: (Boolean) -> Unit = {},
-    githubConnected: Boolean = false,
-    onConnectGithub: () -> Unit = {},
-    showGithub: Boolean = false,
+    sheet: ModelSetupSheetState,
 ) {
     val chat = ChatTheme.chat
-    var open by remember { mutableStateOf(false) }
     val plan = agentMode == OpenCodeRepository.AGENT_PLAN
     val currentLabel = stringResource(if (plan) R.string.chat_mode_plan else R.string.chat_mode_build)
     val switchLabel = stringResource(R.string.chat_mode_switch, currentLabel)
@@ -789,7 +803,7 @@ private fun ModeSwitch(
                 .clip(RoundedCornerShape(50))
                 .background(chat.toolContainer)
                 .border(1.dp, chat.toolBorder, RoundedCornerShape(50))
-                .clickable { open = true }
+                .clickable { sheet.show(ModelSetupSheetState.SETUP_TAB) }
                 .heightIn(min = 36.dp)
                 .padding(horizontal = 13.dp)
                 .semantics {
@@ -814,85 +828,121 @@ private fun ModeSwitch(
                 maxLines = 1,
             )
         }
-        if (open) {
-            HalfScreenSheet(tag = "mode_menu", onDismiss = { open = false }) { close ->
-                val buildTitle = stringResource(R.string.chat_mode_build)
-                val planTitle = stringResource(R.string.chat_mode_plan)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = 16.dp),
-                ) {
-                    ModeRow(
-                        title = buildTitle,
-                        body = stringResource(R.string.chat_mode_build_body),
-                        active = !plan,
-                        onClick = {
-                            close()
-                            onPickMode(OpenCodeRepository.AGENT_BUILD)
-                        },
-                        modifier = Modifier.semantics {
-                            testTag = "mode_pick_build"
-                            contentDescription = buildTitle
-                        },
-                    )
-                    ModeRow(
-                        title = planTitle,
-                        body = stringResource(R.string.chat_mode_plan_body),
-                        active = plan,
-                        onClick = {
-                            close()
-                            onPickMode(OpenCodeRepository.AGENT_PLAN)
-                        },
-                        modifier = Modifier.semantics {
-                            testTag = "mode_pick_plan"
-                            contentDescription = planTitle
-                        },
-                    )
-                    if (showGithub) {
-                        GitHubModeRow(
-                            connected = githubConnected,
-                            on = githubOn,
-                            onSet = onSetGithub,
-                            onConnect = {
-                                close()
-                                onConnectGithub()
-                            },
-                        )
-                        HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
-                    }
-                    if (showSuper) {
-                    HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
-                    SwitchRow(
-                        title = stringResource(R.string.chat_mode_workflow),
-                        body = stringResource(R.string.chat_mode_workflow_body),
-                        checked = workflowOn,
-                        onCheckedChange = onSetWorkflow,
-                        tagName = "workflow_switch",
-                    )
-                    if (workflowOn) {
-                        WorkersStrip(
-                            workers = workers,
-                            onConfigure = {
-                                close()
-                                onOpenWorkers()
-                            },
-                        )
-                        HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = chat.toolBorder)
-                        SwitchRow(
-                            title = stringResource(R.string.chat_mode_auto_add_title),
-                            body = stringResource(R.string.chat_mode_auto_add_body),
-                            checked = autoAdd,
-                            onCheckedChange = onSetAutoAdd,
-                            tagName = "workflow_auto_add",
-                        )
-                    }
-                    }
-                }
+    }
+}
+
+/**
+ * The Setup tab of the one sheet (the tabbed design): Mode (Build and Plan), Integrations (GitHub, where it
+ * applies) and Advanced (Super agent, with its workers and auto-add in Agent mode). The rows are the ones the
+ * Build/Plan sheet already had; their function is unchanged.
+ */
+@Composable
+private fun ModeSetupBody(
+    agentMode: String,
+    workers: List<Worker>,
+    workflowOn: Boolean,
+    autoAdd: Boolean,
+    showSuper: Boolean,
+    onPickMode: (String) -> Unit,
+    onSetWorkflow: (Boolean) -> Unit,
+    onSetAutoAdd: (Boolean) -> Unit,
+    onOpenWorkers: () -> Unit,
+    githubOn: Boolean,
+    onSetGithub: (Boolean) -> Unit,
+    githubConnected: Boolean,
+    onConnectGithub: () -> Unit,
+    showGithub: Boolean,
+    close: () -> Unit,
+) {
+    val chat = ChatTheme.chat
+    val plan = agentMode == OpenCodeRepository.AGENT_PLAN
+    val buildTitle = stringResource(R.string.chat_mode_build)
+    val planTitle = stringResource(R.string.chat_mode_plan)
+    val divider = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 8.dp, bottom = 16.dp),
+    ) {
+        SetupSectionLabel(stringResource(R.string.chat_setup_mode))
+        ModeRow(
+            title = buildTitle,
+            body = stringResource(R.string.chat_mode_build_body),
+            active = !plan,
+            onClick = {
+                close()
+                onPickMode(OpenCodeRepository.AGENT_BUILD)
+            },
+            modifier = Modifier.semantics {
+                testTag = "mode_pick_build"
+                contentDescription = buildTitle
+            },
+        )
+        ModeRow(
+            title = planTitle,
+            body = stringResource(R.string.chat_mode_plan_body),
+            active = plan,
+            onClick = {
+                close()
+                onPickMode(OpenCodeRepository.AGENT_PLAN)
+            },
+            modifier = Modifier.semantics {
+                testTag = "mode_pick_plan"
+                contentDescription = planTitle
+            },
+        )
+        if (showGithub) {
+            SetupSectionLabel(stringResource(R.string.chat_setup_integrations))
+            GitHubModeRow(
+                connected = githubConnected,
+                on = githubOn,
+                onSet = onSetGithub,
+                onConnect = {
+                    close()
+                    onConnectGithub()
+                },
+            )
+        }
+        if (showSuper) {
+            SetupSectionLabel(stringResource(R.string.chat_setup_advanced))
+            SwitchRow(
+                title = stringResource(R.string.chat_mode_workflow),
+                body = stringResource(R.string.chat_mode_workflow_body),
+                checked = workflowOn,
+                onCheckedChange = onSetWorkflow,
+                tagName = "workflow_switch",
+            )
+            if (workflowOn) {
+                WorkersStrip(
+                    workers = workers,
+                    onConfigure = {
+                        close()
+                        onOpenWorkers()
+                    },
+                )
+                HorizontalDivider(divider, color = chat.toolBorder)
+                SwitchRow(
+                    title = stringResource(R.string.chat_mode_auto_add_title),
+                    body = stringResource(R.string.chat_mode_auto_add_body),
+                    checked = autoAdd,
+                    onCheckedChange = onSetAutoAdd,
+                    tagName = "workflow_auto_add",
+                )
             }
         }
     }
+}
+
+/** A small muted heading over a group of rows in the Setup tab. */
+@Composable
+private fun SetupSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = ChatTheme.chat.muted,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+    )
 }
 
 /** A title, a line of body text and a switch on the right (the Workflow and auto-add rows). */

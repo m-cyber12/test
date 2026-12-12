@@ -1,0 +1,195 @@
+package ai.opencode.android.ui.chat
+
+import ai.opencode.android.R
+import ai.opencode.android.ui.theme.ChatTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+/**
+ * Which tab of the one model/setup sheet is up. The model capsule opens the Model tab; the Build/Plan capsule opens
+ * the Setup tab. Both capsules share one state, so there is one sheet, not two.
+ */
+class ModelSetupSheetState {
+    var open by mutableStateOf(false)
+        private set
+    var tab by mutableIntStateOf(MODEL_TAB)
+        private set
+
+    fun show(tab: Int) {
+        this.tab = tab
+        open = true
+    }
+
+    fun selectTab(tab: Int) {
+        this.tab = tab
+    }
+
+    fun hide() {
+        open = false
+    }
+
+    companion object {
+        const val MODEL_TAB = 0
+        const val SETUP_TAB = 1
+    }
+}
+
+@Composable
+fun rememberModelSetupSheetState(): ModelSetupSheetState = remember { ModelSetupSheetState() }
+
+private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+/**
+ * The one sheet, half the screen tall, with two underline tabs (Model, Setup) when [hasSetup] is true.
+ *
+ * The sheet keeps the tags the UI gates use: the Model tab carries `model_quick_switch_menu`, the Setup tab
+ * carries `mode_menu`. It closes with its own slide-down before it leaves composition, as the old half-screen
+ * sheets did. [modelContent] and [setupContent] get the close function, so a pick can shut the sheet first.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModelSetupSheet(
+    state: ModelSetupSheetState,
+    hasSetup: Boolean,
+    modelContent: @Composable (close: () -> Unit) -> Unit,
+    setupContent: @Composable (close: () -> Unit) -> Unit = {},
+) {
+    if (!state.open) return
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val halfHeight = (LocalConfiguration.current.screenHeightDp / 2).dp
+    // Close with the slide-down animation first, then leave composition.
+    val close: () -> Unit = {
+        scope.launch { sheetState.hide() }.invokeOnCompletion { state.hide() }
+    }
+    val chat = ChatTheme.chat
+    val onModelTab = !hasSetup || state.tab == ModelSetupSheetState.MODEL_TAB
+    ModalBottomSheet(
+        onDismissRequest = { state.hide() },
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        dragHandle = null,
+        modifier = Modifier.semantics {
+            testTag = if (onModelTab) "model_quick_switch_menu" else "mode_menu"
+        },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .height(halfHeight)
+                .clip(SheetShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, chat.toolBorder, SheetShape),
+        ) {
+            // The sheet's own handle is off; this one is drawn here.
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(chat.muted.copy(alpha = 0.4f)),
+            )
+            if (hasSetup) {
+                SheetTabs(tab = state.tab, onSelect = { state.selectTab(it) })
+            }
+            HorizontalDivider(color = chat.toolBorder)
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                if (onModelTab) modelContent(close) else setupContent(close)
+            }
+        }
+    }
+}
+
+/** The two underline tabs. The active one is gold; the other is muted. */
+@Composable
+private fun SheetTabs(tab: Int, onSelect: (Int) -> Unit) {
+    val chat = ChatTheme.chat
+    val gold = MaterialTheme.colorScheme.primary
+    val tabs = listOf(
+        Triple(R.string.chat_sheet_tab_model, Icons.Outlined.Memory, "sheet_tab_model"),
+        Triple(R.string.chat_sheet_tab_setup, Icons.Outlined.Tune, "sheet_tab_setup"),
+    )
+    Row(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
+    ) {
+        tabs.forEachIndexed { i, (labelRes, icon, tag) ->
+            val active = i == tab
+            Column(
+                modifier = Modifier
+                    .clickable(role = Role.Tab, onClick = { onSelect(i) })
+                    .semantics {
+                        testTag = tag
+                        selected = active
+                    },
+            ) {
+                Row(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (active) gold else chat.muted,
+                        modifier = Modifier.size(18.dp).clearAndSetSemantics { },
+                    )
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (active) MaterialTheme.colorScheme.onSurface else chat.muted,
+                    )
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(if (active) gold else Color.Transparent),
+                )
+            }
+        }
+    }
+}

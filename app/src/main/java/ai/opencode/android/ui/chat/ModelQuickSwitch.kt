@@ -28,33 +28,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.rememberSaveable
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,7 +67,6 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 /**
  * The model quick switch, at the top of the chat.
@@ -113,36 +112,6 @@ data class QuickProvider(
 // v9.42 (owner): the four brightness frames of the capsule's loading dot.
 private val MODEL_LOADING_FRAMES = floatArrayOf(0.25f, 0.55f, 1f, 0.55f)
 
-/**
- * A bottom sheet that takes about HALF the screen. It opens at that height (no
- * partial state to drag through), closes with its own slide-down, and the tag
- * is on the sheet itself so the gates can find it.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun HalfScreenSheet(
-    tag: String,
-    onDismiss: () -> Unit,
-    content: @Composable (close: () -> Unit) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    val halfHeight = (LocalConfiguration.current.screenHeightDp / 2).dp
-    // Close with the slide-down animation first, then leave composition.
-    val close: () -> Unit = {
-        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-    }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        modifier = Modifier.semantics { this.testTag = tag },
-    ) {
-        Box(Modifier.fillMaxWidth().height(halfHeight)) {
-            content(close)
-        }
-    }
-}
-
 @Composable
 fun ModelQuickSwitch(
     current: OpenCodeApi.ModelRef?,
@@ -175,16 +144,15 @@ fun ModelQuickSwitch(
     providerGroups: List<QuickProvider> = emptyList(),
     /** The current model's display name from the catalog. Empty = use the id's last segment. */
     currentName: String = "",
+    /** The one sheet this capsule opens (the chat header shares one). Null = the capsule keeps its own model sheet. */
+    sheet: ModelSetupSheetState? = null,
 ) {
-    var open by remember { mutableStateOf(false) }
+    val ownSheet = rememberModelSetupSheetState()
+    val sheetState = sheet ?: ownSheet
     val chat = ChatTheme.chat
     // The capsule shows the model's own name only: never the provider, and never the
     // "provider/model" id (the id can itself contain slashes, e.g. "minimaxai/...").
-    val currentText = when {
-        current != null -> currentName.ifEmpty { current.modelID.substringAfterLast('/') }
-        modelsLoading -> stringResource(R.string.chat_model_loading)
-        else -> stringResource(R.string.chat_model_none)
-    }
+    val currentText = currentModelText(current, currentName, modelsLoading)
     val label = stringResource(R.string.chat_model_switch, currentText)
 
     // v9 premium pass, after the Gemini reference: the switch is a compact
@@ -196,7 +164,7 @@ fun ModelQuickSwitch(
             .clip(RoundedCornerShape(50))
             .background(chat.toolContainer)
             .border(1.dp, chat.toolBorder, RoundedCornerShape(50))
-            .clickable { open = true }
+            .clickable { sheetState.show(ModelSetupSheetState.MODEL_TAB) }
             .heightIn(min = 36.dp)
             .padding(start = 14.dp, end = 6.dp)
             .semantics {
@@ -244,28 +212,122 @@ fun ModelQuickSwitch(
         )
     }
 
+    if (sheet == null) {
+        ModelSetupSheet(
+            state = ownSheet,
+            hasSetup = false,
+            modelContent = { close ->
+                ModelListSheetBody(
+                    current = current,
+                    currentName = currentName,
+                    modelsLoading = modelsLoading,
+                    starred = starred,
+                    freeModels = freeModels,
+                    variantsOf = variantsOf,
+                    variants = variants,
+                    activeVariant = activeVariant,
+                    onPickVariant = onPickVariant,
+                    onPick = onPick,
+                    onOpenSettings = onOpenSettings,
+                    close = close,
+                )
+            },
+        )
+    }
+}
+
+/** The name the capsule and the sheet show: the model's own name, or what the menu is waiting for. */
+@Composable
+internal fun currentModelText(current: OpenCodeApi.ModelRef?, currentName: String, modelsLoading: Boolean): String = when {
+    // The capsule shows the model's own name only: never the provider, and never the
+    // "provider/model" id (the id can itself contain slashes, e.g. "minimaxai/...").
+    current != null -> currentName.ifEmpty { current.modelID.substringAfterLast('/') }
+    modelsLoading -> stringResource(R.string.chat_model_loading)
+    else -> stringResource(R.string.chat_model_none)
+}
+
+/**
+ * The Model tab's body: the current model and its thinking levels, the search, Free Models, the starred
+ * models and Manage models. [close] shuts the sheet before a pick, as the old menu did.
+ */
+@Composable
+internal fun ModelListSheetBody(
+    current: OpenCodeApi.ModelRef?,
+    currentName: String,
+    modelsLoading: Boolean,
+    starred: List<OpenCodeApi.ModelRef>,
+    freeModels: List<QuickModel>,
+    variantsOf: (String, String) -> List<String>,
+    variants: List<String>,
+    activeVariant: String,
+    onPickVariant: (String) -> Unit,
+    onPick: (String, String) -> Unit,
+    onOpenSettings: () -> Unit,
+    close: () -> Unit,
+) {
     // v11 (owner, B.108): the levels shown are the CURRENT model's own.
     val levelsOfCurrent = current?.let { c -> variants.ifEmpty { variantsOf(c.providerID, c.modelID) } }.orEmpty()
+    var query by rememberSaveable { mutableStateOf("") }
+    QuickModelList(
+        current = current,
+        currentText = currentModelText(current, currentName, modelsLoading),
+        activeVariant = activeVariant,
+        levels = levelsOfCurrent,
+        modelsLoading = modelsLoading,
+        starred = starred,
+        freeModels = freeModels,
+        onPick = { p, m ->
+            close()
+            onPick(p, m)
+        },
+        onPickVariant = onPickVariant,
+        onOpenSettings = {
+            close()
+            onOpenSettings()
+        },
+        query = query,
+        onQuery = { query = it },
+    )
+}
 
-    if (open) {
-        HalfScreenSheet(tag = "model_quick_switch_menu", onDismiss = { open = false }) { close ->
-            QuickModelList(
-                current = current,
-                currentText = currentText,
-                activeVariant = activeVariant,
-                levels = levelsOfCurrent,
-                modelsLoading = modelsLoading,
-                starred = starred,
-                freeModels = freeModels,
-                onPick = { p, m ->
-                    close()
-                    onPick(p, m)
-                },
-                onPickVariant = onPickVariant,
-                onOpenSettings = {
-                    close()
-                    onOpenSettings()
-                },
+/** Search: a case-insensitive "contains"; an empty query keeps everything. */
+private fun modelMatches(query: String, text: String): Boolean =
+    query.isEmpty() || text.contains(query, ignoreCase = true)
+
+/** The search line at the top of the Model tab. */
+@Composable
+private fun ModelSearchField(query: String, onQuery: (String) -> Unit) {
+    val chat = ChatTheme.chat
+    val placeholder = stringResource(R.string.chat_model_search)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .height(44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(chat.toolContainer)
+            .border(1.dp, chat.toolBorder, RoundedCornerShape(50))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Search,
+            contentDescription = null,
+            tint = chat.muted,
+            modifier = Modifier.size(18.dp).clearAndSetSemantics { },
+        )
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = chat.muted)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth().semantics { testTag = "model_search" },
             )
         }
     }
@@ -291,9 +353,14 @@ private fun QuickModelList(
     onPick: (String, String) -> Unit,
     onPickVariant: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
 ) {
     val chat = ChatTheme.chat
     var freeOpen by remember { mutableStateOf(false) } // collapsed by default (owner, 2026-11-29)
+    val q = query.trim()
+    val freeShown = freeModels.withIndex().filter { modelMatches(q, it.value.label + " " + it.value.ref.modelID) }
+    val starShown = starred.withIndex().filter { modelMatches(q, ModelRefCodec.encode(it.value)) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().semantics { testTag = "model_quick_list" },
@@ -333,8 +400,12 @@ private fun QuickModelList(
             }
         }
 
+        item(key = "search") {
+            ModelSearchField(query = query, onQuery = onQuery)
+        }
+
         // ---- Free Models (Zen), collapsible, expanded by default --------
-        if (freeModels.isNotEmpty()) {
+        if (freeShown.isNotEmpty()) {
             item(key = "free_head") {
                 QuickGroupHeader(
                     title = stringResource(R.string.chat_model_free_title),
@@ -343,12 +414,13 @@ private fun QuickModelList(
                     onToggle = { freeOpen = !freeOpen },
                 )
             }
-            if (freeOpen) {
-                itemsIndexed(freeModels, key = { i, _ -> "free_$i" }) { index, qm ->
+            if (freeOpen || q.isNotEmpty()) {
+                items(freeShown, key = { "free_${it.index}" }) { iv ->
+                    val qm = iv.value
                     ModelLineRow(
                         model = qm,
                         onPick = { onPick(qm.ref.providerID, qm.ref.modelID) },
-                        rowTag = "model_free_$index",
+                        rowTag = "model_free_${iv.index}",
                         current = current,
                     )
                 }
@@ -377,13 +449,14 @@ private fun QuickModelList(
                 )
             }
         } else {
-            itemsIndexed(starred, key = { i, _ -> "star_$i" }) { index, ref ->
+            items(starShown, key = { "star_${it.index}" }) { iv ->
+                val ref = iv.value
                 val pid = ref.providerID
                 val mid = ref.modelID
                 ModelLineRow(
                     model = QuickModel(ref, ModelRefCodec.encode(ref)),
                     onPick = { onPick(pid, mid) },
-                    rowTag = "model_pick_$index",
+                    rowTag = "model_pick_${iv.index}",
                     current = current,
                 )
             }
