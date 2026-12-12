@@ -2175,10 +2175,11 @@ private fun TranscriptPane(
 /**
  * The ChatGPT-style side panel the hamburger opens: it slides in from the
  * start, covers a stable fraction of the screen (not a popup), and holds the
- * CURRENT project's conversations - each with its three-dot menu (Delete /
- * Rename, in [SessionRow]) - plus the identity card and the actions that used
- * to live in the old dropdown, tag for tag: `open_projects` (the identity
- * card), `new_session`, `open_addons`, `open_providers`, `open_settings`. Entering/leaving is finite (190/160 ms), matching the
+ * CURRENT project's conversations - grouped by date, with a search field, and
+ * each opening a long-press menu (in [SessionRow]) - plus the identity card and
+ * the actions that used to live in the old dropdown: `open_projects` (the
+ * identity card), `mode_switcher`, `new_session`, `drawer_session_list`,
+ * `open_providers`, `open_settings`. Entering/leaving is finite (190/160 ms), matching the
  * sheet rule; the scrim closes it, the system back closes it.
  */
 @Composable

@@ -156,10 +156,11 @@ class OpenCodeApi(
     }
 
     /** POST /api/session — create a session at the pinned location (the server owns ids). */
-    fun createSession(title: String? = null): SessionInfo {
+    fun createSession(title: String? = null, locationDirectory: String? = null): SessionInfo {
         val body = org.json.JSONObject()
         if (title != null) body.put("title", title)
-        directory?.let { body.put("location", org.json.JSONObject().put("directory", it)) }
+        // 1.4 (GIT-01): a session is bound to one worktree by giving its folder; the default is this instance's folder.
+        (locationDirectory ?: directory)?.let { body.put("location", org.json.JSONObject().put("directory", it)) }
         val data = org.json.JSONObject(request("POST", "/api/session", body.toString()).body).getJSONObject("data")
         return SessionInfo.from(V2Mapping.session(data))
     }
@@ -370,6 +371,34 @@ class OpenCodeApi(
             org.json.JSONObject(text).optJSONArray("data") ?: return emptyList()
         }
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
+
+    /** 1.4 (GIT-01): GET /api/worktree?projectID= - the project's saved worktrees (see [WorktreeApi]). */
+    fun worktrees(projectID: String): List<WorktreeApi.Entry> =
+        WorktreeApi.parseList(request("GET", "/api/worktree", query = mapOf("projectID" to projectID)).body)
+
+    /** 1.4 (GIT-01): POST /api/worktree - a new worktree with the project's strategy; returns its folder. */
+    fun createWorktree(
+        projectID: String,
+        from: String? = null,
+        branch: String? = null,
+        directory: String? = null,
+        name: String? = null,
+    ): String = WorktreeApi.parseCreated(
+        request("POST", "/api/worktree", WorktreeApi.createBody(projectID, from, branch, directory, name)).body,
+    )
+
+    /**
+     * 1.4 (GIT-01): DELETE /api/worktree. It never forces by itself: with uncommitted work the server refuses, and the
+     * caller reads [WorktreeApi.failureOf] to ask the user before it retries with [force] = true.
+     */
+    fun removeWorktree(projectID: String, folder: String, force: Boolean = false) {
+        request("DELETE", "/api/worktree", WorktreeApi.removeBody(projectID, folder, force))
+    }
+
+    /** 1.4 (GIT-01): POST /api/worktree/refresh - reconciles the saved list with the checkouts on disk. */
+    fun refreshWorktrees(projectID: String) {
+        request("POST", "/api/worktree/refresh", WorktreeApi.refreshBody(projectID))
     }
 
     /**

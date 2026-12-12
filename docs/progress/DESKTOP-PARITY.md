@@ -630,6 +630,8 @@ Implement:
 - PR status, review comments, CI checks, auto-fix, and merge-when-ready behavior;
 - protection against two sessions silently editing the same checkout.
 
+**Status 2026-12-12 (GIT-01, client layer only).** The pinned engine (v2.4.5, read from the upstream source archive) has worktree routes: `GET`/`POST`/`DELETE /api/worktree` and `POST /api/worktree/refresh`. `client/WorktreeApi.kt` builds and reads them, and `OpenCodeApi` calls them (`worktrees`, `createWorktree`, `removeWorktree`, `refreshWorktrees`). `removeWorktree` never forces by itself. A session is bound to a worktree by `createSession(locationDirectory = …)`, which sends the server's `location` (no new route). Unit tests: `WorktreeApiTest`. **Not done:** any screen for these actions, the session-to-worktree choice in the UI, and the two-agent isolation check (E2E-04). The UI needs the owner's approval first. Device: not tested.
+
 ---
 
 ## Phase 2 — Build a real development workbench

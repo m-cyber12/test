@@ -90,9 +90,10 @@ import androidx.compose.runtime.remember
  * a client-side notion of a conversation, and the list is a real [LazyColumn] with
  * stable keys because a heavy user accumulates hundreds of them.
  *
- * v9.41 (owner item 15): the row's actions moved behind a three-dot menu -
- * Delete and Rename - and the list became its own composable so the chat's
- * hamburger drawer embeds exactly the same rows (one implementation, one look).
+ * v9.41 (owner item 15): the row's actions moved into a menu, and the list
+ * became its own composable so the chat's hamburger drawer embeds exactly the
+ * same rows (one implementation, one look). 2026-12-12 (owner): the menu opens
+ * on long-press only; there is no three-dot button.
  */
 @Composable
 fun SessionPanel(
