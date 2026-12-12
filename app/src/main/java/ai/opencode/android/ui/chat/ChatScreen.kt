@@ -166,6 +166,9 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Checklist
 
 /**
  * The conversation screen: the app's main surface.
@@ -866,7 +869,8 @@ private fun ModeSetupBody(
             .padding(top = 8.dp, bottom = 16.dp),
     ) {
         SetupSectionLabel(stringResource(R.string.chat_setup_mode))
-        ModeRow(
+        ModeCard(
+            icon = Icons.Rounded.Build,
             title = buildTitle,
             body = stringResource(R.string.chat_mode_build_body),
             active = !plan,
@@ -879,7 +883,8 @@ private fun ModeSetupBody(
                 contentDescription = buildTitle
             },
         )
-        ModeRow(
+        ModeCard(
+            icon = Icons.Rounded.Checklist,
             title = planTitle,
             body = stringResource(R.string.chat_mode_plan_body),
             active = plan,
@@ -1092,9 +1097,13 @@ private fun WorkersStrip(
     }
 }
 
-/** One mode row: name, one-line truth, gold check on the active one (v11: a sheet row). */
+/**
+ * One mode as a card (the design's Build and Plan cards): an icon tile, the name, a line of what the mode does,
+ * and a gold check or an open ring. The active card has the raised fill and the gold edge.
+ */
 @Composable
-private fun ModeRow(
+private fun ModeCard(
+    icon: ImageVector,
     title: String,
     body: String,
     active: Boolean,
@@ -1102,26 +1111,54 @@ private fun ModeRow(
     modifier: Modifier = Modifier,
 ) {
     val chat = ChatTheme.chat
+    val gold = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(20.dp)
+    val goldGradient = Brush.verticalGradient(listOf(chat.goldBright, chat.goldDeep))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(if (active) chat.toolContainer else MaterialTheme.colorScheme.surface)
+            .border(1.dp, if (active) gold.copy(alpha = 0.4f) else chat.toolBorder, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(14.dp)
             .then(modifier),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (active) goldGradient else Brush.verticalGradient(listOf(chat.toolContainer, chat.toolContainer))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) MaterialTheme.colorScheme.onPrimary else chat.muted,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(body, style = MaterialTheme.typography.bodySmall, color = chat.muted)
         }
         if (active) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp).clearAndSetSemantics { },
-            )
+            Box(
+                modifier = Modifier.size(22.dp).clip(CircleShape).background(goldGradient),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(14.dp).clearAndSetSemantics { },
+                )
+            }
+        } else {
+            Box(Modifier.size(22.dp).border(1.5.dp, chat.muted.copy(alpha = 0.4f), CircleShape))
         }
     }
 }
