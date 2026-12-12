@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.RestoreGuardTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-12T14:22:38" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.RestoreGuardTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-12T18:41:25" hostname="runnervmdxvd2" time="0.004">
   <properties/>
-  <testcase name="aLongTitleIsCutAndAForkSuffixIsKept" classname="ai.opencode.android.client.RestoreGuardTest" time="0.001"/>
+  <testcase name="aLongTitleIsCutAndAForkSuffixIsKept" classname="ai.opencode.android.client.RestoreGuardTest" time="0.002"/>
   <testcase name="aChangeAfterThePointIsNamed" classname="ai.opencode.android.client.RestoreGuardTest" time="0.001"/>
   <testcase name="aLaterPromptWithoutFilesIsNotAConflict" classname="ai.opencode.android.client.RestoreGuardTest" time="0.0"/>
   <testcase name="aMultiLineTitleBecomesOneShortLine" classname="ai.opencode.android.client.RestoreGuardTest" time="0.0"/>
