@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.CustomModeAgentConfigTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-12T06:49:09" hostname="runnervmdxvd2" time="0.009">
+<testsuite name="ai.opencode.android.client.CustomModeAgentConfigTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-12T08:04:58" hostname="ip-10-0-141-154" time="0.01">
   <properties/>
-  <testcase name="the entry grants only the question permission, never a widening key" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.003"/>
-  <testcase name="the patch writes the steps value under the agent key of the mode" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.0"/>
-  <testcase name="a patch above 200 steps is refused before anything is sent" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.004"/>
+  <testcase name="the entry grants only the question permission, never a widening key" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.004"/>
+  <testcase name="the patch writes the steps value under the agent key of the mode" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.001"/>
+  <testcase name="a patch above 200 steps is refused before anything is sent" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.003"/>
   <testcase name="the bounds 1 and 200 are accepted and reach the config unchanged" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.0"/>
-  <testcase name="a patch below 1 step is refused before anything is sent" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.0"/>
+  <testcase name="a patch below 1 step is refused before anything is sent" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.001"/>
   <testcase name="the patch touches only the agents key, never the other config keys" classname="ai.opencode.android.client.CustomModeAgentConfigTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
