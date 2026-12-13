@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ErrorManagerTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-13T04:14:15" hostname="runnervmdxvd2" time="0.02">
+<testsuite name="ai.opencode.android.client.ErrorManagerTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-13T05:13:27" hostname="runnervmdxvd2" time="0.015">
   <properties/>
-  <testcase name="theUserSeesOneShortLineWithAReferenceAndNoServerText" classname="ai.opencode.android.client.ErrorManagerTest" time="0.009"/>
+  <testcase name="theUserSeesOneShortLineWithAReferenceAndNoServerText" classname="ai.opencode.android.client.ErrorManagerTest" time="0.008"/>
   <testcase name="aTransportFailureSaysTheAgentDidNotAnswer" classname="ai.opencode.android.client.ErrorManagerTest" time="0.001"/>
   <testcase name="theReferenceIsStableForTheSameFailure" classname="ai.opencode.android.client.ErrorManagerTest" time="0.001"/>
   <testcase name="anUnknownStepNeverShowsItsInternalName" classname="ai.opencode.android.client.ErrorManagerTest" time="0.0"/>
   <testcase name="aRefusalSaysTheAgentRefusedTheRequest" classname="ai.opencode.android.client.ErrorManagerTest" time="0.001"/>
-  <testcase name="theFullTextGoesToTheLogUnderTheSameReference" classname="ai.opencode.android.client.ErrorManagerTest" time="0.007"/>
+  <testcase name="theFullTextGoesToTheLogUnderTheSameReference" classname="ai.opencode.android.client.ErrorManagerTest" time="0.004"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
