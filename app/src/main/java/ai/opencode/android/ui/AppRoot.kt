@@ -49,6 +49,9 @@ import ai.opencode.android.ui.onboarding.WorkspaceOnboardingScreen
 import ai.opencode.android.ui.projects.KnownWorkspace
 import ai.opencode.android.ui.projects.ProjectSession
 import ai.opencode.android.ui.projects.ProjectsScreen
+import ai.opencode.android.ui.projects.WorktreeDialog
+import ai.opencode.android.ui.projects.worktreeNoticeOf
+import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.ui.settings.CustomProvidersList
 import ai.opencode.android.ui.settings.KeysSection
 import ai.opencode.android.ui.settings.ProvidersCatalogSection
@@ -313,6 +316,88 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         if (route == ROUTE_PROVIDERS || route == ROUTE_ONBOARDING_PROVIDER) repository.refreshCustomProviders()
     }
     val stateFlow = remember(repository) { repository.state }
+
+    // 1.4 (GIT-01): the worktree dialog of the open project. The server behind [repository] is that project's, so only
+    // the open project offers it (ProjectsScreen).
+    var worktreeFor by rememberSaveable { mutableStateOf("") }
+    var worktreeEntries by remember { mutableStateOf<List<WorktreeApi.Entry>?>(null) }
+    var worktreeProjectID by remember { mutableStateOf("") }
+    var worktreeNotice by remember { mutableStateOf("") }
+    var worktreeBusy by remember { mutableStateOf(false) }
+    var worktreeForce by remember { mutableStateOf("") }
+    val worktreeNoID = stringResource(R.string.worktree_no_id)
+    fun loadWorktrees(name: String, refresh: Boolean) {
+        val project = projects.firstOrNull { it.name == name } ?: return
+        worktreeBusy = true
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val id = repository.worktreeProjectID(project.path) ?: throw IllegalStateException(worktreeNoID)
+                    if (refresh) repository.api.refreshWorktrees(id)
+                    id to repository.api.worktrees(id)
+                }
+            }.onSuccess { (id, list) ->
+                worktreeProjectID = id
+                worktreeEntries = list
+                worktreeNotice = ""
+            }.onFailure {
+                worktreeNotice = worktreeNoticeOf(it)
+                worktreeEntries = worktreeEntries ?: emptyList()
+            }
+            worktreeBusy = false
+        }
+    }
+    fun createWorktreeFor(branch: String) {
+        val id = worktreeProjectID
+        if (id.isEmpty()) return
+        worktreeBusy = true
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    repository.api.createWorktree(id, branch = branch)
+                    repository.api.worktrees(id)
+                }
+            }.onSuccess {
+                worktreeEntries = it
+                worktreeNotice = ""
+            }.onFailure { worktreeNotice = worktreeNoticeOf(it) }
+            worktreeBusy = false
+        }
+    }
+    fun removeWorktreeFor(folder: String, force: Boolean) {
+        val id = worktreeProjectID
+        if (id.isEmpty()) return
+        worktreeBusy = true
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    repository.api.removeWorktree(id, folder, force)
+                    repository.api.worktrees(id)
+                }
+            }.onSuccess {
+                worktreeEntries = it
+                worktreeNotice = ""
+                worktreeForce = ""
+            }.onFailure {
+                // The server refuses with uncommitted work and says so; only the user's second answer forces it.
+                val needsForce = it is OpenCodeApi.ApiException && WorktreeApi.failureOf(it.status, it.body).forceRequired
+                if (needsForce && !force) worktreeForce = folder else worktreeNotice = worktreeNoticeOf(it)
+            }
+            worktreeBusy = false
+        }
+    }
+    fun openWorktrees(name: String) {
+        worktreeFor = name
+        worktreeEntries = null
+        worktreeNotice = ""
+        loadWorktrees(name, refresh = false)
+    }
+    fun closeWorktrees() {
+        worktreeFor = ""
+        worktreeEntries = null
+        worktreeNotice = ""
+        worktreeForce = ""
+    }
     val uiState by stateFlow.collectAsState()
     // A fork moved into its own project folder: the open project follows it, and the fork's chat opens there.
     // The fork's notice is shown in the fork's own repository (the old one is no longer on screen).
@@ -1893,6 +1978,27 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             // holds. The lambda switches on its own parameter: during the
             // fade both screens are composed, and the outgoing one must keep
             // rendering its OWN route, not the new value of `route`.
+            // 1.4 (GIT-01): the worktree dialog. It is a separate window, so its place in the tree does not matter.
+            if (worktreeFor.isNotEmpty()) {
+                WorktreeDialog(
+                    projectName = worktreeFor,
+                    entries = worktreeEntries,
+                    notice = worktreeNotice,
+                    busy = worktreeBusy,
+                    forceFolder = worktreeForce,
+                    onCreate = { branch -> createWorktreeFor(branch) },
+                    onChatHere = { folder ->
+                        repository.startChatInWorktree(folder)
+                        closeWorktrees()
+                        route = ROUTE_CHAT
+                    },
+                    onRemove = { folder -> removeWorktreeFor(folder, force = false) },
+                    onConfirmForce = { folder -> removeWorktreeFor(folder, force = true) },
+                    onDismissForce = { worktreeForce = "" },
+                    onRefresh = { loadWorktrees(worktreeFor, refresh = true) },
+                    onDismiss = { closeWorktrees() },
+                )
+            }
             Crossfade(
                 targetState = route,
                 animationSpec = tween(durationMillis = 240),
@@ -2084,6 +2190,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         if (projectName == name) projectName = store.activeName()
                         projects = store.projects()
                     },
+                    onWorktrees = { name -> openWorktrees(name) },
                     onFiles = { name ->
                         val opened = store.projects().firstOrNull { it.name == name }
                         if (opened != null) {

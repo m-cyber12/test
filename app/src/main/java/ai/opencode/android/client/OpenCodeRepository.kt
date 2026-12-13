@@ -797,6 +797,36 @@ class OpenCodeRepository(
      * a chat is titled from its first prompt. The blank chat's draft is kept under its mode.
      */
     @Suppress("UNUSED_PARAMETER")
+    /**
+     * 1.4 (GIT-01): the server's id for the open project, matched by its canonical folder (the same match the
+     * revert gap check uses). Null when the server does not list the project yet.
+     */
+    suspend fun worktreeProjectID(projectPath: String): String? = withContext(Dispatchers.IO) {
+        runCatching { api.projects() }.getOrDefault(emptyList()).firstOrNull { p ->
+            p.optString("canonical") == projectPath
+        }?.optString("id")?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * 1.4 (GIT-01): a new chat bound to one worktree. The folder goes to the server as the session's `location`,
+     * so the chat's files are that worktree and nothing else.
+     */
+    fun startChatInWorktree(folder: String) {
+        endIncognito(_state.value.selectedSession)
+        scope.launch {
+            runCatching { api.createSession(null, folder) }.onSuccess { s ->
+                _state.update { st ->
+                    st.copy(
+                        sessions = listOf(s) + st.sessions.filterNot { it.id == s.id },
+                        selectedSession = s.id,
+                    )
+                }
+                transcript.loadMessages(s.id, emptyList())
+                publishTranscript("worktree chat created")
+            }.onFailure { fail("create worktree chat", it) }
+        }
+    }
+
     fun newSession(title: String?) {
         endIncognito(_state.value.selectedSession)
         _state.update { st -> st.copy(selectedSession = "") }

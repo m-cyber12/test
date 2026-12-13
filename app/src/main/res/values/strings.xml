@@ -1030,4 +1030,19 @@
     <string name="chat_group_yesterday">Yesterday</string>
     <string name="chat_group_week">Previous 7 days</string>
     <string name="chat_group_older">Older</string>
+    <!-- 1.4 (GIT-01): worktrees of the open project. -->
+    <string name="projects_worktrees">Worktrees</string>
+    <string name="worktree_title">Worktrees of %1$s</string>
+    <string name="worktree_loading">Loading worktrees…</string>
+    <string name="worktree_empty">No worktrees yet. Create one below.</string>
+    <string name="worktree_branch_label">Branch name</string>
+    <string name="worktree_create">Create worktree</string>
+    <string name="worktree_chat_here">New chat here</string>
+    <string name="worktree_remove">Remove</string>
+    <string name="worktree_refresh">Refresh</string>
+    <string name="worktree_close">Close</string>
+    <string name="worktree_force_title">Remove with uncommitted work?</string>
+    <string name="worktree_force_body">This worktree has changes that are not committed. Removing it deletes them.</string>
+    <string name="worktree_force_confirm">Remove anyway</string>
+    <string name="worktree_no_id">The server does not know this project yet. Try again in a moment.</string>
 </resources>

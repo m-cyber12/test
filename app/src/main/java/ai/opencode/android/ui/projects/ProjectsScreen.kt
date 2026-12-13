@@ -146,6 +146,8 @@ fun ProjectsScreen(
     onDelete: (String) -> Unit = {},
     onExport: (String) -> Unit = {},
     onFiles: (String) -> Unit = {},
+    /** 1.4 (GIT-01): opens the worktree list of the open project. Only offered for the open project. */
+    onWorktrees: (String) -> Unit = {},
     importError: String = "",
     /**
      * Something the user should know about the project *location* (Phase 10
@@ -266,6 +268,8 @@ fun ProjectsScreen(
                         onDelete = { deleteTarget = row.project },
                         onExport = { onExport(row.project.name) },
                         onFiles = { onFiles(row.project.name) },
+                        worktreesEnabled = row.project.name == activeName,
+                        onWorktrees = { onWorktrees(row.project.name) },
                     )
                     is PageRow.NoSessions -> Text(
                         text = stringResource(R.string.projects_sessions_empty),
@@ -723,6 +727,8 @@ private fun ProjectRow(
     onDelete: () -> Unit,
     onExport: () -> Unit,
     onFiles: () -> Unit,
+    worktreesEnabled: Boolean = false,
+    onWorktrees: () -> Unit = {},
 ) {
     val chat = ChatTheme.chat
     val opened = relativeTimeLabel(project.lastOpenedMs, now)
@@ -822,6 +828,16 @@ private fun ProjectRow(
                             },
                             modifier = Modifier.semantics { testTag = "project_files_${project.name}" },
                         )
+                        if (worktreesEnabled) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.projects_worktrees)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onWorktrees()
+                                },
+                                modifier = Modifier.semantics { testTag = "project_worktrees_${project.name}" },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.projects_export)) },
                             onClick = {
