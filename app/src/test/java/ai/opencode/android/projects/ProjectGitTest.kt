@@ -23,10 +23,10 @@ class ProjectGitTest {
     @Test
     fun aFreshRepositoryGetsItsFirstCommitOnce() {
         val dir = freshRepo("fresh")
-        assertFalse(ProjectGit.hasCommits(dir))
-        assertTrue(ProjectGit.ensureInitialCommit(dir))
-        assertTrue(ProjectGit.hasCommits(dir))
-        assertFalse("a second call must not commit again", ProjectGit.ensureInitialCommit(dir))
+        assertFalse(ProjectGit.hasCommits(dir).getOrThrow())
+        assertTrue(ProjectGit.ensureInitialCommit(dir).getOrThrow())
+        assertTrue(ProjectGit.hasCommits(dir).getOrThrow())
+        assertFalse("a second call must not commit again", ProjectGit.ensureInitialCommit(dir).getOrThrow())
     }
 
     @Test
@@ -46,13 +46,13 @@ class ProjectGitTest {
             git.repository.config.setString("remote", "origin", "url", "https://example.invalid/repo.git")
             git.repository.config.save()
         }
-        assertFalse(ProjectGit.ensureInitialCommit(dir))
-        assertFalse(ProjectGit.hasCommits(dir))
+        assertFalse(ProjectGit.ensureInitialCommit(dir).getOrThrow())
+        assertFalse(ProjectGit.hasCommits(dir).getOrThrow())
     }
 
     @Test
     fun aFolderThatIsNotARepositoryIsNotCommittedTo() {
         val dir = tmp.newFolder("plain")
-        assertFalse(ProjectGit.ensureInitialCommit(dir))
+        assertTrue("a folder that is not a repository reports why, not a commit", ProjectGit.ensureInitialCommit(dir).isFailure)
     }
 }

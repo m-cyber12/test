@@ -10,19 +10,20 @@ import org.eclipse.jgit.api.Git
 object ProjectGit {
 
     /**
-     * True when [dir] is a repository with at least one commit. A folder that is not a repository counts as having one,
-     * so the server reports its own error instead of this guessing.
+     * True when [dir] is a repository with at least one commit. A failure means the repository could not be read at
+     * all; its message says why. Callers must show that, never assume a commit exists.
      */
-    fun hasCommits(dir: File): Boolean = runCatching {
+    fun hasCommits(dir: File): Result<Boolean> = runCatching {
         Git.open(dir).use { git -> git.repository.resolve("HEAD") != null }
-    }.getOrDefault(true)
+    }
 
     /**
      * Makes an empty first commit when [dir] is a repository with no commit and no `origin` remote. A GitHub checkout
      * has a remote, and its branch comes from the remote instead (GitSync), so it is left alone. No file is added, so
-     * the owner's files stay untracked exactly as they were. Returns true only when a commit was made.
+     * the owner's files stay untracked exactly as they were. Success is true only when a commit was made; a failure
+     * carries the reason, such as a folder the storage would not let git write to.
      */
-    fun ensureInitialCommit(dir: File): Boolean = runCatching {
+    fun ensureInitialCommit(dir: File): Result<Boolean> = runCatching {
         Git.open(dir).use { git ->
             val repo = git.repository
             if (repo.resolve("HEAD") != null) return@use false
@@ -36,5 +37,5 @@ object ProjectGit {
                 .call()
             true
         }
-    }.getOrDefault(false)
+    }
 }

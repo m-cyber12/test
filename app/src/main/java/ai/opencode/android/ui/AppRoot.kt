@@ -329,6 +329,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeForce by remember { mutableStateOf("") }
     var worktreeNoCommits by remember { mutableStateOf(false) }
     var worktreeRoot by remember { mutableStateOf("") }
+    var worktreeProblem by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
     fun loadWorktrees(name: String, refresh: Boolean) {
         val project = projects.firstOrNull { it.name == name }
@@ -344,18 +345,24 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     val id = repository.worktreeProjectID(project.path) ?: throw IllegalStateException(worktreeNoID)
                     if (refresh) repository.api.refreshWorktrees(id)
                     // An older project with no commit yet gets its first one here, before the list is read.
-                    ProjectGit.ensureInitialCommit(project.dir)
+                    val commit = ProjectGit.ensureInitialCommit(project.dir)
+                    val commits = ProjectGit.hasCommits(project.dir)
                     WorktreeLoad(
                         projectID = id,
                         entries = repository.api.worktrees(id),
-                        hasCommits = ProjectGit.hasCommits(project.dir),
+                        hasCommits = commits.getOrNull(),
                         rootDirectory = project.dir.canonicalPath,
+                        // The first failure is the one to report: it is the reason no commit exists.
+                        problem = (commit.exceptionOrNull() ?: commits.exceptionOrNull())
+                            ?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
+                            .orEmpty(),
                     )
                 }
             }.onSuccess { load ->
                 worktreeProjectID = load.projectID
                 worktreeEntries = load.entries
-                worktreeNoCommits = !load.hasCommits
+                worktreeNoCommits = load.hasCommits == false
+                worktreeProblem = load.problem
                 worktreeRoot = load.rootDirectory
                 worktreeNotice = ""
             }.onFailure {
@@ -409,6 +416,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         worktreeEntries = null
         worktreeNotice = ""
         worktreeNoCommits = false
+        worktreeProblem = ""
         loadWorktrees(name, refresh = false)
     }
     fun closeWorktrees() {
@@ -2007,6 +2015,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     forceFolder = worktreeForce,
                     noCommits = worktreeNoCommits,
                     rootDirectory = worktreeRoot,
+                    problem = worktreeProblem,
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         repository.startChatInWorktree(folder)

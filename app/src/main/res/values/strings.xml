@@ -1038,6 +1038,7 @@
     <string name="worktree_branch_label">Start from branch or commit (optional)</string>
     <string name="worktree_start_hint">Leave it empty to start from the project\'s current commit. The worktree is detached: no new branch is made.</string>
     <string name="worktree_no_commits">This project still has no commit, and the app could not make one. Check that the project folder is writable, then try again.</string>
+    <string name="worktree_repo_problem">The project\'s git repository could not be checked or committed to: %1$s</string>
     <string name="worktree_invalid_start">Git could not find that branch or commit. Check the name, or leave the field empty.</string>
     <string name="worktree_create">Create worktree</string>
     <string name="worktree_chat_here">New chat here</string>

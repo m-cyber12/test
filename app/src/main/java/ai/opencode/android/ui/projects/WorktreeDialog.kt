@@ -33,8 +33,11 @@ import java.io.File
 data class WorktreeLoad(
     val projectID: String,
     val entries: List<WorktreeApi.Entry>,
-    val hasCommits: Boolean,
+    /** Null when the repository could not be read; [problem] then says why. */
+    val hasCommits: Boolean?,
     val rootDirectory: String,
+    /** The reason the repository could not be read or committed to, or "". */
+    val problem: String = "",
 )
 
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
@@ -57,6 +60,8 @@ fun WorktreeDialog(
     forceFolder: String,
     /** The project's repository has no commit yet, so there is nothing to start a worktree from. */
     noCommits: Boolean,
+    /** Why the repository could not be read or committed to, or "". Shown as it is, so it can be reported. */
+    problem: String,
     /** The project's own folder. It is the main checkout, never offered for removal. */
     rootDirectory: String,
     onCreate: (String) -> Unit,
@@ -76,6 +81,14 @@ fun WorktreeDialog(
                 if (noCommits) {
                     Text(
                         stringResource(R.string.worktree_no_commits),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (problem.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.worktree_repo_problem, problem),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
