@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.UiErrorTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-12T21:36:28" hostname="runnervmdxvd2" time="0.003">
+<testsuite name="ai.opencode.android.client.UiErrorTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-13T04:14:16" hostname="runnervmdxvd2" time="0.003">
   <properties/>
   <testcase name="errorStatusIsServerSideOnly" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="aRateLimitTriggersTheKeySwitch" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
@@ -11,9 +11,9 @@
   <testcase name="sendingIsBlockedOnlyByServerErrors" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="anUnnamedErrorKeepsItsHintsButNeverInventsACause" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="serverCallClassificationSeparatesTransportFromRefusal" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
-  <testcase name="anEmptyErrorIsUnknownRatherThanSomethingInvented" classname="ai.opencode.android.client.UiErrorTest" time="0.001"/>
+  <testcase name="anEmptyErrorIsUnknownRatherThanSomethingInvented" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="abortIsItsOwnStateAndIsNotAnError" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
-  <testcase name="aStoppedAbortIsNotKeyLimitOrError" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
+  <testcase name="aStoppedAbortIsNotKeyLimitOrError" classname="ai.opencode.android.client.UiErrorTest" time="0.001"/>
   <testcase name="runtimeStatesMapOntoStartingVersusUnavailable" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="aProviderFailureNeverMakesTheWholeAppLookBroken" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
   <testcase name="retryableApiErrorIsTreatedAsReachabilityNotAsABug" classname="ai.opencode.android.client.UiErrorTest" time="0.0"/>
