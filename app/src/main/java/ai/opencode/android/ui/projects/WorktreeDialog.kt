@@ -29,6 +29,14 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import java.io.File
 
+/** One load of the worktree list: the server's project id, its worktrees, and what the dialog needs to know about the project. */
+data class WorktreeLoad(
+    val projectID: String,
+    val entries: List<WorktreeApi.Entry>,
+    val hasCommits: Boolean,
+    val rootDirectory: String,
+)
+
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
 fun worktreeNoticeOf(t: Throwable): String = when (t) {
     is OpenCodeApi.ApiException -> WorktreeApi.failureOf(t.status, t.body).message
@@ -49,6 +57,8 @@ fun WorktreeDialog(
     forceFolder: String,
     /** The project's repository has no commit yet, so there is nothing to start a worktree from. */
     noCommits: Boolean,
+    /** The project's own folder. It is the main checkout, never offered for removal. */
+    rootDirectory: String,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -99,12 +109,14 @@ fun WorktreeDialog(
                                     enabled = !busy,
                                     modifier = Modifier.semantics { testTag = "worktree_chat_$i" },
                                 ) { Text(stringResource(R.string.worktree_chat_here)) }
-                                TextButton(
-                                    onClick = { onRemove(entry.directory) },
-                                    enabled = !busy,
-                                    modifier = Modifier.semantics { testTag = "worktree_remove_$i" },
-                                ) {
-                                    Text(stringResource(R.string.worktree_remove), color = MaterialTheme.colorScheme.error)
+                                if (entry.directory != rootDirectory) {
+                                    TextButton(
+                                        onClick = { onRemove(entry.directory) },
+                                        enabled = !busy,
+                                        modifier = Modifier.semantics { testTag = "worktree_remove_$i" },
+                                    ) {
+                                        Text(stringResource(R.string.worktree_remove), color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -125,10 +137,8 @@ fun WorktreeDialog(
                     color = ChatTheme.chat.muted,
                 )
                 TextButton(
-                    onClick = {
-                        onCreate(branch.trim())
-                        branch = ""
-                    },
+                    // The typed text stays after a failed try, so the user can see and fix it.
+                    onClick = { onCreate(branch.trim()) },
                     enabled = !busy && !noCommits,
                     modifier = Modifier.semantics { testTag = "worktree_create" },
                 ) { Text(stringResource(R.string.worktree_create)) }

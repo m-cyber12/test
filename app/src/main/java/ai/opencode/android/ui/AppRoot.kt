@@ -50,6 +50,7 @@ import ai.opencode.android.ui.projects.KnownWorkspace
 import ai.opencode.android.ui.projects.ProjectSession
 import ai.opencode.android.ui.projects.ProjectsScreen
 import ai.opencode.android.ui.projects.WorktreeDialog
+import ai.opencode.android.ui.projects.WorktreeLoad
 import ai.opencode.android.ui.projects.worktreeNoticeOf
 import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.client.WorktreeApi
@@ -327,6 +328,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeBusy by remember { mutableStateOf(false) }
     var worktreeForce by remember { mutableStateOf("") }
     var worktreeNoCommits by remember { mutableStateOf(false) }
+    var worktreeRoot by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
     fun loadWorktrees(name: String, refresh: Boolean) {
         val project = projects.firstOrNull { it.name == name }
@@ -343,12 +345,18 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     if (refresh) repository.api.refreshWorktrees(id)
                     // An older project with no commit yet gets its first one here, before the list is read.
                     ProjectGit.ensureInitialCommit(project.dir)
-                    Triple(id, repository.api.worktrees(id), ProjectGit.hasCommits(project.dir))
+                    WorktreeLoad(
+                        projectID = id,
+                        entries = repository.api.worktrees(id),
+                        hasCommits = ProjectGit.hasCommits(project.dir),
+                        rootDirectory = project.dir.canonicalPath,
+                    )
                 }
-            }.onSuccess { (id, list, commits) ->
-                worktreeProjectID = id
-                worktreeEntries = list
-                worktreeNoCommits = !commits
+            }.onSuccess { load ->
+                worktreeProjectID = load.projectID
+                worktreeEntries = load.entries
+                worktreeNoCommits = !load.hasCommits
+                worktreeRoot = load.rootDirectory
                 worktreeNotice = ""
             }.onFailure {
                 worktreeNotice = worktreeNoticeOf(it)
@@ -1998,6 +2006,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     busy = worktreeBusy,
                     forceFolder = worktreeForce,
                     noCommits = worktreeNoCommits,
+                    rootDirectory = worktreeRoot,
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         repository.startChatInWorktree(folder)
