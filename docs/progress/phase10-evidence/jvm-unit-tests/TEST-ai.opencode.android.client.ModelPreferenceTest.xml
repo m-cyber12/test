@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ModelPreferenceTest" tests="11" skipped="2" failures="0" errors="0" timestamp="2026-12-13T06:58:20" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.ModelPreferenceTest" tests="11" skipped="2" failures="0" errors="0" timestamp="2026-12-13T09:29:09" hostname="runnervmdxvd2" time="0.002">
   <properties/>
-  <testcase name="starringKeepsTheOrderTheUserStarredInAndUnstarringRemoves" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.001"/>
+  <testcase name="starringKeepsTheOrderTheUserStarredInAndUnstarringRemoves" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0"/>
   <testcase name="aRememberedModelWithNoProviderLeftAtAllGivesNoHintWhileZenIsHidden" classname="ai.opencode.android.client.ModelPreferenceTest" time="0.0">
     <skipped/>
   </testcase>
