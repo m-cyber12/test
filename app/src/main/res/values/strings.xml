@@ -1031,11 +1031,14 @@
     <string name="chat_group_week">Previous 7 days</string>
     <string name="chat_group_older">Older</string>
     <!-- 1.4 (GIT-01): worktrees of the open project. -->
-    <string name="projects_worktrees">Worktrees</string>
+    <string name="files_worktrees">Worktrees</string>
     <string name="worktree_title">Worktrees of %1$s</string>
     <string name="worktree_loading">Loading worktrees…</string>
     <string name="worktree_empty">No worktrees yet. Create one below.</string>
-    <string name="worktree_branch_label">Branch name</string>
+    <string name="worktree_branch_label">Start from branch or commit (optional)</string>
+    <string name="worktree_start_hint">Leave it empty to start from the project\'s current commit. The worktree is detached: no new branch is made.</string>
+    <string name="worktree_no_commits">This project has no commits yet, so there is nothing to start a worktree from. Make a first commit in the project, then try again.</string>
+    <string name="worktree_invalid_start">Git could not find that branch or commit. Check the name, or leave the field empty.</string>
     <string name="worktree_create">Create worktree</string>
     <string name="worktree_chat_here">New chat here</string>
     <string name="worktree_remove">Remove</string>

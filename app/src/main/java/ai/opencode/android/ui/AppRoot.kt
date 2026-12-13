@@ -51,6 +51,7 @@ import ai.opencode.android.ui.projects.ProjectSession
 import ai.opencode.android.ui.projects.ProjectsScreen
 import ai.opencode.android.ui.projects.WorktreeDialog
 import ai.opencode.android.ui.projects.worktreeNoticeOf
+import ai.opencode.android.ui.projects.projectHasCommits
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.ui.settings.CustomProvidersList
 import ai.opencode.android.ui.settings.KeysSection
@@ -325,20 +326,27 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeNotice by remember { mutableStateOf("") }
     var worktreeBusy by remember { mutableStateOf(false) }
     var worktreeForce by remember { mutableStateOf("") }
+    var worktreeNoCommits by remember { mutableStateOf(false) }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
     fun loadWorktrees(name: String, refresh: Boolean) {
-        val project = projects.firstOrNull { it.name == name } ?: return
+        val project = projects.firstOrNull { it.name == name }
+        if (project == null) {
+            worktreeEntries = emptyList()
+            worktreeNotice = worktreeNoID
+            return
+        }
         worktreeBusy = true
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
                     val id = repository.worktreeProjectID(project.path) ?: throw IllegalStateException(worktreeNoID)
                     if (refresh) repository.api.refreshWorktrees(id)
-                    id to repository.api.worktrees(id)
+                    Triple(id, repository.api.worktrees(id), projectHasCommits(project.dir))
                 }
-            }.onSuccess { (id, list) ->
+            }.onSuccess { (id, list, commits) ->
                 worktreeProjectID = id
                 worktreeEntries = list
+                worktreeNoCommits = !commits
                 worktreeNotice = ""
             }.onFailure {
                 worktreeNotice = worktreeNoticeOf(it)
@@ -390,6 +398,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         worktreeFor = name
         worktreeEntries = null
         worktreeNotice = ""
+        worktreeNoCommits = false
         loadWorktrees(name, refresh = false)
     }
     fun closeWorktrees() {
@@ -1986,6 +1995,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     notice = worktreeNotice,
                     busy = worktreeBusy,
                     forceFolder = worktreeForce,
+                    noCommits = worktreeNoCommits,
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         repository.startChatInWorktree(folder)
@@ -2190,7 +2200,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         if (projectName == name) projectName = store.activeName()
                         projects = store.projects()
                     },
-                    onWorktrees = { name -> openWorktrees(name) },
                     onFiles = { name ->
                         val opened = store.projects().firstOrNull { it.name == name }
                         if (opened != null) {
@@ -2432,6 +2441,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         loadFiles(parent)
                     },
                     onCloseFile = { openFile = null },
+                    // 1.4 (GIT-01): worktrees of the open project, from the Sandbox page.
+                    onWorktrees = { openWorktrees(projectName) },
                     // 2026-12-05 (owner): sandbox comments go to the chat as a review, like the Changes screen's.
                     onSendComments = { key, comments ->
                         // 2026-12-05 (audit F6): the lines are read again when the review is sent, and placed on their text.

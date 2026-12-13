@@ -222,6 +222,8 @@ fun FilesScreen(
     onSelectTab: ((ProjectTab) -> Unit)? = null,
     /** 2026-12-05 (owner): sandbox comments go to the chat as a review: (key, text). */
     onSendComments: (String, List<ReviewComments.Comment>) -> Unit = { _, _ -> },
+    /** 1.4 (GIT-01): opens the worktrees of this project. Null hides the button. */
+    onWorktrees: (() -> Unit)? = null,
 ) {
     val chat = ChatTheme.chat
     val where = if (currentPath.isEmpty()) "/" else "/$currentPath"
@@ -284,6 +286,12 @@ fun FilesScreen(
                         )
                     }
                 }
+            }
+            if (onWorktrees != null) {
+                TextButton(
+                    onClick = onWorktrees,
+                    modifier = Modifier.semantics { testTag = "files_worktrees" },
+                ) { Text(stringResource(R.string.files_worktrees), style = MonoSmall) }
             }
             Spacer(Modifier.width(8.dp))
             // The tag sits DIRECTLY on the IconButton's modifier - the shape

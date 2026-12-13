@@ -28,6 +28,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import java.io.File
+import org.eclipse.jgit.api.Git
+
+/**
+ * True when the project folder's repository has a commit to start a worktree from. A folder that is not a repository
+ * counts as having one, so the server reports its own error instead of a guess here.
+ */
+fun projectHasCommits(dir: File): Boolean = runCatching {
+    Git.open(dir).use { git -> git.repository.resolve("HEAD") != null }
+}.getOrDefault(true)
 
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
 fun worktreeNoticeOf(t: Throwable): String = when (t) {
@@ -47,6 +56,8 @@ fun WorktreeDialog(
     notice: String,
     busy: Boolean,
     forceFolder: String,
+    /** The project's repository has no commit yet, so there is nothing to start a worktree from. */
+    noCommits: Boolean,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -61,6 +72,14 @@ fun WorktreeDialog(
         title = { Text(stringResource(R.string.worktree_title, projectName)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (noCommits) {
+                    Text(
+                        stringResource(R.string.worktree_no_commits),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 when {
                     entries == null -> Text(
                         stringResource(R.string.worktree_loading),
@@ -106,15 +125,20 @@ fun WorktreeDialog(
                     onValueChange = { branch = it },
                     label = { Text(stringResource(R.string.worktree_branch_label)) },
                     singleLine = true,
-                    enabled = !busy,
+                    enabled = !busy && !noCommits,
                     modifier = Modifier.fillMaxWidth().semantics { testTag = "worktree_branch" },
+                )
+                Text(
+                    stringResource(R.string.worktree_start_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ChatTheme.chat.muted,
                 )
                 TextButton(
                     onClick = {
                         onCreate(branch.trim())
                         branch = ""
                     },
-                    enabled = !busy,
+                    enabled = !busy && !noCommits,
                     modifier = Modifier.semantics { testTag = "worktree_create" },
                 ) { Text(stringResource(R.string.worktree_create)) }
                 if (notice.isNotEmpty()) {
@@ -123,6 +147,14 @@ fun WorktreeDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
+                    // Git's "invalid reference" means the start point it was given does not exist.
+                    if (notice.contains("invalid reference", ignoreCase = true)) {
+                        Text(
+                            stringResource(R.string.worktree_invalid_start),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ChatTheme.chat.muted,
+                        )
+                    }
                 }
             }
         },
