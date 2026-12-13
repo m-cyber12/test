@@ -525,6 +525,9 @@ class RuntimeManager private constructor(private val appContext: Context) {
     /** 2026-12-10 (owner: the error must show in Settings > Diagnostics, not only in adb logcat): the app writes a line to the runtime log. */
     fun note(tag: String, msg: String) = logger.log(tag, msg)
 
+    /** 2026-12-13 (owner: the diagnostics section must print the log): the newest part of the runtime log. */
+    fun logTail(bytes: Long = 96 * 1024): String = logger.tail(bytes)
+
     fun diagnostics(): Diagnostics =
         Diagnostics.collect(appContext, paths, logger, _state.value, liveServerVersion = integration.lastReport?.serverVersion)
 

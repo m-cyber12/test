@@ -146,6 +146,8 @@ fun SettingsScreen(
     availability: AgentAvailability,
     diagnosticsLines: List<String>,
     diagnosticsLoading: Boolean,
+    /** The newest runtime log lines, printed in the diagnostics section itself (2026-12-13). */
+    diagnosticsLog: List<String> = emptyList(),
     appVersion: String,
     theme: ThemeChoice,
     dynamicColor: Boolean,
@@ -392,6 +394,7 @@ fun SettingsScreen(
                     item {
                         DiagnosticsSection(
                             lines = diagnosticsLines,
+                            log = diagnosticsLog,
                             loading = diagnosticsLoading,
                             onCopy = onCopyDiagnostics,
                             onRefresh = onRefreshDiagnostics,
@@ -605,6 +608,7 @@ private fun RuntimeSection(
 @Composable
 private fun DiagnosticsSection(
     lines: List<String>,
+    log: List<String>,
     loading: Boolean,
     onCopy: () -> Unit,
     onRefresh: () -> Unit,
@@ -640,11 +644,46 @@ private fun DiagnosticsSection(
             }
         } else {
             Text(
+                text = stringResource(R.string.settings_diagnostics_log_title),
+                style = MaterialTheme.typography.labelSmall,
+                color = chat.muted,
+            )
+            DiagnosticsLogBody(log)
+            Text(
                 text = stringResource(R.string.settings_diagnostics_lines, lines.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = chat.muted,
             )
             DiagnosticsBody(lines.joinToString("\n"))
+        }
+    }
+}
+
+/**
+ * The runtime log itself (2026-12-13), newest line last, in a bounded box that opens at the bottom. It is printed here
+ * so a failure is readable without copying the whole bundle.
+ */
+@Composable
+private fun DiagnosticsLogBody(log: List<String>) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(log.size) { scroll.scrollTo(scroll.maxValue) }
+    Surface(
+        color = ChatTheme.code.blockBackground,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth().semantics { testTag = "diagnostics_log" },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(scroll)
+                .padding(10.dp),
+        ) {
+            Text(
+                text = if (log.isEmpty()) stringResource(R.string.settings_diagnostics_log_empty) else log.joinToString("\n"),
+                style = MonoSmall,
+                color = ChatTheme.chat.muted,
+            )
         }
     }
 }

@@ -331,6 +331,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeRoot by remember { mutableStateOf("") }
     var worktreeProblem by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
+    // 2026-12-13 (owner: diagnostics must show the log): every worktree failure goes to the runtime log with the
+    // server's own error body, so the reason is in Settings > Diagnostics.
+    fun logWorktreeFailure(what: String, t: Throwable) {
+        val body = (t as? OpenCodeApi.ApiException)?.body?.take(600).orEmpty()
+        runtime.note(
+            "worktree",
+            "$what failed: ${t.javaClass.simpleName}: ${worktreeNoticeOf(t)}" + if (body.isEmpty()) "" else " body=$body",
+        )
+    }
     fun loadWorktrees(name: String, refresh: Boolean) {
         val project = projects.firstOrNull { it.name == name }
         if (project == null) {
@@ -364,8 +373,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeNoCommits = load.hasCommits == false
                 worktreeProblem = load.problem
                 worktreeRoot = load.rootDirectory
+                runtime.note(
+                    "worktree",
+                    "list ok: ${load.entries.size} worktrees, hasCommits=${load.hasCommits}, " +
+                        "problem=${load.problem.ifEmpty { "-" }}, root=${load.rootDirectory}",
+                )
                 worktreeNotice = ""
             }.onFailure {
+                logWorktreeFailure("list", it)
                 worktreeNotice = worktreeNoticeOf(it)
                 worktreeEntries = worktreeEntries ?: emptyList()
             }
@@ -385,7 +400,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }.onSuccess {
                 worktreeEntries = it
                 worktreeNotice = ""
-            }.onFailure { worktreeNotice = worktreeNoticeOf(it) }
+            }.onFailure {
+                logWorktreeFailure("create (start point '$branch')", it)
+                worktreeNotice = worktreeNoticeOf(it)
+            }
             worktreeBusy = false
         }
     }
@@ -406,7 +424,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }.onFailure {
                 // The server refuses with uncommitted work and says so; only the user's second answer forces it.
                 val needsForce = it is OpenCodeApi.ApiException && WorktreeApi.failureOf(it.status, it.body).forceRequired
-                if (needsForce && !force) worktreeForce = folder else worktreeNotice = worktreeNoticeOf(it)
+                if (needsForce && !force) {
+                    worktreeForce = folder
+                } else {
+                    logWorktreeFailure("remove (force=$force) of $folder", it)
+                    worktreeNotice = worktreeNoticeOf(it)
+                }
             }
             worktreeBusy = false
         }
@@ -453,14 +476,18 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // no screen ever calls the collector itself.
     var diagnosticsLines by remember { mutableStateOf(emptyList<String>()) }
     var diagnosticsLoading by remember { mutableStateOf(false) }
+    // 2026-12-13 (owner: the diagnostics section must print the log): the newest runtime log lines, shown directly.
+    var diagnosticsLog by remember { mutableStateOf(emptyList<String>()) }
     val loadDiagnostics: () -> Unit = {
         diagnosticsLoading = true
         scope.launch {
-            val text = withContext(Dispatchers.IO) {
+            val (text, log) = withContext(Dispatchers.IO) {
                 // v11 (owner, B.108): shared diagnostics carry no account name either.
-                ai.opencode.android.client.AccountRedaction.scrub(runtime.diagnostics().text)
+                ai.opencode.android.client.AccountRedaction.scrub(runtime.diagnostics().text) to
+                    ai.opencode.android.client.AccountRedaction.scrub(runtime.logTail())
             }
             diagnosticsLines = text.split("\n")
+            diagnosticsLog = log.split("\n").filter { it.isNotBlank() }
             diagnosticsLoading = false
         }
     }
@@ -2505,6 +2532,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     availability = availability,
                     diagnosticsLines = diagnosticsLines,
                     diagnosticsLoading = diagnosticsLoading,
+                    diagnosticsLog = diagnosticsLog,
                     appVersion = appVersion,
                     theme = theme,
                     dynamicColor = dynamicColor,
