@@ -51,6 +51,20 @@ object RuntimeEnv {
      * running as the app UID, including the agent's shell.
      */
     /**
+     * 2026-12-13 (owner's logcat): `git worktree add` on the phone died with SIGSEGV in libgit.so, in
+     * `ident_default_name`, while writing the ref log. The app's uid has no passwd entry, so git found no default name
+     * or e-mail and dereferenced a null. Giving git the identity in the environment means it never asks the passwd
+     * entry. The identity matches the app's first commit (ProjectGit). No git config exists in the server's HOME, so
+     * nothing the owner set is overridden.
+     */
+    fun gitIdentityEnv(): Map<String, String> = mapOf(
+        "GIT_AUTHOR_NAME" to "OpenCode",
+        "GIT_AUTHOR_EMAIL" to "opencode@localhost",
+        "GIT_COMMITTER_NAME" to "OpenCode",
+        "GIT_COMMITTER_EMAIL" to "opencode@localhost",
+    )
+
+    /**
      * 2026-12-09 (owner: trust the project folders): git refuses a repository whose folder owner is not the running user
      * ("dubious ownership"), and shared storage reports another owner. Each project folder is listed as a
      * `safe.directory` entry. The entries go in as command-line config (GIT_CONFIG_COUNT, git 2.31 or later), so only
@@ -114,6 +128,8 @@ object RuntimeEnv {
         env["GIT_EXEC_PATH"] = paths.binDir.absolutePath
         // 2026-12-09: the project folders the server's git may use (see gitTrustEnv).
         env.putAll(gitTrustEnv(trustedGitDirs))
+        // 2026-12-13: the server's git gets its identity here, not from a passwd entry it does not have (see gitIdentityEnv).
+        env.putAll(gitIdentityEnv())
         systemCaDir()?.let {
             env["GIT_SSL_CAPATH"] = it
             // v9.42 step 1 (slice E): the shipped curl is built WITHOUT a CA

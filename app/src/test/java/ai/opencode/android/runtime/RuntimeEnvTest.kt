@@ -184,4 +184,18 @@ class RuntimeEnvTest {
         assertEquals("/a/b", env["GIT_CONFIG_VALUE_1"])
         assertEquals(null, env["GIT_CONFIG_KEY_2"])
     }
+
+    /**
+     * 2026-12-13 (owner's logcat): the server's git must have its identity in the environment. Without it, git looks up
+     * the uid's passwd entry, which Android does not have, and crashes (SIGSEGV in ident_default_name).
+     */
+    @Test
+    fun gitIdentityIsInTheEnvironment() {
+        val env = RuntimeEnv.gitIdentityEnv()
+        assertEquals("OpenCode", env["GIT_AUTHOR_NAME"])
+        assertEquals("opencode@localhost", env["GIT_AUTHOR_EMAIL"])
+        assertEquals("OpenCode", env["GIT_COMMITTER_NAME"])
+        assertEquals("opencode@localhost", env["GIT_COMMITTER_EMAIL"])
+        assertEquals(4, env.size)
+    }
 }
