@@ -406,8 +406,18 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeNotice = worktreeNoticeOf(it)
                 // 2026-12-13 (owner: "Created worktree could not be opened"): git made the folder, but the server could not
                 // open it. Ask git about each folder that is new since before the create, and log its own answer.
-                val now = runCatching { withContext(Dispatchers.IO) { repository.api.worktrees(id) } }.getOrDefault(emptyList())
-                now.filter { it.directory !in before }.forEach { e ->
+                val listed = runCatching { withContext(Dispatchers.IO) { repository.api.worktrees(id) } }
+                val now = listed.getOrDefault(emptyList())
+                val fresh = now.filter { it.directory !in before }
+                runtime.note(
+                    "worktree",
+                    if (listed.isSuccess) {
+                        "after failed create: ${now.size} listed, ${fresh.size} new"
+                    } else {
+                        "after failed create: list failed: ${listed.exceptionOrNull()?.message.orEmpty().take(200)}"
+                    },
+                )
+                fresh.forEach { e ->
                     val answer = withContext(Dispatchers.IO) { runtime.probeGit(e.directory) }
                     runtime.note("worktree", "new folder ${e.directory}: git says: $answer")
                 }
