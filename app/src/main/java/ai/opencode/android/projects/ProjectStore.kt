@@ -333,10 +333,9 @@ class ProjectStore internal constructor(
             }
         }
         // 2026-12-13: a repository with no commit (a new one, or an older project) gets an empty first commit,
-        // so worktrees have something to start from. Its files are not touched.
-        if (!ProjectGit.ensureInitialCommit(dir)) {
-            android.util.Log.i("ProjectStore", "no first commit made for ${dir.name} (it has one, or has a remote)")
-        }
+        // so worktrees have something to start from. Its files are not touched. (No android.util.Log here: the
+        // JVM unit tests run this path and Log is not mocked there.)
+        ProjectGit.ensureInitialCommit(dir)
     }
 
     private fun createdKey(name: String) = "created:$name"
