@@ -1,5 +1,5 @@
-[2026-12-13T13:27:39Z] expected identity: applicationId=io.github.NoxiferaDev.opencode versionName=0.0.1-beta versionCode=8
-[2026-12-13T13:27:39Z] === gradle :app:assembleRelease :app:bundleRelease ===
+[2026-12-13T17:49:05Z] expected identity: applicationId=<app> versionName=0.0.1-beta versionCode=8
+[2026-12-13T17:49:05Z] === gradle :app:assembleRelease :app:bundleRelease ===
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
@@ -35,8 +35,8 @@ STAGED_JNILIBS n=24 arm64-v8a/libc++_shared.so, arm64-v8a/libchildshim.so, arm64
 > Task :app:preBuild
 > Task :app:preReleaseBuild
 > Task :app:generateReleaseBuildConfig
-> Task :app:checkReleaseAarMetadata
 > Task :app:generateReleaseResValues FROM-CACHE
+> Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
@@ -55,8 +55,8 @@ The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml 
 > Task :app:mergeReleaseResources
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:processReleaseManifestForPackage
-> Task :app:mergeReleaseNativeLibs
 > Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseNativeLibs
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseStartupProfile
 > Task :app:processReleaseResources
@@ -64,7 +64,6 @@ The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libc++_shared.so, libchildshim.so, libcrypto.so, libcurl.so, libexecshim.so, libgit.so, libgitremotehttp.so, libjq.so, libmksh.so, libnode26.so, libnpmcli.so, libocexecprobe.so, libpython3.so, librg.so, libscp.so, libseccompshim.so, libsftp.so, libsshadd.so, libsshagent.so, libsshclient.so, libsshkeygen.so, libsshkeyscan.so, libtoybox.so, libwget.so.
 
-> Task :app:mergeExtDexRelease
 > Task :app:extractReleaseNativeSymbolTables
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeReleaseArtProfile
@@ -73,13 +72,14 @@ Unable to strip the following libraries, packaging them as they are: libc++_shar
 > Task :app:generateReleaseAssets
 > Task :app:mergeReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
+> Task :app:mergeExtDexRelease
 > Task :app:compressReleaseAssets
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
+> Task :app:optimizeReleaseResources
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:processApplicationManifestReleaseForBundle
-> Task :app:optimizeReleaseResources
 > Task :app:configureReleaseDependencies
 > Task :app:parseReleaseIntegrityConfig
 > Task :app:bundleReleaseResources
@@ -163,18 +163,18 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/t
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 2m 54s
+BUILD SUCCESSFUL in 2m 48s
 60 actionable tasks: 56 executed, 4 from cache
-[2026-12-13T13:30:34Z] apk=app-release-unsigned.apk (126875157 bytes)
-[2026-12-13T13:30:34Z] aab=app-release.aab (111429311 bytes)
-[2026-12-13T13:30:34Z] RELEASE_APK PASS :: MANIFEST package=io.github.NoxiferaDev.opencode versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
-[2026-12-13T13:30:34Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=344 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-13T13:30:34Z] SIZE PASS :: apkMb=121.0 capMb=230 headroomMb=109.0 native=arm64-v8a(24libs,130.9MB)
-[2026-12-13T13:30:34Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
-[2026-12-13T13:30:35Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=126881545 MiB=121.0 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-13T13:30:36Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=126881545 MiB=121.0 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-13T13:30:36Z] RELEASE_AAB PASS :: CONTENTS entries=349 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-13T13:30:36Z] sha256:
-df7710aff47996a3db9a30c1e955f59e4132bd684966c0cc9a686439637e5f97  ./app-release-unsigned.apk
-cb6e8509978b4455972c3893b0acfe9e129a96a19e22d860b2738073fbffbf41  ./app-release.aab
-[2026-12-13T13:30:36Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
+[2026-12-13T17:51:55Z] apk=app-release-unsigned.apk (126875385 bytes)
+[2026-12-13T17:51:55Z] aab=app-release.aab (111429184 bytes)
+[2026-12-13T17:51:55Z] RELEASE_APK PASS :: MANIFEST package=<app> versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
+[2026-12-13T17:51:55Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=344 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-13T17:51:55Z] SIZE PASS :: apkMb=121.0 capMb=230 headroomMb=109.0 native=arm64-v8a(24libs,130.9MB)
+[2026-12-13T17:51:55Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
+[2026-12-13T17:51:56Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=126881545 MiB=121.0 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-13T17:51:57Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=126881545 MiB=121.0 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-13T17:51:57Z] RELEASE_AAB PASS :: CONTENTS entries=349 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-13T17:51:57Z] sha256:
+ac523cd9ee14db145fe6e184325d31902ac7f0db0e4bd5d5d086c3f3686b9287  ./app-release-unsigned.apk
+4d165de07ebfbe3f7bd29f70416ce037776dfbaef5cff5748b77548482addeca  ./app-release.aab
+[2026-12-13T17:51:57Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
