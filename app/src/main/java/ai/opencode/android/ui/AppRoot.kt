@@ -51,7 +51,7 @@ import ai.opencode.android.ui.projects.ProjectSession
 import ai.opencode.android.ui.projects.ProjectsScreen
 import ai.opencode.android.ui.projects.WorktreeDialog
 import ai.opencode.android.ui.projects.worktreeNoticeOf
-import ai.opencode.android.ui.projects.projectHasCommits
+import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.ui.settings.CustomProvidersList
 import ai.opencode.android.ui.settings.KeysSection
@@ -341,7 +341,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 withContext(Dispatchers.IO) {
                     val id = repository.worktreeProjectID(project.path) ?: throw IllegalStateException(worktreeNoID)
                     if (refresh) repository.api.refreshWorktrees(id)
-                    Triple(id, repository.api.worktrees(id), projectHasCommits(project.dir))
+                    // An older project with no commit yet gets its first one here, before the list is read.
+                    ProjectGit.ensureInitialCommit(project.dir)
+                    Triple(id, repository.api.worktrees(id), ProjectGit.hasCommits(project.dir))
                 }
             }.onSuccess { (id, list, commits) ->
                 worktreeProjectID = id

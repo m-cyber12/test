@@ -28,15 +28,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import java.io.File
-import org.eclipse.jgit.api.Git
-
-/**
- * True when the project folder's repository has a commit to start a worktree from. A folder that is not a repository
- * counts as having one, so the server reports its own error instead of a guess here.
- */
-fun projectHasCommits(dir: File): Boolean = runCatching {
-    Git.open(dir).use { git -> git.repository.resolve("HEAD") != null }
-}.getOrDefault(true)
 
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
 fun worktreeNoticeOf(t: Throwable): String = when (t) {

@@ -324,11 +324,18 @@ class ProjectStore internal constructor(
             runCatching { ai.opencode.android.runtime.GitTrust.trust(home, dir) }
                 .onFailure { android.util.Log.w("ProjectStore", "git trust failed for ${dir.name}: ${it.message}") }
         }
-        if (File(dir, ".git").exists()) return
-        try {
-            Git.init().setDirectory(dir).call().use { }
-        } catch (e: Exception) {
-            android.util.Log.w("ProjectStore", "git init failed for ${dir.name}: ${e.message}")
+        if (!File(dir, ".git").exists()) {
+            try {
+                Git.init().setDirectory(dir).call().use { }
+            } catch (e: Exception) {
+                android.util.Log.w("ProjectStore", "git init failed for ${dir.name}: ${e.message}")
+                return
+            }
+        }
+        // 2026-12-13: a repository with no commit (a new one, or an older project) gets an empty first commit,
+        // so worktrees have something to start from. Its files are not touched.
+        if (!ProjectGit.ensureInitialCommit(dir)) {
+            android.util.Log.i("ProjectStore", "no first commit made for ${dir.name} (it has one, or has a remote)")
         }
     }
 
