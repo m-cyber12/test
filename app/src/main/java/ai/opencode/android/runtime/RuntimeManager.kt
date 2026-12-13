@@ -525,6 +525,20 @@ class RuntimeManager private constructor(private val appContext: Context) {
     /** 2026-12-10 (owner: the error must show in Settings > Diagnostics, not only in adb logcat): the app writes a line to the runtime log. */
     fun note(tag: String, msg: String) = logger.log(tag, msg)
 
+    /**
+     * 2026-12-13: git's own answer for one folder (the server's `discover` swallows git's error), run with the same git
+     * settings the server starts with: the project trust list and the identity.
+     */
+    fun probeGit(dir: String): String {
+        val trusted = runCatching {
+            ai.opencode.android.projects.ProjectStore.get(appContext).projects().flatMap { p ->
+                listOf(p.dir.absolutePath, p.dir.canonicalPath)
+            }
+        }.getOrDefault(emptyList())
+        val gitEnv = RuntimeEnv.gitTrustEnv(trusted) + RuntimeEnv.gitIdentityEnv()
+        return GitProbe.revParse(paths, java.io.File(dir), gitEnv)
+    }
+
     /** 2026-12-13 (owner: the diagnostics section must print the log): the newest part of the runtime log. */
     fun logTail(bytes: Long = 96 * 1024): String = logger.tail(bytes)
 

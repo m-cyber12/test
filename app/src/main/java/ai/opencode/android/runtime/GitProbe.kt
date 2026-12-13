@@ -14,7 +14,7 @@ object GitProbe {
     private const val MAX_CHARS = 240
 
     /** Runs the probe in [dir]. Returns one line that says what git made of the folder. */
-    fun revParse(paths: RuntimePaths, dir: File): String {
+    fun revParse(paths: RuntimePaths, dir: File, extraEnv: Map<String, String> = emptyMap()): String {
         if (!File(dir, ".git").exists()) return describe(dotGitPresent = false, exit = null, message = "")
         val git = paths.gitBinary()
         if (!git.exists()) return describe(dotGitPresent = true, exit = null, message = "bundled git is missing")
@@ -31,6 +31,8 @@ object GitProbe {
                 put("TMPDIR", paths.tmp.absolutePath)
                 put("GIT_EXEC_PATH", paths.binDir.absolutePath)
                 put("PATH", paths.binDir.absolutePath + ":/system/bin")
+                // 2026-12-13: the server's own git settings (safe.directory trust, identity), so the answer is the server's.
+                putAll(extraEnv)
             }
             val proc = pb.start()
             val exited = proc.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)

@@ -391,6 +391,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         val id = worktreeProjectID
         if (id.isEmpty()) return
         worktreeBusy = true
+        val before = worktreeEntries.orEmpty().map { it.directory }.toSet()
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -403,6 +404,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }.onFailure {
                 logWorktreeFailure("create (start point '$branch')", it)
                 worktreeNotice = worktreeNoticeOf(it)
+                // 2026-12-13 (owner: "Created worktree could not be opened"): git made the folder, but the server could not
+                // open it. Ask git about each folder that is new since before the create, and log its own answer.
+                val now = runCatching { withContext(Dispatchers.IO) { repository.api.worktrees(id) } }.getOrDefault(emptyList())
+                now.filter { it.directory !in before }.forEach { e ->
+                    val answer = withContext(Dispatchers.IO) { runtime.probeGit(e.directory) }
+                    runtime.note("worktree", "new folder ${e.directory}: git says: $answer")
+                }
             }
             worktreeBusy = false
         }
