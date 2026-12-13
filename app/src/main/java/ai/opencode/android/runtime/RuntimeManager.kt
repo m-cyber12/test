@@ -539,6 +539,27 @@ class RuntimeManager private constructor(private val appContext: Context) {
         return GitProbe.revParse(paths, java.io.File(dir), gitEnv)
     }
 
+    /** 2026-12-13: what git registers for the project folder (`git worktree list`), with the server's git settings. */
+    fun probeWorktreeList(projectDir: String): String {
+        val trusted = runCatching {
+            ai.opencode.android.projects.ProjectStore.get(appContext).projects().flatMap { p ->
+                listOf(p.dir.absolutePath, p.dir.canonicalPath)
+            }
+        }.getOrDefault(emptyList())
+        return GitProbe.worktreeList(paths, java.io.File(projectDir), RuntimeEnv.gitTrustEnv(trusted) + RuntimeEnv.gitIdentityEnv())
+    }
+
+    /**
+     * 2026-12-13: the folders the server's worktree store holds, newest first, as `folder (has .git: yes/no)`. A folder
+     * that git made but the server cannot open is still listed here.
+     */
+    fun worktreeStoreFolders(limit: Int = 6): List<java.io.File> =
+        paths.xdgDataOpencode.resolve("worktree").walkTopDown().maxDepth(3)
+            .filter { it.isDirectory && java.io.File(it, ".git").exists() }
+            .sortedByDescending { it.lastModified() }
+            .take(limit)
+            .toList()
+
     /** 2026-12-13 (owner: the diagnostics section must print the log): the newest part of the runtime log. */
     fun logTail(bytes: Long = 96 * 1024): String = logger.tail(bytes)
 

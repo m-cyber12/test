@@ -417,6 +417,16 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         "after failed create: list failed: ${listed.exceptionOrNull()?.message.orEmpty().take(200)}"
                     },
                 )
+                // 2026-12-13: what git registers for the project, and what the store holds on disk, each with git's answer.
+                val root = worktreeRoot
+                if (root.isNotEmpty()) {
+                    val registered = withContext(Dispatchers.IO) { runtime.probeWorktreeList(root) }
+                    runtime.note("worktree", "after failed create: project $registered")
+                }
+                withContext(Dispatchers.IO) { runtime.worktreeStoreFolders() }.forEach { folder ->
+                    val answer = withContext(Dispatchers.IO) { runtime.probeGit(folder.absolutePath) }
+                    runtime.note("worktree", "store folder ${folder.absolutePath}: git says: $answer")
+                }
                 fresh.forEach { e ->
                     val answer = withContext(Dispatchers.IO) { runtime.probeGit(e.directory) }
                     runtime.note("worktree", "new folder ${e.directory}: git says: $answer")

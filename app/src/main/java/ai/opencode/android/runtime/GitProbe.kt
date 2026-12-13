@@ -48,6 +48,37 @@ object GitProbe {
         }
     }
 
+    /**
+     * 2026-12-13: what git itself registers for the project folder: `git worktree list --porcelain`, run the way the
+     * server runs it. One line: the folders git lists, or git's own message when the call fails.
+     */
+    fun worktreeList(paths: RuntimePaths, dir: File, extraEnv: Map<String, String> = emptyMap()): String {
+        val git = paths.gitBinary()
+        if (!git.exists()) return "bundled git is missing"
+        return try {
+            val pb = ProcessBuilder(git.absolutePath, "worktree", "list", "--porcelain").directory(dir)
+            pb.environment().apply {
+                put("HOME", paths.home.absolutePath)
+                put("TMPDIR", paths.tmp.absolutePath)
+                put("GIT_EXEC_PATH", paths.binDir.absolutePath)
+                put("PATH", paths.binDir.absolutePath + ":/system/bin")
+                putAll(extraEnv)
+            }
+            val proc = pb.start()
+            if (!proc.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                proc.destroyForcibly()
+                return "git worktree list did not finish in time"
+            }
+            val stdout = proc.inputStream.bufferedReader().use { it.readText() }
+            val stderr = proc.errorStream.bufferedReader().use { it.readText() }
+            if (proc.exitValue() != 0) return "git worktree list exit ${proc.exitValue()}: ${stderr.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(MAX_CHARS)}"
+            val folders = stdout.lineSequence().filter { it.startsWith("worktree ") }.map { it.removePrefix("worktree ").trim() }.toList()
+            "git lists ${folders.size}: ${folders.joinToString(" | ").take(MAX_CHARS)}"
+        } catch (e: Exception) {
+            "git worktree list did not start: ${e.message}"
+        }
+    }
+
     /** The one-line answer, with the first line of git's own message. Pure, so the wording is tested without a device. */
     fun describe(dotGitPresent: Boolean, exit: Int?, message: String): String {
         if (!dotGitPresent) return ".git folder missing in the project"
