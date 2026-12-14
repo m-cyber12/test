@@ -395,7 +395,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    repository.api.createWorktree(id, branch = branch)
+                    // 2026-12-14: the folder is named and trusted here, before the server checks it (see newWorktreeSlot).
+                    val (base, name) = runtime.newWorktreeSlot()
+                    repository.api.createWorktree(id, branch = branch, directory = base, name = name)
                     repository.api.worktrees(id)
                 }
             }.onSuccess {

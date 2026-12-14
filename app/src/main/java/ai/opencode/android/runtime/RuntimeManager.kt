@@ -550,6 +550,20 @@ class RuntimeManager private constructor(private val appContext: Context) {
     }
 
     /**
+     * 2026-12-14 (logcat: "detected dubious ownership" on each new worktree): the server's git refuses a linked worktree
+     * whose folder is not in its `safe.directory` list, because the worktree's git dir on shared storage has another owner.
+     * The server reads `.gitconfig` on every git command, so the app names the new folder ITSELF (a fresh name under its own
+     * storage), trusts exactly that folder, and only then asks the server to create it. Returns the base folder and name.
+     */
+    fun newWorktreeSlot(): Pair<String, String> {
+        val base = java.io.File(paths.xdgDataOpencode, "worktree/app")
+        base.mkdirs()
+        val name = "wt-" + java.util.UUID.randomUUID().toString().take(8)
+        GitTrust.trust(paths.home, java.io.File(base, name))
+        return base.absolutePath to name
+    }
+
+    /**
      * 2026-12-13: the folders the server's worktree store holds, newest first, as `folder (has .git: yes/no)`. A folder
      * that git made but the server cannot open is still listed here.
      */
