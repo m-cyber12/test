@@ -808,6 +808,23 @@ class OpenCodeRepository(
     }
 
     /**
+     * 2026-12-14 (owner: "server does not know this project" on existing projects): what the server's project list
+     * holds, for the runtime log when [worktreeProjectID] finds nothing. Separates "the list request failed" (server not
+     * up) from "the list has no entry with this path" (and shows the paths it does hold).
+     */
+    suspend fun projectLookupReport(projectPath: String): String = withContext(Dispatchers.IO) {
+        runCatching { api.projects() }.fold(
+            onSuccess = { list ->
+                val held = list.joinToString(" | ") { p -> "${p.optString("id")}@${p.optString("canonical")}" }
+                "server lists ${list.size} project(s), none with canonical=$projectPath; held: ${held.take(800)}"
+            },
+            onFailure = { t ->
+                "server project list failed: ${t.javaClass.simpleName}: ${t.message.orEmpty().take(200)}"
+            },
+        )
+    }
+
+    /**
      * 1.4 (GIT-01): a new chat bound to one worktree. The folder goes to the server as the session's `location`,
      * so the chat's files are that worktree and nothing else.
      */

@@ -351,7 +351,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val id = repository.worktreeProjectID(project.path) ?: throw IllegalStateException(worktreeNoID)
+                    val id = repository.worktreeProjectID(project.path) ?: run {
+                        // 2026-12-14: the server's own list, so the log shows why the project is not found.
+                        val report = repository.projectLookupReport(project.path)
+                        runtime.note("worktree", "project lookup failed for ${project.name} (app path ${project.path}): $report")
+                        throw IllegalStateException(worktreeNoID)
+                    }
                     if (refresh) repository.api.refreshWorktrees(id)
                     // An older project with no commit yet gets its first one here, before the list is read.
                     val commit = ProjectGit.ensureInitialCommit(project.dir)
