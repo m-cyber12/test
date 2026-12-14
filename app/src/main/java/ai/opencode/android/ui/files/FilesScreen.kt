@@ -1,6 +1,7 @@
 package ai.opencode.android.ui.files
 
 import ai.opencode.android.R
+import androidx.compose.ui.res.painterResource
 import ai.opencode.android.ui.common.ReviewCommentDialog
 import ai.opencode.android.ui.common.ReviewCommentEditDialog
 import ai.opencode.android.ui.common.ReviewCommentLine
@@ -288,10 +289,22 @@ fun FilesScreen(
                 }
             }
             if (onWorktrees != null) {
-                TextButton(
+                // 2026-12-14 (owner): a tree-branch icon in a circle, in place of the word.
+                val worktreesLabel = stringResource(R.string.files_worktrees)
+                IconButton(
                     onClick = onWorktrees,
-                    modifier = Modifier.semantics { testTag = "files_worktrees" },
-                ) { Text(stringResource(R.string.files_worktrees), style = MonoSmall) }
+                    modifier = Modifier
+                        .size(34.dp)
+                        .border(1.dp, ChatTheme.chat.muted, CircleShape)
+                        .semantics { testTag = "files_worktrees" },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_worktree_branch),
+                        contentDescription = worktreesLabel,
+                        tint = ChatTheme.chat.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             // The tag sits DIRECTLY on the IconButton's modifier - the shape

@@ -4,6 +4,7 @@ import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.ui.theme.ChatTheme
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,8 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,10 +26,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
 
@@ -73,6 +80,7 @@ fun WorktreeDialog(
     onDismiss: () -> Unit,
 ) {
     var branch by remember { mutableStateOf("") }
+    var ownCommit by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.worktree_title, projectName)) },
@@ -106,44 +114,74 @@ fun WorktreeDialog(
                         color = ChatTheme.chat.muted,
                     )
                     else -> entries.forEachIndexed { i, entry ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            Text(
-                                File(entry.directory).name.ifEmpty { entry.directory },
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                entry.directory,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ChatTheme.chat.muted,
-                            )
-                            Row {
-                                TextButton(
-                                    onClick = { onChatHere(entry.directory) },
+                        // 2026-12-14 (owner): a row like the drawer's chat list, no border. Tapping it opens a chat there.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !busy) { onChatHere(entry.directory) }
+                                .semantics { testTag = "worktree_chat_$i" }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    File(entry.directory).name.ifEmpty { entry.directory },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    entry.directory,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ChatTheme.chat.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (entry.directory != rootDirectory) {
+                                IconButton(
+                                    onClick = { onRemove(entry.directory) },
                                     enabled = !busy,
-                                    modifier = Modifier.semantics { testTag = "worktree_chat_$i" },
-                                ) { Text(stringResource(R.string.worktree_chat_here)) }
-                                if (entry.directory != rootDirectory) {
-                                    TextButton(
-                                        onClick = { onRemove(entry.directory) },
-                                        enabled = !busy,
-                                        modifier = Modifier.semantics { testTag = "worktree_remove_$i" },
-                                    ) {
-                                        Text(stringResource(R.string.worktree_remove), color = MaterialTheme.colorScheme.error)
-                                    }
+                                    modifier = Modifier.semantics { testTag = "worktree_remove_$i" },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_chat_menu_delete),
+                                        contentDescription = stringResource(R.string.worktree_remove),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
                                 }
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = branch,
-                    onValueChange = { branch = it },
-                    label = { Text(stringResource(R.string.worktree_branch_label)) },
-                    singleLine = true,
-                    enabled = !busy && !noCommits,
-                    modifier = Modifier.fillMaxWidth().semantics { testTag = "worktree_branch" },
-                )
+                // 2026-12-14 (owner): the typed commit is used only when this is on; off starts from the current commit.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.worktree_own_commit),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = ownCommit,
+                        onCheckedChange = { ownCommit = it },
+                        enabled = !busy && !noCommits,
+                        modifier = Modifier.semantics { testTag = "worktree_own_commit" },
+                    )
+                }
+                if (ownCommit) {
+                    OutlinedTextField(
+                        value = branch,
+                        onValueChange = { branch = it },
+                        label = { Text(stringResource(R.string.worktree_branch_label)) },
+                        singleLine = true,
+                        enabled = !busy && !noCommits,
+                        modifier = Modifier.fillMaxWidth().semantics { testTag = "worktree_branch" },
+                    )
+                }
                 Text(
                     stringResource(R.string.worktree_start_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -151,7 +189,7 @@ fun WorktreeDialog(
                 )
                 TextButton(
                     // The typed text stays after a failed try, so the user can see and fix it.
-                    onClick = { onCreate(branch.trim()) },
+                    onClick = { onCreate(if (ownCommit) branch.trim() else "") },
                     enabled = !busy && !noCommits,
                     modifier = Modifier.semantics { testTag = "worktree_create" },
                 ) { Text(stringResource(R.string.worktree_create)) }
