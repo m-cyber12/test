@@ -1038,6 +1038,7 @@
     <string name="worktree_loading">Loading worktrees…</string>
     <string name="worktree_empty">No worktrees yet.</string>
     <string name="worktree_own_commit">Enter your own commit</string>
+    <string name="worktree_active">Active</string>
     <string name="worktree_branch_label">Commit or branch</string>
     <string name="worktree_start_hint">Empty: current commit. No new branch.</string>
     <string name="worktree_no_commits">No commit yet, and none could be made. Check the folder is writable.</string>

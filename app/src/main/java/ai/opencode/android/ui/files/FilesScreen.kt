@@ -289,21 +289,32 @@ fun FilesScreen(
                 }
             }
             if (onWorktrees != null) {
-                // 2026-12-14 (owner): a tree-branch icon in a circle, in place of the word.
+                // 2026-12-14 (owner): same size and ring as the ? button beside it, with a tree-branch icon.
                 val worktreesLabel = stringResource(R.string.files_worktrees)
                 IconButton(
                     onClick = onWorktrees,
                     modifier = Modifier
                         .size(34.dp)
-                        .border(1.dp, ChatTheme.chat.muted, CircleShape)
-                        .semantics { testTag = "files_worktrees" },
+                        .semantics {
+                            testTag = "files_worktrees"
+                            contentDescription = worktreesLabel
+                        },
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_worktree_branch),
-                        contentDescription = worktreesLabel,
-                        tint = ChatTheme.chat.muted,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(chat.toolContainer)
+                            .border(1.dp, chat.toolBorder, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_worktree_branch),
+                            contentDescription = null,
+                            tint = chat.muted,
+                            modifier = Modifier.size(17.dp).clearAndSetSemantics { },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.width(8.dp))

@@ -4,8 +4,10 @@ import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.ui.theme.ChatTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,8 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +75,8 @@ fun WorktreeDialog(
     problem: String,
     /** The project's own folder. It is the main checkout, never offered for removal. */
     rootDirectory: String,
+    /** The folder the open chat runs in. Its row is marked Active. */
+    activeDirectory: String,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -114,22 +120,39 @@ fun WorktreeDialog(
                         color = ChatTheme.chat.muted,
                     )
                     else -> entries.forEachIndexed { i, entry ->
-                        // 2026-12-14 (owner): a row like the drawer's chat list, no border. Tapping it opens a chat there.
+                        // 2026-12-14 (owner): a row like the drawer's chat list. Tapping it continues on that folder.
+                        // The folder the open chat runs in is marked Active; its Remove is off, so the chat keeps its folder.
+                        val active = entry.directory == activeDirectory
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(if (active) ChatTheme.chat.toolContainer else Color.Transparent)
                                 .clickable(enabled = !busy) { onChatHere(entry.directory) }
-                                .semantics { testTag = "worktree_chat_$i" }
-                                .padding(vertical = 6.dp),
+                                .semantics {
+                                    testTag = "worktree_chat_$i"
+                                    selected = active
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(
-                                    File(entry.directory).name.ifEmpty { entry.directory },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        File(entry.directory).name.ifEmpty { entry.directory },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (active) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            stringResource(R.string.worktree_active),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ChatTheme.chat.muted,
+                                        )
+                                    }
+                                }
                                 Text(
                                     entry.directory,
                                     style = MaterialTheme.typography.bodySmall,
@@ -141,7 +164,7 @@ fun WorktreeDialog(
                             if (entry.directory != rootDirectory) {
                                 IconButton(
                                     onClick = { onRemove(entry.directory) },
-                                    enabled = !busy,
+                                    enabled = !busy && !active,
                                     modifier = Modifier.semantics { testTag = "worktree_remove_$i" },
                                 ) {
                                     Icon(
@@ -181,12 +204,12 @@ fun WorktreeDialog(
                         enabled = !busy && !noCommits,
                         modifier = Modifier.fillMaxWidth().semantics { testTag = "worktree_branch" },
                     )
+                    Text(
+                        stringResource(R.string.worktree_start_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ChatTheme.chat.muted,
+                    )
                 }
-                Text(
-                    stringResource(R.string.worktree_start_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ChatTheme.chat.muted,
-                )
                 TextButton(
                     // The typed text stays after a failed try, so the user can see and fix it.
                     onClick = { onCreate(if (ownCommit) branch.trim() else "") },

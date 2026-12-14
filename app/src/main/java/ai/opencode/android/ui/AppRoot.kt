@@ -2078,10 +2078,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     forceFolder = worktreeForce,
                     noCommits = worktreeNoCommits,
                     rootDirectory = worktreeRoot,
+                    // The folder the open chat runs in; with no chat open, the project's own folder.
+                    activeDirectory = uiState.selectedInfo?.directory ?: worktreeRoot,
                     problem = worktreeProblem,
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
-                        repository.startChatInWorktree(folder)
+                        // 2026-12-14 (owner: "continue on the branch you selected"): the open chat already runs there -> just go back to it.
+                        if (uiState.selectedInfo?.directory != folder) repository.startChatInWorktree(folder)
                         closeWorktrees()
                         route = ROUTE_CHAT
                     },
