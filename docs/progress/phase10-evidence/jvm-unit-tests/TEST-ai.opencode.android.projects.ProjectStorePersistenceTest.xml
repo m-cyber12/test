@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.ProjectStorePersistenceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-14T18:37:16" hostname="runnervmdxvd2" time="0.083">
+<testsuite name="ai.opencode.android.projects.ProjectStorePersistenceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-14T20:55:26" hostname="runnervmdxvd2" time="0.139">
   <properties/>
-  <testcase name="theActiveProjectSurvivesARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.015"/>
-  <testcase name="theProjectListSurvivesARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.019"/>
+  <testcase name="theActiveProjectSurvivesARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.013"/>
+  <testcase name="theProjectListSurvivesARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.058"/>
   <testcase name="filesystemDiscoveredProjectsWithoutPreferencesStillAppear" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.001"/>
-  <testcase name="timestampsSurviveARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.008"/>
-  <testcase name="aStaleActivePointerWithNoProjectsLeftIsNull" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.009"/>
-  <testcase name="theMostRecentlyOpenedProjectSortsFirst" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.017"/>
-  <testcase name="aStaleActivePointerFallsBackToTheMostRecentlyOpenedProject" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.014"/>
+  <testcase name="timestampsSurviveARestart" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.031"/>
+  <testcase name="aStaleActivePointerWithNoProjectsLeftIsNull" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.008"/>
+  <testcase name="theMostRecentlyOpenedProjectSortsFirst" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.016"/>
+  <testcase name="aStaleActivePointerFallsBackToTheMostRecentlyOpenedProject" classname="ai.opencode.android.projects.ProjectStorePersistenceTest" time="0.012"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
