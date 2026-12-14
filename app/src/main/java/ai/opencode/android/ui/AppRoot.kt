@@ -341,16 +341,17 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         )
     }
     fun loadWorktrees(name: String, refresh: Boolean) {
-        val project = projects.firstOrNull { it.name == name }
-        if (project == null) {
-            worktreeEntries = emptyList()
-            worktreeNotice = worktreeNoID
-            return
-        }
         worktreeBusy = true
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
+                    // 2026-12-14 (owner: "server does not know this project" after a restart, old projects fine after
+                    // opening the Projects page): the `projects` list is filled only when that page opens, so right after
+                    // a restart it is empty here. Read the project from the store itself.
+                    val project = store.projects().firstOrNull { it.name == name } ?: run {
+                        runtime.note("worktree", "list: project '$name' is not in the app's project list")
+                        throw IllegalStateException(worktreeNoID)
+                    }
                     val id = repository.worktreeProjectID(project.path) ?: run {
                         // 2026-12-14: the server's own list, so the log shows why the project is not found.
                         val report = repository.projectLookupReport(project.path)
