@@ -326,6 +326,13 @@ class OpenCodeRepository(
     /** Bumped after every key or provider change (see [applyCredentialChange]); guards stale reads in [refresh]. */
     @Volatile private var credentialEpoch = 0L
 
+    /**
+     * 2026-12-15 (owner: the selected branch snaps back to the main folder): the server lists a session only under its own
+     * folder, so the app folder's list never holds a worktree chat. The chats this process opened in a worktree are
+     * remembered here, so the list keeps them and their selection survives a refresh.
+     */
+    private val folderSessions: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     init {
         // v9.41 (owner item 7): a rebuilt repository (new project, restart) is
         // still the same app - the catalog on disk is its first frame.
@@ -664,8 +671,10 @@ class OpenCodeRepository(
                         // 2026-11-20 (owner): a cold start opens a BLANK chat, not the most recent
                         // one. Only a chat already selected in this process is kept. The first
                         // prompt creates the session, and it then shows in the list.
-                        val keep = if (sel.isNotEmpty() && list.any { it.id == sel }) sel else ""
-                        _state.update { st -> st.copy(sessions = listed(list), selectedSession = keep, sessionsLoaded = true) }
+                        val keep = if (sel.isNotEmpty() && (list.any { it.id == sel } || sel in folderSessions)) sel else ""
+                        _state.update { st ->
+                            st.copy(sessions = listedWithFolderChats(list, st.sessions), selectedSession = keep, sessionsLoaded = true)
+                        }
                         // v9.42 (owner): the conversation shows FIRST from the
                         // disk cache (cold open) and is then confirmed by the
                         // server - an empty chat screen is no longer the first
@@ -727,9 +736,9 @@ class OpenCodeRepository(
             runCatching { api.listSessions() }.onSuccess { list ->
                 val sel = _state.value.selectedSession
                 _state.value = _state.value.copy(
-                    sessions = listed(list),
+                    sessions = listedWithFolderChats(list, _state.value.sessions),
                     sessionsLoaded = true,
-                    selectedSession = if (sel.isNotEmpty() && list.any { it.id == sel }) sel else _state.value.selectedSession,
+                    selectedSession = if (sel.isNotEmpty() && (list.any { it.id == sel } || sel in folderSessions)) sel else _state.value.selectedSession,
                 )
             }.onFailure { fail("sessions", it) }
         }
@@ -824,6 +833,13 @@ class OpenCodeRepository(
         )
     }
 
+    /** The server's list for this folder, with this process's worktree chats added back (see [folderSessions]). */
+    private fun listedWithFolderChats(
+        list: List<OpenCodeApi.SessionInfo>,
+        current: List<OpenCodeApi.SessionInfo>,
+    ): List<OpenCodeApi.SessionInfo> =
+        listed(list + current.filter { s -> s.id in folderSessions && list.none { it.id == s.id } })
+
     /**
      * 1.4 (GIT-01): a new chat bound to one worktree. The folder goes to the server as the session's `location`,
      * so the chat's files are that worktree and nothing else.
@@ -832,6 +848,7 @@ class OpenCodeRepository(
         endIncognito(_state.value.selectedSession)
         scope.launch {
             runCatching { api.createSession(null, folder) }.onSuccess { s ->
+                folderSessions.add(s.id)
                 _state.update { st ->
                     st.copy(
                         sessions = listOf(s) + st.sessions.filterNot { it.id == s.id },
@@ -3222,8 +3239,8 @@ class OpenCodeRepository(
     private suspend fun refreshSessionList(sessionID: String) {
         runCatching { api.listSessions() }.onSuccess { list ->
             _state.value = _state.value.copy(
-                sessions = listed(list),
-                selectedSession = if (list.any { it.id == sessionID }) sessionID else _state.value.selectedSession,
+                sessions = listedWithFolderChats(list, _state.value.sessions),
+                selectedSession = if (list.any { it.id == sessionID } || sessionID in folderSessions) sessionID else _state.value.selectedSession,
             )
         }
     }

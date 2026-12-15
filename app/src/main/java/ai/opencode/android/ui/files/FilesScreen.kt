@@ -300,8 +300,8 @@ fun FilesScreen(
                     enabled = worktreesEnabled,
                     modifier = Modifier
                         .size(34.dp)
-                        // 2026-12-15 (owner): a little further right.
-                        .offset(x = 4.dp)
+                        // 2026-12-15 (owner): the gap to the path chip and to the ? button is now equal (5 dp).
+                        .offset(x = 5.dp)
                         .alpha(if (worktreesEnabled) 1f else 0.38f)
                         .semantics {
                             testTag = "files_worktrees"

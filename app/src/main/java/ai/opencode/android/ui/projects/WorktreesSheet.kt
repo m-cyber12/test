@@ -113,6 +113,8 @@ internal fun WorktreesSheet(
     val mainLabel = stringResource(R.string.worktree_main_branch)
     /** Whether the New worktree section is open. */
     var newOpen by remember { mutableStateOf(false) }
+    /** One full turn per tap of Refresh: a quick spin that shows the list is being read again. */
+    var refreshTurns by remember { mutableStateOf(0) }
     /** The branch to start from: "" is the current commit, null until one is chosen. Required before Create. */
     var branch by remember { mutableStateOf<String?>(null) }
     /** The commit to start from: "" is the latest commit of the chosen branch. */
@@ -139,21 +141,11 @@ internal fun WorktreesSheet(
             .border(1.dp, ChatTheme.chat.toolBorder, SheetShape)
             .navigationBarsPadding(),
     ) {
-        Box(
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = 10.dp, bottom = 6.dp)
-                .width(36.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(ChatTheme.chat.muted.copy(alpha = 0.4f)),
-        )
-
         // Header: title and project, then Add, Refresh and Close. All three share one design.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -174,7 +166,18 @@ internal fun WorktreesSheet(
                 rotation = if (newOpen) 45f else 0f,
                 onClick = { newOpen = !newOpen },
             )
-            SheetCircleButton(Icons.Filled.Refresh, stringResource(R.string.worktree_refresh), !busy, "worktree_refresh", onClick = onRefresh)
+            SheetCircleButton(
+                icon = Icons.Filled.Refresh,
+                label = stringResource(R.string.worktree_refresh),
+                enabled = !busy,
+                tag = "worktree_refresh",
+                rotation = refreshTurns * 360f,
+                spinMillis = 600,
+                onClick = {
+                    refreshTurns += 1
+                    onRefresh()
+                },
+            )
             SheetCircleButton(Icons.Filled.Close, stringResource(R.string.worktree_close), true, "worktree_close", onClick = onClose)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
@@ -375,15 +378,16 @@ private fun ExistingRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (isMain) mainLabel else File(directory).name.ifEmpty { directory },
+                        File(directory).name.ifEmpty { directory },
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 15.sp,
-                        fontFamily = if (isMain) null else Mono,
+                        fontFamily = Mono,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (isMain) TagPill(mainLabel)
                     if (active) SheetPill(stringResource(R.string.worktree_active), Green)
                 }
                 Text(
@@ -514,10 +518,11 @@ private fun SheetCircleButton(
     enabled: Boolean,
     tag: String,
     rotation: Float = 0f,
+    spinMillis: Int = 220,
     onClick: () -> Unit,
 ) {
-    // The Add button turns into a cross while its section is open. A finite turn, not a loop.
-    val angle by animateFloatAsState(rotation, animationSpec = tween(220), label = "iconRotate")
+    // The Add button turns into a cross while its section is open; Refresh spins once per tap. Finite turns, not loops.
+    val angle by animateFloatAsState(rotation, animationSpec = tween(spinMillis), label = "iconRotate")
     Box(
         modifier = Modifier
             .size(40.dp)
@@ -535,7 +540,7 @@ private fun SheetCircleButton(
             icon,
             contentDescription = null,
             tint = ChatTheme.chat.onToolContainer,
-            modifier = Modifier.size(20.dp).rotate(angle).clearAndSetSemantics { },
+            modifier = Modifier.size(24.dp).rotate(angle).clearAndSetSemantics { },
         )
     }
 }
@@ -549,6 +554,20 @@ private fun CountPill(text: String) {
             .padding(horizontal = 7.dp, vertical = 1.dp),
     ) {
         Text(text, color = ChatTheme.chat.muted, fontSize = 11.sp, fontFamily = Mono)
+    }
+}
+
+/** A neutral tag: names a row without a status, such as the main checkout's "master". */
+@Composable
+private fun TagPill(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(ChatTheme.chat.toolContainer)
+            .border(1.dp, ChatTheme.chat.toolBorder, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(text, color = ChatTheme.chat.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 

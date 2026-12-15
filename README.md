@@ -179,6 +179,7 @@ expected to happen. Don't include API keys or GitHub tokens in an issue.
 | [docs/SECURITY.md](docs/SECURITY.md) | How keys and tokens are stored, and the threat model |
 | [docs/PRIVACY-POLICY.md](docs/PRIVACY-POLICY.md) | What the app does with your data |
 | [docs/RUNTIME.md](docs/RUNTIME.md) | How the embedded runtime works, and troubleshooting |
+| [docs/DESIGN.md](docs/DESIGN.md) | The rules for new screens, sheets, and controls (colour, shapes, motion, lists) |
 | [docs/THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md) | Open-source components and their licenses |
 
 ## Building from source
