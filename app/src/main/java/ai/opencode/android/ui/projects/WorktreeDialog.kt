@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toDp
 import java.io.File
 
 /** One load of the worktree list: the server's project id, its worktrees, and what the dialog needs to know about the project. */
@@ -90,7 +89,7 @@ private fun PickerField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onGloballyPositioned { fieldWidth = with(density) { it.size.width.toDp() } }
+                    .onGloballyPositioned { fieldWidth = (it.size.width / density.density).dp }
                     .clip(RoundedCornerShape(10.dp))
                     .background(sheetSurface())
                     .border(1.dp, ChatTheme.chat.muted.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
