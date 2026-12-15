@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ForkFilesTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-15T07:48:56" hostname="runnervmdxvd2" time="0.01">
+<testsuite name="ai.opencode.android.client.ForkFilesTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-15T09:01:35" hostname="runnervmdxvd2" time="0.011">
   <properties/>
-  <testcase name="aFailedExtractRemovesTheFolderAndForksNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
-  <testcase name="successMovesTheForkIntoItsFolderAndNeverCallsRevert" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
+  <testcase name="aFailedExtractRemovesTheFolderAndForksNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.003"/>
+  <testcase name="successMovesTheForkIntoItsFolderAndNeverCallsRevert" classname="ai.opencode.android.client.ForkFilesTest" time="0.002"/>
   <testcase name="aMoveThatCannotBeConfirmedKeepsTheFolder" classname="ai.opencode.android.client.ForkFilesTest" time="0.001"/>
   <testcase name="aFailedMoveThatTheServerConfirmsIsStillMoved" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>
   <testcase name="aMissingSnapshotMakesNothing" classname="ai.opencode.android.client.ForkFilesTest" time="0.0"/>

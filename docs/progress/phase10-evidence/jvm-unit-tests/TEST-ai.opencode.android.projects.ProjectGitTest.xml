@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.ProjectGitTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-15T07:49:01" hostname="runnervmdxvd2" time="0.046">
+<testsuite name="ai.opencode.android.projects.ProjectGitTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-15T09:01:40" hostname="runnervmdxvd2" time="0.048">
   <properties/>
-  <testcase name="theUsersFilesStayUntracked" classname="ai.opencode.android.projects.ProjectGitTest" time="0.013"/>
-  <testcase name="aFreshRepositoryGetsItsFirstCommitOnce" classname="ai.opencode.android.projects.ProjectGitTest" time="0.01"/>
-  <testcase name="refsListTheBranchesAndNewestCommitsForTheStartList" classname="ai.opencode.android.projects.ProjectGitTest" time="0.014"/>
+  <testcase name="theUsersFilesStayUntracked" classname="ai.opencode.android.projects.ProjectGitTest" time="0.014"/>
+  <testcase name="aFreshRepositoryGetsItsFirstCommitOnce" classname="ai.opencode.android.projects.ProjectGitTest" time="0.013"/>
+  <testcase name="refsListTheBranchesAndNewestCommitsForTheStartList" classname="ai.opencode.android.projects.ProjectGitTest" time="0.013"/>
   <testcase name="aFolderThatIsNotARepositoryIsNotCommittedTo" classname="ai.opencode.android.projects.ProjectGitTest" time="0.001"/>
-  <testcase name="aRepositoryWithARemoteIsLeftAlone" classname="ai.opencode.android.projects.ProjectGitTest" time="0.006"/>
+  <testcase name="aRepositoryWithARemoteIsLeftAlone" classname="ai.opencode.android.projects.ProjectGitTest" time="0.007"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
