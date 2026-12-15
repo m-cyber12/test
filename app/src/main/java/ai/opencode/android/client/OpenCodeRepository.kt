@@ -135,6 +135,12 @@ class OpenCodeRepository(
         val serverVersion: String = "",
         val sessions: List<OpenCodeApi.SessionInfo> = emptyList(),
         val selectedSession: String = "",
+        /**
+         * The folder a new chat will be created in when no chat is selected: the worktree the user continued in.
+         * Empty = the main checkout. Nothing is created until the first prompt, so switching never leaves an
+         * empty "Untitled" chat behind.
+         */
+        val draftFolder: String = "",
         val transcript: Transcript.Snapshot = Transcript.Snapshot(emptyList()),
         /** Upstream's `MCP.Status` per server name - the `error` text is kept. */
         val mcp: Map<String, OpenCodeApi.McpEntry> = emptyMap(),
@@ -666,7 +672,7 @@ class OpenCodeRepository(
                     }.onFailure { errors.add("config: ${it.message}") }
                 }
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    runCatching { api.listSessions() }.onSuccess { list ->
+                    runCatching { sessionsAcrossWorktrees() }.onSuccess { list ->
                         val sel = _state.value.selectedSession
                         // 2026-11-20 (owner): a cold start opens a BLANK chat, not the most recent
                         // one. Only a chat already selected in this process is kept. The first
@@ -733,7 +739,7 @@ class OpenCodeRepository(
     /** Re-read only the session list (titles, revert markers, ordering). */
     fun refreshSessions() {
         scope.launch {
-            runCatching { api.listSessions() }.onSuccess { list ->
+            runCatching { sessionsAcrossWorktrees() }.onSuccess { list ->
                 val sel = _state.value.selectedSession
                 _state.value = _state.value.copy(
                     sessions = listedWithFolderChats(list, _state.value.sessions),
@@ -793,6 +799,7 @@ class OpenCodeRepository(
         // 2026-12-01 (item 11): only the chat being opened may stay unlocked; every other locked chat is locked again.
         _state.value = _state.value.copy(
             selectedSession = sessionID,
+            draftFolder = "",
             transcript = transcript.snapshot(),
             unlocked = _state.value.unlocked.filter { it == sessionID }.toSet(),
         )
@@ -841,24 +848,50 @@ class OpenCodeRepository(
         listed(list + current.filter { s -> s.id in folderSessions && list.none { it.id == s.id } })
 
     /**
-     * 1.4 (GIT-01): a new chat bound to one worktree. The folder goes to the server as the session's `location`,
-     * so the chat's files are that worktree and nothing else.
+     * The main folder's sessions plus each linked worktree's own. The server lists sessions per folder, so a
+     * worktree chat was missing from every refresh: after one, the open chat fell back to the main folder and the
+     * sheet marked master Active. Each worktree keeps its own chats, as Claude Code keeps sessions per worktree.
      */
-    fun startChatInWorktree(folder: String) {
-        endIncognito(_state.value.selectedSession)
-        scope.launch {
-            runCatching { api.createSession(null, folder) }.onSuccess { s ->
-                folderSessions.add(s.id)
-                _state.update { st ->
-                    st.copy(
-                        sessions = listOf(s) + st.sessions.filterNot { it.id == s.id },
-                        selectedSession = s.id,
-                    )
-                }
-                transcript.loadMessages(s.id, emptyList())
-                publishTranscript("worktree chat created")
-            }.onFailure { fail("create worktree chat", it) }
+    private suspend fun sessionsAcrossWorktrees(): List<OpenCodeApi.SessionInfo> {
+        val main = api.listSessions()
+        val root = api.directory ?: workspaceDir ?: return main
+        val canonicalRoot = runCatching { java.io.File(root).canonicalPath }.getOrDefault(root)
+        val pid = worktreeProjectID(canonicalRoot) ?: return main
+        val folders = withContext(Dispatchers.IO) { runCatching { api.worktrees(pid) }.getOrDefault(emptyList()) }
+            .map { it.directory }
+            .filter { it.isNotEmpty() && !sameFolderPath(it, root) }
+            .distinct()
+        val extra = folders.flatMap { f ->
+            withContext(Dispatchers.IO) { runCatching { api.listSessions(directory = f) }.getOrDefault(emptyList()) }
         }
+        return (main + extra).distinctBy { it.id }
+    }
+
+    /** True when both paths name the same folder (trailing slashes and symlinks ignored). */
+    private fun sameFolderPath(a: String, b: String): Boolean {
+        if (a.trimEnd('/') == b.trimEnd('/')) return true
+        return runCatching { java.io.File(a).canonicalPath == java.io.File(b).canonicalPath }.getOrDefault(false)
+    }
+
+    /**
+     * Continue on a folder: a worktree, or the main checkout (empty = main). The folder's newest chat opens. With
+     * no chat in it yet, the folder becomes the draft, and the first prompt creates the chat there. Switching
+     * itself creates nothing.
+     */
+    fun continueInWorktree(folder: String) {
+        val existing = _state.value.sessions
+            .filter { sameFolderPath(it.directory, folder) }
+            .maxByOrNull { it.updatedAt }
+        if (existing != null) {
+            selectSession(existing.id)
+            return
+        }
+        endIncognito(_state.value.selectedSession)
+        val main = workspaceDir.orEmpty()
+        val isMain = folder.isEmpty() || main.isEmpty() || sameFolderPath(folder, main)
+        _state.update { st -> st.copy(selectedSession = "", draftFolder = if (isMain) "" else folder) }
+        transcript.loadMessages("", emptyList())
+        publishTranscript("continue in folder")
     }
 
     fun newSession(title: String?) {
@@ -1207,7 +1240,8 @@ class OpenCodeRepository(
             var sid = _state.value.selectedSession
             try {
                 if (sid.isEmpty()) {
-                    val s = api.createSession(titleFor(trimmed, files))
+                    // The chat is created in the folder it was continued in (a worktree), or the main checkout.
+                    val s = api.createSession(titleFor(trimmed, files), _state.value.draftFolder.takeIf { it.isNotEmpty() })
                     sid = s.id
                     // 2026-12-01 (item 12): the chat exists from its first send, in the mode it was started in.
                     val createdIn = _state.value.appMode
@@ -1220,6 +1254,7 @@ class OpenCodeRepository(
                     _state.value = _state.value.copy(
                         sessions = listOf(s) + _state.value.sessions,
                         selectedSession = sid,
+                        draftFolder = "",
                         unacceptedSession = sid,
                         chatSessions = if (createdIn == AppMode.CHAT) _state.value.chatSessions + sid else _state.value.chatSessions,
                         // A GitHub switch turned on before the chat existed belongs to the chat that was just created.
@@ -3237,7 +3272,7 @@ class OpenCodeRepository(
     }
 
     private suspend fun refreshSessionList(sessionID: String) {
-        runCatching { api.listSessions() }.onSuccess { list ->
+        runCatching { sessionsAcrossWorktrees() }.onSuccess { list ->
             _state.value = _state.value.copy(
                 sessions = listedWithFolderChats(list, _state.value.sessions),
                 selectedSession = if (list.any { it.id == sessionID } || sessionID in folderSessions) sessionID else _state.value.selectedSession,

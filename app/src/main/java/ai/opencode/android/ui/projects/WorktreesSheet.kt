@@ -130,7 +130,7 @@ internal fun WorktreesSheet(
         rows?.firstOrNull { sameFolder(it.directory, activeDirectory) }?.directory.orEmpty()
     }
     val canCreate = branch != null && !busy && !noCommits
-    val commitOptions = branch?.let { b -> if (b.isEmpty()) refs?.commits else refs?.commitsByBranch?.get(b) }.orEmpty()
+    val commitOptions = branch?.let { b -> refs?.commitsByBranch?.get(b) }.orEmpty()
 
     Column(
         modifier = Modifier
@@ -448,23 +448,25 @@ private fun NewWorktreeCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SheetFieldLabel(stringResource(R.string.worktree_branches))
+        // Source branch: master and the existing branches only (the app's own project branch is left out by the caller).
         DropdownField(
             iconPainter = painterResource(R.drawable.ic_call_split),
-            text = branch?.let { b -> if (b.isEmpty()) stringResource(R.string.worktree_from_current) else b }
-                ?: stringResource(R.string.worktree_pick_branch),
+            text = branch ?: stringResource(R.string.worktree_pick_branch),
             filled = branch != null,
             enabled = !busy && !noCommits,
             tag = "worktree_branch_pick",
-            options = listOf("" to stringResource(R.string.worktree_from_current)) +
-                (refs?.branches.orEmpty()).map { it to it },
+            options = (refs?.branches.orEmpty()).map { it to it },
             onPick = onBranch,
         )
         Spacer(Modifier.height(2.dp))
         SheetFieldLabel(stringResource(R.string.worktree_commits))
+        // "Latest" is the branch's current commit and is selected by default; the other commits follow it.
+        val latestLabel = stringResource(R.string.worktree_latest)
+        val tip = commitOptions.firstOrNull()
         DropdownField(
             iconPainter = painterResource(R.drawable.ic_tag),
             text = if (commit.isEmpty()) {
-                stringResource(R.string.worktree_tip)
+                latestLabel
             } else {
                 commitOptions.firstOrNull { it.id == commit }
                     ?.let { "${it.id.take(7)}  ${it.subject}" } ?: commit.take(7)
@@ -472,8 +474,9 @@ private fun NewWorktreeCard(
             filled = commit.isNotEmpty(),
             enabled = branch != null && !busy && !noCommits,
             tag = "worktree_commit_pick",
-            options = listOf("" to stringResource(R.string.worktree_tip)) +
-                commitOptions.map { it.id to "${it.id.take(7)}  ${it.subject}" },
+            options = listOf(
+                "" to (tip?.let { "$latestLabel  ${it.id.take(7)}  ${it.subject}" } ?: latestLabel),
+            ) + commitOptions.drop(1).map { it.id to "${it.id.take(7)}  ${it.subject}" },
             onPick = onCommit,
         )
         Spacer(Modifier.height(6.dp))

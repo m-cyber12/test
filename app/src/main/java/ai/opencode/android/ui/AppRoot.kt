@@ -330,8 +330,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeForce by remember { mutableStateOf("") }
     var worktreeNoCommits by remember { mutableStateOf(false) }
     var worktreeRoot by remember { mutableStateOf("") }
-    // 2026-12-15 (owner): the folder the user last continued in. Kept, because the session list may not hold that chat.
-    var worktreeChatFolder by remember { mutableStateOf("") }
     var worktreeProblem by remember { mutableStateOf("") }
     // 2026-12-15 (owner): the branches and commits the Create section offers as start points.
     var worktreeRefs by remember { mutableStateOf<ProjectGit.Refs?>(null) }
@@ -492,6 +490,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         worktreeForce = ""
     }
     val uiState by stateFlow.collectAsState()
+    // The folder the open chat runs in: its worktree, or the folder the user continued in (the draft). Empty = the
+    // main checkout. The Sandbox and the worktree sheet's Active both follow it.
+    val activeChatFolder = uiState.selectedInfo?.directory?.takeIf { it.isNotEmpty() } ?: uiState.draftFolder
     // A fork moved into its own project folder: the open project follows it, and the fork's chat opens there.
     // The fork's notice is shown in the fork's own repository (the old one is no longer on screen).
     DisposableEffect(repository) {
@@ -1570,6 +1571,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }
         }
     }
+    // The Sandbox shows the folder of the active chat: its branch's worktree, or the main checkout. Owner: "the
+    // Sandbox path should follow the active branch's worktree path".
+    val sandboxRoot: File? = remember(activeChatFolder, projectDir) {
+        if (activeChatFolder.isEmpty()) projectDir else File(activeChatFolder)
+    }
+
     fun loadFiles(relPath: String) {
         filesLoading = true
         filesError = ""
@@ -1587,7 +1594,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val root = projectDir ?: error("no project open")
+                    val root = sandboxRoot ?: error("no project open")
                     val dir = if (relPath.isEmpty()) root else File(root, relPath)
                     val rootCanon = root.canonicalPath
                     val canon = dir.canonicalPath
@@ -1628,14 +1635,21 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
     }
 
+    // A different folder for the Sandbox (another worktree, or back to the main checkout) opens at its root.
+    LaunchedEffect(sandboxRoot?.absolutePath) {
+        if (sandboxRoot == null) return@LaunchedEffect
+        filesPath = ""
+        loadFiles("")
+    }
+
     fun openProjectFile(relPath: String) {
         // v9.41 (owner items 5+14): direct disk read, same reasoning as the
         // listing - a file preview must never depend on the agent's port.
-        if (projectDir == null) return
+        if (sandboxRoot == null) return
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val f = File(projectDir, relPath)
+                    val f = File(sandboxRoot, relPath)
                     if (!f.isFile) error("not a file")
                     val cap = FILE_VIEW_LIMIT.toLong() * 4L
                     val bytes = f.inputStream().use { ins ->
@@ -2085,19 +2099,18 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     forceFolder = worktreeForce,
                     noCommits = worktreeNoCommits,
                     rootDirectory = worktreeRoot,
-                    // The folder the open chat runs in; with no chat open, the project's own folder.
-                    // The session list is this folder's own, so a worktree chat can be missing from it. Then the folder
-                    // the user continued in is still the active one, not the main checkout.
-                    activeDirectory = uiState.selectedInfo?.directory?.takeIf { it.isNotEmpty() }
-                        ?: if (uiState.selectedSession.isNotEmpty() && worktreeChatFolder.isNotEmpty()) worktreeChatFolder else worktreeRoot,
+                    // The folder the open chat runs in. With no chat open, the folder the user continued in (the draft),
+                    // or the main checkout.
+                    activeDirectory = activeChatFolder.ifEmpty { worktreeRoot },
                     problem = worktreeProblem,
-                    refs = worktreeRefs,
+                    // The project's own branch (opencode/<project>) is not a start point the user picks: master and the
+                    // existing branches are.
+                    refs = worktreeRefs?.let { r -> r.copy(branches = r.branches.filter { it != GitClone.projectBranch(worktreeFor) }) },
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
-                        worktreeChatFolder = folder
                         runtime.note("worktree", "continue in $folder; selected session folder=${uiState.selectedInfo?.directory ?: "none"}")
-                        // 2026-12-14 (owner: "continue on the branch you selected"): the open chat already runs there -> just go back to it.
-                        if (uiState.selectedInfo?.directory != folder) repository.startChatInWorktree(folder)
+                        // Owner: "continue on the branch you selected". The folder's newest chat opens; nothing is created.
+                        repository.continueInWorktree(folder)
                         closeWorktrees()
                         route = ROUTE_CHAT
                     },
@@ -2521,7 +2534,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     },
                     onSelectTab = { tab -> route = routeForTab(tab) },
                     projectName = projectName.ifEmpty { stringResource(R.string.projects_title) },
-                    projectPath = projectDir?.absolutePath.orEmpty(),
+                    projectPath = sandboxRoot?.absolutePath.orEmpty(),
                     storageMode = storage.mode,
                     storageVisibleToFileManagers = storage.visibleToFileManagers,
                     storageAppFolderBrowsableByFileManagers = storage.appFolderBrowsableByFileManagers,
