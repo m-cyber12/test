@@ -7,6 +7,7 @@ import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -83,7 +85,8 @@ private fun PickerField(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(ChatTheme.chat.toolContainer)
+                    .background(sheetSurface())
+                    .border(1.dp, ChatTheme.chat.muted.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                     .clickable(enabled = enabled) { open = true }
                     .semantics { testTag = tag }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -147,6 +150,8 @@ fun WorktreeDialog(
     activeDirectory: String,
     /** The branches and newest commits to start from. Null while they load or when they cannot be read. */
     refs: ProjectGit.Refs?,
+    /** False while the server starts: the pickers stay shut and Create is faded. */
+    serverReady: Boolean,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -269,7 +274,7 @@ fun WorktreeDialog(
                         label = stringResource(R.string.worktree_branches),
                         valueText = branch?.let { b -> if (b.isEmpty()) stringResource(R.string.worktree_from_current) else b },
                         placeholder = stringResource(R.string.worktree_pick_branch),
-                        enabled = !busy && !noCommits,
+                        enabled = !busy && !noCommits && serverReady,
                         tag = "worktree_branch_pick",
                         options = listOf("" to stringResource(R.string.worktree_from_current)) +
                             (refs?.branches.orEmpty()).map { it to it },
@@ -287,23 +292,20 @@ fun WorktreeDialog(
                                 ?.let { "${it.id.take(7)}  ${it.subject}" } ?: commit.take(7)
                         },
                         placeholder = stringResource(R.string.worktree_tip),
-                        enabled = !busy && !noCommits && branch != null,
+                        enabled = !busy && !noCommits && serverReady && branch != null,
                         tag = "worktree_commit_pick",
                         options = listOf("" to stringResource(R.string.worktree_tip)) +
                             commitOptions.map { it.id to "${it.id.take(7)}  ${it.subject}" },
                         onPick = { commit = it },
                     )
                 }
-                Text(
-                    stringResource(R.string.worktree_start_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ChatTheme.chat.muted,
-                )
                 TextButton(
                     // The chosen start point stays after a failed try, so the user can see and change it.
                     onClick = { onCreate(if (commit.isNotEmpty()) commit else branch.orEmpty()) },
-                    enabled = !busy && !noCommits && branch != null,
-                    modifier = Modifier.semantics { testTag = "worktree_create" },
+                    enabled = !busy && !noCommits && serverReady && branch != null,
+                    modifier = Modifier
+                        .alpha(if (serverReady) 1f else 0.38f)
+                        .semantics { testTag = "worktree_create" },
                 ) { Text(stringResource(R.string.worktree_create)) }
                 if (notice.isNotEmpty()) {
                     Text(

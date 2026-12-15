@@ -1044,7 +1044,6 @@
     <string name="worktree_tip">Branch tip</string>
     <string name="worktree_branches">Branch</string>
     <string name="worktree_commits">Commit</string>
-    <string name="worktree_start_hint">Detached. No new branch.</string>
     <string name="worktree_no_commits">No commit, and none could be made.</string>
     <string name="worktree_repo_problem">Git: %1$s</string>
     <string name="worktree_invalid_start">Not found.</string>

@@ -27,6 +27,7 @@ import ai.opencode.android.projects.ProjectStore
 import ai.opencode.android.projects.SafProjectTransfer
 import ai.opencode.android.projects.StorageController
 import ai.opencode.android.runtime.RuntimeManager
+import ai.opencode.android.runtime.RuntimeStatus
 import ai.opencode.android.runtime.RuntimePaths
 import ai.opencode.android.runtime.StorageChoice
 import ai.opencode.android.ui.changes.ChangesScreen
@@ -2081,6 +2082,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     busy = worktreeBusy,
                     forceFolder = worktreeForce,
                     noCommits = worktreeNoCommits,
+                    serverReady = runtimeState.status == RuntimeStatus.HEALTHY,
                     rootDirectory = worktreeRoot,
                     // The folder the open chat runs in; with no chat open, the project's own folder.
                     activeDirectory = uiState.selectedInfo?.directory ?: worktreeRoot,
