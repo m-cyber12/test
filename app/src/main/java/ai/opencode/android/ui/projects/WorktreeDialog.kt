@@ -8,6 +8,7 @@ import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -18,10 +19,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -55,42 +61,60 @@ data class WorktreeLoad(
     val refs: ProjectGit.Refs? = null,
 )
 
-/** A start point the user can pick. The picked one gets the Active look: a rounded fill. */
+/**
+ * A dropdown field for the Create section. [valueText] null shows [placeholder] in the muted colour.
+ * 2026-12-15 (owner): dropdowns, so one branch and one commit can both be chosen.
+ */
 @Composable
-private fun StartRow(
+private fun PickerField(
     label: String,
-    detail: String,
-    isSelected: Boolean,
+    valueText: String?,
+    placeholder: String,
     enabled: Boolean,
     tag: String,
-    onClick: () -> Unit,
+    options: List<Pair<String, String>>,
+    onPick: (String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isSelected) ChatTheme.chat.toolContainer else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick)
-            .semantics {
-                testTag = tag
-                selected = isSelected
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = ChatTheme.chat.muted)
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ChatTheme.chat.toolContainer)
+                    .clickable(enabled = enabled) { open = true }
+                    .semantics { testTag = tag }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    valueText ?: placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (valueText == null) ChatTheme.chat.muted else Color.Unspecified,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.Filled.ArrowDropDown,
+                    contentDescription = null,
+                    tint = ChatTheme.chat.muted,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
             }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (detail.isNotEmpty()) {
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = ChatTheme.chat.muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (id, text) ->
+                    DropdownMenuItem(
+                        text = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = {
+                            open = false
+                            onPick(id)
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -131,12 +155,12 @@ fun WorktreeDialog(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    /** The start point the user picked, required before Create: "" is the current commit, else a branch or commit id. */
-    var picked by remember { mutableStateOf<String?>(null) }
+    /** The branch to start from, required before Create: "" is the current commit, null is not chosen yet. */
+    var branch by remember { mutableStateOf<String?>(null) }
+    /** The commit to start from: "" is the latest commit of the chosen branch. */
+    var commit by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        // 2026-12-15 (owner): the same surface colour as the model selector.
-        containerColor = sheetSurface(),
         title = { Text(stringResource(R.string.worktree_title, projectName)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -227,52 +251,48 @@ fun WorktreeDialog(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                // 2026-12-15 (owner): the app lists the branches and commits; the user picks the one to start from.
-                Text(
-                    stringResource(R.string.worktree_create_title),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                StartRow(
-                    label = stringResource(R.string.worktree_from_current),
-                    detail = "",
-                    isSelected = picked == "",
-                    enabled = !busy && !noCommits,
-                    tag = "worktree_ref_current",
-                    onClick = { picked = "" },
-                )
-                refs?.branches?.takeIf { it.isNotEmpty() }?.let { branches ->
+                // 2026-12-15 (owner): the Create section has the model selector's colour. The commit list follows the branch.
+                val commitOptions = branch?.let { b -> if (b.isEmpty()) refs?.commits else refs?.commitsByBranch?.get(b) }
+                    .orEmpty()
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(sheetSurface())
+                        .padding(12.dp),
+                ) {
                     Text(
-                        stringResource(R.string.worktree_branches),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ChatTheme.chat.muted,
+                        stringResource(R.string.worktree_create_title),
+                        style = MaterialTheme.typography.titleSmall,
                     )
-                    branches.forEachIndexed { i, name ->
-                        StartRow(
-                            label = name,
-                            detail = "",
-                            isSelected = picked == name,
-                            enabled = !busy && !noCommits,
-                            tag = "worktree_ref_branch_$i",
-                            onClick = { picked = name },
-                        )
-                    }
-                }
-                refs?.commits?.takeIf { it.isNotEmpty() }?.let { commits ->
-                    Text(
-                        stringResource(R.string.worktree_commits),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ChatTheme.chat.muted,
+                    PickerField(
+                        label = stringResource(R.string.worktree_branches),
+                        valueText = branch?.let { b -> if (b.isEmpty()) stringResource(R.string.worktree_from_current) else b },
+                        placeholder = stringResource(R.string.worktree_pick_branch),
+                        enabled = !busy && !noCommits,
+                        tag = "worktree_branch_pick",
+                        options = listOf("" to stringResource(R.string.worktree_from_current)) +
+                            (refs?.branches.orEmpty()).map { it to it },
+                        onPick = { picked ->
+                            branch = picked
+                            commit = ""
+                        },
                     )
-                    commits.forEachIndexed { i, commit ->
-                        StartRow(
-                            label = commit.subject.ifEmpty { commit.id.take(7) },
-                            detail = commit.id.take(7),
-                            isSelected = picked == commit.id,
-                            enabled = !busy && !noCommits,
-                            tag = "worktree_ref_commit_$i",
-                            onClick = { picked = commit.id },
-                        )
-                    }
+                    PickerField(
+                        label = stringResource(R.string.worktree_commits),
+                        valueText = if (commit.isEmpty()) {
+                            stringResource(R.string.worktree_tip)
+                        } else {
+                            commitOptions.firstOrNull { it.id == commit }
+                                ?.let { "${it.id.take(7)}  ${it.subject}" } ?: commit.take(7)
+                        },
+                        placeholder = stringResource(R.string.worktree_tip),
+                        enabled = !busy && !noCommits && branch != null,
+                        tag = "worktree_commit_pick",
+                        options = listOf("" to stringResource(R.string.worktree_tip)) +
+                            commitOptions.map { it.id to "${it.id.take(7)}  ${it.subject}" },
+                        onPick = { commit = it },
+                    )
                 }
                 Text(
                     stringResource(R.string.worktree_start_hint),
@@ -280,9 +300,9 @@ fun WorktreeDialog(
                     color = ChatTheme.chat.muted,
                 )
                 TextButton(
-                    // The picked start point stays after a failed try, so the user can see and change it.
-                    onClick = { picked?.let(onCreate) },
-                    enabled = !busy && !noCommits && picked != null,
+                    // The chosen start point stays after a failed try, so the user can see and change it.
+                    onClick = { onCreate(if (commit.isNotEmpty()) commit else branch.orEmpty()) },
+                    enabled = !busy && !noCommits && branch != null,
                     modifier = Modifier.semantics { testTag = "worktree_create" },
                 ) { Text(stringResource(R.string.worktree_create)) }
                 if (notice.isNotEmpty()) {

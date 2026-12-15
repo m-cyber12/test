@@ -1040,8 +1040,10 @@
     <string name="worktree_active">Active</string>
     <string name="worktree_create_title">Create</string>
     <string name="worktree_from_current">Current commit</string>
-    <string name="worktree_branches">Branches</string>
-    <string name="worktree_commits">Commits</string>
+    <string name="worktree_pick_branch">Choose a branch</string>
+    <string name="worktree_tip">Branch tip</string>
+    <string name="worktree_branches">Branch</string>
+    <string name="worktree_commits">Commit</string>
     <string name="worktree_start_hint">Detached. No new branch.</string>
     <string name="worktree_no_commits">No commit, and none could be made.</string>
     <string name="worktree_repo_problem">Git: %1$s</string>

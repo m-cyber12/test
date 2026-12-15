@@ -14,7 +14,12 @@ object ProjectGit {
     data class Commit(val id: String, val subject: String)
 
     /** The local branches and the newest commits of a repository, for the worktree start list. */
-    data class Refs(val branches: List<String>, val commits: List<Commit>)
+    /** [commits] is the current branch; [commitsByBranch] lists each local branch, newest first. */
+    data class Refs(
+        val branches: List<String>,
+        val commits: List<Commit>,
+        val commitsByBranch: Map<String, List<Commit>> = emptyMap(),
+    )
 
     /**
      * 2026-12-15 (owner: the app lists the branches and commits to start from): read with JGit, the same library as the
@@ -23,13 +28,18 @@ object ProjectGit {
     fun refs(dir: File, maxCommits: Int = 20): Result<Refs> = runCatching {
         Git.open(dir).use { git ->
             val branches = git.branchList().call().map { Repository.shortenRefName(it.name) }
-            val commits = if (git.repository.resolve("HEAD") == null) {
-                emptyList<Commit>()
-            } else {
-                git.log().setMaxCount(maxCommits).call().map { Commit(it.name, it.shortMessage) }
-            }
-            Refs(branches, commits)
+            Refs(
+                branches = branches,
+                commits = recentCommits(git, "HEAD", maxCommits),
+                commitsByBranch = branches.associateWith { recentCommits(git, "refs/heads/$it", maxCommits) },
+            )
         }
+    }
+
+    /** The newest [max] commits reachable from [rev]; none when [rev] does not resolve (no commit yet). */
+    private fun recentCommits(git: Git, rev: String, max: Int): List<Commit> {
+        val id = git.repository.resolve(rev) ?: return emptyList()
+        return git.log().add(id).setMaxCount(max).call().map { Commit(it.name, it.shortMessage) }
     }
 
     /**

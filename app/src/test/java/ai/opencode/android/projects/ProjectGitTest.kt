@@ -39,6 +39,7 @@ class ProjectGitTest {
         assertTrue(refs.branches.isNotEmpty())
         assertEquals(1, refs.commits.size)
         assertEquals(40, refs.commits.single().id.length)
+        assertEquals(refs.commits, refs.commitsByBranch.getValue(refs.branches.first()))
     }
 
     @Test
