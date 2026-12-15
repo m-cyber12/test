@@ -1,12 +1,12 @@
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 46s
+BUILD FAILED in 2m 45s
 FAILURE: Build failed with an exception.
 * What went wrong:
 BUILD FAILED in 2m 30s
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 31s
+BUILD FAILED in 2m 30s
 * What went wrong:
 A problem occurred configuring root project 'OpenCodeApp'.
 > Could not resolve all artifacts for configuration ':classpath'.
