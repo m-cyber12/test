@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toDp
 import java.io.File
 
 /** One load of the worktree list: the server's project id, its worktrees, and what the dialog needs to know about the project. */
@@ -78,12 +81,16 @@ private fun PickerField(
     onPick: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    // 2026-12-15 (owner): the menu is exactly as wide as the field it opens from.
+    val density = LocalDensity.current
+    var fieldWidth by remember { mutableStateOf(0.dp) }
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = ChatTheme.chat.muted)
         Box(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { fieldWidth = with(density) { it.size.width.toDp() } }
                     .clip(RoundedCornerShape(10.dp))
                     .background(sheetSurface())
                     .border(1.dp, ChatTheme.chat.muted.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
@@ -107,7 +114,11 @@ private fun PickerField(
                     modifier = Modifier.clearAndSetSemantics { },
                 )
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                modifier = Modifier.width(fieldWidth),
+            ) {
                 options.forEach { (id, text) ->
                     DropdownMenuItem(
                         text = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
