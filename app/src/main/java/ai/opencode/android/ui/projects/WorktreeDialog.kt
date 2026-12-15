@@ -89,6 +89,7 @@ private fun PickerField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .alpha(if (enabled) 1f else 0.5f)
                     .onGloballyPositioned { fieldWidth = (it.size.width / density.density).dp }
                     .clip(RoundedCornerShape(10.dp))
                     .background(sheetSurface())
@@ -174,8 +175,13 @@ fun WorktreeDialog(
     var branch by remember { mutableStateOf<String?>(null) }
     /** The commit to start from: "" is the latest commit of the chosen branch. */
     var commit by remember { mutableStateOf("") }
+    // Ready = the server is healthy and this project's worktree list has loaded. Until then the pickers stay shut
+    // and Create is faded.
+    val ready = serverReady && !busy && entries != null
     AlertDialog(
         onDismissRequest = onDismiss,
+        // 2026-12-15 (owner: the whole page, not a part): the model selector's colour.
+        containerColor = sheetSurface(),
         title = { Text(stringResource(R.string.worktree_title, projectName)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -273,7 +279,7 @@ fun WorktreeDialog(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(sheetSurface())
+                        .border(1.dp, ChatTheme.chat.muted.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                         .padding(12.dp),
                 ) {
                     Text(
@@ -284,7 +290,7 @@ fun WorktreeDialog(
                         label = stringResource(R.string.worktree_branches),
                         valueText = branch?.let { b -> if (b.isEmpty()) stringResource(R.string.worktree_from_current) else b },
                         placeholder = stringResource(R.string.worktree_pick_branch),
-                        enabled = !busy && !noCommits && serverReady,
+                        enabled = ready && !noCommits,
                         tag = "worktree_branch_pick",
                         options = listOf("" to stringResource(R.string.worktree_from_current)) +
                             (refs?.branches.orEmpty()).map { it to it },
@@ -302,7 +308,7 @@ fun WorktreeDialog(
                                 ?.let { "${it.id.take(7)}  ${it.subject}" } ?: commit.take(7)
                         },
                         placeholder = stringResource(R.string.worktree_tip),
-                        enabled = !busy && !noCommits && serverReady && branch != null,
+                        enabled = ready && !noCommits && branch != null,
                         tag = "worktree_commit_pick",
                         options = listOf("" to stringResource(R.string.worktree_tip)) +
                             commitOptions.map { it.id to "${it.id.take(7)}  ${it.subject}" },
@@ -312,9 +318,9 @@ fun WorktreeDialog(
                 TextButton(
                     // The chosen start point stays after a failed try, so the user can see and change it.
                     onClick = { onCreate(if (commit.isNotEmpty()) commit else branch.orEmpty()) },
-                    enabled = !busy && !noCommits && serverReady && branch != null,
+                    enabled = ready && !noCommits && branch != null,
                     modifier = Modifier
-                        .alpha(if (serverReady) 1f else 0.38f)
+                        .alpha(if (ready) 1f else 0.38f)
                         .semantics { testTag = "worktree_create" },
                 ) { Text(stringResource(R.string.worktree_create)) }
                 if (notice.isNotEmpty()) {
