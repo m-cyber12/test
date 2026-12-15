@@ -4,6 +4,13 @@ import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.projects.ProjectGit
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
@@ -11,6 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -41,6 +53,7 @@ fun worktreeNoticeOf(t: Throwable): String = when (t) {
  * continues the chat on it, and "Remove" sits beside it. Removal asks a second time when the server reports
  * uncommitted work; nothing is forced without that answer.
  */
+
 @Composable
 fun WorktreeDialog(
     projectName: String,
@@ -51,7 +64,7 @@ fun WorktreeDialog(
     noCommits: Boolean,
     /** Why the repository could not be read or committed to, or "". Shown as it is, so it can be reported. */
     problem: String,
-    /** The project's own folder. It is the main checkout, never offered for removal. */
+    /** The project's own folder. It is the main checkout, shown as "master", and is never offered for removal. */
     rootDirectory: String,
     /** The folder the open chat runs in. Its row is the Active one. */
     activeDirectory: String,
@@ -65,25 +78,47 @@ fun WorktreeDialog(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 2026-12-15 (owner's design): the sheet is pinned to the bottom of a full-width dialog.
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            WorktreesSheet(
-                projectName = projectName,
-                entries = entries,
-                activeDirectory = activeDirectory,
-                rootDirectory = rootDirectory,
-                refs = refs,
-                busy = busy,
-                noCommits = noCommits,
-                notice = notice,
-                problem = problem,
-                onCreate = onCreate,
-                onChatHere = onChatHere,
-                onRemove = onRemove,
-                onRefresh = onRefresh,
-                onClose = onDismiss,
-            )
+    // 2026-12-15 (owner): the sheet slides up and fades in. Closing slides it down first, and only then does the
+    // caller's action run (a chat opening, or the dialog going away).
+    val shown = remember { MutableTransitionState(false) }
+    var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
+    LaunchedEffect(Unit) { shown.targetState = true }
+    fun close(then: () -> Unit) {
+        afterClose = then
+        shown.targetState = false
+    }
+    LaunchedEffect(shown.isIdle, shown.targetState) {
+        if (shown.isIdle && !shown.targetState) {
+            val action = afterClose
+            afterClose = null
+            action?.invoke()
+        }
+    }
+    Dialog(onDismissRequest = { close(onDismiss) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visibleState = shown,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(280)) { it / 3 } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(180)),
+            ) {
+                WorktreesSheet(
+                    projectName = projectName,
+                    entries = entries,
+                    activeDirectory = activeDirectory,
+                    rootDirectory = rootDirectory,
+                    refs = refs,
+                    busy = busy,
+                    noCommits = noCommits,
+                    notice = notice,
+                    problem = problem,
+                    onCreate = onCreate,
+                    onChatHere = { folder -> close { onChatHere(folder) } },
+                    onRemove = onRemove,
+                    onRefresh = onRefresh,
+                    onClose = { close(onDismiss) },
+                )
+            }
         }
     }
     if (forceFolder.isNotEmpty()) {

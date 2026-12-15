@@ -1035,11 +1035,11 @@
     <!-- 1.4 (GIT-01): worktrees of the open project. -->
     <string name="files_worktrees">Worktrees</string>
     <string name="worktree_loading">Loading…</string>
-    <string name="worktree_empty">No worktrees.</string>
+    <string name="worktree_empty">No linked worktrees yet.</string>
+    <string name="worktree_existing">Existing Branch</string>
+    <string name="worktree_main_branch">master</string>
     <string name="worktree_active">Active</string>
     <string name="worktree_sheet_title">Worktrees</string>
-    <string name="worktree_open_in_chat">Open in chat</string>
-    <string name="worktree_linked">Linked worktrees</string>
     <string name="worktree_new">New worktree</string>
     <string name="worktree_create_btn">Create worktree</string>
     <string name="worktree_from_current">Current commit</string>

@@ -330,6 +330,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeForce by remember { mutableStateOf("") }
     var worktreeNoCommits by remember { mutableStateOf(false) }
     var worktreeRoot by remember { mutableStateOf("") }
+    // 2026-12-15 (owner): the folder the user last continued in. Kept, because the session list may not hold that chat.
+    var worktreeChatFolder by remember { mutableStateOf("") }
     var worktreeProblem by remember { mutableStateOf("") }
     // 2026-12-15 (owner): the branches and commits the Create section offers as start points.
     var worktreeRefs by remember { mutableStateOf<ProjectGit.Refs?>(null) }
@@ -2084,11 +2086,16 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     noCommits = worktreeNoCommits,
                     rootDirectory = worktreeRoot,
                     // The folder the open chat runs in; with no chat open, the project's own folder.
-                    activeDirectory = uiState.selectedInfo?.directory ?: worktreeRoot,
+                    // The session list is this folder's own, so a worktree chat can be missing from it. Then the folder
+                    // the user continued in is still the active one, not the main checkout.
+                    activeDirectory = uiState.selectedInfo?.directory?.takeIf { it.isNotEmpty() }
+                        ?: if (uiState.selectedSession.isNotEmpty() && worktreeChatFolder.isNotEmpty()) worktreeChatFolder else worktreeRoot,
                     problem = worktreeProblem,
                     refs = worktreeRefs,
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
+                        worktreeChatFolder = folder
+                        runtime.note("worktree", "continue in $folder; selected session folder=${uiState.selectedInfo?.directory ?: "none"}")
                         // 2026-12-14 (owner: "continue on the branch you selected"): the open chat already runs there -> just go back to it.
                         if (uiState.selectedInfo?.directory != folder) repository.startChatInWorktree(folder)
                         closeWorktrees()

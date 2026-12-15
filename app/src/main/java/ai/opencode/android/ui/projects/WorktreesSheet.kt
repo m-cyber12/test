@@ -5,24 +5,35 @@ import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -35,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -67,11 +80,17 @@ private val Green = Color(0xFF5FB878)
 private val Red = Color(0xFFE5584F)
 private val Ink = Color(0xFF1A1407)
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private val CardShape = RoundedCornerShape(20.dp)
+private val PickShape = RoundedCornerShape(16.dp)
+
+/** One folder of the project: the main checkout (shown as "master"), or a linked worktree. */
+private class FolderRow(val directory: String, val isMain: Boolean)
 
 /**
- * 2026-12-15 (owner's design): the worktree sheet. Active, Linked worktrees and New worktree. The whole sheet takes the
- * model selector's colour. It is shown in a Dialog pinned to the bottom, because the Material bottom sheet cannot stop
- * a drag that starts while the list scrolls (see WorktreeDialog).
+ * 2026-12-15 (owner's design, revised): the worktree sheet. The header has Add (+), Refresh and Close. Add opens the
+ * New worktree section above the list, with an animation. "Existing Branch" lists the main checkout (tagged "master")
+ * and each linked worktree in one scrolling list. Tapping a row continues the chat in that folder.
+ * The sheet takes the model selector's colour. Its opening and closing are animated by WorktreeDialog.
  */
 @Composable
 internal fun WorktreesSheet(
@@ -90,25 +109,35 @@ internal fun WorktreesSheet(
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val removeLabel = stringResource(R.string.worktree_remove)
+    val mainLabel = stringResource(R.string.worktree_main_branch)
+    /** Whether the New worktree section is open. */
+    var newOpen by remember { mutableStateOf(false) }
     /** The branch to start from: "" is the current commit, null until one is chosen. Required before Create. */
     var branch by remember { mutableStateOf<String?>(null) }
     /** The commit to start from: "" is the latest commit of the chosen branch. */
     var commit by remember { mutableStateOf("") }
+    /** Folders being removed. Their rows fade out at once and come back if the removal fails. */
+    var pendingRemove by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(busy, entries) {
+        if (!busy) pendingRemove = emptySet()
+    }
+
+    val rows = remember(entries, rootDirectory) { folderRows(entries, rootDirectory) }
+    val activeFolder = remember(rows, activeDirectory) {
+        rows?.firstOrNull { sameFolder(it.directory, activeDirectory) }?.directory.orEmpty()
+    }
     val canCreate = branch != null && !busy && !noCommits
-    val linked = entries?.filter { it.directory != activeDirectory }.orEmpty()
-    // Read here, in composable scope: the semantics block below is not @Composable.
-    val removeLabel = stringResource(R.string.worktree_remove)
     val commitOptions = branch?.let { b -> if (b.isEmpty()) refs?.commits else refs?.commitsByBranch?.get(b) }.orEmpty()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .fillMaxHeight(0.9f)
             .clip(SheetShape)
             .background(sheetSurface())
             .border(1.dp, ChatTheme.chat.toolBorder, SheetShape)
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp),
+            .navigationBarsPadding(),
     ) {
         Box(
             Modifier
@@ -120,7 +149,7 @@ internal fun WorktreesSheet(
                 .background(ChatTheme.chat.muted.copy(alpha = 0.4f)),
         )
 
-        // Header: title and project, refresh, close.
+        // Header: title and project, then Add, Refresh and Close. All three share one design.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,271 +166,254 @@ internal fun WorktreesSheet(
                 )
                 Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono)
             }
-            SheetCircleButton(Icons.Filled.Refresh, stringResource(R.string.worktree_refresh), !busy, "worktree_refresh", onRefresh)
-            SheetCircleButton(Icons.Filled.Close, stringResource(R.string.worktree_close), true, "worktree_close", onClose)
+            SheetCircleButton(
+                icon = Icons.Filled.Add,
+                label = stringResource(R.string.worktree_new),
+                enabled = true,
+                tag = "worktree_add",
+                rotation = if (newOpen) 45f else 0f,
+                onClick = { newOpen = !newOpen },
+            )
+            SheetCircleButton(Icons.Filled.Refresh, stringResource(R.string.worktree_refresh), !busy, "worktree_refresh", onClick = onRefresh)
+            SheetCircleButton(Icons.Filled.Close, stringResource(R.string.worktree_close), true, "worktree_close", onClick = onClose)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
 
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        // One scrolling list holds everything below the header, so many branches scroll.
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Active: the folder the open chat runs in.
-            SheetSectionLabel(stringResource(R.string.worktree_open_in_chat))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(ChatTheme.chat.toolContainer)
-                    .border(1.dp, ChatTheme.chat.goldBright.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.verticalGradient(listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep))),
-                    contentAlignment = Alignment.Center,
+            item(key = "new") {
+                AnimatedVisibility(
+                    visible = newOpen,
+                    enter = fadeIn(tween(200)) + expandVertically(tween(260)),
+                    exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_worktree_branch),
-                        contentDescription = null,
-                        tint = Ink,
-                        modifier = Modifier.size(20.dp).clearAndSetSemantics { },
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            File(activeDirectory).name.ifEmpty { activeDirectory },
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SheetSectionLabel(stringResource(R.string.worktree_new))
+                        NewWorktreeCard(
+                            refs = refs,
+                            branch = branch,
+                            commit = commit,
+                            commitOptions = commitOptions,
+                            busy = busy,
+                            noCommits = noCommits,
+                            canCreate = canCreate,
+                            onBranch = { picked ->
+                                branch = picked
+                                commit = ""
+                            },
+                            onCommit = { commit = it },
+                            onCreate = { onCreate(if (commit.isNotEmpty()) commit else branch.orEmpty()) },
                         )
-                        SheetPill(stringResource(R.string.worktree_active), Green)
                     }
+                }
+            }
+
+            item(key = "existing-label") {
+                Row(
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SheetSectionLabel(stringResource(R.string.worktree_existing))
+                    if (rows != null) CountPill(rows.size.toString())
+                }
+            }
+
+            val list = rows
+            if (list == null) {
+                item(key = "loading") {
                     Text(
-                        activeDirectory,
+                        stringResource(R.string.worktree_loading),
                         color = ChatTheme.chat.muted,
-                        fontSize = 11.sp,
-                        fontFamily = Mono,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 2.dp),
                     )
                 }
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            // Linked worktrees: every other folder of this project. Tap to continue the chat there; the bin removes it.
-            Row(
-                modifier = Modifier.padding(start = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SheetSectionLabel(stringResource(R.string.worktree_linked))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(ChatTheme.chat.toolContainer)
-                        .padding(horizontal = 7.dp, vertical = 1.dp),
-                ) {
-                    Text(linked.size.toString(), color = ChatTheme.chat.muted, fontSize = 11.sp, fontFamily = Mono)
-                }
-            }
-            when {
-                entries == null -> Text(
-                    stringResource(R.string.worktree_loading),
-                    color = ChatTheme.chat.muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 2.dp),
-                )
-                linked.isEmpty() -> Text(
-                    stringResource(R.string.worktree_empty),
-                    color = ChatTheme.chat.muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 2.dp),
-                )
-                else -> linked.forEachIndexed { i, entry ->
-                    val name = File(entry.directory).name.ifEmpty { entry.directory }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .border(1.dp, ChatTheme.chat.toolBorder, RoundedCornerShape(20.dp))
-                            .clickable(enabled = !busy) { onChatHere(entry.directory) }
-                            .semantics { testTag = "worktree_chat_$i" }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(ChatTheme.chat.toolContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_worktree_branch),
-                                contentDescription = null,
-                                tint = ChatTheme.chat.muted,
-                                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
-                            )
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                name,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 14.sp,
-                                fontFamily = Mono,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                entry.directory,
-                                color = ChatTheme.chat.muted,
-                                fontSize = 11.sp,
-                                fontFamily = Mono,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        // The main checkout is never removed from here.
-                        if (entry.directory != rootDirectory) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(Red.copy(alpha = 0.12f))
-                                    .clickable(enabled = !busy) { onRemove(entry.directory) }
-                                    .semantics {
-                                        testTag = "worktree_remove_$i"
-                                        contentDescription = removeLabel
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = null,
-                                    tint = Red,
-                                    modifier = Modifier.size(18.dp).clearAndSetSemantics { },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            // New worktree: a branch, then optionally a commit of that branch. Create needs the branch.
-            SheetSectionLabel(stringResource(R.string.worktree_new))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, ChatTheme.chat.toolBorder, RoundedCornerShape(20.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SheetFieldLabel(stringResource(R.string.worktree_branches))
-                DropdownField(
-                    iconPainter = painterResource(R.drawable.ic_call_split),
-                    text = branch?.let { b -> if (b.isEmpty()) stringResource(R.string.worktree_from_current) else b }
-                        ?: stringResource(R.string.worktree_pick_branch),
-                    filled = branch != null,
-                    enabled = !busy && !noCommits,
-                    tag = "worktree_branch_pick",
-                    options = listOf("" to stringResource(R.string.worktree_from_current)) +
-                        (refs?.branches.orEmpty()).map { it to it },
-                    onPick = { picked ->
-                        branch = picked
-                        commit = ""
-                    },
-                )
-                Spacer(Modifier.height(2.dp))
-                SheetFieldLabel(stringResource(R.string.worktree_commits))
-                DropdownField(
-                    iconPainter = painterResource(R.drawable.ic_tag),
-                    text = if (commit.isEmpty()) {
-                        stringResource(R.string.worktree_tip)
-                    } else {
-                        commitOptions.firstOrNull { it.id == commit }
-                            ?.let { "${it.id.take(7)}  ${it.subject}" } ?: commit.take(7)
-                    },
-                    filled = commit.isNotEmpty(),
-                    enabled = branch != null && !busy && !noCommits,
-                    tag = "worktree_commit_pick",
-                    options = listOf("" to stringResource(R.string.worktree_tip)) +
-                        commitOptions.map { it.id to "${it.id.take(7)}  ${it.subject}" },
-                    onPick = { commit = it },
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            // The chosen start point stays after a failed try, so the user can see and change it.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (canCreate) {
-                            Brush.verticalGradient(listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep))
-                        } else {
-                            Brush.verticalGradient(listOf(ChatTheme.chat.toolContainer, ChatTheme.chat.toolContainer))
+            } else {
+                itemsIndexed(list, key = { _, row -> row.directory }) { index, row ->
+                    ExistingRow(
+                        index = index,
+                        directory = row.directory,
+                        isMain = row.isMain,
+                        active = row.directory == activeFolder,
+                        leaving = row.directory in pendingRemove,
+                        busy = busy,
+                        mainLabel = mainLabel,
+                        removeLabel = removeLabel,
+                        onChat = { onChatHere(row.directory) },
+                        onRemove = {
+                            pendingRemove = pendingRemove + row.directory
+                            onRemove(row.directory)
                         },
                     )
-                    .clickable(enabled = canCreate) { onCreate(if (commit.isNotEmpty()) commit else branch.orEmpty()) }
-                    .semantics { testTag = "worktree_create" },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = null,
-                    tint = if (canCreate) Ink else ChatTheme.chat.muted,
-                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(R.string.worktree_create_btn),
-                    color = if (canCreate) Ink else ChatTheme.chat.muted,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                }
+                if (list.size <= 1) {
+                    item(key = "none") {
+                        Text(
+                            stringResource(R.string.worktree_empty),
+                            color = ChatTheme.chat.muted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(start = 2.dp),
+                        )
+                    }
+                }
             }
 
             if (noCommits) {
-                Text(
-                    stringResource(R.string.worktree_no_commits),
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp,
-                )
+                item(key = "no-commits") {
+                    Text(stringResource(R.string.worktree_no_commits), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                }
             }
             if (problem.isNotEmpty()) {
-                Text(
-                    stringResource(R.string.worktree_repo_problem, problem),
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp,
-                )
+                item(key = "problem") {
+                    Text(stringResource(R.string.worktree_repo_problem, problem), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                }
             }
             if (notice.isNotEmpty()) {
-                Text(notice, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                // Git's "invalid reference" means the start point it was given does not exist.
-                if (notice.contains("invalid reference", ignoreCase = true)) {
+                item(key = "notice") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(notice, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                        // Git's "invalid reference" means the start point it was given does not exist.
+                        if (notice.contains("invalid reference", ignoreCase = true)) {
+                            Text(stringResource(R.string.worktree_invalid_start), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The main checkout first, then each linked worktree once. Null while the list loads. */
+private fun folderRows(entries: List<WorktreeApi.Entry>?, root: String): List<FolderRow>? {
+    if (entries == null) return null
+    val out = ArrayList<FolderRow>()
+    if (root.isNotEmpty()) out += FolderRow(root, isMain = true)
+    for (entry in entries) {
+        if (out.any { sameFolder(it.directory, entry.directory) }) continue
+        out += FolderRow(entry.directory, isMain = false)
+    }
+    return out
+}
+
+/** Two folder paths name the same place: equal after trailing slashes are dropped, or the same real path. */
+private fun sameFolder(a: String, b: String): Boolean {
+    if (a.trimEnd('/') == b.trimEnd('/')) return true
+    return runCatching { File(a).canonicalPath == File(b).canonicalPath }.getOrDefault(false)
+}
+
+/** One folder row. It fades and expands in when it appears, and fades out when it is being removed. */
+@Composable
+private fun ExistingRow(
+    index: Int,
+    directory: String,
+    isMain: Boolean,
+    active: Boolean,
+    leaving: Boolean,
+    busy: Boolean,
+    mainLabel: String,
+    removeLabel: String,
+    onChat: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val shown = remember(directory) { MutableTransitionState(false) }
+    LaunchedEffect(leaving) { shown.targetState = !leaving }
+    val border by animateColorAsState(
+        if (active) ChatTheme.chat.goldBright.copy(alpha = 0.4f) else ChatTheme.chat.toolBorder,
+        animationSpec = tween(220),
+        label = "rowBorder",
+    )
+    val iconTint by animateColorAsState(
+        if (active) Ink else ChatTheme.chat.muted,
+        animationSpec = tween(220),
+        label = "rowIcon",
+    )
+    AnimatedVisibility(
+        visibleState = shown,
+        enter = fadeIn(tween(220)) + expandVertically(tween(260)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .border(1.dp, border, CardShape)
+                .clickable(enabled = !busy && !leaving) { onChat() }
+                .semantics { testTag = "worktree_chat_$index" }
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            if (active) {
+                                listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep)
+                            } else {
+                                listOf(ChatTheme.chat.toolContainer, ChatTheme.chat.toolContainer)
+                            },
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_worktree_branch),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        stringResource(R.string.worktree_invalid_start),
-                        color = ChatTheme.chat.muted,
-                        fontSize = 13.sp,
+                        if (isMain) mainLabel else File(directory).name.ifEmpty { directory },
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.sp,
+                        fontFamily = if (isMain) null else Mono,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (active) SheetPill(stringResource(R.string.worktree_active), Green)
+                }
+                Text(
+                    directory,
+                    color = ChatTheme.chat.muted,
+                    fontSize = 11.sp,
+                    fontFamily = Mono,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // The main checkout is never removed from here.
+            if (!isMain) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Red.copy(alpha = 0.12f))
+                        .clickable(enabled = !busy && !leaving) { onRemove() }
+                        .semantics {
+                            testTag = "worktree_remove_$index"
+                            contentDescription = removeLabel
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = null,
+                        tint = Red,
+                        modifier = Modifier.size(18.dp).clearAndSetSemantics { },
                     )
                 }
             }
@@ -409,8 +421,103 @@ internal fun WorktreesSheet(
     }
 }
 
+/** The New worktree card: a Branch, then optionally a Commit of that branch, then Create. */
 @Composable
-private fun SheetCircleButton(icon: ImageVector, label: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
+private fun NewWorktreeCard(
+    refs: ProjectGit.Refs?,
+    branch: String?,
+    commit: String,
+    commitOptions: List<ProjectGit.Commit>,
+    busy: Boolean,
+    noCommits: Boolean,
+    canCreate: Boolean,
+    onBranch: (String) -> Unit,
+    onCommit: (String) -> Unit,
+    onCreate: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SheetFieldLabel(stringResource(R.string.worktree_branches))
+        DropdownField(
+            iconPainter = painterResource(R.drawable.ic_call_split),
+            text = branch?.let { b -> if (b.isEmpty()) stringResource(R.string.worktree_from_current) else b }
+                ?: stringResource(R.string.worktree_pick_branch),
+            filled = branch != null,
+            enabled = !busy && !noCommits,
+            tag = "worktree_branch_pick",
+            options = listOf("" to stringResource(R.string.worktree_from_current)) +
+                (refs?.branches.orEmpty()).map { it to it },
+            onPick = onBranch,
+        )
+        Spacer(Modifier.height(2.dp))
+        SheetFieldLabel(stringResource(R.string.worktree_commits))
+        DropdownField(
+            iconPainter = painterResource(R.drawable.ic_tag),
+            text = if (commit.isEmpty()) {
+                stringResource(R.string.worktree_tip)
+            } else {
+                commitOptions.firstOrNull { it.id == commit }
+                    ?.let { "${it.id.take(7)}  ${it.subject}" } ?: commit.take(7)
+            },
+            filled = commit.isNotEmpty(),
+            enabled = branch != null && !busy && !noCommits,
+            tag = "worktree_commit_pick",
+            options = listOf("" to stringResource(R.string.worktree_tip)) +
+                commitOptions.map { it.id to "${it.id.take(7)}  ${it.subject}" },
+            onPick = onCommit,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(
+                    if (canCreate) {
+                        Brush.verticalGradient(listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep))
+                    } else {
+                        Brush.verticalGradient(listOf(ChatTheme.chat.toolContainer, ChatTheme.chat.toolContainer))
+                    },
+                )
+                .clickable(enabled = canCreate) { onCreate() }
+                .semantics { testTag = "worktree_create" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                Icons.Filled.Add,
+                contentDescription = null,
+                tint = if (canCreate) Ink else ChatTheme.chat.muted,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.worktree_create_btn),
+                color = if (canCreate) Ink else ChatTheme.chat.muted,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetCircleButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    tag: String,
+    rotation: Float = 0f,
+    onClick: () -> Unit,
+) {
+    // The Add button turns into a cross while its section is open. A finite turn, not a loop.
+    val angle by animateFloatAsState(rotation, animationSpec = tween(220), label = "iconRotate")
     Box(
         modifier = Modifier
             .size(40.dp)
@@ -428,8 +535,20 @@ private fun SheetCircleButton(icon: ImageVector, label: String, enabled: Boolean
             icon,
             contentDescription = null,
             tint = ChatTheme.chat.onToolContainer,
-            modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            modifier = Modifier.size(20.dp).rotate(angle).clearAndSetSemantics { },
         )
+    }
+}
+
+@Composable
+private fun CountPill(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(ChatTheme.chat.toolContainer)
+            .padding(horizontal = 7.dp, vertical = 1.dp),
+    ) {
+        Text(text, color = ChatTheme.chat.muted, fontSize = 11.sp, fontFamily = Mono)
     }
 }
 
@@ -471,8 +590,8 @@ private fun SheetFieldLabel(text: String) {
 }
 
 /**
- * A dropdown field. The menu is exactly as wide as the field it opens from.
- * 2026-12-15 (owner): dropdowns, so one branch and one commit can both be chosen.
+ * A dropdown field. The menu is exactly as wide as the field it opens from. The menu scrolls, so a long list of
+ * branches or commits stays usable.
  */
 @Composable
 private fun DropdownField(
@@ -487,7 +606,6 @@ private fun DropdownField(
     var open by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     var fieldWidth by remember { mutableStateOf(0.dp) }
-    val shape = RoundedCornerShape(16.dp)
     Box(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -495,9 +613,9 @@ private fun DropdownField(
                 .height(52.dp)
                 .onGloballyPositioned { fieldWidth = (it.size.width / density.density).dp }
                 .alpha(if (enabled) 1f else 0.45f)
-                .clip(shape)
+                .clip(PickShape)
                 .background(ChatTheme.chat.toolContainer)
-                .border(1.dp, ChatTheme.chat.toolBorder, shape)
+                .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
                 .clickable(enabled = enabled) { open = true }
                 .semantics { testTag = tag }
                 .padding(horizontal = 14.dp),
