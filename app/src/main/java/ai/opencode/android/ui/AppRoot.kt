@@ -2082,7 +2082,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     busy = worktreeBusy,
                     forceFolder = worktreeForce,
                     noCommits = worktreeNoCommits,
-                    serverReady = runtimeState.status == RuntimeStatus.HEALTHY,
                     rootDirectory = worktreeRoot,
                     // The folder the open chat runs in; with no chat open, the project's own folder.
                     activeDirectory = uiState.selectedInfo?.directory ?: worktreeRoot,
@@ -2536,6 +2535,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onCloseFile = { openFile = null },
                     // 1.4 (GIT-01): worktrees of the open project, from the Sandbox page.
                     onWorktrees = { openWorktrees(projectName) },
+                    // 2026-12-15 (owner): the worktrees button waits until the server is healthy.
+                    worktreesEnabled = runtimeState.status == RuntimeStatus.HEALTHY,
                     // 2026-12-05 (owner): sandbox comments go to the chat as a review, like the Changes screen's.
                     onSendComments = { key, comments ->
                         // 2026-12-05 (audit F6): the lines are read again when the review is sent, and placed on their text.

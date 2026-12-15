@@ -84,6 +84,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -226,6 +227,8 @@ fun FilesScreen(
     onSendComments: (String, List<ReviewComments.Comment>) -> Unit = { _, _ -> },
     /** 1.4 (GIT-01): opens the worktrees of this project. Null hides the button. */
     onWorktrees: (() -> Unit)? = null,
+    /** 2026-12-15 (owner): false while the server starts; the button is faded and cannot be pressed. */
+    worktreesEnabled: Boolean = true,
 ) {
     val chat = ChatTheme.chat
     val where = if (currentPath.isEmpty()) "/" else "/$currentPath"
@@ -294,10 +297,12 @@ fun FilesScreen(
                 val worktreesLabel = stringResource(R.string.files_worktrees)
                 IconButton(
                     onClick = onWorktrees,
+                    enabled = worktreesEnabled,
                     modifier = Modifier
                         .size(34.dp)
                         // 2026-12-15 (owner): a little further right.
                         .offset(x = 4.dp)
+                        .alpha(if (worktreesEnabled) 1f else 0.38f)
                         .semantics {
                             testTag = "files_worktrees"
                             contentDescription = worktreesLabel
