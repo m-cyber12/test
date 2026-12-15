@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.AnimatedVisibility
@@ -295,6 +296,8 @@ fun FilesScreen(
                     onClick = onWorktrees,
                     modifier = Modifier
                         .size(34.dp)
+                        // 2026-12-15 (owner): a little further right.
+                        .offset(x = 4.dp)
                         .semantics {
                             testTag = "files_worktrees"
                             contentDescription = worktreesLabel

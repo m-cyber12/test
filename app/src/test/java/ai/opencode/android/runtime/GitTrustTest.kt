@@ -25,6 +25,15 @@ class GitTrustTest {
     }
 
     @Test
+    fun aProjectsTrustListCoversItsFolderAndItsDotGit() {
+        // 2026-12-15: remove runs git from inside .git, so the list names that folder too.
+        val dir = File(tmp.root, "mobile-45").apply { mkdirs() }
+        val entries = GitTrust.entriesFor(dir)
+        assertTrue(entries.contains(dir.absolutePath))
+        assertTrue(entries.contains(File(dir, ".git").absolutePath))
+    }
+
+    @Test
     fun pathsThatCannotBeWrittenSafelyAreSkipped() {
         val home = File(tmp.root, "home")
         assertFalse(GitTrust.trust(home, File("/storage/emulated/0/a\"b")))

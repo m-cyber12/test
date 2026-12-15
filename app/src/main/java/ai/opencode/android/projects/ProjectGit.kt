@@ -2,12 +2,35 @@ package ai.opencode.android.projects
 
 import java.io.File
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.lib.Repository
 
 /**
  * 2026-12-13 (owner: "A, and old projects that don't have a commit yet"): a git worktree starts from a commit, and a
  * repository made by `git init` has none. These helpers look at that, and make the first commit when it is missing.
  */
 object ProjectGit {
+
+    /** One commit a worktree can start from: its full id and its subject line. */
+    data class Commit(val id: String, val subject: String)
+
+    /** The local branches and the newest commits of a repository, for the worktree start list. */
+    data class Refs(val branches: List<String>, val commits: List<Commit>)
+
+    /**
+     * 2026-12-15 (owner: the app lists the branches and commits to start from): read with JGit, the same library as the
+     * rest of this file. A repository with no commit has no commits to list.
+     */
+    fun refs(dir: File, maxCommits: Int = 20): Result<Refs> = runCatching {
+        Git.open(dir).use { git ->
+            val branches = git.branchList().call().map { Repository.shortenRefName(it.name) }
+            val commits = if (git.repository.resolve("HEAD") == null) {
+                emptyList<Commit>()
+            } else {
+                git.log().setMaxCount(maxCommits).call().map { Commit(it.name, it.shortMessage) }
+            }
+            Refs(branches, commits)
+        }
+    }
 
     /**
      * True when [dir] is a repository with at least one commit. A failure means the repository could not be read at

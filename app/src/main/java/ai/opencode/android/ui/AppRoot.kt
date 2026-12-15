@@ -330,6 +330,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeNoCommits by remember { mutableStateOf(false) }
     var worktreeRoot by remember { mutableStateOf("") }
     var worktreeProblem by remember { mutableStateOf("") }
+    // 2026-12-15 (owner): the branches and commits the Create section offers as start points.
+    var worktreeRefs by remember { mutableStateOf<ProjectGit.Refs?>(null) }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
     // 2026-12-13 (owner: diagnostics must show the log): every worktree failure goes to the runtime log with the
     // server's own error body, so the reason is in Settings > Diagnostics.
@@ -365,6 +367,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     WorktreeLoad(
                         projectID = id,
                         entries = repository.api.worktrees(id),
+                        refs = ProjectGit.refs(project.dir).getOrNull(),
                         hasCommits = commits.getOrNull(),
                         rootDirectory = project.dir.canonicalPath,
                         // The first failure is the one to report: it is the reason no commit exists.
@@ -378,6 +381,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeEntries = load.entries
                 worktreeNoCommits = load.hasCommits == false
                 worktreeProblem = load.problem
+                worktreeRefs = load.refs
                 worktreeRoot = load.rootDirectory
                 runtime.note(
                     "worktree",
@@ -2081,6 +2085,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // The folder the open chat runs in; with no chat open, the project's own folder.
                     activeDirectory = uiState.selectedInfo?.directory ?: worktreeRoot,
                     problem = worktreeProblem,
+                    refs = worktreeRefs,
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         // 2026-12-14 (owner: "continue on the branch you selected"): the open chat already runs there -> just go back to it.

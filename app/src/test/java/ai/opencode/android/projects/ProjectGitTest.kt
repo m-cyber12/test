@@ -2,6 +2,7 @@ package ai.opencode.android.projects
 
 import java.io.File
 import org.eclipse.jgit.api.Git
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,6 +28,17 @@ class ProjectGitTest {
         assertTrue(ProjectGit.ensureInitialCommit(dir).getOrThrow())
         assertTrue(ProjectGit.hasCommits(dir).getOrThrow())
         assertFalse("a second call must not commit again", ProjectGit.ensureInitialCommit(dir).getOrThrow())
+    }
+
+    @Test
+    fun refsListTheBranchesAndNewestCommitsForTheStartList() {
+        val dir = freshRepo("refs")
+        assertTrue(ProjectGit.refs(dir).getOrThrow().commits.isEmpty())
+        ProjectGit.ensureInitialCommit(dir)
+        val refs = ProjectGit.refs(dir).getOrThrow()
+        assertTrue(refs.branches.isNotEmpty())
+        assertEquals(1, refs.commits.size)
+        assertEquals(40, refs.commits.single().id.length)
     }
 
     @Test

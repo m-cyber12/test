@@ -321,7 +321,11 @@ class ProjectStore internal constructor(
     private fun ensureGitRepo(dir: File) {
         // 2026-12-11: trust the folder for the server's git at once, even when its .git already exists.
         gitTrustHome?.let { home ->
-            runCatching { ai.opencode.android.runtime.GitTrust.trust(home, dir) }
+            runCatching {
+                ai.opencode.android.runtime.GitTrust.trust(home, dir)
+                // 2026-12-15: remove runs git from inside .git, so that folder is trusted as well.
+                ai.opencode.android.runtime.GitTrust.trust(home, File(dir, ".git"))
+            }
                 .onFailure { android.util.Log.w("ProjectStore", "git trust failed for ${dir.name}: ${it.message}") }
         }
         if (!File(dir, ".git").exists()) {

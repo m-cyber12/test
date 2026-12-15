@@ -347,7 +347,7 @@ class RuntimeManager private constructor(private val appContext: Context) {
             // its real path, is trusted by the server's git. See RuntimeEnv.gitTrustEnv.
             val trustedGitDirs = runCatching {
                 ai.opencode.android.projects.ProjectStore.get(appContext).projects().flatMap { p ->
-                    listOf(p.dir.absolutePath, p.dir.canonicalPath)
+                    GitTrust.entriesFor(p.dir)
                 }
             }.getOrDefault(emptyList())
             val env = RuntimeEnv.build(paths, ok.abi, bindHost, githubToken = githubToken, trustedGitDirs = trustedGitDirs)
@@ -532,7 +532,7 @@ class RuntimeManager private constructor(private val appContext: Context) {
     fun probeGit(dir: String): String {
         val trusted = runCatching {
             ai.opencode.android.projects.ProjectStore.get(appContext).projects().flatMap { p ->
-                listOf(p.dir.absolutePath, p.dir.canonicalPath)
+                GitTrust.entriesFor(p.dir)
             }
         }.getOrDefault(emptyList())
         val gitEnv = RuntimeEnv.gitTrustEnv(trusted) + RuntimeEnv.gitIdentityEnv()
@@ -543,7 +543,7 @@ class RuntimeManager private constructor(private val appContext: Context) {
     fun probeWorktreeList(projectDir: String): String {
         val trusted = runCatching {
             ai.opencode.android.projects.ProjectStore.get(appContext).projects().flatMap { p ->
-                listOf(p.dir.absolutePath, p.dir.canonicalPath)
+                GitTrust.entriesFor(p.dir)
             }
         }.getOrDefault(emptyList())
         return GitProbe.worktreeList(paths, java.io.File(projectDir), RuntimeEnv.gitTrustEnv(trusted) + RuntimeEnv.gitIdentityEnv())

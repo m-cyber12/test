@@ -3,9 +3,12 @@ package ai.opencode.android.ui.projects
 import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.WorktreeApi
+import ai.opencode.android.projects.ProjectGit
+import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
@@ -19,8 +22,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,7 +51,49 @@ data class WorktreeLoad(
     val rootDirectory: String,
     /** The reason the repository could not be read or committed to, or "". */
     val problem: String = "",
+    /** The branches and newest commits to start from; null when they cannot be read. */
+    val refs: ProjectGit.Refs? = null,
 )
+
+/** A start point the user can pick. The picked one gets the Active look: a rounded fill. */
+@Composable
+private fun StartRow(
+    label: String,
+    detail: String,
+    isSelected: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isSelected) ChatTheme.chat.toolContainer else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics {
+                testTag = tag
+                selected = isSelected
+            }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (detail.isNotEmpty()) {
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = ChatTheme.chat.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
 fun worktreeNoticeOf(t: Throwable): String = when (t) {
@@ -59,7 +103,7 @@ fun worktreeNoticeOf(t: Throwable): String = when (t) {
 
 /**
  * 1.4 (GIT-01): the worktrees of the open project. [entries] is null while the list loads. Each worktree offers
- * "New chat here" (a chat bound to that folder) and "Remove". Removal asks a second time when the server reports
+ * continues the chat on it, and "Remove" sits beside it. Removal asks a second time when the server reports
  * uncommitted work; nothing is forced without that answer.
  */
 @Composable
@@ -77,6 +121,8 @@ fun WorktreeDialog(
     rootDirectory: String,
     /** The folder the open chat runs in. Its row is marked Active. */
     activeDirectory: String,
+    /** The branches and newest commits to start from. Null while they load or when they cannot be read. */
+    refs: ProjectGit.Refs?,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -85,10 +131,12 @@ fun WorktreeDialog(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var branch by remember { mutableStateOf("") }
-    var ownCommit by remember { mutableStateOf(false) }
+    /** The start point the user picked, required before Create: "" is the current commit, else a branch or commit id. */
+    var picked by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        // 2026-12-15 (owner): the same surface colour as the model selector.
+        containerColor = sheetSurface(),
         title = { Text(stringResource(R.string.worktree_title, projectName)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -126,6 +174,7 @@ fun WorktreeDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) ChatTheme.chat.toolContainer else Color.Transparent)
                                 .clickable(enabled = !busy) { onChatHere(entry.directory) }
                                 .semantics {
@@ -178,42 +227,62 @@ fun WorktreeDialog(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                // 2026-12-14 (owner): the typed commit is used only when this is on; off starts from the current commit.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // 2026-12-15 (owner): the app lists the branches and commits; the user picks the one to start from.
+                Text(
+                    stringResource(R.string.worktree_create_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                StartRow(
+                    label = stringResource(R.string.worktree_from_current),
+                    detail = "",
+                    isSelected = picked == "",
+                    enabled = !busy && !noCommits,
+                    tag = "worktree_ref_current",
+                    onClick = { picked = "" },
+                )
+                refs?.branches?.takeIf { it.isNotEmpty() }?.let { branches ->
                     Text(
-                        stringResource(R.string.worktree_own_commit),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = ownCommit,
-                        onCheckedChange = { ownCommit = it },
-                        enabled = !busy && !noCommits,
-                        modifier = Modifier.semantics { testTag = "worktree_own_commit" },
-                    )
-                }
-                if (ownCommit) {
-                    OutlinedTextField(
-                        value = branch,
-                        onValueChange = { branch = it },
-                        label = { Text(stringResource(R.string.worktree_branch_label)) },
-                        singleLine = true,
-                        enabled = !busy && !noCommits,
-                        modifier = Modifier.fillMaxWidth().semantics { testTag = "worktree_branch" },
-                    )
-                    Text(
-                        stringResource(R.string.worktree_start_hint),
-                        style = MaterialTheme.typography.bodySmall,
+                        stringResource(R.string.worktree_branches),
+                        style = MaterialTheme.typography.labelSmall,
                         color = ChatTheme.chat.muted,
                     )
+                    branches.forEachIndexed { i, name ->
+                        StartRow(
+                            label = name,
+                            detail = "",
+                            isSelected = picked == name,
+                            enabled = !busy && !noCommits,
+                            tag = "worktree_ref_branch_$i",
+                            onClick = { picked = name },
+                        )
+                    }
                 }
+                refs?.commits?.takeIf { it.isNotEmpty() }?.let { commits ->
+                    Text(
+                        stringResource(R.string.worktree_commits),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChatTheme.chat.muted,
+                    )
+                    commits.forEachIndexed { i, commit ->
+                        StartRow(
+                            label = commit.subject.ifEmpty { commit.id.take(7) },
+                            detail = commit.id.take(7),
+                            isSelected = picked == commit.id,
+                            enabled = !busy && !noCommits,
+                            tag = "worktree_ref_commit_$i",
+                            onClick = { picked = commit.id },
+                        )
+                    }
+                }
+                Text(
+                    stringResource(R.string.worktree_start_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ChatTheme.chat.muted,
+                )
                 TextButton(
-                    // The typed text stays after a failed try, so the user can see and fix it.
-                    onClick = { onCreate(if (ownCommit) branch.trim() else "") },
-                    enabled = !busy && !noCommits,
+                    // The picked start point stays after a failed try, so the user can see and change it.
+                    onClick = { picked?.let(onCreate) },
+                    enabled = !busy && !noCommits && picked != null,
                     modifier = Modifier.semantics { testTag = "worktree_create" },
                 ) { Text(stringResource(R.string.worktree_create)) }
                 if (notice.isNotEmpty()) {

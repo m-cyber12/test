@@ -13,6 +13,18 @@ import java.io.File
  * else on shared storage is listed. The entries are added once each, and the file is only appended to.
  */
 object GitTrust {
+    /**
+     * 2026-12-15 (owner: remove failed with "dubious ownership" naming the project's `.git`): the engine runs
+     * `git worktree remove` from inside the project's `.git` folder, so that folder is checked as well as the project
+     * folder. Returns both, as given and as real paths, for the server's trust list.
+     */
+    fun entriesFor(dir: File): List<String> {
+        val gitDir = File(dir, ".git")
+        return listOf(dir, gitDir).flatMap { f ->
+            listOf(f.absolutePath, runCatching { f.canonicalPath }.getOrDefault(f.absolutePath))
+        }.distinct()
+    }
+
     /** Adds [folder] (as given and as its real path) to `safe.directory` in [home]'s `.gitconfig`. Returns false if skipped. */
     @Synchronized
     fun trust(home: File, folder: File): Boolean {
