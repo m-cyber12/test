@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.runtime.HealthCheckerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:07:51" hostname="ip-10-0-139-18" time="1.23">
+<testsuite name="ai.opencode.android.runtime.HealthCheckerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-15T18:48:46" hostname="ip-10-0-140-148" time="1.229">
   <properties/>
-  <testcase name="aRefusedSocketIsUnhealthyNotAnException" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.002"/>
+  <testcase name="aRefusedSocketIsUnhealthyNotAnException" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.001"/>
   <testcase name="waitHealthyTimesOutCleanlyWhenNothingAnswers" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.503"/>
   <testcase name="waitHealthyReturnsOnTheFirstHealthyProbe" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.108"/>
-  <testcase name="aTwoHundredThatDoesNotReportHealthyIsNotHealthy" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.001"/>
+  <testcase name="aTwoHundredThatDoesNotReportHealthyIsNotHealthy" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.002"/>
   <testcase name="aWrongPasswordIsUnhealthyWithTheServersStatus" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.002"/>
-  <testcase name="waitHealthyIsBoundedAndReturnsTheLastObservation" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.611"/>
+  <testcase name="waitHealthyIsBoundedAndReturnsTheLastObservation" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.61"/>
   <testcase name="aHealthyTwoHundredIsReportedHealthy" classname="ai.opencode.android.runtime.HealthCheckerTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

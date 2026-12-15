@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.preview.PreviewActionsTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:07:51" hostname="ip-10-0-139-18" time="0.009">
+<testsuite name="ai.opencode.android.preview.PreviewActionsTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-15T18:48:46" hostname="ip-10-0-140-148" time="0.008">
   <properties/>
   <testcase name="snapshotListsTappableElements" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.003"/>
   <testcase name="digestReportsFailureAndSkips" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.003"/>
   <testcase name="rejectsBadBatches" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.001"/>
-  <testcase name="digestSaysOkWhenEveryStepPasses" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.001"/>
+  <testcase name="digestSaysOkWhenEveryStepPasses" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
   <testcase name="describesTheBatchForThePrompt" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
-  <testcase name="clampsWaitAndScroll" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
-  <testcase name="scriptsQuoteEveryAgentValue" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.001"/>
+  <testcase name="clampsWaitAndScroll" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.001"/>
+  <testcase name="scriptsQuoteEveryAgentValue" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
   <testcase name="parsesEveryStepKind" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
   <testcase name="outcomeReadsEachAnswer" classname="ai.opencode.android.preview.PreviewActionsTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
