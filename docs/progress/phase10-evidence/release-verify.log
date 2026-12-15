@@ -1,5 +1,5 @@
-[2026-12-15T18:55:28Z] expected identity: applicationId=io.github.NoxiferaDev.opencode versionName=0.0.1-beta versionCode=8
-[2026-12-15T18:55:28Z] === gradle :app:assembleRelease :app:bundleRelease ===
+[2026-12-15T20:23:59Z] expected identity: applicationId=<app> versionName=0.0.1-beta versionCode=8
+[2026-12-15T20:23:59Z] === gradle :app:assembleRelease :app:bundleRelease ===
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
@@ -27,16 +27,16 @@ to this project's gradle.properties.
 
 > Task :app:verifyAndStagePayload
 PAYLOAD STAGING: -PskipPayload=null SKIP_PAYLOAD=null
-PAYLOAD_SOURCE runtime-payload.tar.gz=6727597B node26-v2.zip=45245940B runtime-manifest.json=290642B
+PAYLOAD_SOURCE runtime-payload.tar.gz=6727511B node26-v2.zip=45245940B runtime-manifest.json=290642B
 Runtime payload OK: 1 complete ABI(s); staged assets + jniLibs to /home/runner/work/test/test/app/build/generated/engine/assets / /home/runner/work/test/test/app/build/generated/engine/jniLibs
-STAGED_ASSETS n=5 node26-v2.zip(45245940B), runtime-manifest.json(290642B), runtime-payload.tar.gz(6727597B), sealed-exec-arm64-v8a.txt(5116B), sealed-report.json(152B)
+STAGED_ASSETS n=5 node26-v2.zip(45245940B), runtime-manifest.json(290642B), runtime-payload.tar.gz(6727511B), sealed-exec-arm64-v8a.txt(5116B), sealed-report.json(152B)
 STAGED_JNILIBS n=24 arm64-v8a/libc++_shared.so, arm64-v8a/libchildshim.so, arm64-v8a/libcrypto.so, arm64-v8a/libcurl.so, arm64-v8a/libexecshim.so, arm64-v8a/libgit.so, arm64-v8a/libgitremotehttp.so, arm64-v8a/libjq.so, arm64-v8a/libmksh.so, arm64-v8a/libnode26.so, arm64-v8a/libnpmcli.so, arm64-v8a/libocexecprobe.so, arm64-v8a/libpython3.so, arm64-v8a/librg.so, arm64-v8a/libscp.so, arm64-v8a/libseccompshim.so, arm64-v
 
 > Task :app:preBuild
 > Task :app:preReleaseBuild
 > Task :app:generateReleaseBuildConfig
-> Task :app:checkReleaseAarMetadata
 > Task :app:generateReleaseResValues FROM-CACHE
+> Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
@@ -52,37 +52,39 @@ The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml 
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease FROM-CACHE
 > Task :app:extractProguardFiles
+> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseResources
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:processReleaseManifestForPackage
-> Task :app:mergeReleaseNativeLibs
-> Task :app:checkReleaseDuplicateClasses
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseNativeLibs
+> Task :app:processReleaseResources
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseArtProfile
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libc++_shared.so, libchildshim.so, libcrypto.so, libcurl.so, libexecshim.so, libgit.so, libgitremotehttp.so, libjq.so, libmksh.so, libnode26.so, libnpmcli.so, libocexecprobe.so, libpython3.so, librg.so, libscp.so, libseccompshim.so, libsftp.so, libsshadd.so, libsshagent.so, libsshclient.so, libsshkeygen.so, libsshkeyscan.so, libtoybox.so, libwget.so.
 
-> Task :app:processReleaseResources
+> Task :app:compileReleaseKotlin
 > Task :app:mergeExtDexRelease
-> Task :app:extractReleaseNativeSymbolTables
-> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
-> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
+> Task :app:extractReleaseNativeSymbolTables
 > Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:generateReleaseAssets
 > Task :app:mergeReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:compressReleaseAssets
 > Task :app:collectReleaseDependencies
-> Task :app:optimizeReleaseResources
 > Task :app:sdkReleaseDependencyData
 > Task :app:writeReleaseAppMetadata
+> Task :app:optimizeReleaseResources
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:processApplicationManifestReleaseForBundle
 > Task :app:configureReleaseDependencies
 > Task :app:parseReleaseIntegrityConfig
 > Task :app:bundleReleaseResources
+
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/ForkFiles.kt:86:21 Variable 'files' initializer is redundant
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/ForkFiles.kt:90:13 The value '"folder"' assigned to 'var step: String defined in ai.opencode.android.client.ForkFilesFlow.forkBefore' is never used
@@ -97,9 +99,9 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/clie
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:555:51 Parameter 'agent' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:562:57 Parameter 'agent' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeApi.kt:737:17 Name shadowed: models
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeRepository.kt:847:20 Parameter 'title' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeRepository.kt:2530:51 Unnecessary non-null assertion (!!) on a non-null receiver of type JSONObject
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeRepository.kt:2627:28 Parameter 'confirmed' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeRepository.kt:864:20 Parameter 'title' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeRepository.kt:2547:51 Unnecessary non-null assertion (!!) on a non-null receiver of type JSONObject
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/OpenCodeRepository.kt:2644:28 Parameter 'confirmed' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/github/GithubCloneManager.kt:143:55 Condition 'meta != null' is always 'true'
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/AbiGate.kt:41:29 'CPU_ABI: String!' is deprecated. Deprecated in Java
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/EnvironmentBrief.kt:158:19 Parameter 'engine' is never used
@@ -163,18 +165,18 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/t
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 2m 55s
+BUILD SUCCESSFUL in 2m 45s
 60 actionable tasks: 56 executed, 4 from cache
-[2026-12-15T18:58:24Z] apk=app-release-unsigned.apk (126968061 bytes)
-[2026-12-15T18:58:24Z] aab=app-release.aab (111462996 bytes)
-[2026-12-15T18:58:24Z] RELEASE_APK PASS :: MANIFEST package=io.github.NoxiferaDev.opencode versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
-[2026-12-15T18:58:24Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=347 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-15T18:58:24Z] SIZE PASS :: apkMb=121.1 capMb=230 headroomMb=108.9 native=arm64-v8a(24libs,130.9MB)
-[2026-12-15T18:58:24Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
-[2026-12-15T18:58:25Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=126975921 MiB=121.1 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-15T18:58:26Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=126975921 MiB=121.1 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-15T18:58:26Z] RELEASE_AAB PASS :: CONTENTS entries=352 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-15T18:58:26Z] sha256:
-51baadbf297b1f317a4da8fb3b21238adc1a22b36151a5fc6997a69ae3e8f64b  ./app-release-unsigned.apk
-e882f5223458b88aea14ce8a6f7340b137a2ffc7acc33d5fe3646ad3c97c96d2  ./app-release.aab
-[2026-12-15T18:58:26Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
+[2026-12-15T20:26:45Z] apk=app-release-unsigned.apk (126971869 bytes)
+[2026-12-15T20:26:45Z] aab=app-release.aab (111464376 bytes)
+[2026-12-15T20:26:45Z] RELEASE_APK PASS :: MANIFEST package=<app> versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
+[2026-12-15T20:26:45Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=347 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-15T20:26:45Z] SIZE PASS :: apkMb=121.1 capMb=230 headroomMb=108.9 native=arm64-v8a(24libs,130.9MB)
+[2026-12-15T20:26:45Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
+[2026-12-15T20:26:47Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=126980017 MiB=121.1 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-15T20:26:49Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=126980017 MiB=121.1 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-15T20:26:49Z] RELEASE_AAB PASS :: CONTENTS entries=352 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-15T20:26:49Z] sha256:
+8a67c9b3cca421ddc551596be0737eeb7ca2da060e5c20671d2c893a7d0c6a32  ./app-release-unsigned.apk
+7e5a158b48b6c7017fbae659569e04aa96e95cb021752bcb778f4022f8cda637  ./app-release.aab
+[2026-12-15T20:26:49Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
