@@ -96,6 +96,8 @@ internal fun WorktreesSheet(
     var commit by remember { mutableStateOf("") }
     val canCreate = branch != null && !busy && !noCommits
     val linked = entries?.filter { it.directory != activeDirectory }.orEmpty()
+    // Read here, in composable scope: the semantics block below is not @Composable.
+    val removeLabel = stringResource(R.string.worktree_remove)
     val commitOptions = branch?.let { b -> if (b.isEmpty()) refs?.commits else refs?.commitsByBranch?.get(b) }.orEmpty()
 
     Column(
@@ -281,7 +283,7 @@ internal fun WorktreesSheet(
                                     .clickable(enabled = !busy) { onRemove(entry.directory) }
                                     .semantics {
                                         testTag = "worktree_remove_$i"
-                                        contentDescription = stringResource(R.string.worktree_remove)
+                                        contentDescription = removeLabel
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
