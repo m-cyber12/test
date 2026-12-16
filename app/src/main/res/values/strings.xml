@@ -1055,5 +1055,12 @@
     <string name="worktree_force_title">Remove with uncommitted work?</string>
     <string name="worktree_force_body">Uncommitted changes will be lost.</string>
     <string name="worktree_force_confirm">Remove anyway</string>
+    <string name="worktree_pulls">Pull requests</string>
+    <string name="worktree_pulls_none">No pull requests on GitHub for this repository.</string>
+    <string name="worktree_pulls_problem">GitHub: %1$s</string>
+    <string name="worktree_pr_line">#%1$d  %2$s</string>
+    <string name="worktree_pr_open">Open</string>
+    <string name="worktree_pr_merged">Merged</string>
+    <string name="worktree_pr_closed">Closed</string>
     <string name="worktree_no_id">Server does not know this project yet. Try again.</string>
 </resources>

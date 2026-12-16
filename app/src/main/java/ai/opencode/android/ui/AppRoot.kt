@@ -10,6 +10,9 @@ import ai.opencode.android.R
 import ai.opencode.android.client.AgentAvailability
 import ai.opencode.android.client.AppMode
 import ai.opencode.android.github.GitClone
+import ai.opencode.android.github.GitSync
+import ai.opencode.android.github.GithubPulls
+import ai.opencode.android.github.PullRequest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import ai.opencode.android.ui.common.HiddenFromUser
@@ -333,6 +336,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeProblem by remember { mutableStateOf("") }
     // 2026-12-15 (owner): the branches and commits the Create section offers as start points.
     var worktreeRefs by remember { mutableStateOf<ProjectGit.Refs?>(null) }
+    // GitHub pull requests of the project (read-only). Null when not read; the section needs GitHub connected.
+    var worktreePulls by remember { mutableStateOf<List<PullRequest>?>(null) }
+    var worktreePullsProblem by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
     // 2026-12-13 (owner: diagnostics must show the log): every worktree failure goes to the runtime log with the
     // server's own error body, so the reason is in Settings > Diagnostics.
@@ -365,7 +371,22 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // An older project with no commit yet gets its first one here, before the list is read.
                     val commit = ProjectGit.ensureInitialCommit(project.dir)
                     val commits = ProjectGit.hasCommits(project.dir)
+                    // Pull requests (read-only): only with the stored GitHub token and a GitHub origin. The token rides
+                    // in a header; a failure is shown in the section, not thrown.
+                    val token = githubToken()
+                    val repoName = if (token != null && GitSync.isGithubProject(project.dir)) {
+                        GitSync.originRepo(project.dir)
+                    } else {
+                        ""
+                    }
+                    val pullCall = if (token != null && repoName.isNotEmpty()) {
+                        runCatching { GithubPulls.fetch(context.getString(R.string.github_api_url), repoName, token) }
+                    } else {
+                        null
+                    }
                     WorktreeLoad(
+                        pulls = pullCall?.getOrNull(),
+                        pullsProblem = pullCall?.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: "",
                         projectID = id,
                         entries = repository.api.worktrees(id),
                         refs = ProjectGit.refs(project.dir).getOrNull(),
@@ -383,6 +404,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeNoCommits = load.hasCommits == false
                 worktreeProblem = load.problem
                 worktreeRefs = load.refs
+                worktreePulls = load.pulls
+                worktreePullsProblem = load.pullsProblem
                 worktreeRoot = load.rootDirectory
                 runtime.note(
                     "worktree",
@@ -2106,6 +2129,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // The project's own branch (opencode/<project>) is not a start point the user picks: master and the
                     // existing branches are.
                     refs = worktreeRefs?.let { r -> r.copy(branches = r.branches.filter { it != GitClone.projectBranch(worktreeFor) }) },
+                    pulls = worktreePulls,
+                    pullsProblem = worktreePullsProblem,
+                    // Without GitHub connected the section does not appear at all.
+                    showPulls = githubConnected && (worktreePulls != null || worktreePullsProblem.isNotEmpty()),
+                    onOpenPull = { url -> onOpenUrl(url) },
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         runtime.note("worktree", "continue in $folder; selected session folder=${uiState.selectedInfo?.directory ?: "none"}")

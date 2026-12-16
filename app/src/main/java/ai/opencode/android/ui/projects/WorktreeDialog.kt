@@ -3,6 +3,7 @@ package ai.opencode.android.ui.projects
 import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.WorktreeApi
+import ai.opencode.android.github.PullRequest
 import ai.opencode.android.projects.ProjectGit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -40,6 +41,10 @@ data class WorktreeLoad(
     val problem: String = "",
     /** The branches and newest commits to start from; null when they cannot be read. */
     val refs: ProjectGit.Refs? = null,
+    /** The repository's GitHub pull requests; null when GitHub is not connected or the project has no GitHub origin. */
+    val pulls: List<PullRequest>? = null,
+    /** Why the pull requests could not be read, or empty. */
+    val pullsProblem: String = "",
 )
 
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
@@ -70,6 +75,11 @@ fun WorktreeDialog(
     activeDirectory: String,
     /** The branches and newest commits to start from. Null while they load or when they cannot be read. */
     refs: ProjectGit.Refs?,
+    pulls: List<PullRequest>?,
+    pullsProblem: String,
+    /** True only with GitHub connected. Without it the pull request section does not appear. */
+    showPulls: Boolean,
+    onOpenPull: (String) -> Unit,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -108,6 +118,10 @@ fun WorktreeDialog(
                     activeDirectory = activeDirectory,
                     rootDirectory = rootDirectory,
                     refs = refs,
+                    pulls = pulls,
+                    pullsProblem = pullsProblem,
+                    showPulls = showPulls,
+                    onOpenPull = onOpenPull,
                     busy = busy,
                     noCommits = noCommits,
                     notice = notice,

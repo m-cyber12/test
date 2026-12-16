@@ -2,6 +2,7 @@ package ai.opencode.android.ui.projects
 
 import ai.opencode.android.R
 import ai.opencode.android.client.WorktreeApi
+import ai.opencode.android.github.PullRequest
 import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
@@ -103,6 +104,12 @@ internal fun WorktreesSheet(
     noCommits: Boolean,
     notice: String,
     problem: String,
+    /** GitHub pull requests of the project's repository; null when they are not read. */
+    pulls: List<PullRequest>?,
+    pullsProblem: String,
+    /** True only with GitHub connected: without it the section does not appear. */
+    showPulls: Boolean,
+    onOpenPull: (String) -> Unit,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -263,6 +270,43 @@ internal fun WorktreesSheet(
                             color = ChatTheme.chat.muted,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(start = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            if (showPulls) {
+                item(key = "pulls-label") {
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SheetSectionLabel(stringResource(R.string.worktree_pulls))
+                        if (pulls != null) CountPill(pulls.size.toString())
+                    }
+                }
+                if (pulls != null) {
+                    itemsIndexed(pulls, key = { _, pr -> "pr-${pr.number}" }) { _, pr ->
+                        PullRow(pr = pr, onOpen = { onOpenPull(pr.url) })
+                    }
+                    if (pulls.isEmpty()) {
+                        item(key = "pulls-none") {
+                            Text(
+                                stringResource(R.string.worktree_pulls_none),
+                                color = ChatTheme.chat.muted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                        }
+                    }
+                }
+                if (pullsProblem.isNotEmpty()) {
+                    item(key = "pulls-problem") {
+                        Text(
+                            stringResource(R.string.worktree_pulls_problem, pullsProblem),
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 13.sp,
                         )
                     }
                 }
@@ -586,6 +630,52 @@ private fun SheetPill(text: String, color: Color) {
     ) {
         Box(Modifier.size(5.dp).clip(CircleShape).background(color))
         Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** One pull request: its number, title, and the branch it comes from, with its state. A tap opens it on GitHub. */
+@Composable
+private fun PullRow(pr: PullRequest, onOpen: () -> Unit) {
+    val stateLabel = when {
+        pr.merged -> stringResource(R.string.worktree_pr_merged)
+        pr.state == "open" -> stringResource(R.string.worktree_pr_open)
+        else -> stringResource(R.string.worktree_pr_closed)
+    }
+    val stateColor = when {
+        pr.merged -> MaterialTheme.colorScheme.primary
+        pr.state == "open" -> Green
+        else -> ChatTheme.chat.muted
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics { testTag = "worktree_pr_${pr.number}" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                stringResource(R.string.worktree_pr_line, pr.number, pr.title),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                pr.head,
+                color = ChatTheme.chat.muted,
+                fontSize = 12.sp,
+                fontFamily = Mono,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        SheetPill(stateLabel, stateColor)
     }
 }
 
