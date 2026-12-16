@@ -209,8 +209,8 @@ From the first prompt on, commit + push after EVERY logical change:
 `git push origin HEAD` (credentials preset; `git remote get-url origin` names owner/repo). If that fails: `git push https://x-access-token:${'$'}key@github.com/<owner>/<repo>.git HEAD`.
 Stay there -
 no extra branches unless the user asks; never print or commit it;
-`key` also works for GitHub REST via fetch. The project's
-AGENTS.md repeats these rules. Unset `key` = NOT a GitHub project:
+`key` also works for GitHub REST via fetch. Never push master or main.
+Unset `key` = NOT a GitHub project:
 off BY DESIGN, never a missing token - don't tell the user to set one;
 GitHub work needs a GitHub project (Create project > GitHub).
 

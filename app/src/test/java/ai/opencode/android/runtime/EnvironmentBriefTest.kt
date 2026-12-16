@@ -204,7 +204,8 @@ class EnvironmentBriefTest {
         // change; the stop request is the agent's way to end the app server.
         assertTrue(main.contains("commit + push after EVERY logical change"))
         assertTrue(main.contains("not pushed is"))
-        assertTrue(main.contains("AGENTS.md"))
+        // 2026-12-16 (owner): the rules live in the system prompt, not the user's AGENTS.md.
+        assertTrue(main.contains("Never push master or main."))
         assertTrue(main.contains("mkdir -p \"\$TMPDIR\""))
         assertTrue(main.contains("seccomp"))
         assertTrue(main.contains("setsid"))

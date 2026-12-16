@@ -191,6 +191,33 @@ class RuntimeManager private constructor(private val appContext: Context) {
      * wipes the runtime dir, then enters a fresh supervisor loop on the same
      * thread. Exactly one loop is active for the new generation.
      */
+    /**
+     * Restart the server so a changed environment (the GitHub token) takes effect, WITHOUT wiping the extracted runtime.
+     * [resetAndRestart] wiped it while a second restart was starting the server from those files: a new GitHub project
+     * crashed the server that way (owner, 2026-12-16). Same stop-and-relaunch as [restartIfIdle], minus the busy check.
+     */
+    fun restartForEnvChange() {
+        Thread({
+            try {
+                synchronized(restartLock) {
+                    running = false
+                    userStopRequested = false
+                    generation++
+                }
+                process.stop()
+                val gen: Int
+                synchronized(restartLock) {
+                    running = true
+                    generation++
+                    gen = generation
+                }
+                supervise(gen)
+            } catch (t: Throwable) {
+                logger.host("restartForEnvChange error: ${t.message}")
+            }
+        }, "opencode-env-restart").apply { isDaemon = true; start() }
+    }
+
     fun resetAndRestart() {
         Thread({
             try {

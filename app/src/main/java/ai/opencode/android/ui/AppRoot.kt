@@ -695,16 +695,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 // for the very first prompt, which is the one that CLONES.
                 val isGit = ai.opencode.android.github.GitSync.isGithubProject(projectDir) ||
                     ai.opencode.android.github.GithubProjectMeta.has(context, projectName)
+                // 2026-12-16 (owner): the GitHub rules are part of the system prompt (the environment brief), not a
+                // file in the user's folder. Projects made by an earlier build lose the copy they got.
                 if (isGit) projectDir?.let {
-                    // v9.38 (owner): "in a GitHub project the model should not
-                    // need to be told to use GitHub" - the push-after-every-
-                    // change contract rides into the project itself, where
-                    // upstream auto-loads it (see GithubWorkspaceNotes).
-                    runCatching { ai.opencode.android.runtime.GithubWorkspaceNotes.ensure(it) }
+                    runCatching { ai.opencode.android.runtime.GithubWorkspaceNotes.retire(it) }
                 }
                 githubToken() != null && isGit
             }
-            if (want != runtime.envHasGithubToken) runtime.resetAndRestart()
+            // A restart without the runtime wipe: the wipe raced a second restart and crashed the server on a new GitHub project.
+            if (want != runtime.envHasGithubToken) runtime.restartForEnvChange()
         }
     }
 
@@ -1841,6 +1840,17 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         val isGithub = withContext(Dispatchers.IO) {
             ai.opencode.android.github.GithubProjectMeta.has(context, projectName) ||
                 ai.opencode.android.github.GitSync.isGithubProject(projectDir)
+        }
+        // Owner, 2026-12-16 (option 1): the last turn's changes become a local commit before this prompt. It runs
+        // BEFORE the sync (the sync skips its fast-forward while the tree has changes) and never pushes. A GitHub project
+        // with no origin yet is not committed: its first clone must find the folder empty of commits.
+        val commitHere = withContext(Dispatchers.IO) {
+            !isGithub || ai.opencode.android.github.GitSync.hasOrigin(projectDir)
+        }
+        if (commitHere) {
+            withContext(Dispatchers.IO) { ai.opencode.android.projects.AutoCommit.commitPending(projectDir) }
+                .onSuccess { if (it) runtime.note("git", "auto-commit: saved the last prompt's changes locally") }
+                .onFailure { runtime.note("git", "auto-commit failed: ${it.message ?: it.javaClass.simpleName}") }
         }
         if (isGithub) {
             repoSyncing = true
