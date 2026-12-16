@@ -1851,6 +1851,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 }
             }
             repoSyncing = false
+            // The clone can land files in a folder whose listing was read before it ran (the Sandbox
+            // opened on an empty folder). Re-read the disk now, or the owner sees "empty" until navigating.
+            loadFiles(filesPath)
             val gs = githubClone.state.value
             runtime.note("github", "project sync: phase=${gs.phase} error=${gs.error.take(160)}")
             if (gs.phase == ai.opencode.android.github.GithubCloneManager.Phase.ERROR) {

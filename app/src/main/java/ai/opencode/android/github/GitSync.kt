@@ -187,6 +187,7 @@ object GitSync {
         onLine: (String) -> Unit,
     ): String {
         val createdGit = !File(targetDir, ".git").exists()
+        val hadOrigin = hasOrigin(targetDir)
         try {
             Git.init().setDirectory(targetDir).call().use { git ->
                 val config = git.repository.config
@@ -224,6 +225,16 @@ object GitSync {
             }
         } catch (t: Throwable) {
             if (createdGit) File(targetDir, ".git").deleteRecursively()
+            // The origin written above must not outlive a failed fetch: hasOrigin() would then call the
+            // folder cloned and never retry, leaving it empty for good.
+            if (!createdGit && !hadOrigin) {
+                runCatching {
+                    Git.open(targetDir).use { git ->
+                        git.repository.config.unsetSection("remote", "origin")
+                        git.repository.config.save()
+                    }
+                }
+            }
             if (t is org.eclipse.jgit.api.errors.CheckoutConflictException) {
                 throw IllegalStateException(
                     "This folder already has files that the repository also contains, so nothing was " +
