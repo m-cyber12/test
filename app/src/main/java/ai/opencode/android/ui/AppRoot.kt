@@ -355,6 +355,19 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             "$what failed: ${t.javaClass.simpleName}: ${worktreeNoticeOf(t)}" + if (body.isEmpty()) "" else " body=$body",
         )
     }
+    /**
+     * Option 1 (owner, 2026-12-16): the folder's pending changes become a local commit. Runs on IO. A GitHub project
+     * that is not cloned yet is skipped: its first clone needs a folder with no commit of the app's.
+     */
+    fun saveChangesLocally(dir: File?, project: String) {
+        val github = ai.opencode.android.github.GithubProjectMeta.has(context, project) ||
+            ai.opencode.android.github.GitSync.isGithubProject(dir)
+        if (github && !ai.opencode.android.github.GitSync.hasOrigin(dir)) return
+        ai.opencode.android.projects.AutoCommit.commitPending(dir)
+            .onSuccess { if (it) runtime.note("git", "auto-commit: saved changes locally") }
+            .onFailure { runtime.note("git", "auto-commit failed: ${it.message ?: it.javaClass.simpleName}") }
+    }
+
     fun loadWorktrees(name: String, refresh: Boolean) {
         worktreeBusy = true
         scope.launch {
@@ -377,6 +390,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // An older project with no commit yet gets its first one here, before the list is read.
                     val commit = ProjectGit.ensureInitialCommit(project.dir)
                     val commits = ProjectGit.hasCommits(project.dir)
+                    // The list must show the last edit: save pending changes before it is read.
+                    saveChangesLocally(project.dir, name)
                     // Pull requests (read-only): only with the stored GitHub token and a GitHub origin. The token rides
                     // in a header; a failure is shown in the section, not thrown.
                     val token = githubToken()
@@ -443,6 +458,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
+                    // Option 1: the branch is cut from a commit that holds every change so far.
+                    store.projects().firstOrNull { it.name == projectName }?.let { saveChangesLocally(it.dir, projectName) }
                     // 2026-12-14: the folder is named and trusted here, before the server checks it (see newWorktreeSlot).
                     val (base, name) = runtime.newWorktreeSlot()
                     repository.api.createWorktree(id, branch = branch, directory = base, name = name)
@@ -1607,6 +1624,17 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }
         }
     }
+    // Option 1 (owner, 2026-12-16): the end of every turn is a save point. The save before a prompt alone left the last
+    // edit out of the branch list until another prompt was sent.
+    var turnWasBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.busy) {
+        if (uiState.busy) {
+            turnWasBusy = true
+        } else if (turnWasBusy) {
+            turnWasBusy = false
+            withContext(Dispatchers.IO) { saveChangesLocally(projectDir, projectName) }
+        }
+    }
     // The Sandbox shows the folder of the active chat: its branch's worktree, or the main checkout. Owner: "the
     // Sandbox path should follow the active branch's worktree path".
     val sandboxRoot: File? = remember(activeChatFolder, projectDir) {
@@ -1841,17 +1869,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             ai.opencode.android.github.GithubProjectMeta.has(context, projectName) ||
                 ai.opencode.android.github.GitSync.isGithubProject(projectDir)
         }
-        // Owner, 2026-12-16 (option 1): the last turn's changes become a local commit before this prompt. It runs
-        // BEFORE the sync (the sync skips its fast-forward while the tree has changes) and never pushes. A GitHub project
-        // with no origin yet is not committed: its first clone must find the folder empty of commits.
-        val commitHere = withContext(Dispatchers.IO) {
-            !isGithub || ai.opencode.android.github.GitSync.hasOrigin(projectDir)
-        }
-        if (commitHere) {
-            withContext(Dispatchers.IO) { ai.opencode.android.projects.AutoCommit.commitPending(projectDir) }
-                .onSuccess { if (it) runtime.note("git", "auto-commit: saved the last prompt's changes locally") }
-                .onFailure { runtime.note("git", "auto-commit failed: ${it.message ?: it.javaClass.simpleName}") }
-        }
+        // Option 1 (owner, 2026-12-16): the last turn's changes are a local commit before the sync (the sync skips its
+        // fast-forward while the tree has changes). Never a push.
+        withContext(Dispatchers.IO) { saveChangesLocally(projectDir, projectName) }
         if (isGithub) {
             repoSyncing = true
             repoSyncError = ""

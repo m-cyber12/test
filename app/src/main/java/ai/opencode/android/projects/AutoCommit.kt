@@ -11,7 +11,7 @@ import java.io.File
  */
 object AutoCommit {
 
-    const val MESSAGE = "Save changes from the last prompt (OpenCode)"
+    const val MESSAGE = "Save changes (OpenCode auto-save)"
     const val MAX_NEW_FILE_BYTES = 2L * 1024 * 1024
 
     /** Success is true when a commit was made, false when there was nothing to save. */
