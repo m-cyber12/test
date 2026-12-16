@@ -1058,6 +1058,8 @@
     <string name="worktree_pulls">Pull requests</string>
     <string name="worktree_pulls_none">No pull requests on GitHub for this repository.</string>
     <string name="worktree_pulls_problem">GitHub: %1$s</string>
+    <string name="worktree_pulls_no_token">GitHub is connected, but its token could not be read. Reconnect GitHub in Settings.</string>
+    <string name="worktree_pulls_no_remote">This project has no GitHub remote, so there are no pull requests to show.</string>
     <string name="worktree_pr_line">#%1$d  %2$s</string>
     <string name="worktree_pr_open">Open</string>
     <string name="worktree_pr_merged">Merged</string>

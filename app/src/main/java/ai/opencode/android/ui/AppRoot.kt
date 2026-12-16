@@ -206,7 +206,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     val githubCloneState by githubClone.state.collectAsState()
     /** The connector token, read fresh per use - never cached in state. */
     fun githubToken(): String? =
-        runCatching { secrets.get(ai.opencode.android.security.GithubConnector.SECRET_NAME) }.getOrNull()
+        try {
+            secrets.get(ai.opencode.android.security.GithubConnector.SECRET_NAME)
+        } catch (t: Throwable) {
+            // A stored token that cannot be read used to look like "not connected" with no trace. Log why.
+            runtime.note("github", "stored token could not be read: ${t.javaClass.simpleName}: ${t.message.orEmpty().take(160)}")
+            null
+        }
     // v9.23: whether a GitHub token is on file (Keystore). Read once at
     // composition; flipped by the Settings save/disconnect callbacks.
     var githubConnected by remember {
@@ -384,9 +390,17 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     } else {
                         null
                     }
+                    // The section always says why it has no list, so a missing list is never silent.
+                    val pullsWhy = when {
+                        token == null -> context.getString(R.string.worktree_pulls_no_token)
+                        repoName.isEmpty() -> context.getString(R.string.worktree_pulls_no_remote)
+                        else -> ""
+                    }
                     WorktreeLoad(
                         pulls = pullCall?.getOrNull(),
-                        pullsProblem = pullCall?.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: "",
+                        pullsProblem = pullsWhy.ifEmpty {
+                            pullCall?.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: ""
+                        },
                         projectID = id,
                         entries = repository.api.worktrees(id),
                         refs = ProjectGit.refs(project.dir).getOrNull(),
