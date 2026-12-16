@@ -1,6 +1,8 @@
 package ai.opencode.android.projects
 
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.revwalk.RevWalk
+import org.eclipse.jgit.treewalk.TreeWalk
 import java.io.File
 
 /**
@@ -29,5 +31,40 @@ object AutoCommit {
             git.commit().setMessage(MESSAGE).call()
             true
         }
+    }
+
+    /** Debug (Diagnostics): the branch, HEAD and the pending changes of [dir]. */
+    fun describe(dir: File?): String = runCatching {
+        if (dir == null || !File(dir, ".git").exists()) return@runCatching "no git folder"
+        Git.open(dir).use { git ->
+            val st = git.status().call()
+            "branch=${git.repository.branch} head=${git.repository.resolve("HEAD")?.name?.take(7) ?: "none"} " +
+                "untracked=${st.untracked.size} modified=${st.modified.size + st.changed.size} " +
+                "added=${st.added.size} removed=${st.removed.size + st.missing.size}"
+        }
+    }.getOrElse { "describe failed: ${it.javaClass.simpleName} ${it.message.orEmpty().take(120)}" }
+
+    /** Debug: what [rev] (a branch or a commit) points at, and how many files its tree holds. */
+    fun describeRef(dir: File, rev: String): String = runCatching {
+        Git.open(dir).use { git ->
+            val id = git.repository.resolve(rev) ?: return@use "$rev: does not resolve"
+            val names = mutableListOf<String>()
+            RevWalk(git.repository).use { walk ->
+                val tree = walk.parseCommit(id).tree
+                TreeWalk(git.repository).use { tw ->
+                    tw.addTree(tree)
+                    tw.isRecursive = true
+                    while (tw.next()) names.add(tw.pathString)
+                }
+            }
+            "$rev: commit ${id.name.take(7)} files=${names.size} ${names.take(6).joinToString(",")}"
+        }
+    }.getOrElse { "$rev: ${it.javaClass.simpleName} ${it.message.orEmpty().take(120)}" }
+
+    /** Debug: how many files a working folder holds (its `.git` excluded), with a few names. */
+    fun describeFolder(dir: File): String {
+        val names = dir.walkTopDown().onEnter { it.name != ".git" }.filter { it.isFile }
+            .map { it.relativeTo(dir).path }.take(200).toList()
+        return "${dir.path}: files=${names.size} ${names.take(6).joinToString(",")}"
     }
 }

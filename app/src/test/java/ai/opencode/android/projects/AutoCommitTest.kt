@@ -54,4 +54,15 @@ class AutoCommitTest {
         assertFalse(AutoCommit.commitPending(dir).getOrThrow())
         assertFalse(AutoCommit.commitPending(null).getOrThrow())
     }
+
+    @Test
+    fun debugLinesNameTheBranchTheCommitAndTheFiles() {
+        val dir = repo()
+        val ref = AutoCommit.describeRef(dir, "HEAD")
+        assertTrue(ref, ref.contains("files=1") && ref.contains("seed.txt"))
+        assertTrue(AutoCommit.describe(dir), AutoCommit.describe(dir).contains("untracked=0"))
+        File(dir, "new.txt").writeText("x")
+        assertTrue(AutoCommit.describe(dir), AutoCommit.describe(dir).contains("untracked=1"))
+        assertEquals("no git folder", AutoCommit.describe(tmp.newFolder("plain2")))
+    }
 }
