@@ -140,7 +140,9 @@ class GithubCloneManager(
         )
         try {
             withContext(Dispatchers.IO) {
-                if (!File(dir, ".git").isDirectory && meta != null) {
+                // The clone is needed when the folder has no origin, not merely no `.git`: ProjectStore makes a `.git`
+                // with an empty first commit when the project is created, so checking for `.git` skipped the clone.
+                if (meta != null && !GitSync.hasOrigin(dir)) {
                     _state.value = _state.value.copy(progress = "cloning ${meta.repo.substringAfterLast('/')}")
                     val cloneUrl = GithubRepos.cloneUrl(webBase, meta.repo)
                     seedIfEmpty(meta.repo, cloneUrl, token)

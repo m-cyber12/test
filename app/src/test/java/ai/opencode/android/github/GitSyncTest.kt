@@ -76,6 +76,26 @@ class GitSyncTest {
     // branch stickiness remain covered below.
 
     @Test
+    fun cloneIntoAFolderThatHasOnlyTheAppsEmptyRepositoryBringsTheFiles() {
+        // Owner (project t1): the project folder already had a `.git` with an empty first commit and no origin.
+        // The clone must still run, and the files of the remote's default branch must land in the folder.
+        val origin = bareOrigin()
+        val project = tmp.newFolder("t1")
+        Git.init().setInitialBranch("master").setDirectory(project).call().use { git ->
+            git.commit()
+                .setAllowEmpty(true)
+                .setMessage("Initial commit (OpenCode)")
+                .setCommitter("t", "t@test")
+                .setSign(false)
+                .call()
+        }
+        assertFalse(GitSync.hasOrigin(project))
+        GitSync.cloneOnly(cloneUrl = origin.absolutePath, targetDir = project, token = "unused") { }
+        assertTrue(GitSync.hasOrigin(project))
+        assertTrue(File(project, "README.md").isFile)
+    }
+
+    @Test
     fun ensureProjectBranchPutsAStrayCheckoutBack() {
         // v9.28 (owner): every session of a GitHub project stays on
         // opencode/<project>. A model command may wander off; opening the

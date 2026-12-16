@@ -206,6 +206,15 @@ object GitSync {
                     error("The repository has no branch named $remoteDefault to check out.")
                 }
                 val local = branch ?: remoteDefault
+                // The folder's own repository starts with an empty first commit on its own branch. When the remote's
+                // default has the same name, that empty branch is replaced by the real one. Anything with more than
+                // one commit is left alone (the checkout below then fails rather than discarding it).
+                val existing = git.repository.resolve("refs/heads/$local")
+                if (existing != null && git.repository.branch != local &&
+                    git.log().add(existing).setMaxCount(2).call().count() <= 1
+                ) {
+                    git.branchDelete().setBranchNames(local).setForce(true).call()
+                }
                 git.checkout()
                     .setCreateBranch(true)
                     .setName(local)
@@ -243,6 +252,17 @@ object GitSync {
                 git.checkout().setName(want).setCreateBranch(!exists).call()
             }
         }
+    }
+
+    /**
+     * True when [dir] is a git work tree that already has an `origin` remote. A project folder can hold a `.git`
+     * that the app made (an empty first commit, no remote); that is not a clone, so this is the question to ask.
+     */
+    fun hasOrigin(dir: File?): Boolean {
+        if (dir == null || !File(dir, ".git").isDirectory) return false
+        return runCatching {
+            Git.open(dir).use { git -> git.repository.config.getString("remote", "origin", "url") != null }
+        }.getOrDefault(false)
     }
 
     /** True when [dir] is a git work tree whose `origin` points at GitHub. */

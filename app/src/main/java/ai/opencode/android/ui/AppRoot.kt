@@ -1852,6 +1852,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }
             repoSyncing = false
             val gs = githubClone.state.value
+            runtime.note("github", "project sync: phase=${gs.phase} error=${gs.error.take(160)}")
             if (gs.phase == ai.opencode.android.github.GithubCloneManager.Phase.ERROR) {
                 repoSyncError = gs.error.take(180)
             }
