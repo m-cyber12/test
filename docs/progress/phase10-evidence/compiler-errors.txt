@@ -1,9 +1,9 @@
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 51s
+BUILD FAILED in 2m 49s
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 30s
+BUILD FAILED in 2m 31s
 FAILURE: Build failed with an exception.
 * What went wrong:
 BUILD FAILED in 2m 30s
