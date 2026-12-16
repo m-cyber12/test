@@ -413,7 +413,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         null
                     }
                     // The section always says why it has no list, so a missing list is never silent.
+                    // 2026-12-16 (owner): a local project has no pull requests, so the section must not appear for it.
+                    val isGithubProject = ai.opencode.android.github.GithubProjectMeta.has(context, name) ||
+                        GitSync.isGithubProject(project.dir)
                     val pullsWhy = when {
+                        !isGithubProject -> ""
                         token == null -> context.getString(R.string.worktree_pulls_no_token)
                         repoName.isEmpty() -> context.getString(R.string.worktree_pulls_no_remote)
                         else -> ""
