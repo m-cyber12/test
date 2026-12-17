@@ -1,3 +1,22 @@
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:598:64 Classifier 'Status' does not have a companion object, and thus must be initialized here
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:599:30 'when' expression must be exhaustive, add necessary 'MERGED', 'UP_TO_DATE', 'DIRTY', 'CONFLICT', 'NO_MASTER', 'GITHUB', 'FAILED' branches or 'else' branch instead
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:600:17 Comparison of incompatible enums 'ProjectMerge.Status' and '[Error type: Error property type]' is always unsuccessful
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:601:17 Comparison of incompatible enums 'ProjectMerge.Status' and '[Error type: Error property type]' is always unsuccessful
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:602:17 Comparison of incompatible enums 'ProjectMerge.Status' and '[Error type: Error property type]' is always unsuccessful
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:603:17 Comparison of incompatible enums 'ProjectMerge.Status' and '[Error type: Error property type]' is always unsuccessful
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:604:17 Comparison of incompatible enums 'ProjectMerge.Status' and '[Error type: Error property type]' is always unsuccessful
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:605:17 Comparison of incompatible enums 'ProjectMerge.Status' and '[Error type: Error property type]' is always unsuccessful
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:606:17 Comparison of incompatible enums 'ProjectMerge.Status' and '[Error type: Error property type]' is always unsuccessful
+> Task :app:compileDebugKotlin FAILED
+FAILURE: Build failed with an exception.
+* What went wrong:
+BUILD FAILED in 1m 47s
+* What went wrong:
+Execution failed for task ':app:compileDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
  - Daemon JVM Information
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
+Execution failed for task ':app:compileDebugKotlin'.
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileDebugKotlin'.
