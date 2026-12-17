@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ChatLockTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-16T18:56:52" hostname="runnervmdxvd2" time="0.528">
+<testsuite name="ai.opencode.android.client.ChatLockTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-17T07:49:44" hostname="runnervmdxvd2" time="0.562">
   <properties/>
-  <testcase name="theHashIsNotThePassword" classname="ai.opencode.android.client.ChatLockTest" time="0.265"/>
-  <testcase name="rightPasswordOpensWrongOneDoesNot" classname="ai.opencode.android.client.ChatLockTest" time="0.261"/>
-  <testcase name="aGarbageHashNeverVerifies" classname="ai.opencode.android.client.ChatLockTest" time="0.001"/>
+  <testcase name="theHashIsNotThePassword" classname="ai.opencode.android.client.ChatLockTest" time="0.306"/>
+  <testcase name="rightPasswordOpensWrongOneDoesNot" classname="ai.opencode.android.client.ChatLockTest" time="0.254"/>
+  <testcase name="aGarbageHashNeverVerifies" classname="ai.opencode.android.client.ChatLockTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

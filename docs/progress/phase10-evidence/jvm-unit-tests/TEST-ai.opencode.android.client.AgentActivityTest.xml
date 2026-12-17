@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.AgentActivityTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-16T18:56:52" hostname="runnervmdxvd2" time="0.005">
+<testsuite name="ai.opencode.android.client.AgentActivityTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-17T07:49:44" hostname="runnervmdxvd2" time="0.009">
   <properties/>
-  <testcase name="reportingBusyIsVisibleAndReleasingClearsIt" classname="ai.opencode.android.client.AgentActivityTest" time="0.004"/>
+  <testcase name="reportingBusyIsVisibleAndReleasingClearsIt" classname="ai.opencode.android.client.AgentActivityTest" time="0.007"/>
   <testcase name="aReplacedOwnerCannotClearTheCurrentOne" classname="ai.opencode.android.client.AgentActivityTest" time="0.0"/>
   <testcase name="pauseStopsTheTurnOnlyWhileBusy" classname="ai.opencode.android.client.AgentActivityTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
