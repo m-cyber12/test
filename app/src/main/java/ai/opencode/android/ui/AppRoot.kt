@@ -355,6 +355,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             "$what failed: ${t.javaClass.simpleName}: ${worktreeNoticeOf(t)}" + if (body.isEmpty()) "" else " body=$body",
         )
     }
+    // The name of the prompt that produced the next save's changes: each auto-save commit is named after it.
+    val savePromptName = remember { mutableStateOf("") }
     /**
      * Option 1 (owner, 2026-12-16): the folder's pending changes become a local commit. Runs on IO. A GitHub project
      * that is not cloned yet is skipped: its first clone needs a folder with no commit of the app's.
@@ -367,7 +369,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             return
         }
         val before = ai.opencode.android.projects.AutoCommit.describe(dir)
-        ai.opencode.android.projects.AutoCommit.commitPending(dir)
+        ai.opencode.android.projects.AutoCommit.commitPending(dir, savePromptName.value)
             .onSuccess { made ->
                 val after = if (made) " -> " + ai.opencode.android.projects.AutoCommit.describe(dir) else ""
                 runtime.note("git", "auto-save ($trigger): ${if (made) "committed" else "nothing to save"}; was $before$after")
@@ -388,6 +390,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         throw IllegalStateException(worktreeNoID)
                     }
                     val id = repository.worktreeProjectID(project.path) ?: run {
+                        // 2026-12-16 (owner: worktrees for all old projects): the server lists a folder only after a request
+                        // named it. A session list for this folder registers it, as the Projects page does.
+                        runCatching { repository.api.listSessions(limit = 1, directory = project.path) }
+                        repository.worktreeProjectID(project.path)
+                    } ?: run {
                         // 2026-12-14: the server's own list, so the log shows why the project is not found.
                         val report = repository.projectLookupReport(project.path)
                         runtime.note("worktree", "project lookup failed for ${project.name} (app path ${project.path}): $report")
@@ -1889,6 +1896,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         // Option 1 (owner, 2026-12-16): the last turn's changes are a local commit before the sync (the sync skips its
         // fast-forward while the tree has changes). Never a push.
         withContext(Dispatchers.IO) { saveChangesLocally(projectDir, projectName, "prompt") }
+        // The changes this prompt makes are saved under this prompt's name at its turn end.
+        savePromptName.value = ai.opencode.android.projects.AutoCommit.nameFor(text)
         if (isGithub) {
             repoSyncing = true
             repoSyncError = ""

@@ -10,6 +10,9 @@ import org.eclipse.jgit.lib.Repository
  */
 object ProjectGit {
 
+    /** The empty commit the app makes so a repository has a HEAD. It holds no files, so it is never offered as a start point. */
+    const val INITIAL_MESSAGE = "Initial commit (OpenCode)"
+
     /** One commit a worktree can start from: its full id and its subject line. */
     data class Commit(val id: String, val subject: String)
 
@@ -39,7 +42,9 @@ object ProjectGit {
     /** The newest [max] commits reachable from [rev]; none when [rev] does not resolve (no commit yet). */
     private fun recentCommits(git: Git, rev: String, max: Int): List<Commit> {
         val id = git.repository.resolve(rev) ?: return emptyList()
-        return git.log().add(id).setMaxCount(max).call().map { Commit(it.name, it.shortMessage) }
+        return git.log().add(id).setMaxCount(max).call()
+            .filterNot { it.shortMessage == INITIAL_MESSAGE }
+            .map { Commit(it.name, it.shortMessage) }
     }
 
     /**
@@ -63,7 +68,7 @@ object ProjectGit {
             if (repo.config.getString("remote", "origin", "url") != null) return@use false
             git.commit()
                 .setAllowEmpty(true)
-                .setMessage("Initial commit (OpenCode)")
+                .setMessage(INITIAL_MESSAGE)
                 .setAuthor("OpenCode", "opencode@localhost")
                 .setCommitter("OpenCode", "opencode@localhost")
                 .setSign(false)

@@ -499,7 +499,7 @@ private fun NewWorktreeCard(
             filled = branch != null,
             enabled = !busy && !noCommits,
             tag = "worktree_branch_pick",
-            options = (refs?.branches.orEmpty()).map { it to it },
+            options = (refs?.branches.orEmpty()).map { PickOption(it, it) },
             onPick = onBranch,
         )
         Spacer(Modifier.height(2.dp))
@@ -518,9 +518,10 @@ private fun NewWorktreeCard(
             filled = commit.isNotEmpty(),
             enabled = branch != null && !busy && !noCommits,
             tag = "worktree_commit_pick",
+            badge = if (commit.isEmpty()) latestLabel else null,
             options = listOf(
-                "" to (tip?.let { "$latestLabel  ${it.id.take(7)}  ${it.subject}" } ?: latestLabel),
-            ) + commitOptions.drop(1).map { it.id to "${it.id.take(7)}  ${it.subject}" },
+                PickOption("", label = tip?.id?.take(7).orEmpty(), badge = latestLabel, subject = tip?.subject),
+            ) + commitOptions.drop(1).map { PickOption(it.id, label = it.id.take(7), subject = it.subject) },
             onPick = onCommit,
         )
         Spacer(Modifier.height(6.dp))
@@ -618,6 +619,40 @@ private fun TagPill(text: String) {
     }
 }
 
+/** One row of a dropdown: an id to report, the text shown, and optional tiny green tags (a badge, a commit name). */
+private data class PickOption(val id: String, val label: String, val badge: String? = null, val subject: String? = null)
+
+/** A tiny green tag: the commit names and the \"Latest\" marker. */
+@Composable
+private fun GreenTag(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Green.copy(alpha = 0.14f))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        color = Green,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun PickRow(option: PickOption) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (option.label.isNotEmpty()) {
+            Text(option.label, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1)
+        }
+        option.badge?.let { GreenTag(it) }
+        option.subject?.let { GreenTag(it, Modifier.weight(1f, fill = false)) }
+    }
+}
+
 @Composable
 private fun SheetPill(text: String, color: Color) {
     Row(
@@ -712,8 +747,9 @@ private fun DropdownField(
     filled: Boolean,
     enabled: Boolean,
     tag: String,
-    options: List<Pair<String, String>>,
+    options: List<PickOption>,
     onPick: (String) -> Unit,
+    badge: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     val density = LocalDensity.current
@@ -740,14 +776,18 @@ private fun DropdownField(
                 tint = ChatTheme.chat.muted,
                 modifier = Modifier.size(18.dp).clearAndSetSemantics { },
             )
-            Text(
-                text,
-                color = if (filled) MaterialTheme.colorScheme.onSurface else ChatTheme.chat.muted,
-                fontSize = 15.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            if (badge != null) {
+                Box(Modifier.weight(1f)) { GreenTag(badge) }
+            } else {
+                Text(
+                    text,
+                    color = if (filled) MaterialTheme.colorScheme.onSurface else ChatTheme.chat.muted,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Icon(
                 Icons.Filled.KeyboardArrowDown,
                 contentDescription = null,
@@ -760,12 +800,12 @@ private fun DropdownField(
             onDismissRequest = { open = false },
             modifier = Modifier.width(fieldWidth),
         ) {
-            options.forEach { (id, label) ->
+            options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    text = { PickRow(option) },
                     onClick = {
                         open = false
-                        onPick(id)
+                        onPick(option.id)
                     },
                 )
             }

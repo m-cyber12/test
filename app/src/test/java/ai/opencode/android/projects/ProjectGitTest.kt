@@ -35,11 +35,16 @@ class ProjectGitTest {
         val dir = freshRepo("refs")
         assertTrue(ProjectGit.refs(dir).getOrThrow().commits.isEmpty())
         ProjectGit.ensureInitialCommit(dir)
+        // 2026-12-17 (owner): the app's empty first commit is not a start point to offer.
         val refs = ProjectGit.refs(dir).getOrThrow()
         assertTrue(refs.branches.isNotEmpty())
-        assertEquals(1, refs.commits.size)
-        assertEquals(40, refs.commits.single().id.length)
-        assertEquals(refs.commits, refs.commitsByBranch.getValue(refs.branches.first()))
+        assertTrue("the initial commit is hidden", refs.commits.isEmpty())
+        File(dir, "app.kt").writeText("fun main() {}\n")
+        AutoCommit.commitPending(dir, "Make the app")
+        val after = ProjectGit.refs(dir).getOrThrow()
+        assertEquals(listOf("Make the app"), after.commits.map { it.subject })
+        assertEquals(40, after.commits.single().id.length)
+        assertEquals(after.commits, after.commitsByBranch.getValue(after.branches.first()))
     }
 
     @Test

@@ -65,4 +65,17 @@ class AutoCommitTest {
         assertTrue(AutoCommit.describe(dir), AutoCommit.describe(dir).contains("untracked=1"))
         assertEquals("no git folder", AutoCommit.describe(tmp.newFolder("plain2")))
     }
+
+    @Test
+    fun aCommitIsNamedAfterItsPrompt() {
+        assertEquals("Make the button blue", AutoCommit.nameFor("  Make the button   blue\nand round it"))
+        assertEquals("Changes", AutoCommit.nameFor("   \n  "))
+        assertEquals("Changes", AutoCommit.nameFor(null))
+        val long = AutoCommit.nameFor("word ".repeat(40))
+        assertTrue(long, long.endsWith("…") && long.length <= 60)
+        val dir = repo()
+        File(dir, "x.txt").writeText("x")
+        AutoCommit.commitPending(dir, AutoCommit.nameFor("Add the x file"))
+        Git.open(dir).use { git -> assertEquals("Add the x file", git.log().setMaxCount(1).call().single().shortMessage) }
+    }
 }

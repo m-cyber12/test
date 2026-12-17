@@ -13,11 +13,22 @@ import java.io.File
  */
 object AutoCommit {
 
-    const val MESSAGE = "Save changes (OpenCode auto-save)"
     const val MAX_NEW_FILE_BYTES = 2L * 1024 * 1024
+    const val FALLBACK_NAME = "Changes"
+
+    /** The commit name for a prompt: its first line, trimmed to 60 characters. */
+    fun nameFor(prompt: String?): String {
+        val line = prompt.orEmpty().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+            .replace(Regex("\\s+"), " ")
+        return when {
+            line.isEmpty() -> FALLBACK_NAME
+            line.length > 60 -> line.take(59).trimEnd() + "…"
+            else -> line
+        }
+    }
 
     /** Success is true when a commit was made, false when there was nothing to save. */
-    fun commitPending(dir: File?): Result<Boolean> = runCatching {
+    fun commitPending(dir: File?, name: String = FALLBACK_NAME): Result<Boolean> = runCatching {
         if (dir == null || !File(dir, ".git").isDirectory) return@runCatching false
         Git.open(dir).use { git ->
             val status = git.status().call()
@@ -28,7 +39,7 @@ object AutoCommit {
             git.add().setUpdate(true).addFilepattern(".").call()
             val staged = git.status().call()
             if (staged.added.isEmpty() && staged.changed.isEmpty() && staged.removed.isEmpty()) return@use false
-            git.commit().setMessage(MESSAGE).call()
+            git.commit().setMessage(name.ifBlank { FALLBACK_NAME }).call()
             true
         }
     }
