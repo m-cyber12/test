@@ -66,7 +66,9 @@ class WorktreeMergeTest {
         val (_, wt) = setUp()
         File(wt, "b.txt").writeText("new\n")
         assertEquals(null, WorktreeMerge.save(runner, wt))
-        assertEquals(0, WorktreeMerge.changedFiles(runner, wt))
+        // Saved: nothing is left unsaved, and the one file is the worktree's commit since it forked from master.
+        assertTrue(runner.run(wt, listOf("status", "--porcelain")).out.isBlank())
+        assertEquals(1, WorktreeMerge.changedFiles(runner, wt))
     }
 
     @Test
