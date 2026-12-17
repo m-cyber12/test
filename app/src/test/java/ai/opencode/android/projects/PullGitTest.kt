@@ -1,0 +1,182 @@
+package ai.opencode.android.projects
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * 2026-12-18 (owner approved): the local pull requests' git side, run against the real `git` (the CI runner has it).
+ * The main checkout is on master; feature branches and a detached worktree are made the way the app makes them.
+ */
+class PullGitTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val runner = WorktreeMerge.Runner { dir, args ->
+        val pb = ProcessBuilder(listOf("git") + args).directory(dir)
+        pb.environment().putAll(
+            mapOf(
+                "GIT_AUTHOR_NAME" to "Test", "GIT_AUTHOR_EMAIL" to "test@localhost",
+                "GIT_COMMITTER_NAME" to "Test", "GIT_COMMITTER_EMAIL" to "test@localhost",
+            ),
+        )
+        val p = pb.start()
+        val out = p.inputStream.bufferedReader().readText()
+        val err = p.errorStream.bufferedReader().readText()
+        WorktreeMerge.Run(p.waitFor(), out, err)
+    }
+
+    private fun git(dir: File, vararg args: String) {
+        val r = runner.run(dir, args.toList())
+        assertTrue("git ${args.joinToString(" ")} failed: ${r.err}", r.ok)
+    }
+
+    private fun head(dir: File, rev: String = "HEAD"): String =
+        runner.run(dir, listOf("rev-parse", rev)).out.trim()
+
+    /** A main checkout on master with one commit (a.txt). */
+    private fun repo(): File {
+        val main = tmp.newFolder("main")
+        git(main, "init", "-q")
+        git(main, "symbolic-ref", "HEAD", "refs/heads/master")
+        File(main, "a.txt").writeText("start\n")
+        git(main, "add", "a.txt")
+        git(main, "commit", "-q", "-m", "first")
+        return main
+    }
+
+    @Test
+    fun aCleanBranchShowsItsCommitsAndFiles() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        git(main, "checkout", "-q", "master")
+
+        val c = PullGit.compare(runner, main, "master", "feature")
+        assertEquals(PullGit.Mergeable.CLEAN, c.mergeable)
+        assertEquals(listOf("add b"), c.commits.map { it.subject })
+        assertEquals(listOf("b.txt"), c.files.map { it.path })
+    }
+
+    @Test
+    fun aBranchWithNothingNewIsSaidSo() {
+        val main = repo()
+        git(main, "branch", "feature")
+        assertEquals(PullGit.Mergeable.NOTHING_NEW, PullGit.compare(runner, main, "master", "feature").mergeable)
+        assertEquals(PullGit.Status.NOTHING_NEW, PullGit.merge(runner, main, "master", "feature", "m").status)
+    }
+
+    @Test
+    fun aConflictIsNamedAndNothingChanges() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "a.txt").writeText("from feature\n")
+        git(main, "commit", "-q", "-am", "feature edit")
+        git(main, "checkout", "-q", "master")
+        File(main, "a.txt").writeText("from master\n")
+        git(main, "commit", "-q", "-am", "master edit")
+        val before = head(main)
+
+        val c = PullGit.compare(runner, main, "master", "feature")
+        assertEquals(PullGit.Mergeable.CONFLICTS, c.mergeable)
+        assertEquals(listOf("a.txt"), c.conflicts)
+        assertEquals(PullGit.Status.CONFLICTS, PullGit.merge(runner, main, "master", "feature", "m").status)
+        assertEquals(before, head(main))
+        assertFalse(File(main, ".git/MERGE_HEAD").exists())
+    }
+
+    @Test
+    fun aMergeIntoTheCheckedOutMasterMakesAMergeCommit() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        git(main, "checkout", "-q", "master")
+
+        val out = PullGit.merge(runner, main, "master", "feature", "Merge feature")
+        assertEquals(PullGit.Status.MERGED, out.status)
+        assertEquals(head(main), out.sha)
+        assertTrue(File(main, "b.txt").exists())
+        assertEquals(2, runner.run(main, listOf("rev-list", "--parents", "-n", "1", "HEAD")).out.trim().split(" ").size - 1)
+    }
+
+    @Test
+    fun aMergeIntoAnUncheckedBranchMovesOnlyThatBranch() {
+        val main = repo()
+        git(main, "branch", "release")
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        git(main, "checkout", "-q", "master")
+        val masterBefore = head(main)
+
+        val out = PullGit.merge(runner, main, "release", "feature", "Merge feature")
+        assertEquals(PullGit.Status.MERGED, out.status)
+        assertEquals(out.sha, head(main, "refs/heads/release"))
+        assertEquals(masterBefore, head(main))
+        assertFalse(File(main, "b.txt").exists())
+    }
+
+    @Test
+    fun aDirtyMainCheckoutIsNotMerged() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        git(main, "checkout", "-q", "master")
+        File(main, "scratch.txt").writeText("not saved\n")
+
+        assertEquals(PullGit.Status.MAIN_DIRTY, PullGit.merge(runner, main, "master", "feature", "m").status)
+    }
+
+    @Test
+    fun aBaseCheckedOutInAWorktreeIsRefused() {
+        val main = repo()
+        git(main, "branch", "dev")
+        val wt = File(tmp.root, "wt-dev")
+        git(main, "worktree", "add", wt.absolutePath, "dev")
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        git(main, "checkout", "-q", "master")
+
+        assertEquals(PullGit.Status.BASE_IN_WORKTREE, PullGit.merge(runner, main, "dev", "feature", "m").status)
+    }
+
+    @Test
+    fun aWorktreeGetsABranchNamedAfterItsFolderAndKeepsItsWork() {
+        val main = repo()
+        val wt = File(tmp.root, "wt-abc12345")
+        git(main, "worktree", "add", "--detach", wt.absolutePath)
+        File(wt, "b.txt").writeText("from the worktree\n")
+
+        val name = PullGit.ensureBranch(runner, wt).getOrThrow()
+        assertEquals("wt-abc12345", name)
+        assertEquals(1, PullGit.compare(runner, main, "master", name).commits.size)
+        assertEquals(listOf("b.txt"), PullGit.compare(runner, main, "master", name).files.map { it.path })
+    }
+
+    @Test
+    fun theDiffOfOneFileShowsTheChange() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "a.txt").writeText("changed\n")
+        git(main, "commit", "-q", "-am", "edit a")
+        git(main, "checkout", "-q", "master")
+
+        val diff = PullGit.fileDiff(runner, main, "master", "feature", "", "a.txt")
+        assertTrue(diff.contains("+changed"))
+        assertTrue(diff.contains("-start"))
+    }
+}

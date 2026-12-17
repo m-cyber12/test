@@ -2,7 +2,6 @@ package ai.opencode.android.ui.projects
 
 import ai.opencode.android.R
 import ai.opencode.android.client.WorktreeApi
-import ai.opencode.android.github.PullRequest
 import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
@@ -50,8 +49,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -61,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -76,13 +76,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
 
-private val Mono = FontFamily.Monospace
-private val Green = Color(0xFF5FB878)
-private val Red = Color(0xFFE5584F)
-private val Ink = Color(0xFF1A1407)
-private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private val CardShape = RoundedCornerShape(20.dp)
-private val PickShape = RoundedCornerShape(16.dp)
+internal val Mono = FontFamily.Monospace
+internal val Green = Color(0xFF5FB878)
+internal val Red = Color(0xFFE5584F)
+internal val Ink = Color(0xFF1A1407)
+internal val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+internal val CardShape = RoundedCornerShape(20.dp)
+internal val PickShape = RoundedCornerShape(16.dp)
 
 /** One folder of the project: the main checkout (shown as "master"), or a linked worktree. */
 private class FolderRow(val directory: String, val isMain: Boolean)
@@ -104,27 +104,18 @@ internal fun WorktreesSheet(
     noCommits: Boolean,
     notice: String,
     problem: String,
-    /** GitHub pull requests of the project's repository; null when they are not read. */
-    pulls: List<PullRequest>?,
-    pullsProblem: String,
-    /** True only with GitHub connected: without it the section does not appear. */
-    showPulls: Boolean,
-    onOpenPull: (String) -> Unit,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
-    mergeLocal: Boolean,
-    mainOffMaster: Boolean,
-    onMerge: () -> Unit,
     /** Changed files per worktree folder (2026-12-17). */
     changes: Map<String, Int>,
-    onMergeWorktree: (String) -> Unit,
+    /** Opens the pull requests sheet (2026-12-18). */
+    onOpenPulls: () -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
     val removeLabel = stringResource(R.string.worktree_remove)
     val mainLabel = stringResource(R.string.worktree_main_branch)
-    val mergeLabel = stringResource(R.string.worktree_merge)
     /** Whether the New worktree section is open. */
     var newOpen by remember { mutableStateOf(false) }
     /** One full turn per tap of Refresh: a quick spin that shows the list is being read again. */
@@ -179,6 +170,14 @@ internal fun WorktreesSheet(
                 tag = "worktree_add",
                 rotation = if (newOpen) 45f else 0f,
                 onClick = { newOpen = !newOpen },
+            )
+            // 2026-12-18 (owner): the pull request button sits beside the new-branch (+) button.
+            SheetCircleButton(
+                icon = painterResource(R.drawable.ic_pull_request),
+                label = stringResource(R.string.worktree_pulls_open),
+                enabled = true,
+                tag = "worktree_pulls",
+                onClick = onOpenPulls,
             )
             SheetCircleButton(
                 icon = Icons.Filled.Refresh,
@@ -264,20 +263,11 @@ internal fun WorktreesSheet(
                         mainLabel = mainLabel,
                         removeLabel = removeLabel,
                         onChat = { onChatHere(row.directory) },
-                        // The main row: only while the checkout is off master (the one-time move of its branch).
-                        // A worktree row: only with changes, and only while the main checkout is on master.
-                        mergeLabel = when {
-                            !mergeLocal -> null
-                            row.isMain -> if (mainOffMaster) mergeLabel else null
-                            (changes[row.directory] ?: 0) > 0 && !mainOffMaster -> mergeLabel
-                            else -> null
-                        },
                         changedText = if (row.isMain || (changes[row.directory] ?: 0) == 0) {
                             null
                         } else {
                             stringResource(R.string.worktree_changed_count, changes[row.directory] ?: 0)
                         },
-                        onMerge = if (row.isMain) onMerge else ({ onMergeWorktree(row.directory) }),
                         onRemove = {
                             pendingRemove = pendingRemove + row.directory
                             onRemove(row.directory)
@@ -291,43 +281,6 @@ internal fun WorktreesSheet(
                             color = ChatTheme.chat.muted,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(start = 2.dp),
-                        )
-                    }
-                }
-            }
-
-            if (showPulls) {
-                item(key = "pulls-label") {
-                    Row(
-                        modifier = Modifier.padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SheetSectionLabel(stringResource(R.string.worktree_pulls))
-                        if (pulls != null) CountPill(pulls.size.toString())
-                    }
-                }
-                if (pulls != null) {
-                    itemsIndexed(pulls, key = { _, pr -> "pr-${pr.number}" }) { _, pr ->
-                        PullRow(pr = pr, onOpen = { onOpenPull(pr.url) })
-                    }
-                    if (pulls.isEmpty()) {
-                        item(key = "pulls-none") {
-                            Text(
-                                stringResource(R.string.worktree_pulls_none),
-                                color = ChatTheme.chat.muted,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(start = 2.dp),
-                            )
-                        }
-                    }
-                }
-                if (pullsProblem.isNotEmpty()) {
-                    item(key = "pulls-problem") {
-                        Text(
-                            stringResource(R.string.worktree_pulls_problem, pullsProblem),
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 13.sp,
                         )
                     }
                 }
@@ -387,10 +340,8 @@ private fun ExistingRow(
     busy: Boolean,
     mainLabel: String,
     removeLabel: String,
-    mergeLabel: String?,
     /** The changed-file line of a worktree row, or null. */
     changedText: String?,
-    onMerge: () -> Unit,
     onChat: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -474,14 +425,6 @@ private fun ExistingRow(
                         fontSize = 11.sp,
                         fontFamily = Mono,
                         maxLines = 1,
-                    )
-                }
-                if (mergeLabel != null) {
-                    MergeAction(
-                        text = mergeLabel,
-                        enabled = !busy && !leaving,
-                        tag = "worktree_merge_$index",
-                        onClick = onMerge,
                     )
                 }
             }
@@ -602,8 +545,28 @@ private fun NewWorktreeCard(
 }
 
 @Composable
-private fun SheetCircleButton(
+internal fun SheetCircleButton(
     icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    tag: String,
+    rotation: Float = 0f,
+    spinMillis: Int = 220,
+    onClick: () -> Unit,
+) = SheetCircleButton(
+    icon = rememberVectorPainter(icon),
+    label = label,
+    enabled = enabled,
+    tag = tag,
+    rotation = rotation,
+    spinMillis = spinMillis,
+    onClick = onClick,
+)
+
+/** The same circle button for a drawable icon (the GitHub pull-request icon). */
+@Composable
+internal fun SheetCircleButton(
+    icon: Painter,
     label: String,
     enabled: Boolean,
     tag: String,
@@ -636,7 +599,7 @@ private fun SheetCircleButton(
 }
 
 @Composable
-private fun CountPill(text: String) {
+internal fun CountPill(text: String) {
     Box(
         modifier = Modifier
             .clip(CircleShape)
@@ -649,7 +612,7 @@ private fun CountPill(text: String) {
 
 /** A neutral tag: names a row without a status, such as the main checkout's "master". */
 @Composable
-private fun TagPill(text: String) {
+internal fun TagPill(text: String) {
     Box(
         modifier = Modifier
             .clip(CircleShape)
@@ -661,32 +624,12 @@ private fun TagPill(text: String) {
     }
 }
 
-/** The merge action on a row: a small outlined pill in the green of the tiny tags. */
-@Composable
-private fun MergeAction(text: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
-    Text(
-        text,
-        modifier = Modifier
-            .padding(top = 2.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(CircleShape)
-            .border(1.dp, Green.copy(alpha = 0.5f), CircleShape)
-            .clickable(enabled = enabled) { onClick() }
-            .semantics { testTag = tag }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        color = Green,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        maxLines = 1,
-    )
-}
-
 /** One row of a dropdown: an id to report, the text shown, and optional tiny green tags (a badge, a commit name). */
-private data class PickOption(val id: String, val label: String, val badge: String? = null, val subject: String? = null)
+internal data class PickOption(val id: String, val label: String, val badge: String? = null, val subject: String? = null)
 
 /** A tiny green tag: the commit names and the \"Latest\" marker. */
 @Composable
-private fun GreenTag(text: String, modifier: Modifier = Modifier) {
+internal fun GreenTag(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier = modifier
@@ -702,7 +645,7 @@ private fun GreenTag(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PickRow(option: PickOption) {
+internal fun PickRow(option: PickOption) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -716,7 +659,7 @@ private fun PickRow(option: PickOption) {
 }
 
 @Composable
-private fun SheetPill(text: String, color: Color) {
+internal fun SheetPill(text: String, color: Color) {
     Row(
         modifier = Modifier
             .clip(CircleShape)
@@ -730,54 +673,8 @@ private fun SheetPill(text: String, color: Color) {
     }
 }
 
-/** One pull request: its number, title, and the branch it comes from, with its state. A tap opens it on GitHub. */
 @Composable
-private fun PullRow(pr: PullRequest, onOpen: () -> Unit) {
-    val stateLabel = when {
-        pr.merged -> stringResource(R.string.worktree_pr_merged)
-        pr.state == "open" -> stringResource(R.string.worktree_pr_open)
-        else -> stringResource(R.string.worktree_pr_closed)
-    }
-    val stateColor = when {
-        pr.merged -> MaterialTheme.colorScheme.primary
-        pr.state == "open" -> Green
-        else -> ChatTheme.chat.muted
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-            .semantics { testTag = "worktree_pr_${pr.number}" },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                stringResource(R.string.worktree_pr_line, pr.number, pr.title),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                pr.head,
-                color = ChatTheme.chat.muted,
-                fontSize = 12.sp,
-                fontFamily = Mono,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        SheetPill(stateLabel, stateColor)
-    }
-}
-
-@Composable
-private fun SheetSectionLabel(text: String) {
+internal fun SheetSectionLabel(text: String) {
     Text(
         text,
         color = ChatTheme.chat.onToolContainer,
@@ -788,7 +685,7 @@ private fun SheetSectionLabel(text: String) {
 }
 
 @Composable
-private fun SheetFieldLabel(text: String) {
+internal fun SheetFieldLabel(text: String) {
     Text(
         text,
         color = ChatTheme.chat.muted,
@@ -803,7 +700,7 @@ private fun SheetFieldLabel(text: String) {
  * branches or commits stays usable.
  */
 @Composable
-private fun DropdownField(
+internal fun DropdownField(
     iconPainter: Painter,
     text: String,
     filled: Boolean,

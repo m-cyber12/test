@@ -45,12 +45,10 @@ data class WorktreeLoad(
     val pulls: List<PullRequest>? = null,
     /** Why the pull requests could not be read, or empty. */
     val pullsProblem: String = "",
-    /** A local project (no GitHub origin): merging into master is offered. */
-    val mergeLocal: Boolean = false,
     /** Changed files per worktree folder (2026-12-17). The main checkout is not in it. */
     val changes: Map<String, Int> = emptyMap(),
-    /** The main checkout is on a branch other than master. */
-    val mainOffMaster: Boolean = false,
+    /** A local project (no GitHub origin): its pull requests are kept on the phone. */
+    val local: Boolean = false,
 )
 
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
@@ -81,26 +79,10 @@ fun WorktreeDialog(
     activeDirectory: String,
     /** The branches and newest commits to start from. Null while they load or when they cannot be read. */
     refs: ProjectGit.Refs?,
-    pulls: List<PullRequest>?,
-    pullsProblem: String,
-    /** True only with GitHub connected. Without it the pull request section does not appear. */
-    showPulls: Boolean,
-    onOpenPull: (String) -> Unit,
-    /** True for a local project: the main row offers Merge into master. */
-    mergeLocal: Boolean,
-    mainOffMaster: Boolean,
-    /** Moves the main checkout's branch into master (the one-time move). */
-    onMerge: () -> Unit,
     /** Changed files per worktree folder (2026-12-17). */
     changes: Map<String, Int>,
-    /** The worktree folder waiting for the merge confirmation, or "". */
-    mergeFolder: String,
-    /** Changed files of [mergeFolder], for the confirmation text. */
-    mergeFiles: Int,
-    /** Asks to merge a worktree into master: the confirmation opens first. */
-    onMergeWorktree: (String) -> Unit,
-    onConfirmMerge: (String) -> Unit,
-    onDismissMerge: () -> Unit,
+    /** Opens the pull requests sheet (2026-12-18). */
+    onOpenPulls: () -> Unit,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -139,15 +121,8 @@ fun WorktreeDialog(
                     activeDirectory = activeDirectory,
                     rootDirectory = rootDirectory,
                     refs = refs,
-                    pulls = pulls,
-                    pullsProblem = pullsProblem,
-                    showPulls = showPulls,
-                    onOpenPull = onOpenPull,
-                    mergeLocal = mergeLocal,
-                    mainOffMaster = mainOffMaster,
-                    onMerge = onMerge,
                     changes = changes,
-                    onMergeWorktree = onMergeWorktree,
+                    onOpenPulls = onOpenPulls,
                     busy = busy,
                     noCommits = noCommits,
                     notice = notice,
@@ -160,21 +135,6 @@ fun WorktreeDialog(
                 )
             }
         }
-    }
-    if (mergeFolder.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = onDismissMerge,
-            title = { Text(stringResource(R.string.worktree_merge_wt_title)) },
-            text = { Text(stringResource(R.string.worktree_merge_wt_body, mergeFiles, java.io.File(mergeFolder).name)) },
-            confirmButton = {
-                TextButton(onClick = { onConfirmMerge(mergeFolder) }) {
-                    Text(stringResource(R.string.worktree_merge), color = MaterialTheme.colorScheme.primary)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissMerge) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
     }
     if (forceFolder.isNotEmpty()) {
         AlertDialog(

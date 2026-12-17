@@ -1,0 +1,88 @@
+package ai.opencode.android.projects
+
+import java.io.File
+
+/**
+ * 2026-12-18 (owner approved): the pull requests of a local project, kept on the phone. A pull request asks to bring the
+ * [Pull.compare] branch into [Pull.base]. The commits, files, mergeability and the merge itself come from git
+ * ([PullGit]); this file keeps only what git cannot: the number, title, state and the merge commit.
+ *
+ * The file is plain text, one pull request per line, tab separated, with a header line. A bad line is skipped, so a
+ * damaged file loses that line and no more.
+ */
+object LocalPulls {
+
+    enum class State { OPEN, MERGED }
+
+    data class Pull(
+        val number: Int,
+        val title: String,
+        val base: String,
+        val compare: String,
+        val state: State,
+        val created: Long,
+        val mergedAt: Long = 0L,
+        val mergeCommit: String = "",
+    )
+
+    private const val HEADER = "opencode-pulls 1"
+    private const val FIELDS = 8
+
+    fun parse(text: String): List<Pull> =
+        text.lineSequence().filter { it.isNotBlank() }.drop(1).mapNotNull { line ->
+            val p = line.split('\t', limit = FIELDS)
+            if (p.size < FIELDS) return@mapNotNull null
+            val number = p[0].toIntOrNull() ?: return@mapNotNull null
+            val state = runCatching { State.valueOf(p[1]) }.getOrNull() ?: return@mapNotNull null
+            Pull(
+                number = number,
+                title = p[7],
+                base = p[5],
+                compare = p[6],
+                state = state,
+                created = p[2].toLongOrNull() ?: 0L,
+                mergedAt = p[3].toLongOrNull() ?: 0L,
+                mergeCommit = p[4],
+            )
+        }.toList()
+
+    fun format(pulls: List<Pull>): String {
+        val lines = listOf(HEADER) + pulls.map { p ->
+            listOf(
+                p.number.toString(),
+                p.state.name,
+                p.created.toString(),
+                p.mergedAt.toString(),
+                p.mergeCommit,
+                p.base,
+                p.compare,
+                clean(p.title),
+            ).joinToString("\t")
+        }
+        return lines.joinToString("\n", postfix = "\n")
+    }
+
+    /** A tab or a line break in a title would break the line, so it becomes a space. */
+    private fun clean(text: String): String =
+        text.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim()
+
+    fun read(file: File): List<Pull> = runCatching { parse(file.readText()) }.getOrDefault(emptyList())
+
+    fun write(file: File, pulls: List<Pull>) {
+        val folder = file.parentFile ?: return
+        folder.mkdirs()
+        // Written beside the file first, then renamed over it, so a cut-off write never leaves half a list.
+        val tmp = File(folder, file.name + ".tmp")
+        tmp.writeText(format(pulls))
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            tmp.renameTo(file)
+        }
+    }
+
+    fun nextNumber(pulls: List<Pull>): Int = (pulls.maxOfOrNull { it.number } ?: 0) + 1
+
+    /** The file for a project: under the app's files folder, named after the project with unsafe characters replaced. */
+    fun fileFor(filesDir: File, project: String): File =
+        File(File(filesDir, "pulls"), project.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".txt")
+}
