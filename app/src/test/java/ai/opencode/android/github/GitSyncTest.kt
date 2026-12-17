@@ -120,6 +120,23 @@ class GitSyncTest {
     }
 
     @Test
+    fun aLocalProjectStaysOnItsDefaultBranchAndIsNotParked() {
+        // 2026-12-16 (owner, option A): a local project (no origin) keeps master, where its saves and branches live.
+        val dir = tmp.newFolder("local")
+        Git.init().setDirectory(dir).call().use { git ->
+            File(dir, "a.txt").writeText("a\n")
+            git.add().addFilepattern("a.txt").call()
+            git.commit().setMessage("first").call()
+        }
+        val before = Git.open(dir).use { it.repository.branch }
+        GitSync.ensureProjectBranch(dir)
+        Git.open(dir).use { git ->
+            assertEquals(before, git.repository.branch)
+            assertFalse(git.repository.resolve("refs/heads/" + GitClone.projectBranch("local")) != null)
+        }
+    }
+
+    @Test
     fun cloneIntoAFolderThatAlreadyHoldsAFileKeepsThatFile() {
         // Owner bug: "Destination path already exists and is not an empty
         // directory". The app writes AGENTS.md into a GitHub project folder

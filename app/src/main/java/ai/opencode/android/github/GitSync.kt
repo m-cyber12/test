@@ -255,6 +255,9 @@ object GitSync {
      */
     fun ensureProjectBranch(dir: File?) {
         if (dir == null || !File(dir, ".git").isDirectory) return
+        // 2026-12-16 (owner, option A): only a repository with an origin is parked on its project branch. A local
+        // project stays on its default branch (master), so its auto-saves and the branches made from it hold its files.
+        if (!hasOrigin(dir)) return
         runCatching {
             Git.open(dir).use { git ->
                 val want = GitClone.projectBranch(dir.name)
