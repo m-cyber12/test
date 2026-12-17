@@ -9,7 +9,7 @@
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(7145B)",
+        "dexopt/baseline.prof(7126B)",
         "dexopt/baseline.profm(323B)",
         "node26-v2.zip(45245940B)",
         "runtime-manifest.json(290642B)",
@@ -22,8 +22,8 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 127025144,
-    "entry_count": 347,
+    "compressed_bytes": 127184217,
+    "entry_count": 348,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
       "arm64-v8a/libchildshim.so": 8184,
@@ -50,7 +50,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 127082417,
+    "size_bytes": 127242217,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
@@ -63,10 +63,10 @@
       "kotlin-tooling-metadata.json": 1,
       "lib": 24,
       "org": 133,
-      "res": 121,
+      "res": 122,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 222689675
+    "uncompressed_bytes": 222849508
   },
   "findings": [],
   "kind": "apk",
