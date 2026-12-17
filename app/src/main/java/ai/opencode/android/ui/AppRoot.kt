@@ -578,9 +578,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         worktreeForce = ""
     }
     val uiState by stateFlow.collectAsState()
-    // 2026-12-17 (owner, option 3): merge into master. [folder] null merges the main checkout's own branch (the one-time
-    // move of a project made before option A); a worktree folder merges its saved work. Nothing is pushed.
-    fun mergeIntoMaster(name: String, folder: String?) {
+    // 2026-12-17 (owner, option 3): the one-time move of the main checkout's branch into master. Nothing is pushed.
+    fun mergeIntoMaster(name: String) {
         if (uiState.busy) {
             worktreeNotice = context.getString(R.string.worktree_merge_busy)
             return
@@ -589,12 +588,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         worktreeBusy = true
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                ai.opencode.android.projects.ProjectMerge.intoMaster(project.dir, folder?.let { File(it) }, name)
+                ai.opencode.android.projects.ProjectMerge.intoMaster(project.dir, name)
             }
-            runtime.note(
-                "git",
-                "merge into master (${folder?.let { File(it).name } ?: "main checkout"}): ${outcome.status} ${outcome.detail.take(160)}",
-            )
+            runtime.note("git", "merge into master (main checkout): ${outcome.status} ${outcome.detail.take(160)}")
             worktreeNotice = when (outcome.status) {
                 ai.opencode.android.projects.ProjectMerge.Status.MERGED -> context.getString(R.string.worktree_merge_done)
                 ai.opencode.android.projects.ProjectMerge.Status.UP_TO_DATE -> context.getString(R.string.worktree_merge_none)
@@ -602,7 +598,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 ai.opencode.android.projects.ProjectMerge.Status.CONFLICT -> context.getString(R.string.worktree_merge_conflict)
                 ai.opencode.android.projects.ProjectMerge.Status.NO_MASTER -> context.getString(R.string.worktree_merge_no_master)
                 ai.opencode.android.projects.ProjectMerge.Status.GITHUB -> context.getString(R.string.worktree_merge_github)
-                ai.opencode.android.projects.ProjectMerge.Status.FAILED -> context.getString(R.string.worktree_merge_failed, outcome.detail.take(160))
+                ai.opencode.android.projects.ProjectMerge.Status.FAILED ->
+                    context.getString(R.string.worktree_merge_failed, outcome.detail.take(160))
             }
             worktreeBusy = false
             loadWorktrees(name, refresh = false, keepNotice = true)
@@ -2250,7 +2247,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onOpenPull = { url -> onOpenUrl(url) },
                     mergeLocal = worktreeMergeLocal,
                     mainOffMaster = worktreeMainOffMaster,
-                    onMerge = { folder -> mergeIntoMaster(worktreeFor, folder) },
+                    onMerge = { mergeIntoMaster(worktreeFor) },
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         runtime.note("worktree", "continue in $folder; selected session folder=${uiState.selectedInfo?.directory ?: "none"}")

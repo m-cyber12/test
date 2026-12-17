@@ -84,11 +84,11 @@ fun WorktreeDialog(
     /** True only with GitHub connected. Without it the pull request section does not appear. */
     showPulls: Boolean,
     onOpenPull: (String) -> Unit,
-    /** True for a local project: the rows offer Merge into master. */
+    /** True for a local project: the main row offers Merge into master. */
     mergeLocal: Boolean,
     mainOffMaster: Boolean,
-    /** Merges the folder's work (null: the main checkout) into master. */
-    onMerge: (String?) -> Unit,
+    /** Moves the main checkout's branch into master (the one-time move). */
+    onMerge: () -> Unit,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,

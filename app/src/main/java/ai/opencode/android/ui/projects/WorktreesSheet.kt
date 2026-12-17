@@ -115,7 +115,7 @@ internal fun WorktreesSheet(
     onRemove: (String) -> Unit,
     mergeLocal: Boolean,
     mainOffMaster: Boolean,
-    onMerge: (String?) -> Unit,
+    onMerge: () -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -261,8 +261,9 @@ internal fun WorktreesSheet(
                         mainLabel = mainLabel,
                         removeLabel = removeLabel,
                         onChat = { onChatHere(row.directory) },
-                        mergeLabel = if (mergeLocal && (!row.isMain || mainOffMaster)) mergeLabel else null,
-                        onMerge = { onMerge(if (row.isMain) null else row.directory) },
+                        // Only the main checkout, and only while it is off master: the one-time move of its branch.
+                        mergeLabel = if (mergeLocal && row.isMain && mainOffMaster) mergeLabel else null,
+                        onMerge = onMerge,
                         onRemove = {
                             pendingRemove = pendingRemove + row.directory
                             onRemove(row.directory)

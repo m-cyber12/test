@@ -5,15 +5,14 @@ import java.io.File
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.api.MergeResult
 import org.eclipse.jgit.api.ResetCommand
-import org.eclipse.jgit.lib.ObjectId
 
 /**
- * Owner, 2026-12-17 (option 3): merging into master, for a LOCAL project (no GitHub origin). Nothing is pushed.
- *  - From the main checkout (no [worktree]): the checkout's own branch, the project branch of a project made before
- *    option A, is merged into master, and the checkout moves to master. That is the one-time move.
- *  - From a linked worktree: its work (saved first) is merged into master, in the main checkout.
- * Everything pending is saved first. The merge runs only on a clean main checkout. A conflict is undone, so the
- * repository is left as it was before the merge.
+ * Owner, 2026-12-17 (option 3): the one-time move of a local project's own branch (`opencode/<project>`, made before
+ * option A) into master. The main checkout's pending work is saved first, then its branch is merged into master and the
+ * checkout ends on master. Nothing is pushed. A dirty tree, a GitHub origin, or a conflict leaves the repository as it was.
+ *
+ * Not offered for linked worktrees: JGit 6.10 cannot read or write a linked worktree's commits (it has no commondir
+ * support), so a worktree's work cannot be merged from here yet.
  */
 object ProjectMerge {
 
@@ -23,26 +22,22 @@ object ProjectMerge {
 
     data class Outcome(val status: Status, val detail: String = "")
 
-    fun intoMaster(main: File, worktree: File?, name: String): Outcome = try {
-        Git.open(main).use { git -> mergeWith(git, main, worktree, name) }
+    fun intoMaster(main: File, name: String): Outcome = try {
+        Git.open(main).use { git -> mergeWith(git, main, name) }
     } catch (t: Throwable) {
         Outcome(Status.FAILED, t.message ?: t.javaClass.simpleName)
     }
 
-    private fun mergeWith(git: Git, main: File, worktree: File?, name: String): Outcome {
+    private fun mergeWith(git: Git, main: File, name: String): Outcome {
         val repo = git.repository
         if (GitSync.hasOrigin(main)) return Outcome(Status.GITHUB)
         if (repo.resolve("refs/heads/$MAIN") == null) return Outcome(Status.NO_MASTER)
-        // Save what is pending on both sides first; unsaved work would otherwise be left out of the merge.
-        worktree?.let { AutoCommit.commitPending(it, "Changes") }
-        AutoCommit.commitPending(main, "Changes")
-        if (!git.status().call().isClean) return Outcome(Status.DIRTY)
-        val source: ObjectId = if (worktree == null) {
-            repo.resolve("HEAD") ?: return Outcome(Status.FAILED, "the checkout has no commit")
-        } else {
-            Git.open(worktree).use { w -> w.repository.resolve("HEAD") }
-                ?: return Outcome(Status.FAILED, "the worktree has no commit")
+        // Save what is pending first; unsaved work would otherwise be left out of the merge.
+        AutoCommit.commitPending(main, "Changes").onFailure {
+            return Outcome(Status.FAILED, "save: ${it.message ?: it.javaClass.simpleName}")
         }
+        if (!git.status().call().isClean) return Outcome(Status.DIRTY)
+        val source = repo.resolve("HEAD") ?: return Outcome(Status.FAILED, "the checkout has no commit")
         if (repo.branch != MAIN) git.checkout().setName(MAIN).call()
         if (!git.status().call().isClean) return Outcome(Status.DIRTY)
         val result = git.merge().include(source).setMessage("Merge $name into master").call()
@@ -56,7 +51,7 @@ object ProjectMerge {
         }
     }
 
-    /** Puts the main checkout back to master's last commit and clears the merge state. The saved work is untouched. */
+    /** Puts the checkout back to master's last commit and clears the merge state. Saved work is untouched. */
     private fun undo(git: Git, gitDir: File) {
         runCatching { git.reset().setMode(ResetCommand.ResetType.HARD).call() }
         File(gitDir, "MERGE_HEAD").delete()
