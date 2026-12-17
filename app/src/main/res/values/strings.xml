@@ -1065,4 +1065,14 @@
     <string name="worktree_pr_merged">Merged</string>
     <string name="worktree_pr_closed">Closed</string>
     <string name="worktree_no_id">Server does not know this project yet. Try again.</string>
+    <!-- 2026-12-17 (owner, option 3): merging a local project's work into master. -->
+    <string name="worktree_merge">Merge into master</string>
+    <string name="worktree_merge_done">Merged into master.</string>
+    <string name="worktree_merge_none">Nothing new to merge.</string>
+    <string name="worktree_merge_dirty">The folder could not be saved, so nothing was merged.</string>
+    <string name="worktree_merge_conflict">These changes conflict with master. Nothing was changed.</string>
+    <string name="worktree_merge_no_master">This project has no master branch.</string>
+    <string name="worktree_merge_github">GitHub projects merge on GitHub, not here.</string>
+    <string name="worktree_merge_failed">Merge failed: %1$s</string>
+    <string name="worktree_merge_busy">Wait for the chat to finish, then merge.</string>
 </resources>

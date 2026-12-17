@@ -113,11 +113,15 @@ internal fun WorktreesSheet(
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
+    mergeLocal: Boolean,
+    mainOffMaster: Boolean,
+    onMerge: (String?) -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
     val removeLabel = stringResource(R.string.worktree_remove)
     val mainLabel = stringResource(R.string.worktree_main_branch)
+    val mergeLabel = stringResource(R.string.worktree_merge)
     /** Whether the New worktree section is open. */
     var newOpen by remember { mutableStateOf(false) }
     /** One full turn per tap of Refresh: a quick spin that shows the list is being read again. */
@@ -257,6 +261,8 @@ internal fun WorktreesSheet(
                         mainLabel = mainLabel,
                         removeLabel = removeLabel,
                         onChat = { onChatHere(row.directory) },
+                        mergeLabel = if (mergeLocal && (!row.isMain || mainOffMaster)) mergeLabel else null,
+                        onMerge = { onMerge(if (row.isMain) null else row.directory) },
                         onRemove = {
                             pendingRemove = pendingRemove + row.directory
                             onRemove(row.directory)
@@ -366,6 +372,8 @@ private fun ExistingRow(
     busy: Boolean,
     mainLabel: String,
     removeLabel: String,
+    mergeLabel: String?,
+    onMerge: () -> Unit,
     onChat: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -442,6 +450,14 @@ private fun ExistingRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (mergeLabel != null) {
+                    MergeAction(
+                        text = mergeLabel,
+                        enabled = !busy && !leaving,
+                        tag = "worktree_merge_$index",
+                        onClick = onMerge,
+                    )
+                }
             }
             // The main checkout is never removed from here.
             if (!isMain) {
@@ -617,6 +633,26 @@ private fun TagPill(text: String) {
     ) {
         Text(text, color = ChatTheme.chat.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+/** The merge action on a row: a small outlined pill in the green of the tiny tags. */
+@Composable
+private fun MergeAction(text: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
+    Text(
+        text,
+        modifier = Modifier
+            .padding(top = 2.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(CircleShape)
+            .border(1.dp, Green.copy(alpha = 0.5f), CircleShape)
+            .clickable(enabled = enabled) { onClick() }
+            .semantics { testTag = tag }
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        color = Green,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+    )
 }
 
 /** One row of a dropdown: an id to report, the text shown, and optional tiny green tags (a badge, a commit name). */

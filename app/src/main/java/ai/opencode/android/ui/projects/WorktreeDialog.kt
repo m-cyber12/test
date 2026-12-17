@@ -45,6 +45,10 @@ data class WorktreeLoad(
     val pulls: List<PullRequest>? = null,
     /** Why the pull requests could not be read, or empty. */
     val pullsProblem: String = "",
+    /** A local project (no GitHub origin): merging into master is offered. */
+    val mergeLocal: Boolean = false,
+    /** The main checkout is on a branch other than master. */
+    val mainOffMaster: Boolean = false,
 )
 
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
@@ -80,6 +84,11 @@ fun WorktreeDialog(
     /** True only with GitHub connected. Without it the pull request section does not appear. */
     showPulls: Boolean,
     onOpenPull: (String) -> Unit,
+    /** True for a local project: the rows offer Merge into master. */
+    mergeLocal: Boolean,
+    mainOffMaster: Boolean,
+    /** Merges the folder's work (null: the main checkout) into master. */
+    onMerge: (String?) -> Unit,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -122,6 +131,9 @@ fun WorktreeDialog(
                     pullsProblem = pullsProblem,
                     showPulls = showPulls,
                     onOpenPull = onOpenPull,
+                    mergeLocal = mergeLocal,
+                    mainOffMaster = mainOffMaster,
+                    onMerge = onMerge,
                     busy = busy,
                     noCommits = noCommits,
                     notice = notice,

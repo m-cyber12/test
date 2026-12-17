@@ -345,6 +345,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // GitHub pull requests of the project (read-only). Null when not read; the section needs GitHub connected.
     var worktreePulls by remember { mutableStateOf<List<PullRequest>?>(null) }
     var worktreePullsProblem by remember { mutableStateOf("") }
+    // 2026-12-17 (owner, option 3): merge into master is offered for a local project; the main checkout's branch decides the row.
+    var worktreeMergeLocal by remember { mutableStateOf(false) }
+    var worktreeMainOffMaster by remember { mutableStateOf(false) }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
     // 2026-12-13 (owner: diagnostics must show the log): every worktree failure goes to the runtime log with the
     // server's own error body, so the reason is in Settings > Diagnostics.
@@ -377,7 +380,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             .onFailure { runtime.note("git", "auto-save ($trigger) FAILED: ${it.message ?: it.javaClass.simpleName}; was $before") }
     }
 
-    fun loadWorktrees(name: String, refresh: Boolean) {
+    fun loadWorktrees(name: String, refresh: Boolean, keepNotice: Boolean = false) {
         worktreeBusy = true
         scope.launch {
             runCatching {
@@ -439,6 +442,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         refs = ProjectGit.refs(project.dir).getOrNull(),
                         hasCommits = commits.getOrNull(),
                         rootDirectory = project.dir.canonicalPath,
+                        mergeLocal = !GitSync.hasOrigin(project.dir) &&
+                            !ai.opencode.android.github.GithubProjectMeta.has(context, name),
+                        mainOffMaster = GitSync.currentBranch(project.dir).let {
+                            it.isNotEmpty() && it != ai.opencode.android.projects.ProjectMerge.MAIN
+                        },
                         // The first failure is the one to report: it is the reason no commit exists.
                         problem = (commit.exceptionOrNull() ?: commits.exceptionOrNull())
                             ?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
@@ -454,12 +462,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreePulls = load.pulls
                 worktreePullsProblem = load.pullsProblem
                 worktreeRoot = load.rootDirectory
+                worktreeMergeLocal = load.mergeLocal
+                worktreeMainOffMaster = load.mainOffMaster
                 runtime.note(
                     "worktree",
                     "list ok: ${load.entries.size} worktrees, hasCommits=${load.hasCommits}, " +
                         "problem=${load.problem.ifEmpty { "-" }}, root=${load.rootDirectory}",
                 )
-                worktreeNotice = ""
+                if (!keepNotice) worktreeNotice = ""
             }.onFailure {
                 logWorktreeFailure("list", it)
                 worktreeNotice = worktreeNoticeOf(it)
@@ -568,6 +578,37 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         worktreeForce = ""
     }
     val uiState by stateFlow.collectAsState()
+    // 2026-12-17 (owner, option 3): merge into master. [folder] null merges the main checkout's own branch (the one-time
+    // move of a project made before option A); a worktree folder merges its saved work. Nothing is pushed.
+    fun mergeIntoMaster(name: String, folder: String?) {
+        if (uiState.busy) {
+            worktreeNotice = context.getString(R.string.worktree_merge_busy)
+            return
+        }
+        val project = store.projects().firstOrNull { it.name == name } ?: return
+        worktreeBusy = true
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                ai.opencode.android.projects.ProjectMerge.intoMaster(project.dir, folder?.let { File(it) }, name)
+            }
+            runtime.note(
+                "git",
+                "merge into master (${folder?.let { File(it).name } ?: "main checkout"}): ${outcome.status} ${outcome.detail.take(160)}",
+            )
+            val st = ai.opencode.android.projects.ProjectMerge.Status
+            worktreeNotice = when (outcome.status) {
+                st.MERGED -> context.getString(R.string.worktree_merge_done)
+                st.UP_TO_DATE -> context.getString(R.string.worktree_merge_none)
+                st.DIRTY -> context.getString(R.string.worktree_merge_dirty)
+                st.CONFLICT -> context.getString(R.string.worktree_merge_conflict)
+                st.NO_MASTER -> context.getString(R.string.worktree_merge_no_master)
+                st.GITHUB -> context.getString(R.string.worktree_merge_github)
+                st.FAILED -> context.getString(R.string.worktree_merge_failed, outcome.detail.take(160))
+            }
+            worktreeBusy = false
+            loadWorktrees(name, refresh = false, keepNotice = true)
+        }
+    }
     // The folder the open chat runs in: its worktree, or the folder the user continued in (the draft). Empty = the
     // main checkout. The Sandbox and the worktree sheet's Active both follow it.
     val activeChatFolder = uiState.selectedInfo?.directory?.takeIf { it.isNotEmpty() } ?: uiState.draftFolder
@@ -2208,6 +2249,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // Without GitHub connected the section does not appear at all.
                     showPulls = githubConnected && (worktreePulls != null || worktreePullsProblem.isNotEmpty()),
                     onOpenPull = { url -> onOpenUrl(url) },
+                    mergeLocal = worktreeMergeLocal,
+                    mainOffMaster = worktreeMainOffMaster,
+                    onMerge = { folder -> mergeIntoMaster(worktreeFor, folder) },
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         runtime.note("worktree", "continue in $folder; selected session folder=${uiState.selectedInfo?.directory ?: "none"}")

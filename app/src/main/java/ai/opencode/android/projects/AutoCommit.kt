@@ -29,7 +29,8 @@ object AutoCommit {
 
     /** Success is true when a commit was made, false when there was nothing to save. */
     fun commitPending(dir: File?, name: String = FALLBACK_NAME): Result<Boolean> = runCatching {
-        if (dir == null || !File(dir, ".git").isDirectory) return@runCatching false
+        // A linked worktree keeps its `.git` as a file, so either form counts.
+        if (dir == null || !File(dir, ".git").exists()) return@runCatching false
         Git.open(dir).use { git ->
             val status = git.status().call()
             if (status.isClean) return@use false
