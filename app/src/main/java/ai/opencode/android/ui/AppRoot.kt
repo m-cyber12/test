@@ -595,15 +595,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 "git",
                 "merge into master (${folder?.let { File(it).name } ?: "main checkout"}): ${outcome.status} ${outcome.detail.take(160)}",
             )
-            val st = ai.opencode.android.projects.ProjectMerge.Status
             worktreeNotice = when (outcome.status) {
-                st.MERGED -> context.getString(R.string.worktree_merge_done)
-                st.UP_TO_DATE -> context.getString(R.string.worktree_merge_none)
-                st.DIRTY -> context.getString(R.string.worktree_merge_dirty)
-                st.CONFLICT -> context.getString(R.string.worktree_merge_conflict)
-                st.NO_MASTER -> context.getString(R.string.worktree_merge_no_master)
-                st.GITHUB -> context.getString(R.string.worktree_merge_github)
-                st.FAILED -> context.getString(R.string.worktree_merge_failed, outcome.detail.take(160))
+                ai.opencode.android.projects.ProjectMerge.Status.MERGED -> context.getString(R.string.worktree_merge_done)
+                ai.opencode.android.projects.ProjectMerge.Status.UP_TO_DATE -> context.getString(R.string.worktree_merge_none)
+                ai.opencode.android.projects.ProjectMerge.Status.DIRTY -> context.getString(R.string.worktree_merge_dirty)
+                ai.opencode.android.projects.ProjectMerge.Status.CONFLICT -> context.getString(R.string.worktree_merge_conflict)
+                ai.opencode.android.projects.ProjectMerge.Status.NO_MASTER -> context.getString(R.string.worktree_merge_no_master)
+                ai.opencode.android.projects.ProjectMerge.Status.GITHUB -> context.getString(R.string.worktree_merge_github)
+                ai.opencode.android.projects.ProjectMerge.Status.FAILED -> context.getString(R.string.worktree_merge_failed, outcome.detail.take(160))
             }
             worktreeBusy = false
             loadWorktrees(name, refresh = false, keepNotice = true)
