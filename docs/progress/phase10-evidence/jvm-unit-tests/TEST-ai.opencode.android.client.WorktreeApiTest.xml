@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.WorktreeApiTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-17T16:48:39" hostname="runnervmdxvd2" time="0.002">
+<testsuite name="ai.opencode.android.client.WorktreeApiTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-17T17:28:08" hostname="runnervmdxvd2" time="0.005">
   <properties/>
-  <testcase name="anEmptyListIsEmpty" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
+  <testcase name="anEmptyListIsEmpty" classname="ai.opencode.android.client.WorktreeApiTest" time="0.001"/>
   <testcase name="aPlainTextRefusalIsShownAsText" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
   <testcase name="anEmptyRefusalGetsAStatusMessage" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
   <testcase name="removeNeverForcesUnlessAskedTo" classname="ai.opencode.android.client.WorktreeApiTest" time="0.001"/>
@@ -9,10 +9,10 @@
   <testcase name="createBodyCarriesOnlyTheFieldsGiven" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
   <testcase name="createdFolderIsRead" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
   <testcase name="listKeepsEntriesWithAFolderAndSkipsTheRest" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
-  <testcase name="aBlankProjectIsRefused" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
+  <testcase name="aBlankProjectIsRefused" classname="ai.opencode.android.client.WorktreeApiTest" time="0.002"/>
   <testcase name="aRefusalWithoutTheFlagDoesNotAskForForce" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
   <testcase name="createBodyRefusesARelativeFolder" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
-  <testcase name="createBodyRefusesAFolderThatCanLeaveItsParent" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
+  <testcase name="createBodyRefusesAFolderThatCanLeaveItsParent" classname="ai.opencode.android.client.WorktreeApiTest" time="0.001"/>
   <testcase name="aRefusalWithForceRequiredSaysSo" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
   <testcase name="createBodyAcceptsAWindowsDriveFolder" classname="ai.opencode.android.client.WorktreeApiTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
