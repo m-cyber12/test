@@ -582,12 +582,54 @@ class RuntimeManager private constructor(private val appContext: Context) {
      * The server reads `.gitconfig` on every git command, so the app names the new folder ITSELF (a fresh name under its own
      * storage), trusts exactly that folder, and only then asks the server to create it. Returns the base folder and name.
      */
-    fun newWorktreeSlot(): Pair<String, String> {
-        val base = java.io.File(paths.xdgDataOpencode, "worktree/app")
+    fun newWorktreeSlot(base: java.io.File): Pair<String, String> {
         base.mkdirs()
         val name = "wt-" + java.util.UUID.randomUUID().toString().take(8)
         GitTrust.trust(paths.home, java.io.File(base, name))
         return base.absolutePath to name
+    }
+
+    /**
+     * 2026-12-17 (owner approved): the bundled git for the worktree review and merge. It runs the way the server's git
+     * runs: the same HOME, PATH and safe.directory trust for every project and the folder itself, and the commit identity.
+     * A call that takes longer than the timeout is stopped and reported as a failure.
+     */
+    fun worktreeGit(): ai.opencode.android.projects.WorktreeMerge.Runner =
+        ai.opencode.android.projects.WorktreeMerge.Runner { dir, args -> worktreeGitRun(dir, args) }
+
+    private fun worktreeGitRun(dir: java.io.File, args: List<String>): ai.opencode.android.projects.WorktreeMerge.Run {
+        val git = paths.gitBinary()
+        if (!git.exists()) return ai.opencode.android.projects.WorktreeMerge.Run(-1, "", "bundled git is missing")
+        val trusted = runCatching {
+            ai.opencode.android.projects.ProjectStore.get(appContext).projects().flatMap { p ->
+                GitTrust.entriesFor(p.dir)
+            }
+        }.getOrDefault(emptyList()) + GitTrust.entriesFor(dir)
+        return try {
+            val pb = ProcessBuilder(listOf(git.absolutePath) + args).directory(dir)
+            pb.environment().apply {
+                put("HOME", paths.home.absolutePath)
+                put("TMPDIR", paths.tmp.absolutePath)
+                put("GIT_EXEC_PATH", paths.binDir.absolutePath)
+                put("PATH", paths.binDir.absolutePath + ":/system/bin")
+                putAll(RuntimeEnv.gitTrustEnv(trusted))
+                putAll(RuntimeEnv.gitIdentityEnv())
+            }
+            val proc = pb.start()
+            var err = ""
+            // stderr is read on its own thread, so a chatty git cannot fill its pipe and stall the stdout read.
+            val reader = Thread { err = proc.errorStream.bufferedReader().use { it.readText() } }
+            reader.start()
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            if (!proc.waitFor(WORKTREE_GIT_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+                proc.destroyForcibly()
+                return ai.opencode.android.projects.WorktreeMerge.Run(-1, out, "git did not finish in time")
+            }
+            reader.join(1_000)
+            ai.opencode.android.projects.WorktreeMerge.Run(proc.exitValue(), out, err)
+        } catch (e: Exception) {
+            ai.opencode.android.projects.WorktreeMerge.Run(-1, "", "git did not start: ${e.message}")
+        }
     }
 
     /**
@@ -608,6 +650,8 @@ class RuntimeManager private constructor(private val appContext: Context) {
         Diagnostics.collect(appContext, paths, logger, _state.value, liveServerVersion = integration.lastReport?.serverVersion)
 
     companion object {
+        /** A worktree review or merge that runs longer than this is stopped (2026-12-17). */
+        private const val WORKTREE_GIT_TIMEOUT_SECONDS = 60L
         @Volatile private var instance: RuntimeManager? = null
 
         fun get(context: Context): RuntimeManager =

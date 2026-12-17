@@ -262,6 +262,13 @@ class ProjectStore internal constructor(
     fun rootPath(): String = root.absolutePath
 
     /**
+     * 2026-12-17 (owner approved): where the worktrees of [project] are created. A sibling of the workspace folder, so
+     * the user can open them in a file manager. Not inside the workspace, so the project list never shows them.
+     */
+    fun worktreesFolder(project: String): File =
+        File(File(root.absolutePath).parentFile ?: root, "worktrees/$project")
+
+    /**
      * Move projects left behind by an earlier install into the current root.
      *
      * This is the AUTOMATIC path, run once per start. It is deliberately the

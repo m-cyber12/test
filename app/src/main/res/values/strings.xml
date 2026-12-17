@@ -1075,4 +1075,10 @@
     <string name="worktree_merge_github">GitHub projects merge on GitHub, not here.</string>
     <string name="worktree_merge_failed">Merge failed: %1$s</string>
     <string name="worktree_merge_busy">Wait for the chat to finish, then merge.</string>
+    <!-- 2026-12-17 (owner approved): review and merge of a worktree, and the worktrees folder. -->
+    <string name="worktree_changed_count">%1$d changed file(s)</string>
+    <string name="worktree_merge_wt_title">Merge into master?</string>
+    <string name="worktree_merge_wt_body">%1$d changed file(s) in %2$s will be merged into master. Nothing is pushed.</string>
+    <string name="worktree_merge_wt_done">Merged %1$s into master.</string>
+    <string name="worktree_merge_main_off">The main checkout is not on master. Move it to master first.</string>
 </resources>

@@ -348,6 +348,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // 2026-12-17 (owner, option 3): merge into master is offered for a local project; the main checkout's branch decides the row.
     var worktreeMergeLocal by remember { mutableStateOf(false) }
     var worktreeMainOffMaster by remember { mutableStateOf(false) }
+    // 2026-12-17 (owner approved): changed files per worktree, and the worktree waiting for its merge confirmation.
+    var worktreeChanges by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var worktreeMergeFolder by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
     // 2026-12-13 (owner: diagnostics must show the log): every worktree failure goes to the runtime log with the
     // server's own error body, so the reason is in Settings > Diagnostics.
@@ -432,18 +435,29 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         repoName.isEmpty() -> context.getString(R.string.worktree_pulls_no_remote)
                         else -> ""
                     }
+                    // 2026-12-17 (owner approved): a local project can merge a worktree here; its rows show the changed files.
+                    val localProject = !GitSync.hasOrigin(project.dir) &&
+                        !ai.opencode.android.github.GithubProjectMeta.has(context, name)
+                    val listed = repository.api.worktrees(id)
+                    val changes = if (!localProject) {
+                        emptyMap()
+                    } else {
+                        listed.filter { it.directory != project.dir.canonicalPath }.associate {
+                            it.directory to ai.opencode.android.projects.WorktreeMerge.changedFiles(runtime.worktreeGit(), File(it.directory))
+                        }
+                    }
                     WorktreeLoad(
                         pulls = pullCall?.getOrNull(),
                         pullsProblem = pullsWhy.ifEmpty {
                             pullCall?.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: ""
                         },
                         projectID = id,
-                        entries = repository.api.worktrees(id),
+                        entries = listed,
+                        changes = changes,
                         refs = ProjectGit.refs(project.dir).getOrNull(),
                         hasCommits = commits.getOrNull(),
                         rootDirectory = project.dir.canonicalPath,
-                        mergeLocal = !GitSync.hasOrigin(project.dir) &&
-                            !ai.opencode.android.github.GithubProjectMeta.has(context, name),
+                        mergeLocal = localProject,
                         mainOffMaster = GitSync.currentBranch(project.dir).let {
                             it.isNotEmpty() && it != ai.opencode.android.projects.ProjectMerge.MAIN
                         },
@@ -464,6 +478,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeRoot = load.rootDirectory
                 worktreeMergeLocal = load.mergeLocal
                 worktreeMainOffMaster = load.mainOffMaster
+                worktreeChanges = load.changes
                 runtime.note(
                     "worktree",
                     "list ok: ${load.entries.size} worktrees, hasCommits=${load.hasCommits}, " +
@@ -491,7 +506,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     saveChangesLocally(folder, projectName, "create")
                     folder?.let { runtime.note("worktree", "create: source ${ai.opencode.android.projects.AutoCommit.describeRef(it, branch)}") }
                     // 2026-12-14: the folder is named and trusted here, before the server checks it (see newWorktreeSlot).
-                    val (base, name) = runtime.newWorktreeSlot()
+                    // 2026-12-17 (owner approved): the folder is visible to the user, beside the project folders.
+                    val (base, name) = runtime.newWorktreeSlot(store.worktreesFolder(projectName))
                     repository.api.createWorktree(id, branch = branch, directory = base, name = name)
                     val listed = repository.api.worktrees(id)
                     listed.filter { it.directory !in before }.forEach {
@@ -578,6 +594,37 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         worktreeForce = ""
     }
     val uiState by stateFlow.collectAsState()
+    // 2026-12-17 (owner approved): merge one worktree's work into master, in the main checkout. Local projects only.
+    fun mergeWorktreeInto(name: String, folder: String) {
+        if (uiState.busy) {
+            worktreeNotice = context.getString(R.string.worktree_merge_busy)
+            return
+        }
+        val project = store.projects().firstOrNull { it.name == name } ?: return
+        worktreeBusy = true
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                // The main checkout's own pending work is saved first, so the merge starts from the last edit.
+                saveChangesLocally(project.dir, name, "merge")
+                ai.opencode.android.projects.WorktreeMerge.mergeWorktree(runtime.worktreeGit(), project.dir, File(folder))
+            }
+            runtime.note("worktree", "merge ${File(folder).name} into master: ${outcome.status} ${outcome.detail}")
+            worktreeNotice = when (outcome.status) {
+                ai.opencode.android.projects.WorktreeMerge.Status.MERGED ->
+                    context.getString(R.string.worktree_merge_wt_done, File(folder).name)
+                ai.opencode.android.projects.WorktreeMerge.Status.UP_TO_DATE -> context.getString(R.string.worktree_merge_none)
+                ai.opencode.android.projects.WorktreeMerge.Status.MAIN_NOT_ON_MASTER -> context.getString(R.string.worktree_merge_main_off)
+                ai.opencode.android.projects.WorktreeMerge.Status.MAIN_DIRTY -> context.getString(R.string.worktree_merge_dirty)
+                ai.opencode.android.projects.WorktreeMerge.Status.NO_MASTER -> context.getString(R.string.worktree_merge_no_master)
+                ai.opencode.android.projects.WorktreeMerge.Status.CONFLICT -> context.getString(R.string.worktree_merge_conflict)
+                ai.opencode.android.projects.WorktreeMerge.Status.FAILED ->
+                    context.getString(R.string.worktree_merge_failed, outcome.detail.take(160))
+            }
+            worktreeBusy = false
+            loadWorktrees(name, refresh = false, keepNotice = true)
+        }
+    }
+
     // 2026-12-17 (owner, option 3): the one-time move of the main checkout's branch into master. Nothing is pushed.
     fun mergeIntoMaster(name: String) {
         if (uiState.busy) {
@@ -2248,6 +2295,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     mergeLocal = worktreeMergeLocal,
                     mainOffMaster = worktreeMainOffMaster,
                     onMerge = { mergeIntoMaster(worktreeFor) },
+                    changes = worktreeChanges,
+                    mergeFolder = worktreeMergeFolder,
+                    mergeFiles = worktreeChanges[worktreeMergeFolder] ?: 0,
+                    onMergeWorktree = { folder -> worktreeMergeFolder = folder },
+                    onConfirmMerge = { folder ->
+                        worktreeMergeFolder = ""
+                        mergeWorktreeInto(worktreeFor, folder)
+                    },
+                    onDismissMerge = { worktreeMergeFolder = "" },
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         runtime.note("worktree", "continue in $folder; selected session folder=${uiState.selectedInfo?.directory ?: "none"}")

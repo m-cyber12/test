@@ -116,6 +116,9 @@ internal fun WorktreesSheet(
     mergeLocal: Boolean,
     mainOffMaster: Boolean,
     onMerge: () -> Unit,
+    /** Changed files per worktree folder (2026-12-17). */
+    changes: Map<String, Int>,
+    onMergeWorktree: (String) -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -261,9 +264,20 @@ internal fun WorktreesSheet(
                         mainLabel = mainLabel,
                         removeLabel = removeLabel,
                         onChat = { onChatHere(row.directory) },
-                        // Only the main checkout, and only while it is off master: the one-time move of its branch.
-                        mergeLabel = if (mergeLocal && row.isMain && mainOffMaster) mergeLabel else null,
-                        onMerge = onMerge,
+                        // The main row: only while the checkout is off master (the one-time move of its branch).
+                        // A worktree row: only with changes, and only while the main checkout is on master.
+                        mergeLabel = when {
+                            !mergeLocal -> null
+                            row.isMain -> if (mainOffMaster) mergeLabel else null
+                            (changes[row.directory] ?: 0) > 0 && !mainOffMaster -> mergeLabel
+                            else -> null
+                        },
+                        changedText = if (row.isMain || (changes[row.directory] ?: 0) == 0) {
+                            null
+                        } else {
+                            stringResource(R.string.worktree_changed_count, changes[row.directory] ?: 0)
+                        },
+                        onMerge = if (row.isMain) onMerge else ({ onMergeWorktree(row.directory) }),
                         onRemove = {
                             pendingRemove = pendingRemove + row.directory
                             onRemove(row.directory)
@@ -374,6 +388,8 @@ private fun ExistingRow(
     mainLabel: String,
     removeLabel: String,
     mergeLabel: String?,
+    /** The changed-file line of a worktree row, or null. */
+    changedText: String?,
     onMerge: () -> Unit,
     onChat: () -> Unit,
     onRemove: () -> Unit,
@@ -451,6 +467,15 @@ private fun ExistingRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (changedText != null) {
+                    Text(
+                        changedText,
+                        color = ChatTheme.chat.muted,
+                        fontSize = 11.sp,
+                        fontFamily = Mono,
+                        maxLines = 1,
+                    )
+                }
                 if (mergeLabel != null) {
                     MergeAction(
                         text = mergeLabel,

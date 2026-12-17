@@ -47,6 +47,8 @@ data class WorktreeLoad(
     val pullsProblem: String = "",
     /** A local project (no GitHub origin): merging into master is offered. */
     val mergeLocal: Boolean = false,
+    /** Changed files per worktree folder (2026-12-17). The main checkout is not in it. */
+    val changes: Map<String, Int> = emptyMap(),
     /** The main checkout is on a branch other than master. */
     val mainOffMaster: Boolean = false,
 )
@@ -89,6 +91,16 @@ fun WorktreeDialog(
     mainOffMaster: Boolean,
     /** Moves the main checkout's branch into master (the one-time move). */
     onMerge: () -> Unit,
+    /** Changed files per worktree folder (2026-12-17). */
+    changes: Map<String, Int>,
+    /** The worktree folder waiting for the merge confirmation, or "". */
+    mergeFolder: String,
+    /** Changed files of [mergeFolder], for the confirmation text. */
+    mergeFiles: Int,
+    /** Asks to merge a worktree into master: the confirmation opens first. */
+    onMergeWorktree: (String) -> Unit,
+    onConfirmMerge: (String) -> Unit,
+    onDismissMerge: () -> Unit,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -134,6 +146,8 @@ fun WorktreeDialog(
                     mergeLocal = mergeLocal,
                     mainOffMaster = mainOffMaster,
                     onMerge = onMerge,
+                    changes = changes,
+                    onMergeWorktree = onMergeWorktree,
                     busy = busy,
                     noCommits = noCommits,
                     notice = notice,
@@ -146,6 +160,21 @@ fun WorktreeDialog(
                 )
             }
         }
+    }
+    if (mergeFolder.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = onDismissMerge,
+            title = { Text(stringResource(R.string.worktree_merge_wt_title)) },
+            text = { Text(stringResource(R.string.worktree_merge_wt_body, mergeFiles, java.io.File(mergeFolder).name)) },
+            confirmButton = {
+                TextButton(onClick = { onConfirmMerge(mergeFolder) }) {
+                    Text(stringResource(R.string.worktree_merge), color = MaterialTheme.colorScheme.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissMerge) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
     }
     if (forceFolder.isNotEmpty()) {
         AlertDialog(
