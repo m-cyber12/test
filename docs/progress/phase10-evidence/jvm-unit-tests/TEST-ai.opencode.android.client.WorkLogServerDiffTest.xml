@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.WorkLogServerDiffTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-17T12:16:49" hostname="runnervmdxvd2" time="0.003">
+<testsuite name="ai.opencode.android.client.WorkLogServerDiffTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-17T16:48:39" hostname="runnervmdxvd2" time="0.001">
   <properties/>
-  <testcase name="withoutServerDiffsTheStagesAreUnchanged" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.001"/>
+  <testcase name="withoutServerDiffsTheStagesAreUnchanged" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
   <testcase name="aLaterEditToAnotherFileIsNotALaterPatch" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
-  <testcase name="checkpointsOfNothingIsEmpty" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.001"/>
+  <testcase name="checkpointsOfNothingIsEmpty" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
   <testcase name="anEarlierEditSeesTheLaterEditsOfTheSameFile" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
   <testcase name="aFileAlreadyReportedByAnEditToolIsNotAddedTwice" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.001"/>
   <testcase name="aBashOnlyPromptShowsItsServerDiffAsABashRow" classname="ai.opencode.android.client.WorkLogServerDiffTest" time="0.0"/>
