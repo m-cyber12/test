@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.ProjectMergeTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-17T17:28:12" hostname="runnervmdxvd2" time="0.298">
+<testsuite name="ai.opencode.android.projects.ProjectMergeTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-17T19:44:44" hostname="runnervmdxvd2" time="0.3">
   <properties/>
-  <testcase name="divergedHistoriesMergeCleanly" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.061"/>
-  <testcase name="aRepositoryWithoutMasterIsRefused" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.015"/>
-  <testcase name="aConflictIsUndoneAndMasterKeepsItsOwnText" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.184"/>
-  <testcase name="masterAlreadyHoldingEverythingIsUpToDate" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.013"/>
-  <testcase name="theProjectBranchMovesIntoMasterAndTheCheckoutEndsOnMaster" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.025"/>
+  <testcase name="divergedHistoriesMergeCleanly" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.209"/>
+  <testcase name="aRepositoryWithoutMasterIsRefused" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.012"/>
+  <testcase name="aConflictIsUndoneAndMasterKeepsItsOwnText" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.043"/>
+  <testcase name="masterAlreadyHoldingEverythingIsUpToDate" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.012"/>
+  <testcase name="theProjectBranchMovesIntoMasterAndTheCheckoutEndsOnMaster" classname="ai.opencode.android.projects.ProjectMergeTest" time="0.024"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
