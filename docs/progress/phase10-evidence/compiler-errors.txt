@@ -1,7 +1,7 @@
 > Task :app:testDebugUnitTest FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 19s
+BUILD FAILED in 3m 36s
 * What went wrong:
 Execution failed for task ':app:testDebugUnitTest'.
 > There were failing tests. See the report at: file:///home/runner/work/test/test/app/build/reports/tests/testDebugUnitTest/index.html
