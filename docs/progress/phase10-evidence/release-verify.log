@@ -1,5 +1,5 @@
-[2026-12-17T23:02:16Z] expected identity: applicationId=<app> versionName=0.0.1-beta versionCode=8
-[2026-12-17T23:02:16Z] === gradle :app:assembleRelease :app:bundleRelease ===
+[2026-12-18T19:49:54Z] expected identity: applicationId=<app> versionName=0.0.1-beta versionCode=8
+[2026-12-18T19:49:54Z] === gradle :app:assembleRelease :app:bundleRelease ===
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
@@ -52,37 +52,37 @@ The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml 
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease FROM-CACHE
 > Task :app:extractProguardFiles
-> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseResources
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseStartupProfile
-> Task :app:mergeReleaseNativeLibs
 > Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseNativeLibs
 > Task :app:mergeReleaseArtProfile
-> Task :app:processReleaseResources
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libc++_shared.so, libchildshim.so, libcrypto.so, libcurl.so, libexecshim.so, libgit.so, libgitremotehttp.so, libjq.so, libmksh.so, libnode26.so, libnpmcli.so, libocexecprobe.so, libpython3.so, librg.so, libscp.so, libseccompshim.so, libsftp.so, libsshadd.so, libsshagent.so, libsshclient.so, libsshkeygen.so, libsshkeyscan.so, libtoybox.so, libwget.so.
 
-> Task :app:mergeExtDexRelease
-> Task :app:mergeReleaseShaders
+> Task :app:processReleaseManifestForPackage
 > Task :app:extractReleaseNativeSymbolTables
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets
 > Task :app:mergeReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
-> Task :app:compressReleaseAssets
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
-> Task :app:optimizeReleaseResources
 > Task :app:processApplicationManifestReleaseForBundle
 > Task :app:configureReleaseDependencies
 > Task :app:parseReleaseIntegrityConfig
+> Task :app:processReleaseResources
+> Task :app:compressReleaseAssets
+> Task :app:optimizeReleaseResources
 > Task :app:bundleReleaseResources
+> Task :app:mergeExtDexRelease
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/ForkFiles.kt:86:21 Variable 'files' initializer is redundant
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/ForkFiles.kt:90:13 The value '"folder"' assigned to 'var step: String defined in ai.opencode.android.client.ForkFilesFlow.forkBefore' is never used
@@ -106,7 +106,7 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runt
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/RuntimeProcess.kt:138:13 Variable 't' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/runtime/RuntimeService.kt:96:23 Unnecessary safe call on a non-null receiver of type Intent?
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/security/SecretStore.kt:119:54 'getter for isInsideSecureHardware: Boolean' is deprecated. Deprecated in Java
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:2240:21 Name shadowed: previous
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:2273:21 Name shadowed: previous
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:144:5 Parameter 'onBack' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:158:5 Parameter 'notice' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/changes/ChangesScreen.kt:160:5 Parameter 'error' is never used
@@ -163,18 +163,18 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/t
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 3m 8s
+BUILD SUCCESSFUL in 2m 35s
 60 actionable tasks: 56 executed, 4 from cache
-[2026-12-17T23:05:26Z] apk=app-release-unsigned.apk (127236073 bytes)
-[2026-12-17T23:05:26Z] aab=app-release.aab (111550049 bytes)
-[2026-12-17T23:05:26Z] RELEASE_APK PASS :: MANIFEST package=<app> versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
-[2026-12-17T23:05:26Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=348 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-17T23:05:26Z] SIZE PASS :: apkMb=121.3 capMb=230 headroomMb=108.7 native=arm64-v8a(24libs,130.9MB)
-[2026-12-17T23:05:26Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
-[2026-12-17T23:05:28Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=127242217 MiB=121.3 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-17T23:05:29Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=127242217 MiB=121.3 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2026-12-17T23:05:30Z] RELEASE_AAB PASS :: CONTENTS entries=353 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2026-12-17T23:05:30Z] sha256:
-a5f896ea8b470c5e3a64c5e22cc61feb341acdff6dfa2771ed58c1831ab275de  ./app-release-unsigned.apk
-a9a40b7b9e2194fdc30d5a2c0db63f49c265ee4bc5a36eb726f1211bba6ce882  ./app-release.aab
-[2026-12-17T23:05:30Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
+[2026-12-18T19:52:30Z] apk=app-release-unsigned.apk (127278313 bytes)
+[2026-12-18T19:52:30Z] aab=app-release.aab (111563153 bytes)
+[2026-12-18T19:52:30Z] RELEASE_APK PASS :: MANIFEST package=<app> versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
+[2026-12-18T19:52:30Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=348 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-18T19:52:30Z] SIZE PASS :: apkMb=121.4 capMb=230 headroomMb=108.6 native=arm64-v8a(24libs,130.9MB)
+[2026-12-18T19:52:30Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
+[2026-12-18T19:52:32Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=127283177 MiB=121.4 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-18T19:52:34Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=127283177 MiB=121.4 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2026-12-18T19:52:34Z] RELEASE_AAB PASS :: CONTENTS entries=353 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2026-12-18T19:52:34Z] sha256:
+3b065bf7f5c369bb2ee7616ec210b82db2e53ea08b220f592f3db677156d876b  ./app-release-unsigned.apk
+d11927f7dd7370ad627c3bfde65025ff512931f5fae6132d75de951f6fcae100  ./app-release.aab
+[2026-12-18T19:52:34Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
