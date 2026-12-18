@@ -768,7 +768,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     } else {
                         compareId
                     }
-                    PullGit.compare(git, project.dir, base, compare)
+                    val comparison = PullGit.compare(git, project.dir, base, compare)
+                    // 2026-12-19 (owner: "can't merge" where it can merge): the commits and the verdict, so the log shows what was compared.
+                    val baseSha = git.run(project.dir, listOf("rev-parse", "-q", "--verify", PullGit.ref(base))).out.trim()
+                    val compareSha = git.run(project.dir, listOf("rev-parse", "-q", "--verify", PullGit.ref(compare))).out.trim()
+                    runtime.note(
+                        "worktree",
+                        "pull preview $base ($baseSha) <- $compare ($compareSha): ${comparison.mergeable} conflicts=${comparison.conflicts.size} commits=${comparison.commits.size} git=${comparison.problem.take(120)}",
+                    )
+                    comparison
                 }
             }
             pullPreview = result.fold(
