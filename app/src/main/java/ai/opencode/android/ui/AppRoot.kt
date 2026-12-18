@@ -58,6 +58,9 @@ import ai.opencode.android.ui.projects.PullPreview
 import ai.opencode.android.ui.projects.PullRequestsDialog
 import ai.opencode.android.ui.projects.ProjectSession
 import ai.opencode.android.ui.projects.ProjectsScreen
+import ai.opencode.android.ui.projects.WorktreeDetail
+import ai.opencode.android.ui.projects.WorktreeDetailsDialog
+import ai.opencode.android.ui.projects.WorktreeFileDiff
 import ai.opencode.android.ui.projects.WorktreeDialog
 import ai.opencode.android.ui.projects.WorktreeLoad
 import ai.opencode.android.ui.projects.worktreeNoticeOf
@@ -366,6 +369,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var pullDiff by remember { mutableStateOf<PullDiff?>(null) }
     // The merge check of the New pull request page for the base and compare branches picked there.
     var pullPreview by remember { mutableStateOf<PullPreview?>(null) }
+    // 2026-12-19 (owner): a worktree's details: the files it changed since master, and the diff of one of them.
+    var worktreeDetail by remember { mutableStateOf<WorktreeDetail?>(null) }
+    var worktreeDetailFile by remember { mutableStateOf<WorktreeFileDiff?>(null) }
     var pullBusy by remember { mutableStateOf(false) }
     var pullNotice by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
@@ -610,6 +616,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         pullDiff = null
         pullPreview = null
         pullNotice = ""
+        worktreeDetail = null
+        worktreeDetailFile = null
     }
     val uiState by stateFlow.collectAsState()
     // 2026-12-18 (owner): the local pull requests. Every step runs on IO. Each folder is saved first, so the comparison
@@ -704,6 +712,42 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullNotice = context.getString(R.string.pulls_load_failed, it.message.orEmpty().take(160))
             }
             pullBusy = false
+        }
+    }
+
+    /** Opens a worktree's details. Its pending work is saved first, so the list is the last edit of the folder. */
+    fun openWorktreeDetails(folder: String, name: String) {
+        worktreeDetail = WorktreeDetail(folder, name, null, "")
+        worktreeDetailFile = null
+        scope.launch {
+            val read = withContext(Dispatchers.IO) {
+                runCatching {
+                    val git = runtime.worktreeGit()
+                    WorktreeMerge.save(git, File(folder))?.let { runtime.note("git", "save before details ($name): $it") }
+                    WorktreeMerge.changes(git, File(folder)).getOrThrow()
+                }
+            }
+            // The sheet may have been closed while the list was read.
+            if (worktreeDetail?.folder != folder) return@launch
+            worktreeDetail = read.fold(
+                onSuccess = { WorktreeDetail(folder, name, it, "") },
+                onFailure = { WorktreeDetail(folder, name, emptyList(), it.message.orEmpty().take(240)) },
+            )
+        }
+    }
+
+    /** Opens the diff of one changed file of a worktree in its details. */
+    fun openWorktreeFile(folder: String, path: String) {
+        worktreeDetailFile = WorktreeFileDiff(folder, path, null)
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { WorktreeMerge.changeDiff(runtime.worktreeGit(), File(folder), path).getOrThrow() }
+                    .getOrElse { it.message.orEmpty() }
+            }
+            // Only the latest tap's file is shown: an earlier, slower read is dropped.
+            if (worktreeDetailFile?.folder == folder && worktreeDetailFile?.path == path) {
+                worktreeDetailFile = WorktreeFileDiff(folder, path, text)
+            }
         }
     }
 
@@ -2486,6 +2530,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     changes = worktreeChanges,
                     // 2026-12-18 (owner): the pull request sheet opens over this one.
                     onOpenPulls = { openPulls(worktreeFor) },
+                    onDetails = { folder -> openWorktreeDetails(folder, File(folder).name) },
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         runtime.note("worktree", "continue in $folder; selected session folder=${uiState.selectedInfo?.directory ?: "none"}")
@@ -2527,6 +2572,17 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                             loadWorktrees(worktreeFor, refresh = false, keepNotice = true)
                         },
                         onDismiss = { closePulls() },
+                    )
+                }
+                worktreeDetail?.let { detail ->
+                    WorktreeDetailsDialog(
+                        detail = detail,
+                        file = worktreeDetailFile,
+                        onFile = { path -> openWorktreeFile(detail.folder, path) },
+                        onDismiss = {
+                            worktreeDetail = null
+                            worktreeDetailFile = null
+                        },
                     )
                 }
             }

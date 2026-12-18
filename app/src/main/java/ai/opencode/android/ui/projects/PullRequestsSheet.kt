@@ -9,6 +9,7 @@ import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
@@ -27,18 +28,22 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -62,7 +67,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -194,6 +201,8 @@ private fun PullRequestsSheet(
     onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(PullsPage.LIST) }
+    /** One full turn per tap of Refresh, as the worktree sheet's Refresh does. */
+    var refreshTurns by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf(0) }
     var selectedPath by remember { mutableStateOf("") }
     var askMerge by remember { mutableStateOf(false) }
@@ -254,7 +263,12 @@ private fun PullRequestsSheet(
                         label = stringResource(R.string.worktree_refresh),
                         enabled = !busy,
                         tag = "pulls_refresh",
-                        onClick = onRefresh,
+                        rotation = refreshTurns * 360f,
+                        spinMillis = 600,
+                        onClick = {
+                            refreshTurns += 1
+                            onRefresh()
+                        },
                     )
                 } else {
                     SheetCircleButton(
@@ -337,7 +351,7 @@ private fun PullRequestsSheet(
                     onAskMerge = { askMerge = true },
                 )
                 PullsPage.FILE -> FileDiff(
-                    diff = diff?.takeIf { it.number == selected && it.path == selectedPath },
+                    text = diff?.takeIf { it.number == selected && it.path == selectedPath }?.text,
                 )
             }
         }
@@ -395,7 +409,6 @@ private fun PullList(
     onOpen: (Int) -> Unit,
     onOpenGithub: (String) -> Unit,
 ) {
-    val newAlpha by animateFloatAsState(if (canCreate) 1f else 0.45f, tween(200), label = "newAlpha")
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
@@ -403,34 +416,13 @@ private fun PullList(
     ) {
         item(key = "new") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .alpha(newAlpha)
-                        .clip(PickShape)
-                        .background(ChatTheme.chat.toolContainer)
-                        .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
-                        .clickable(enabled = canCreate, onClick = onNew)
-                        .semantics { testTag = "pulls_new" }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_pull_request),
-                        contentDescription = null,
-                        tint = ChatTheme.chat.onToolContainer,
-                        modifier = Modifier.size(18.dp).clearAndSetSemantics { },
-                    )
-                    Text(
-                        stringResource(R.string.pulls_new),
-                        modifier = Modifier.padding(start = 10.dp),
-                        color = ChatTheme.chat.onToolContainer,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
+                CreateButton(
+                    text = stringResource(R.string.pulls_new),
+                    icon = painterResource(R.drawable.ic_pull_request),
+                    enabled = canCreate,
+                    tag = "pulls_new",
+                    onClick = onNew,
+                )
                 AnimatedVisibility(visible = !localProject, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
                     Text(stringResource(R.string.pulls_github_only), color = ChatTheme.chat.muted, fontSize = 13.sp)
                 }
@@ -524,7 +516,6 @@ private fun NewPull(
         if (base.isNotEmpty() && chosen != null && chosen.id != base) onPreview(base, chosen.id)
     }
     val checked = preview?.takeIf { it.base == base && compare != null && it.compareId == compare.id }
-    val createAlpha by animateFloatAsState(if (ready) 1f else 0.45f, tween(200), label = "createAlpha")
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -626,29 +617,53 @@ private fun NewPull(
             }
         }
         item(key = "create") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .alpha(createAlpha)
-                    .clip(PickShape)
-                    .background(ChatTheme.chat.goldBright.copy(alpha = 0.2f))
-                    .border(1.dp, ChatTheme.chat.goldBright.copy(alpha = 0.5f), PickShape)
-                    .clickable(enabled = ready) {
-                        val chosen = compare ?: return@clickable
-                        onCreate(base, chosen.id, title.trim().ifEmpty { chosen.label })
-                    }
-                    .semantics { testTag = "pulls_create" },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    stringResource(R.string.pulls_create),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
+            CreateButton(
+                text = stringResource(R.string.pulls_create),
+                icon = painterResource(R.drawable.ic_pull_request),
+                enabled = ready,
+                tag = "pulls_create",
+                onClick = {
+                    val chosen = compare
+                    if (chosen != null) onCreate(base, chosen.id, title.trim().ifEmpty { chosen.label })
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The create button of the worktree sheet's design (2026-12-19, owner): a 52 dp capsule, the gold gradient when it can be
+ * pressed and the muted container when it cannot. The gradient fades in and out, so a change of state is a transition.
+ */
+@Composable
+private fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: String, onClick: () -> Unit) {
+    val goldAlpha by animateFloatAsState(if (enabled) 1f else 0f, tween(200), label = "createGold")
+    val ink by animateColorAsState(if (enabled) Ink else ChatTheme.chat.muted, tween(200), label = "createInk")
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(ChatTheme.chat.toolContainer)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { testTag = tag },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .alpha(goldAlpha)
+                .background(Brush.verticalGradient(listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep))),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(text, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -741,6 +756,8 @@ private fun PullDetailPage(
     onRefresh: () -> Unit,
     onAskMerge: () -> Unit,
 ) {
+    /** One full turn per tap of Check again. */
+    var checkTurns by remember { mutableStateOf(0) }
     if (detail == null) {
         AnimatedVisibility(visible = true, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
             Text(
@@ -842,7 +859,12 @@ private fun PullDetailPage(
                         label = stringResource(R.string.pulls_check_again),
                         enabled = !busy,
                         tag = "pulls_check",
-                        onClick = onRefresh,
+                        rotation = checkTurns * 360f,
+                        spinMillis = 600,
+                        onClick = {
+                            checkTurns += 1
+                            onRefresh()
+                        },
                     )
                 }
             }
@@ -978,8 +1000,8 @@ private fun CheckSummary(c: PullGit.Comparison?, problem: String) {
 
 /** One file's diff: added lines green, removed lines red, hunks muted. Scrolls by line. */
 @Composable
-private fun FileDiff(diff: PullDiff?) {
-    if (diff == null) {
+internal fun FileDiff(text: String?) {
+    if (text == null) {
         AnimatedVisibility(visible = true, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
             Text(
                 stringResource(R.string.worktree_loading),
@@ -990,7 +1012,7 @@ private fun FileDiff(diff: PullDiff?) {
         }
         return
     }
-    val lines = remember(diff) { diff.text.lines() }
+    val lines = remember(text) { text.lines() }
     if (lines.all { it.isBlank() }) {
         Text(
             stringResource(R.string.pulls_no_diff),

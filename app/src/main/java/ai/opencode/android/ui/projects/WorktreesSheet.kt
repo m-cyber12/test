@@ -3,6 +3,7 @@ package ai.opencode.android.ui.projects
 import ai.opencode.android.R
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.projects.ProjectGit
+import ai.opencode.android.ui.chat.ChatMenuItem
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedVisibility
@@ -13,12 +14,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,11 +43,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -72,6 +79,10 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
@@ -93,6 +104,7 @@ private class FolderRow(val directory: String, val isMain: Boolean)
  * and each linked worktree in one scrolling list. Tapping a row continues the chat in that folder.
  * The sheet takes the model selector's colour. Its opening and closing are animated by WorktreeDialog.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun WorktreesSheet(
     projectName: String,
@@ -111,10 +123,11 @@ internal fun WorktreesSheet(
     changes: Map<String, Int>,
     /** Opens the pull requests sheet (2026-12-18). */
     onOpenPulls: () -> Unit,
+    /** Opens a worktree's details: its changed files and their changes (2026-12-19). */
+    onDetails: (String) -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val removeLabel = stringResource(R.string.worktree_remove)
     val mainLabel = stringResource(R.string.worktree_main_branch)
     /** Whether the New worktree section is open. */
     var newOpen by remember { mutableStateOf(false) }
@@ -124,10 +137,13 @@ internal fun WorktreesSheet(
     var branch by remember { mutableStateOf<String?>(null) }
     /** The commit to start from: "" is the latest commit of the chosen branch. */
     var commit by remember { mutableStateOf("") }
-    /** Folders being removed. Their rows fade out at once and come back if the removal fails. */
-    var pendingRemove by remember { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(busy, entries) {
-        if (!busy) pendingRemove = emptySet()
+    /** Folders whose Delete is confirmed. Their rows fade out first; the removal is sent when the fade ends. */
+    var hidden by remember { mutableStateOf(emptySet<String>()) }
+    /** The folder whose Delete is waiting for the user's confirmation. */
+    var confirming by remember { mutableStateOf<String?>(null) }
+    // A removal that failed brings its row back: once the request is over, no row stays hidden.
+    LaunchedEffect(busy) {
+        if (!busy) hidden = emptySet()
     }
 
     val rows = remember(entries, rootDirectory) { folderRows(entries, rootDirectory) }
@@ -177,6 +193,8 @@ internal fun WorktreesSheet(
                 label = stringResource(R.string.worktree_pulls_open),
                 enabled = true,
                 tag = "worktree_pulls",
+                // The Octicons glyph fills its whole box; 20 dp reads the same size as the 24 dp Material glyphs.
+                iconSize = 20.dp,
                 onClick = onOpenPulls,
             )
             SheetCircleButton(
@@ -253,26 +271,27 @@ internal fun WorktreesSheet(
                 }
             } else {
                 itemsIndexed(list, key = { _, row -> row.directory }) { index, row ->
-                    ExistingRow(
-                        index = index,
-                        directory = row.directory,
-                        isMain = row.isMain,
-                        active = row.directory == activeFolder,
-                        leaving = row.directory in pendingRemove,
-                        busy = busy,
-                        mainLabel = mainLabel,
-                        removeLabel = removeLabel,
-                        onChat = { onChatHere(row.directory) },
-                        changedText = if (row.isMain || (changes[row.directory] ?: 0) == 0) {
-                            null
-                        } else {
-                            stringResource(R.string.worktree_changed_count, changes[row.directory] ?: 0)
-                        },
-                        onRemove = {
-                            pendingRemove = pendingRemove + row.directory
-                            onRemove(row.directory)
-                        },
-                    )
+                    // A row that moves (a new or removed row above it) slides to its place instead of jumping.
+                    Box(Modifier.animateItemPlacement()) {
+                        ExistingRow(
+                            index = index,
+                            directory = row.directory,
+                            isMain = row.isMain,
+                            active = row.directory == activeFolder,
+                            leaving = row.directory in hidden,
+                            busy = busy,
+                            mainLabel = mainLabel,
+                            onChat = { onChatHere(row.directory) },
+                            onDetails = { onDetails(row.directory) },
+                            onDelete = { confirming = row.directory },
+                            onGone = { onRemove(row.directory) },
+                            changedText = if (row.isMain || (changes[row.directory] ?: 0) == 0) {
+                                null
+                            } else {
+                                stringResource(R.string.worktree_changed_count, changes[row.directory] ?: 0)
+                            },
+                        )
+                    }
                 }
                 if (list.size <= 1) {
                     item(key = "none") {
@@ -309,6 +328,18 @@ internal fun WorktreesSheet(
             }
         }
     }
+
+    val asking = confirming
+    if (asking != null) {
+        ConfirmDeleteDialog(
+            name = File(asking).name,
+            onDismiss = { confirming = null },
+            onConfirm = {
+                confirming = null
+                hidden = hidden + asking
+            },
+        )
+    }
 }
 
 /** The main checkout first, then each linked worktree once. Null while the list loads. */
@@ -329,7 +360,14 @@ private fun sameFolder(a: String, b: String): Boolean {
     return runCatching { File(a).canonicalPath == File(b).canonicalPath }.getOrDefault(false)
 }
 
-/** One folder row. It fades and expands in when it appears, and fades out when it is being removed. */
+/** The width of a row's menu, as in the chat menu. */
+private val WorktreeMenuWidth = 150.dp
+
+/**
+ * One folder row. It fades and expands in when it appears. A long press on a worktree opens its menu (Details, Delete).
+ * Delete fades the row out, and only then does the caller remove it, so the row never jumps out of the list.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExistingRow(
     index: Int,
@@ -339,14 +377,21 @@ private fun ExistingRow(
     leaving: Boolean,
     busy: Boolean,
     mainLabel: String,
-    removeLabel: String,
     /** The changed-file line of a worktree row, or null. */
     changedText: String?,
     onChat: () -> Unit,
-    onRemove: () -> Unit,
+    onDetails: () -> Unit,
+    onDelete: () -> Unit,
+    /** Called once the row has faded out while leaving. The removal is sent from here. */
+    onGone: () -> Unit,
 ) {
     val shown = remember(directory) { MutableTransitionState(false) }
     LaunchedEffect(leaving) { shown.targetState = !leaving }
+    val currentGone by rememberUpdatedState(onGone)
+    LaunchedEffect(shown.isIdle, shown.targetState) {
+        if (leaving && shown.isIdle && !shown.targetState) currentGone()
+    }
+    var menuOpen by remember { mutableStateOf(false) }
     val border by animateColorAsState(
         if (active) ChatTheme.chat.goldBright.copy(alpha = 0.4f) else ChatTheme.chat.toolBorder,
         animationSpec = tween(220),
@@ -357,100 +402,208 @@ private fun ExistingRow(
         animationSpec = tween(220),
         label = "rowIcon",
     )
+    val detailsLabel = stringResource(R.string.worktree_menu_details)
+    val deleteLabel = stringResource(R.string.worktree_menu_delete)
     AnimatedVisibility(
         visibleState = shown,
         enter = fadeIn(tween(220)) + expandVertically(tween(260)),
         exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CardShape)
-                .border(1.dp, border, CardShape)
-                .clickable(enabled = !busy && !leaving) { onChat() }
-                .semantics { testTag = "worktree_chat_$index" }
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
+        // The menu hangs off the row, right-aligned, as the chat menu does.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val menuX = maxWidth - WorktreeMenuWidth
+            Row(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            if (active) {
-                                listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep)
-                            } else {
-                                listOf(ChatTheme.chat.toolContainer, ChatTheme.chat.toolContainer)
-                            },
-                        ),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_worktree_branch),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
-                )
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        File(directory).name.ifEmpty { directory },
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.sp,
-                        fontFamily = Mono,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .border(1.dp, border, CardShape)
+                    .combinedClickable(
+                        enabled = !busy && !leaving,
+                        onClick = onChat,
+                        // The main checkout has no menu: it is never removed from here.
+                        onLongClick = if (isMain) null else ({ menuOpen = true }),
                     )
-                    if (isMain) TagPill(mainLabel)
-                    if (active) SheetPill(stringResource(R.string.worktree_active), Green)
+                    .semantics { testTag = "worktree_chat_$index" }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                if (active) {
+                                    listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep)
+                                } else {
+                                    listOf(ChatTheme.chat.toolContainer, ChatTheme.chat.toolContainer)
+                                },
+                            ),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_worktree_branch),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                    )
                 }
-                Text(
-                    directory,
-                    color = ChatTheme.chat.muted,
-                    fontSize = 11.sp,
-                    fontFamily = Mono,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (changedText != null) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            File(directory).name.ifEmpty { directory },
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 15.sp,
+                            fontFamily = Mono,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isMain) TagPill(mainLabel)
+                        if (active) SheetPill(stringResource(R.string.worktree_active), Green)
+                    }
                     Text(
-                        changedText,
+                        directory,
                         color = ChatTheme.chat.muted,
                         fontSize = 11.sp,
                         fontFamily = Mono,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (changedText != null) {
+                        Text(
+                            changedText,
+                            color = ChatTheme.chat.muted,
+                            fontSize = 11.sp,
+                            fontFamily = Mono,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-            // The main checkout is never removed from here.
             if (!isMain) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Red.copy(alpha = 0.12f))
-                        .clickable(enabled = !busy && !leaving) { onRemove() }
-                        .semantics {
-                            testTag = "worktree_remove_$index"
-                            contentDescription = removeLabel
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = null,
-                        tint = Red,
-                        modifier = Modifier.size(18.dp).clearAndSetSemantics { },
-                    )
+                MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(16.dp))) {
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.width(WorktreeMenuWidth).semantics { testTag = "worktree_menu_$index" },
+                        offset = DpOffset(menuX, 0.dp),
+                    ) {
+                        ChatMenuItem(
+                            text = detailsLabel,
+                            icon = R.drawable.ic_chat_menu_info,
+                            tag = "worktree_details_$index",
+                            onClick = {
+                                menuOpen = false
+                                onDetails()
+                            },
+                        )
+                        HorizontalDivider(color = ChatTheme.chat.toolBorder, modifier = Modifier.padding(vertical = 4.dp))
+                        ChatMenuItem(
+                            text = deleteLabel,
+                            icon = R.drawable.ic_chat_menu_delete,
+                            tag = "worktree_delete_$index",
+                            color = MaterialTheme.colorScheme.error,
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            },
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * The Delete confirmation (2026-12-19, owner): a short card in the sheet's surface, with Cancel and a red Delete. It fades
+ * and scales in, and it fades out before the answer is acted on.
+ */
+@Composable
+private fun ConfirmDeleteDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val shown = remember { MutableTransitionState(false) }
+    var then by remember { mutableStateOf<(() -> Unit)?>(null) }
+    LaunchedEffect(Unit) { shown.targetState = true }
+    LaunchedEffect(shown.isIdle, shown.targetState) {
+        if (shown.isIdle && !shown.targetState) {
+            val action = then
+            then = null
+            action?.invoke()
+        }
+    }
+    fun close(action: () -> Unit) {
+        then = action
+        shown.targetState = false
+    }
+    Dialog(onDismissRequest = { close(onDismiss) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+            AnimatedVisibility(
+                visibleState = shown,
+                enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.92f),
+                exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.92f),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(sheetSurface())
+                        .border(1.dp, ChatTheme.chat.toolBorder, RoundedCornerShape(28.dp))
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.worktree_delete_title),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        stringResource(R.string.worktree_delete_body, name),
+                        color = ChatTheme.chat.muted,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ConfirmPill(
+                            text = stringResource(R.string.action_cancel),
+                            tag = "worktree_delete_cancel",
+                            fill = ChatTheme.chat.toolContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            onClick = { close(onDismiss) },
+                        )
+                        ConfirmPill(
+                            text = stringResource(R.string.worktree_delete_confirm),
+                            tag = "worktree_delete_confirm",
+                            fill = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onError,
+                            modifier = Modifier.weight(1f),
+                            onClick = { close(onConfirm) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A capsule button of the Delete confirmation. */
+@Composable
+private fun ConfirmPill(text: String, tag: String, fill: Color, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .clickable(onClick = onClick)
+            .semantics { testTag = tag },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -572,6 +725,7 @@ internal fun SheetCircleButton(
     tag: String,
     rotation: Float = 0f,
     spinMillis: Int = 220,
+    iconSize: Dp = 24.dp,
     onClick: () -> Unit,
 ) {
     // The Add button turns into a cross while its section is open; Refresh spins once per tap. Finite turns, not loops.
@@ -593,7 +747,7 @@ internal fun SheetCircleButton(
             icon,
             contentDescription = null,
             tint = ChatTheme.chat.onToolContainer,
-            modifier = Modifier.size(24.dp).rotate(angle).clearAndSetSemantics { },
+            modifier = Modifier.size(iconSize).rotate(angle).clearAndSetSemantics { },
         )
     }
 }

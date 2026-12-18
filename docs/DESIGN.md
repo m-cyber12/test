@@ -7,6 +7,15 @@ then, a section that is not yet migrated keeps its look. New work does not copy 
 The reference implementations are `ui/projects/WorktreesSheet.kt` (sheet, rows, cards, dropdowns, motion) and
 `ui/chat/ModelSetupSheet.kt` (the sheet surface, `sheetSurface()`).
 
+## 0. The two core rules
+
+- **Transition.** Nothing the user sees may jump. A page change slides, a section opens or closes, a row appears,
+  moves, or leaves, a menu opens from its anchor, a dialog fades and scales in, and a state colour changes over time.
+  When something is removed, it leaves with its exit animation first, and only then is the data removed. A failed
+  action brings it back the same way.
+- **Animation.** Motion gives each transition its meaning. It is finite and short (160 to 280 ms). A control that starts
+  work reacts to the press: Refresh spins one full turn on every screen that has it. No infinite animation in `ui/`.
+
 ## 1. Sheets and dialogs
 
 - Use a `Dialog` pinned to the bottom of the screen, with `usePlatformDefaultWidth = false`. Do not use
@@ -21,18 +30,20 @@ The reference implementations are `ui/projects/WorktreesSheet.kt` (sheet, rows, 
 
 - Colours come from `ChatTheme.chat` and `sheetSurface()` only. Do not write hex colours in a screen.
 - Two status colours are named in the file that uses them: active green and destructive red. Destructive actions
-  use the red circle with a trash icon. Errors use `MaterialTheme.colorScheme.error`.
+  are the red Delete item of a row's menu, and the red Delete button of their confirmation. Errors use
+  `MaterialTheme.colorScheme.error`.
 - The selected item is marked with a gold border at 40 % alpha and a gold tile for its icon.
 
 ## 3. Shapes and surfaces
 
 - Cards and rows: 20 dp corners, 1 dp `toolBorder`, 14 dp inner padding.
 - Icon tile: 42 dp square, 12 dp corners.
-- Circle buttons (header actions, row remove): 40 dp circle, `toolContainer` fill, no border, 24 dp icon.
+- Circle buttons (header actions): 40 dp circle, `toolContainer` fill, no border, 24 dp icon. A drawable whose glyph fills
+  its box is drawn at 20 dp so it reads the same size as the Material glyphs.
 - Pills: capsule. A status pill is green at 14 % alpha. A neutral tag uses `toolContainer` with a `toolBorder` edge.
 - Fields and dropdowns: 52 dp high, 16 dp corners.
 - The primary action is a 52 dp capsule with the gold gradient (`goldBright` to `goldDeep`) and dark ink text. When it
-  is disabled it becomes `toolContainer` with muted text.
+  is disabled it becomes `toolContainer` with muted text. Create worktree and the pull request buttons use it.
 
 ## 4. Type
 
@@ -61,7 +72,10 @@ The reference implementations are `ui/projects/WorktreesSheet.kt` (sheet, rows, 
 - A row that continues work (for example, opening a chat in a worktree) closes the sheet with its exit animation.
 - Show the state the user can act on. Active is the folder the open chat runs in. It must survive a refresh of the
   session list (see `OpenCodeRepository.folderSessions`).
-- Destructive actions ask for confirmation when work could be lost, and the confirmation is an `AlertDialog`.
+- A worktree row opens its menu on a long press: Details (changed files and their changes) and Delete. The menu is the
+  chat menu's (`ChatMenuItem`).
+- Destructive actions ask for confirmation. The confirmation is a short card in the sheet's surface, with Cancel and a red
+  Delete (`ConfirmDeleteDialog`). Only a removal that needs force (uncommitted work) uses an `AlertDialog`.
 
 ## 8. Accessibility and test tags
 

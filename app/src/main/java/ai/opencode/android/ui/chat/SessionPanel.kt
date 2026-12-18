@@ -531,7 +531,7 @@ private fun SessionRow(
 
 /** One item of the chat menu: an outline icon and its label. */
 @Composable
-private fun ChatMenuItem(
+internal fun ChatMenuItem(
     text: String,
     icon: Int,
     tag: String,

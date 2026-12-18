@@ -83,6 +83,8 @@ fun WorktreeDialog(
     changes: Map<String, Int>,
     /** Opens the pull requests sheet (2026-12-18). */
     onOpenPulls: () -> Unit,
+    /** Opens a worktree's details (2026-12-19). */
+    onDetails: (String) -> Unit,
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -123,6 +125,7 @@ fun WorktreeDialog(
                     refs = refs,
                     changes = changes,
                     onOpenPulls = onOpenPulls,
+                    onDetails = onDetails,
                     busy = busy,
                     noCommits = noCommits,
                     notice = notice,

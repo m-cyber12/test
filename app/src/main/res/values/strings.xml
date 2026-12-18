@@ -1050,6 +1050,15 @@
     <string name="worktree_repo_problem">Git: %1$s</string>
     <string name="worktree_invalid_start">Not found.</string>
     <string name="worktree_remove">Remove</string>
+    <string name="worktree_menu_details">Details</string>
+    <string name="worktree_menu_delete">Delete</string>
+    <string name="worktree_delete_title">Delete worktree?</string>
+    <string name="worktree_delete_body">%1$s and its files will be removed. This can\'t be undone.</string>
+    <string name="worktree_delete_confirm">Delete</string>
+    <string name="worktree_details_title">Details</string>
+    <string name="worktree_details_changed">Changed since master</string>
+    <string name="worktree_details_none">No changes since master.</string>
+    <string name="worktree_details_problem">Could not read the changes: %1$s</string>
     <string name="worktree_refresh">Refresh</string>
     <string name="worktree_close">Close</string>
     <string name="worktree_force_title">Remove with uncommitted work?</string>
