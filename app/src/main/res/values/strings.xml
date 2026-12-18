@@ -1086,8 +1086,8 @@
     <string name="pulls_number">#%1$d</string>
     <string name="pulls_branches">%1$s ← %2$s</string>
     <string name="pulls_added">+%1$d</string>
-    <string name="pulls_removed">−%1$d</string>
-    <string name="pulls_able">Able to merge. No conflicts.</string>
+    <string name="pulls_removed">-%1$d</string>
+    <string name="pulls_able">Able to merge: %1$d commit(s), %2$d file(s).</string>
     <string name="pulls_conflicts">Can\'t merge automatically. Conflicts in: %1$s</string>
     <string name="pulls_nothing">Nothing new: the compare branch has no commits the base lacks.</string>
     <string name="pulls_unknown">Could not check whether this merges.</string>
