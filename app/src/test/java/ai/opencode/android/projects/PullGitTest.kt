@@ -179,4 +179,37 @@ class PullGitTest {
         assertTrue(diff.contains("+changed"))
         assertTrue(diff.contains("-start"))
     }
+
+    @Test
+    fun aGitFailureIsReportedNotHiddenAsNothingNew() {
+        val main = repo()
+        val c = PullGit.compare(runner, main, "master", "no-such-branch")
+        assertEquals(PullGit.Mergeable.UNKNOWN, c.mergeable)
+        assertTrue(c.problem.isNotBlank())
+        assertTrue(c.commits.isEmpty())
+    }
+
+    @Test
+    fun aCommitIdComparesLikeABranch() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        val sha = head(main, "feature")
+        git(main, "checkout", "-q", "master")
+
+        val c = PullGit.compare(runner, main, "master", sha)
+        assertEquals(PullGit.Mergeable.CLEAN, c.mergeable)
+        assertEquals(1, c.commits.size)
+        assertEquals("", c.problem)
+    }
+
+    @Test
+    fun aWorktreeHeadIsItsCommit() {
+        val main = repo()
+        val wt = File(tmp.root, "wt-head")
+        git(main, "worktree", "add", "--detach", wt.absolutePath)
+        assertEquals(head(main), PullGit.headOf(runner, wt))
+    }
 }

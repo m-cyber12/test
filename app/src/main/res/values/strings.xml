@@ -1066,6 +1066,8 @@
     <string name="worktree_pr_closed">Closed</string>
     <string name="worktree_no_id">Server does not know this project yet. Try again.</string>
     <string name="worktree_pulls_open">Pull requests</string>
+    <string name="pulls_checking">Checking mergeability...</string>
+    <string name="pulls_problem">Git said: %1$s</string>
     <string name="pulls_title">Pull requests</string>
     <string name="pulls_new">New PR</string>
     <string name="pulls_new_title">New pull request</string>

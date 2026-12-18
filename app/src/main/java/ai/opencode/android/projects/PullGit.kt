@@ -7,8 +7,11 @@ import java.io.File
  * [base] branch. This object compares the two, says whether they merge cleanly, lists the commits and files, shows the
  * diff of one file, and merges. Every step runs the bundled git through [WorktreeMerge.Runner]. Nothing is pushed.
  *
- * A merge always makes a merge commit (`--no-ff`), so a merged pull request keeps its own commits: they are the commits
- * between the merge commit's first and second parents.
+ * A git failure is never reported as "nothing new": it comes back as [Comparison.problem] (or a failed merge outcome) with
+ * git's own words, so the reason is visible.
+ *
+ * A merge always makes a merge commit, so a merged pull request keeps its own commits: they are the commits between the
+ * merge commit's first and second parents.
  */
 object PullGit {
 
@@ -16,7 +19,7 @@ object PullGit {
 
     data class FileChange(val path: String, val added: Int, val removed: Int)
 
-    /** NOTHING_NEW: the compare branch has no commit the base lacks. UNKNOWN: git could not say. */
+    /** NOTHING_NEW: the compare branch has no commit the base lacks. UNKNOWN: git could not say (see the problem). */
     enum class Mergeable { CLEAN, CONFLICTS, NOTHING_NEW, UNKNOWN }
 
     data class Comparison(
@@ -27,13 +30,22 @@ object PullGit {
         val mergeable: Mergeable,
         /** The files that would conflict. Empty when the merge is clean or git did not say. */
         val conflicts: List<String>,
+        /** What git said when it could not read the comparison, or "". */
+        val problem: String = "",
     )
 
     enum class Status { MERGED, CONFLICTS, NOTHING_NEW, MAIN_DIRTY, BASE_IN_WORKTREE, BASE_MISSING, FAILED }
 
     data class MergeOutcome(val status: Status, val sha: String = "", val detail: String = "")
 
-    /** Branch name to the folder that has it checked out. The main checkout is one of the folders. */
+    private data class Check(val state: Mergeable, val conflicts: List<String>, val problem: String)
+
+    private val SHA = Regex("[0-9a-f]{40}")
+
+    /** A revision as git reads it: a full commit id as it is, a branch name as refs/heads/<name>. */
+    fun ref(name: String): String = if (SHA.matches(name)) name else "refs/heads/$name"
+
+    /** Branch name to the folder that has it checked out. */
     fun checkedOut(runner: WorktreeMerge.Runner, dir: File): Map<String, File> {
         val r = runner.run(dir, listOf("worktree", "list", "--porcelain"))
         if (!r.ok) return emptyMap()
@@ -78,6 +90,12 @@ object PullGit {
         return WorktreeMerge.names(r.out).sortedWith(compareBy { it != WorktreeMerge.MAIN })
     }
 
+    /** The commit a folder's HEAD is at, or null when git cannot say. */
+    fun headOf(runner: WorktreeMerge.Runner, folder: File): String? {
+        val r = runner.run(folder, listOf("rev-parse", "--verify", "-q", "HEAD"))
+        return if (r.ok) r.out.trim().ifEmpty { null } else null
+    }
+
     /**
      * Makes the work of [folder] a named branch, so a pull request can refer to it. The folder's pending work is saved
      * first. A folder already on a branch keeps it. Returns the branch name, or the reason it failed.
@@ -95,37 +113,44 @@ object PullGit {
         }
         val made = runner.run(folder, listOf("switch", "-c", name))
         return if (made.ok) Result.success(name)
-        else Result.failure(IllegalStateException(made.err.ifBlank { made.out }.take(MAX)))
+        else Result.failure(IllegalStateException(problemOf(made)))
     }
 
     /**
-     * The comparison of [compare] against [base], as a pull request shows it. Both are branch names, which every
-     * folder of the repository shares, so [dir] can be any folder of the project.
+     * The comparison of [compare] against [base], as a pull request shows it. Each side is a branch name or a full commit
+     * id. Every folder of the repository shares the branches, so [dir] can be any folder of the project.
      */
     fun compare(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String): Comparison {
-        val commits = log(runner, dir, listOf("refs/heads/$base..refs/heads/$compare"))
-        val files = numstat(runner, dir, listOf("refs/heads/$base...refs/heads/$compare"))
-        if (commits.isEmpty()) return Comparison(base, compare, commits, files, Mergeable.NOTHING_NEW, emptyList())
-        val (mergeable, conflicts) = mergeability(runner, dir, base, compare)
-        return Comparison(base, compare, commits, files, mergeable, conflicts)
+        val baseRef = ref(base)
+        val compareRef = ref(compare)
+        val commits = commitsOf(runner, dir, listOf("$baseRef..$compareRef"))
+        val files = filesOf(runner, dir, listOf("$baseRef...$compareRef"))
+        val failed = commits.exceptionOrNull()?.message ?: files.exceptionOrNull()?.message
+        if (failed != null) return Comparison(base, compare, emptyList(), emptyList(), Mergeable.UNKNOWN, emptyList(), failed)
+        val list = commits.getOrThrow()
+        if (list.isEmpty()) return Comparison(base, compare, list, files.getOrThrow(), Mergeable.NOTHING_NEW, emptyList())
+        val check = mergeability(runner, dir, baseRef, compareRef)
+        return Comparison(base, compare, list, files.getOrThrow(), check.state, check.conflicts, check.problem)
     }
 
     /** What a merged pull request brought in, read from its merge commit. */
     fun merged(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String, mergeSha: String): Comparison {
-        val commits = log(runner, dir, listOf("$mergeSha^1..$mergeSha^2"))
-        val files = numstat(runner, dir, listOf("$mergeSha^1", "$mergeSha^2"))
-        return Comparison(base, compare, commits, files, Mergeable.CLEAN, emptyList())
+        val commits = commitsOf(runner, dir, listOf("$mergeSha^1..$mergeSha^2"))
+        val files = filesOf(runner, dir, listOf("$mergeSha^1", "$mergeSha^2"))
+        val failed = commits.exceptionOrNull()?.message ?: files.exceptionOrNull()?.message
+        if (failed != null) return Comparison(base, compare, emptyList(), emptyList(), Mergeable.UNKNOWN, emptyList(), failed)
+        return Comparison(base, compare, commits.getOrThrow(), files.getOrThrow(), Mergeable.CLEAN, emptyList())
     }
 
     /** One file's diff. For a merged pull request pass its merge commit; otherwise the diff is base to compare. */
     fun fileDiff(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String, mergeSha: String, path: String): String {
         val args = if (mergeSha.isEmpty()) {
-            listOf("diff", "refs/heads/$base...refs/heads/$compare", "--", path)
+            listOf("diff", "${ref(base)}...${ref(compare)}", "--", path)
         } else {
             listOf("diff", "$mergeSha^1", "$mergeSha^2", "--", path)
         }
         val r = runner.run(dir, args)
-        return if (r.ok) r.out.take(MAX_DIFF) else r.err.ifBlank { r.out }.take(MAX_DIFF)
+        return if (r.ok) r.out.take(MAX_DIFF) else problemOf(r)
     }
 
     /**
@@ -141,15 +166,17 @@ object PullGit {
         compare: String,
         message: String,
     ): MergeOutcome {
-        if (!runner.run(dir, listOf("rev-parse", "--verify", "-q", "refs/heads/$base")).ok) {
+        val baseRef = ref(base)
+        val compareRef = ref(compare)
+        if (!runner.run(dir, listOf("rev-parse", "--verify", "-q", baseRef)).ok) {
             return MergeOutcome(Status.BASE_MISSING)
         }
-        if (log(runner, dir, listOf("refs/heads/$base..refs/heads/$compare")).isEmpty()) {
-            return MergeOutcome(Status.NOTHING_NEW)
-        }
-        if (mergeability(runner, dir, base, compare).first == Mergeable.CONFLICTS) {
-            return MergeOutcome(Status.CONFLICTS)
-        }
+        val commits = commitsOf(runner, dir, listOf("$baseRef..$compareRef"))
+        if (commits.isFailure) return MergeOutcome(Status.FAILED, detail = commits.exceptionOrNull()?.message.orEmpty())
+        if (commits.getOrThrow().isEmpty()) return MergeOutcome(Status.NOTHING_NEW)
+        val check = mergeability(runner, dir, baseRef, compareRef)
+        if (check.state == Mergeable.CONFLICTS) return MergeOutcome(Status.CONFLICTS)
+        if (check.state == Mergeable.UNKNOWN) return MergeOutcome(Status.FAILED, detail = check.problem)
         val holder = checkedOut(runner, dir)[base]
             ?: return mergeWithoutCheckout(runner, dir, base, compare, message)
         if (!sameFolder(holder, dir)) return MergeOutcome(Status.BASE_IN_WORKTREE)
@@ -158,7 +185,7 @@ object PullGit {
 
     private fun mergeInMain(runner: WorktreeMerge.Runner, dir: File, compare: String, message: String): MergeOutcome {
         val dirty = runner.run(dir, listOf("status", "--porcelain"))
-        if (!dirty.ok) return MergeOutcome(Status.FAILED, detail = dirty.err.take(MAX))
+        if (!dirty.ok) return MergeOutcome(Status.FAILED, detail = problemOf(dirty))
         if (dirty.out.isNotBlank()) return MergeOutcome(Status.MAIN_DIRTY)
         val merged = runner.run(dir, listOf("merge", "--no-ff", "-m", message, "refs/heads/$compare"))
         if (merged.ok) {
@@ -167,7 +194,7 @@ object PullGit {
         val conflicted = runner.run(dir, listOf("rev-parse", "-q", "--verify", "MERGE_HEAD")).ok
         runner.run(dir, listOf("merge", "--abort"))
         return if (conflicted) MergeOutcome(Status.CONFLICTS)
-        else MergeOutcome(Status.FAILED, detail = merged.err.ifBlank { merged.out }.take(MAX))
+        else MergeOutcome(Status.FAILED, detail = problemOf(merged))
     }
 
     private fun mergeWithoutCheckout(
@@ -179,58 +206,61 @@ object PullGit {
     ): MergeOutcome {
         val before = runner.run(dir, listOf("rev-parse", "refs/heads/$base")).out.trim()
         val tree = runner.run(dir, listOf("merge-tree", "--write-tree", "refs/heads/$base", "refs/heads/$compare"))
-        if (!tree.ok) return MergeOutcome(Status.FAILED, detail = tree.err.ifBlank { tree.out }.take(MAX))
+        if (!tree.ok) return MergeOutcome(Status.FAILED, detail = problemOf(tree))
         val treeId = tree.out.lineSequence().firstOrNull()?.trim().orEmpty()
         val commit = runner.run(
             dir,
             listOf("commit-tree", treeId, "-p", before, "-p", "refs/heads/$compare", "-m", message),
         )
-        if (!commit.ok) return MergeOutcome(Status.FAILED, detail = commit.err.ifBlank { commit.out }.take(MAX))
+        if (!commit.ok) return MergeOutcome(Status.FAILED, detail = problemOf(commit))
         val sha = commit.out.trim()
         val moved = runner.run(dir, listOf("update-ref", "-m", message, "refs/heads/$base", sha, before))
-        if (!moved.ok) return MergeOutcome(Status.FAILED, detail = moved.err.ifBlank { moved.out }.take(MAX))
+        if (!moved.ok) return MergeOutcome(Status.FAILED, detail = problemOf(moved))
         return MergeOutcome(Status.MERGED, sha = sha)
     }
 
     /**
-     * Git (2.38 or later, the bundled one is newer) merges in memory: exit 0 is clean, exit 1 names the conflicting files
-     * after the tree id, one per line, up to the first blank line.
+     * Git (2.38 or later; the bundled one is newer) merges in memory: exit 0 is clean, exit 1 names the conflicting files
+     * after the tree id, one per line, up to the first blank line. Any other exit is a problem, with git's words.
      */
-    private fun mergeability(
-        runner: WorktreeMerge.Runner,
-        dir: File,
-        base: String,
-        compare: String,
-    ): Pair<Mergeable, List<String>> {
-        val r = runner.run(dir, listOf("merge-tree", "--write-tree", "--name-only", "refs/heads/$base", "refs/heads/$compare"))
+    private fun mergeability(runner: WorktreeMerge.Runner, dir: File, baseRef: String, compareRef: String): Check {
+        val r = runner.run(dir, listOf("merge-tree", "--write-tree", "--name-only", baseRef, compareRef))
         return when (r.code) {
-            0 -> Mergeable.CLEAN to emptyList()
-            1 -> Mergeable.CONFLICTS to r.out.lineSequence().drop(1).takeWhile { it.isNotBlank() }.toList()
-            else -> Mergeable.UNKNOWN to emptyList()
+            0 -> Check(Mergeable.CLEAN, emptyList(), "")
+            1 -> Check(Mergeable.CONFLICTS, r.out.lineSequence().drop(1).takeWhile { it.isNotBlank() }.toList(), "")
+            else -> Check(Mergeable.UNKNOWN, emptyList(), problemOf(r))
         }
     }
 
-    private fun log(runner: WorktreeMerge.Runner, dir: File, range: List<String>): List<Commit> {
+    private fun commitsOf(runner: WorktreeMerge.Runner, dir: File, range: List<String>): Result<List<Commit>> {
         val r = runner.run(dir, listOf("log", "--format=%H%x1f%s%x1f%an%x1f%ct") + range)
-        if (!r.ok) return emptyList()
-        return r.out.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
-            val p = line.split('\u001f')
-            if (p.size < 4) null else Commit(p[0], p[1], p[2], p[3].toLongOrNull() ?: 0L)
-        }.toList()
+        if (!r.ok) return Result.failure(IllegalStateException(problemOf(r)))
+        return Result.success(
+            r.out.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
+                val p = line.split('\u001f')
+                if (p.size < 4) null else Commit(p[0], p[1], p[2], p[3].toLongOrNull() ?: 0L)
+            }.toList(),
+        )
     }
 
-    private fun numstat(runner: WorktreeMerge.Runner, dir: File, range: List<String>): List<FileChange> {
+    private fun filesOf(runner: WorktreeMerge.Runner, dir: File, range: List<String>): Result<List<FileChange>> {
         val r = runner.run(dir, listOf("diff", "--numstat", "--no-renames") + range)
-        if (!r.ok) return emptyList()
-        return r.out.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
-            val p = line.split('\t', limit = 3)
-            if (p.size < 3) null else FileChange(p[2], p[0].toIntOrNull() ?: 0, p[1].toIntOrNull() ?: 0)
-        }.toList()
+        if (!r.ok) return Result.failure(IllegalStateException(problemOf(r)))
+        return Result.success(
+            r.out.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
+                val p = line.split('\t', limit = 3)
+                if (p.size < 3) null else FileChange(p[2], p[0].toIntOrNull() ?: 0, p[1].toIntOrNull() ?: 0)
+            }.toList(),
+        )
     }
+
+    /** git's own words for a failed call: its error text, else its output, else the exit code. */
+    private fun problemOf(r: WorktreeMerge.Run): String =
+        r.err.ifBlank { r.out }.trim().ifEmpty { "git exit ${r.code}" }.take(MAX_PROBLEM)
 
     private fun sameFolder(a: File, b: File): Boolean =
         runCatching { a.canonicalPath == b.canonicalPath }.getOrDefault(a.absolutePath == b.absolutePath)
 
-    private const val MAX = 160
+    private const val MAX_PROBLEM = 240
     private const val MAX_DIFF = 200_000
 }

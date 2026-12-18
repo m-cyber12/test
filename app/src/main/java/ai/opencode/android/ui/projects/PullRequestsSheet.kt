@@ -7,13 +7,22 @@ import ai.opencode.android.projects.PullGit
 import ai.opencode.android.projects.WorktreeMerge
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +39,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.animateItemPlacement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
@@ -57,7 +67,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
@@ -77,12 +86,17 @@ data class PullDetail(val pull: LocalPulls.Pull, val comparison: PullGit.Compari
 /** The diff of one file of pull request [number]. */
 data class PullDiff(val number: Int, val path: String, val text: String)
 
-private enum class PullsPage { LIST, NEW, DETAIL, FILE }
+/** How a base and a compare branch merge, checked as soon as both are chosen. [comparison] is null when git could not run. */
+data class PullPreview(val base: String, val compareId: String, val comparison: PullGit.Comparison?, val problem: String)
+
+/** The pages of the sheet. [depth] decides the direction of the slide between them. */
+private enum class PullsPage(val depth: Int) { LIST(0), NEW(1), DETAIL(1), FILE(2) }
 
 /**
  * 2026-12-18 (owner): the pull request sheet, opened from the pull request button beside the new-branch button. It lists
  * the project's pull requests (local ones, and the GitHub ones for a GitHub project), makes a new one by choosing the base
  * and compare branches as GitHub does, and shows a pull request's commits, files, mergeability, and its merge on request.
+ * Every change of page, and every state that changes on screen, animates.
  */
 @Composable
 fun PullRequestsDialog(
@@ -98,6 +112,8 @@ fun PullRequestsDialog(
     notice: String,
     detail: PullDetail?,
     diff: PullDiff?,
+    preview: PullPreview?,
+    onPreview: (String, String) -> Unit,
     onCreate: (base: String, compareId: String, title: String) -> Unit,
     onOpen: (Int) -> Unit,
     onMerge: (Int) -> Unit,
@@ -138,6 +154,8 @@ fun PullRequestsDialog(
                     notice = notice,
                     detail = detail,
                     diff = diff,
+                    preview = preview,
+                    onPreview = onPreview,
                     onCreate = onCreate,
                     onOpen = onOpen,
                     onMerge = onMerge,
@@ -165,6 +183,8 @@ private fun PullRequestsSheet(
     notice: String,
     detail: PullDetail?,
     diff: PullDiff?,
+    preview: PullPreview?,
+    onPreview: (String, String) -> Unit,
     onCreate: (String, String, String) -> Unit,
     onOpen: (Int) -> Unit,
     onMerge: (Int) -> Unit,
@@ -177,6 +197,9 @@ private fun PullRequestsSheet(
     var selected by remember { mutableStateOf(0) }
     var selectedPath by remember { mutableStateOf("") }
     var askMerge by remember { mutableStateOf(false) }
+    // The notice stays on screen while it fades out, so an empty notice does not blank the text mid-animation.
+    var shownNotice by remember { mutableStateOf("") }
+    LaunchedEffect(notice) { if (notice.isNotEmpty()) shownNotice = notice }
 
     // A new pull request opens on its own detail page, once it exists.
     LaunchedEffect(detail?.pull?.number) {
@@ -187,12 +210,6 @@ private fun PullRequestsSheet(
         }
     }
 
-    val titleText = when (page) {
-        PullsPage.LIST -> stringResource(R.string.pulls_title)
-        PullsPage.NEW -> stringResource(R.string.pulls_new_title)
-        PullsPage.DETAIL -> stringResource(R.string.pulls_number, selected)
-        PullsPage.FILE -> selectedPath
-    }
     val back: () -> Unit = {
         page = when (page) {
             PullsPage.FILE -> PullsPage.DETAIL
@@ -209,97 +226,120 @@ private fun PullRequestsSheet(
             .border(1.dp, ChatTheme.chat.toolBorder, SheetShape)
             .navigationBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (page == PullsPage.LIST) {
-                Column(Modifier.weight(1f).padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        titleText,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium,
+        // The header changes with the page: the list has Refresh, the other pages have Back and a title.
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
+            label = "pullsHeader",
+        ) { p ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (p == PullsPage.LIST) {
+                    Column(Modifier.weight(1f).padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            stringResource(R.string.pulls_title),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1)
+                    }
+                    SheetCircleButton(
+                        icon = Icons.Filled.Refresh,
+                        label = stringResource(R.string.worktree_refresh),
+                        enabled = !busy,
+                        tag = "pulls_refresh",
+                        onClick = onRefresh,
                     )
-                    Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1)
+                } else {
+                    SheetCircleButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        label = stringResource(R.string.action_back),
+                        enabled = true,
+                        tag = "pulls_back",
+                        onClick = back,
+                    )
+                    Text(
+                        when (p) {
+                            PullsPage.NEW -> stringResource(R.string.pulls_new_title)
+                            PullsPage.DETAIL -> stringResource(R.string.pulls_number, selected)
+                            else -> selectedPath
+                        },
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = if (p == PullsPage.FILE) Mono else null,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 SheetCircleButton(
-                    icon = Icons.Filled.Refresh,
-                    label = stringResource(R.string.worktree_refresh),
-                    enabled = !busy,
-                    tag = "pulls_refresh",
-                    onClick = onRefresh,
-                )
-            } else {
-                SheetCircleButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    label = stringResource(R.string.action_back),
+                    icon = Icons.Filled.Close,
+                    label = stringResource(R.string.worktree_close),
                     enabled = true,
-                    tag = "pulls_back",
-                    onClick = back,
-                )
-                Text(
-                    titleText,
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = if (page == PullsPage.FILE) Mono else null,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    tag = "pulls_close",
+                    onClick = onClose,
                 )
             }
-            SheetCircleButton(
-                icon = Icons.Filled.Close,
-                label = stringResource(R.string.worktree_close),
-                enabled = true,
-                tag = "pulls_close",
-                onClick = onClose,
-            )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
 
-        when (page) {
-            PullsPage.LIST -> PullList(
-                localProject = localProject,
-                pulls = pulls,
-                canCreate = localProject && !busy && compareOptions.isNotEmpty(),
-                githubPulls = githubPulls,
-                githubProblem = githubProblem,
-                showGithub = showGithub,
-                notice = notice,
-                onNew = { page = PullsPage.NEW },
-                onOpen = { number ->
-                    selected = number
-                    page = PullsPage.DETAIL
-                    onOpen(number)
-                },
-                onOpenGithub = onOpenGithub,
-            )
-            PullsPage.NEW -> NewPull(
-                branches = branches,
-                compareOptions = compareOptions,
-                busy = busy,
-                onCreate = onCreate,
-            )
-            PullsPage.DETAIL -> PullDetailPage(
-                detail = detail?.takeIf { it.pull.number == selected },
-                busy = busy,
-                notice = notice,
-                onFile = { path ->
-                    selectedPath = path
-                    page = PullsPage.FILE
-                    onOpenFile(selected, path)
-                },
-                onRefresh = { onOpen(selected) },
-                onAskMerge = { askMerge = true },
-            )
-            PullsPage.FILE -> FileDiff(
-                diff = diff?.takeIf { it.number == selected && it.path == selectedPath },
-            )
+        // The body slides: forward pages come in from the right, going back slides out to the right.
+        AnimatedContent(
+            targetState = page,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = { pageTransition(initialState, targetState) },
+            label = "pullsPage",
+        ) { p ->
+            when (p) {
+                PullsPage.LIST -> PullList(
+                    localProject = localProject,
+                    pulls = pulls,
+                    canCreate = localProject && !busy && compareOptions.isNotEmpty(),
+                    githubPulls = githubPulls,
+                    githubProblem = githubProblem,
+                    showGithub = showGithub,
+                    notice = shownNotice,
+                    noticeShown = notice.isNotEmpty(),
+                    onNew = { page = PullsPage.NEW },
+                    onOpen = { number ->
+                        selected = number
+                        page = PullsPage.DETAIL
+                        onOpen(number)
+                    },
+                    onOpenGithub = onOpenGithub,
+                )
+                PullsPage.NEW -> NewPull(
+                    branches = branches,
+                    compareOptions = compareOptions,
+                    busy = busy,
+                    preview = preview,
+                    onPreview = onPreview,
+                    onCreate = onCreate,
+                )
+                PullsPage.DETAIL -> PullDetailPage(
+                    detail = detail?.takeIf { it.pull.number == selected },
+                    busy = busy,
+                    notice = shownNotice,
+                    noticeShown = notice.isNotEmpty(),
+                    onFile = { path ->
+                        selectedPath = path
+                        page = PullsPage.FILE
+                        onOpenFile(selected, path)
+                    },
+                    onRefresh = { onOpen(selected) },
+                    onAskMerge = { askMerge = true },
+                )
+                PullsPage.FILE -> FileDiff(
+                    diff = diff?.takeIf { it.number == selected && it.path == selectedPath },
+                )
+            }
         }
     }
 
@@ -333,6 +373,13 @@ private fun PullRequestsSheet(
     }
 }
 
+/** A forward page slides in from the right and the old one out to the left; going back does the reverse. */
+private fun pageTransition(from: PullsPage, to: PullsPage): ContentTransform {
+    val forward = to.depth >= from.depth
+    return (slideInHorizontally(tween(260)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(220))) togetherWith
+        (slideOutHorizontally(tween(220)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
+}
+
 @Composable
 private fun PullList(
     localProject: Boolean,
@@ -342,12 +389,14 @@ private fun PullList(
     githubProblem: String,
     showGithub: Boolean,
     notice: String,
+    noticeShown: Boolean,
     onNew: () -> Unit,
     onOpen: (Int) -> Unit,
     onOpenGithub: (String) -> Unit,
 ) {
+    val newAlpha by animateFloatAsState(if (canCreate) 1f else 0.45f, tween(200), label = "newAlpha")
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -357,7 +406,7 @@ private fun PullList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .alpha(if (canCreate) 1f else 0.45f)
+                        .alpha(newAlpha)
                         .clip(PickShape)
                         .background(ChatTheme.chat.toolContainer)
                         .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
@@ -381,9 +430,10 @@ private fun PullList(
                         fontWeight = FontWeight.Medium,
                     )
                 }
-                if (!localProject) {
+                AnimatedVisibility(visible = !localProject, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
                     Text(stringResource(R.string.pulls_github_only), color = ChatTheme.chat.muted, fontSize = 13.sp)
-                } else {
+                }
+                AnimatedVisibility(visible = localProject, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
                     Text(stringResource(R.string.pulls_local_note), color = ChatTheme.chat.muted, fontSize = 12.sp)
                 }
             }
@@ -396,7 +446,11 @@ private fun PullList(
                     Text(stringResource(R.string.pulls_none), color = ChatTheme.chat.muted, fontSize = 13.sp)
                 }
             } else {
-                items(pulls, key = { "local-${it.number}" }) { pull -> LocalPullRow(pull = pull, onOpen = { onOpen(pull.number) }) }
+                items(pulls, key = { "local-${it.number}" }) { pull ->
+                    Box(Modifier.animateItemPlacement()) {
+                        LocalPullRow(pull = pull, onOpen = { onOpen(pull.number) })
+                    }
+                }
             }
         }
 
@@ -408,7 +462,11 @@ private fun PullList(
                 }
             }
             if (githubPulls != null) {
-                items(githubPulls, key = { "gh-${it.number}" }) { pr -> GithubPullRow(pr = pr, onOpen = { onOpenGithub(pr.url) }) }
+                items(githubPulls, key = { "gh-${it.number}" }) { pr ->
+                    Box(Modifier.animateItemPlacement()) {
+                        GithubPullRow(pr = pr, onOpen = { onOpenGithub(pr.url) })
+                    }
+                }
                 if (githubPulls.isEmpty()) {
                     item(key = "github-none") {
                         Text(stringResource(R.string.worktree_pulls_none), color = ChatTheme.chat.muted, fontSize = 13.sp)
@@ -426,18 +484,30 @@ private fun PullList(
             }
         }
 
-        if (notice.isNotEmpty()) {
-            item(key = "notice") { Text(notice, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-        }
+        item(key = "notice") { NoticeLine(notice, noticeShown) }
     }
 }
 
-/** The New pull request page: a base branch and a compare branch, as on GitHub, then a title and Create. */
+/** A notice line: it fades and grows in when it appears, and shrinks away when it clears. */
+@Composable
+private fun androidx.compose.foundation.lazy.LazyItemScope.NoticeLine(text: String, shown: Boolean) {
+    AnimatedVisibility(
+        visible = shown,
+        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+    ) {
+        Text(text, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+    }
+}
+
+/** The New pull request page: a base branch and a compare branch, then the merge check, then a title and Create. */
 @Composable
 private fun NewPull(
     branches: List<String>,
     compareOptions: List<PullBranch>,
     busy: Boolean,
+    preview: PullPreview?,
+    onPreview: (String, String) -> Unit,
     onCreate: (String, String, String) -> Unit,
 ) {
     var base by remember { mutableStateOf(branches.firstOrNull { it == WorktreeMerge.MAIN } ?: branches.firstOrNull().orEmpty()) }
@@ -447,8 +517,16 @@ private fun NewPull(
     val compare = choices.firstOrNull { it.id == compareId } ?: choices.firstOrNull()
     val ready = base.isNotEmpty() && compare != null && !busy
 
+    // The merge check runs as soon as both branches are chosen, as GitHub's compare page does.
+    LaunchedEffect(base, compare?.id) {
+        val chosen = compare
+        if (base.isNotEmpty() && chosen != null && chosen.id != base) onPreview(base, chosen.id)
+    }
+    val checked = preview?.takeIf { it.base == base && compare != null && it.compareId == compare.id }
+    val createAlpha by animateFloatAsState(if (ready) 1f else 0.45f, tween(200), label = "createAlpha")
+
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -480,6 +558,40 @@ private fun NewPull(
                 badge = compare?.badge,
             )
         }
+
+        // The merge check: it changes as the branches change, and fades between results.
+        item(key = "check") {
+            val pending = base.isNotEmpty() && compare != null && compare.id == base
+            AnimatedVisibility(visible = pending, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+                Text(stringResource(R.string.pulls_same), color = ChatTheme.chat.muted, fontSize = 13.sp)
+            }
+            AnimatedVisibility(
+                visible = !pending && base.isNotEmpty() && compare != null,
+                enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CardShape)
+                        .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
+                        .padding(14.dp),
+                ) {
+                    AnimatedContent(
+                        targetState = checked,
+                        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                        label = "mergeCheck",
+                    ) { c ->
+                        if (c == null) {
+                            Text(stringResource(R.string.pulls_checking), color = ChatTheme.chat.muted, fontSize = 14.sp)
+                        } else {
+                            CheckSummary(c.comparison, c.problem)
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "title-label") { SheetFieldLabel(stringResource(R.string.pulls_title_field)) }
         item(key = "title") {
             Box(
@@ -512,15 +624,12 @@ private fun NewPull(
                 )
             }
         }
-        if (base.isNotEmpty() && compare != null && compare.id == base) {
-            item(key = "same") { Text(stringResource(R.string.pulls_same), color = ChatTheme.chat.muted, fontSize = 13.sp) }
-        }
         item(key = "create") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .alpha(if (ready) 1f else 0.45f)
+                    .alpha(createAlpha)
                     .clip(PickShape)
                     .background(ChatTheme.chat.goldBright.copy(alpha = 0.2f))
                     .border(1.dp, ChatTheme.chat.goldBright.copy(alpha = 0.5f), PickShape)
@@ -626,24 +735,29 @@ private fun PullDetailPage(
     detail: PullDetail?,
     busy: Boolean,
     notice: String,
+    noticeShown: Boolean,
     onFile: (String) -> Unit,
     onRefresh: () -> Unit,
     onAskMerge: () -> Unit,
 ) {
     if (detail == null) {
-        Text(
-            stringResource(R.string.worktree_loading),
-            modifier = Modifier.padding(20.dp),
-            color = ChatTheme.chat.muted,
-            fontSize = 13.sp,
-        )
+        AnimatedVisibility(visible = true, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+            Text(
+                stringResource(R.string.worktree_loading),
+                modifier = Modifier.padding(20.dp),
+                color = ChatTheme.chat.muted,
+                fontSize = 13.sp,
+            )
+        }
         return
     }
     val pull = detail.pull
     val c = detail.comparison
     val merged = pull.state == LocalPulls.State.MERGED
+    val canMerge = c.mergeable == PullGit.Mergeable.CLEAN && !busy && !merged
+    val mergeAlpha by animateFloatAsState(if (canMerge) 1f else 0.45f, tween(200), label = "mergeAlpha")
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -656,11 +770,24 @@ private fun PullDetailPage(
                     fontWeight = FontWeight.Medium,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SheetPill(
-                        if (merged) stringResource(R.string.worktree_pr_merged) else stringResource(R.string.worktree_pr_open),
-                        if (merged) MaterialTheme.colorScheme.primary else Green,
+                    AnimatedContent(
+                        targetState = merged,
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
+                        label = "prState",
+                    ) { isMerged ->
+                        SheetPill(
+                            if (isMerged) stringResource(R.string.worktree_pr_merged) else stringResource(R.string.worktree_pr_open),
+                            if (isMerged) MaterialTheme.colorScheme.primary else Green,
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.pulls_branches, pull.base, pull.compare),
+                        color = ChatTheme.chat.muted,
+                        fontSize = 12.sp,
+                        fontFamily = Mono,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Text(stringResource(R.string.pulls_branches, pull.base, pull.compare), color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -669,20 +796,30 @@ private fun PullDetailPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(tween(220))
                     .clip(CardShape)
                     .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                MergeCheckText(pull = pull, comparison = c, mergeSha = detail.mergeSha)
+                AnimatedContent(
+                    targetState = Triple(merged, c.mergeable, detail.mergeSha),
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                    label = "mergeResult",
+                ) { (isMerged, _, sha) ->
+                    if (isMerged) {
+                        MergedLine(pull.base, sha)
+                    } else {
+                        CheckSummary(c, "")
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!merged) {
-                        val canMerge = c.mergeable == PullGit.Mergeable.CLEAN && !busy
                         Row(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
-                                .alpha(if (canMerge) 1f else 0.45f)
+                                .alpha(mergeAlpha)
                                 .clip(PickShape)
                                 .background(ChatTheme.chat.goldBright.copy(alpha = 0.2f))
                                 .border(1.dp, ChatTheme.chat.goldBright.copy(alpha = 0.5f), PickShape)
@@ -783,29 +920,58 @@ private fun PullDetailPage(
             }
         }
 
-        if (notice.isNotEmpty()) {
-            item(key = "notice") { Text(notice, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-        }
+        item(key = "notice") { NoticeLine(notice, noticeShown) }
     }
 }
 
-/** What the app found when it checked the merge: clean, conflicts (named), nothing new, or merged. */
+/** The merged line of a merged pull request: where it went, and its merge commit. */
 @Composable
-private fun MergeCheckText(pull: LocalPulls.Pull, comparison: PullGit.Comparison, mergeSha: String) {
-    if (pull.state == LocalPulls.State.MERGED) {
-        Text(stringResource(R.string.pulls_merged_into, pull.base), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
-        if (mergeSha.isNotEmpty()) GreenTag(mergeSha.take(7))
+private fun MergedLine(base: String, sha: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.pulls_merged_into, base),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+        )
+        if (sha.isNotEmpty()) GreenTag(sha.take(7))
+    }
+}
+
+/**
+ * What the check found for a comparison: clean (with the commits and files it brings), conflicts (the files named),
+ * nothing new, or git's own problem. A null comparison means git could not run; its [problem] is shown instead.
+ */
+@Composable
+private fun CheckSummary(c: PullGit.Comparison?, problem: String) {
+    if (c == null) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.pulls_unknown), color = ChatTheme.chat.muted, fontSize = 14.sp)
+            if (problem.isNotEmpty()) {
+                Text(stringResource(R.string.pulls_problem, problem), color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontFamily = Mono)
+            }
+        }
         return
     }
-    when (comparison.mergeable) {
-        PullGit.Mergeable.CLEAN -> Text(stringResource(R.string.pulls_able), color = Green, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    when (c.mergeable) {
+        PullGit.Mergeable.CLEAN -> Text(
+            stringResource(R.string.pulls_able, c.commits.size, c.files.size),
+            color = Green,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
         PullGit.Mergeable.CONFLICTS -> Text(
-            stringResource(R.string.pulls_conflicts, comparison.conflicts.joinToString(", ").ifEmpty { "-" }),
+            stringResource(R.string.pulls_conflicts, c.conflicts.joinToString(", ").ifEmpty { "-" }),
             color = Red,
             fontSize = 14.sp,
         )
         PullGit.Mergeable.NOTHING_NEW -> Text(stringResource(R.string.pulls_nothing), color = ChatTheme.chat.muted, fontSize = 14.sp)
-        PullGit.Mergeable.UNKNOWN -> Text(stringResource(R.string.pulls_unknown), color = ChatTheme.chat.muted, fontSize = 14.sp)
+        PullGit.Mergeable.UNKNOWN -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.pulls_unknown), color = ChatTheme.chat.muted, fontSize = 14.sp)
+            val text = c.problem.ifEmpty { problem }
+            if (text.isNotEmpty()) {
+                Text(stringResource(R.string.pulls_problem, text), color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontFamily = Mono)
+            }
+        }
     }
 }
 
@@ -813,12 +979,14 @@ private fun MergeCheckText(pull: LocalPulls.Pull, comparison: PullGit.Comparison
 @Composable
 private fun FileDiff(diff: PullDiff?) {
     if (diff == null) {
-        Text(
-            stringResource(R.string.worktree_loading),
-            modifier = Modifier.padding(20.dp),
-            color = ChatTheme.chat.muted,
-            fontSize = 13.sp,
-        )
+        AnimatedVisibility(visible = true, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+            Text(
+                stringResource(R.string.worktree_loading),
+                modifier = Modifier.padding(20.dp),
+                color = ChatTheme.chat.muted,
+                fontSize = 13.sp,
+            )
+        }
         return
     }
     val lines = remember(diff) { diff.text.lines() }
@@ -832,7 +1000,7 @@ private fun FileDiff(diff: PullDiff?) {
         return
     }
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
     ) {
         itemsIndexed(lines) { _, line ->

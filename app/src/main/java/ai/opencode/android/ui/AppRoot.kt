@@ -54,6 +54,7 @@ import ai.opencode.android.ui.projects.KnownWorkspace
 import ai.opencode.android.ui.projects.PullBranch
 import ai.opencode.android.ui.projects.PullDetail
 import ai.opencode.android.ui.projects.PullDiff
+import ai.opencode.android.ui.projects.PullPreview
 import ai.opencode.android.ui.projects.PullRequestsDialog
 import ai.opencode.android.ui.projects.ProjectSession
 import ai.opencode.android.ui.projects.ProjectsScreen
@@ -363,6 +364,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var pullCompare by remember { mutableStateOf<List<PullBranch>>(emptyList()) }
     var pullDetail by remember { mutableStateOf<PullDetail?>(null) }
     var pullDiff by remember { mutableStateOf<PullDiff?>(null) }
+    // The merge check of the New pull request page for the base and compare branches picked there.
+    var pullPreview by remember { mutableStateOf<PullPreview?>(null) }
     var pullBusy by remember { mutableStateOf(false) }
     var pullNotice by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
@@ -605,6 +608,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         pullsOpen = false
         pullDetail = null
         pullDiff = null
+        pullPreview = null
         pullNotice = ""
     }
     val uiState by stateFlow.collectAsState()
@@ -646,6 +650,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         pullsOpen = false
         pullDetail = null
         pullDiff = null
+        pullPreview = null
         pullNotice = ""
     }
 
@@ -676,6 +681,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         pullsOpen = true
         pullDetail = null
         pullDiff = null
+        pullPreview = null
         pullNotice = ""
         loadPulls(name)
     }
@@ -698,6 +704,33 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullNotice = context.getString(R.string.pulls_load_failed, it.message.orEmpty().take(160))
             }
             pullBusy = false
+        }
+    }
+
+    /**
+     * The merge check for a base and a compare branch, run as soon as both are chosen on the New pull request page.
+     * Each folder is saved first, so the check reads the last edit. A worktree with no branch is compared at its commit.
+     */
+    fun previewPull(name: String, base: String, compareId: String) {
+        val project = store.projects().firstOrNull { it.name == name } ?: return
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    saveAllFolders(project.dir, name)
+                    val git = runtime.worktreeGit()
+                    val compare = if (compareId.startsWith("wt:")) {
+                        val folder = File(compareId.removePrefix("wt:"))
+                        PullGit.headOf(git, folder) ?: throw IllegalStateException("no commit in ${folder.name}")
+                    } else {
+                        compareId
+                    }
+                    PullGit.compare(git, project.dir, base, compare)
+                }
+            }
+            pullPreview = result.fold(
+                onSuccess = { PullPreview(base, compareId, it, it.problem) },
+                onFailure = { PullPreview(base, compareId, null, it.message.orEmpty().take(240)) },
+            )
         }
     }
 
@@ -2482,6 +2515,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         notice = pullNotice,
                         detail = pullDetail,
                         diff = pullDiff,
+                        preview = pullPreview,
+                        onPreview = { base, compareId -> previewPull(worktreeFor, base, compareId) },
                         onCreate = { base, compareId, title -> createPull(worktreeFor, base, compareId, title) },
                         onOpen = { number -> openPull(worktreeFor, number) },
                         onMerge = { number -> mergePull(worktreeFor, number) },
