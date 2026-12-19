@@ -130,9 +130,10 @@ object PullGit {
         val failed = commits.exceptionOrNull()?.message ?: files.exceptionOrNull()?.message
         if (failed != null) return Comparison(base, compare, emptyList(), emptyList(), Mergeable.UNKNOWN, emptyList(), failed)
         val list = commits.getOrThrow()
-        if (list.isEmpty()) return Comparison(base, compare, list, files.getOrThrow(), Mergeable.NOTHING_NEW, emptyList())
-        val check = mergeability(runner, dir, baseRef, compareRef)
+        // Counted before the early return: a branch with no commits of its own can still be behind the base.
         val behind = runner.run(dir, listOf("rev-list", "--count", "$compareRef..$baseRef")).out.trim().toIntOrNull() ?: 0
+        if (list.isEmpty()) return Comparison(base, compare, list, files.getOrThrow(), Mergeable.NOTHING_NEW, emptyList(), "", behind)
+        val check = mergeability(runner, dir, baseRef, compareRef)
         return Comparison(base, compare, list, files.getOrThrow(), check.state, check.conflicts, check.problem, behind)
     }
 
