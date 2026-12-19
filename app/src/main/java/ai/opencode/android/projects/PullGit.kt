@@ -246,7 +246,9 @@ object PullGit {
         if (check.state == Mergeable.CONFLICTS) return MergeOutcome(Status.CONFLICTS)
         if (check.state == Mergeable.UNKNOWN) return MergeOutcome(Status.FAILED, detail = check.problem)
         val holder = checkedOut(runner, dir)[base]
-            ?: return mergeWithoutCheckout(runner, dir, base, compare, message)
+            ?: return mergeWithoutCheckout(runner, dir, base, compare, message).also { out ->
+                if (out.status == Status.MERGED) followMerge(runner, dir, compare, out.sha)
+            }
         if (!sameFolder(holder, dir)) return MergeOutcome(Status.BASE_IN_WORKTREE)
         return mergeInMain(runner, dir, compare, message)
     }
@@ -286,7 +288,6 @@ object PullGit {
         val sha = commit.out.trim()
         val moved = runner.run(dir, listOf("update-ref", "-m", message, "refs/heads/$base", sha, before))
         if (!moved.ok) return MergeOutcome(Status.FAILED, detail = problemOf(moved))
-        followMerge(runner, dir, compare, sha)
         return MergeOutcome(Status.MERGED, sha = sha)
     }
 
