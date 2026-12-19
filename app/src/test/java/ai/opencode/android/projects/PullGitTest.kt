@@ -228,7 +228,8 @@ class PullGitTest {
 
         val after = PullGit.compare(runner, main, "master", "feature")
         assertEquals(0, after.behind)
-        assertEquals(PullGit.Mergeable.NOTHING_NEW, after.mergeable)
+        // The branch now holds master, so the merge is clean and nothing is behind.
+        assertEquals(PullGit.Mergeable.CLEAN, after.mergeable)
         assertTrue(runner.run(main, listOf("cat-file", "-e", "feature:b.txt")).ok)
     }
 
