@@ -85,13 +85,6 @@ object PullGit {
         return out
     }
 
-    /** The local branches, the base branch first. */
-    fun branches(runner: WorktreeMerge.Runner, dir: File): List<String> {
-        val r = runner.run(dir, listOf("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"))
-        if (!r.ok) return emptyList()
-        return WorktreeMerge.names(r.out).sortedWith(compareBy { it != WorktreeMerge.MAIN })
-    }
-
     /** The commit a folder's HEAD is at, or null when git cannot say. */
     fun headOf(runner: WorktreeMerge.Runner, folder: File): String? {
         val r = runner.run(folder, listOf("rev-parse", "--verify", "-q", "HEAD"))

@@ -2,7 +2,6 @@ package ai.opencode.android.projects
 
 import java.io.File
 import org.eclipse.jgit.api.Git
-import org.eclipse.jgit.lib.Repository
 
 /**
  * 2026-12-13 (owner: "A, and old projects that don't have a commit yet"): a git worktree starts from a commit, and a
@@ -13,8 +12,8 @@ object ProjectGit {
     /** The empty commit the app makes so a repository has a HEAD. It holds no files, so it is never offered as a start point. */
     const val INITIAL_MESSAGE = "Initial commit (OpenCode)"
 
-    /** One commit a worktree can start from: its full id and subject. [merge] is true for a merge commit (the Update branch and merge actions), which is not a prompt. */
-    data class Commit(val id: String, val subject: String, val merge: Boolean = false, val prompt: Int? = null)
+    /** One prompt commit a worktree can start from: its full id and subject. [prompt] is its number within its source. */
+    data class Commit(val id: String, val subject: String, val prompt: Int? = null)
 
     /**
      * One start point of the New worktree section: its id, the label shown, the ref a new worktree is cut from when no
@@ -22,65 +21,8 @@ object ProjectGit {
      */
     data class Source(val id: String, val label: String, val ref: String, val commits: List<Commit>)
 
-    /** The local branches and the newest commits of a repository, for the worktree start list. */
-    /** [commits] is the current branch; [commitsByBranch] lists each local branch, newest first. */
-    data class Refs(
-        val branches: List<String>,
-        val commits: List<Commit>,
-        val commitsByBranch: Map<String, List<Commit>> = emptyMap(),
-        val sources: List<Source> = emptyList(),
-    )
-
-    /**
-     * 2026-12-15 (owner: the app lists the branches and commits to start from): read with JGit, the same library as the
-     * rest of this file. A repository with no commit has no commits to list.
-     */
-    fun refs(dir: File, maxCommits: Int = 20): Result<Refs> = runCatching {
-        Git.open(dir).use { git ->
-            val branches = git.branchList().call().map { Repository.shortenRefName(it.name) }
-            Refs(
-                branches = branches,
-                commits = recentCommits(git, "HEAD", maxCommits),
-                // 2026-12-19 (owner: commits from one branch never show under another): a branch lists only its own
-                // commits. master's history is not repeated under the branches cut from it.
-                commitsByBranch = branches.associateWith { b ->
-                    val main = WorktreeMerge.MAIN
-                    val hasMain = git.repository.resolve("refs/heads/$main") != null
-                    if (b == main || !hasMain) {
-                        recentCommits(git, "refs/heads/$b", maxCommits)
-                    } else {
-                        recentCommits(git, "refs/heads/$b", maxCommits, exclude = "refs/heads/$main")
-                    }
-                },
-            )
-        }
-    }
-
-    /** The newest [max] commits reachable from [rev]; none when [rev] does not resolve (no commit yet). */
-    private fun recentCommits(git: Git, rev: String, max: Int, exclude: String? = null): List<Commit> {
-        val repo = git.repository
-        val id = repo.resolve(rev) ?: return emptyList()
-        val hidden = exclude?.let { repo.resolve(it) }
-        // A RevWalk, not git.log(): it can hide the commits of [exclude], and it stops after [max] commits, so a long
-        // history costs no more than the commits shown.
-        org.eclipse.jgit.revwalk.RevWalk(repo).use { walk ->
-            walk.markStart(walk.parseCommit(id))
-            if (hidden != null) walk.markUninteresting(walk.parseCommit(hidden))
-            val out = ArrayList<Commit>()
-            for (c in walk) {
-                if (out.size >= max) break
-                if (c.shortMessage == INITIAL_MESSAGE) continue
-                out += Commit(c.name, c.shortMessage, c.parentCount > 1)
-            }
-            // A branch that has no commit of its own (cut from master, and nothing made since) still offers its head,
-            // so the commit field is never empty for a branch that exists.
-            if (out.isEmpty() && exclude != null) {
-                val head = walk.parseCommit(id)
-                if (head.shortMessage != INITIAL_MESSAGE) out += Commit(head.name, head.shortMessage, head.parentCount > 1)
-            }
-            return out
-        }
-    }
+    /** The start list: the sources, in menu order (see [WorktreeSources.build]). Null while it is still being read. */
+    data class Refs(val sources: List<Source>)
 
     /**
      * True when [dir] is a repository with at least one commit. A failure means the repository could not be read at

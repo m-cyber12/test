@@ -25,6 +25,7 @@ object ReviewComments {
     )
 
     private val NEW_START = Regex("^@@ -\\d+(?:,\\d+)? \\+(\\d+)")
+    private val OLD_START = Regex("^@@ -(\\d+)")
 
     /**
      * For each body line of [hunk], its line number in the new file, or null for a removed line and the
@@ -42,6 +43,19 @@ object ReviewComments {
                 next++
                 number
             }
+        }
+    }
+
+    /**
+     * For each body line of [hunk], its line number in the old file, or null for an added line and the "\ No newline"
+     * marker. Context and removed lines are counted from the header's old start (2026-12-19, owner: a diff shows both).
+     */
+    fun oldLineNumbers(hunk: HunkReview.Hunk): List<Int?> {
+        val start = OLD_START.find(hunk.header)?.groupValues?.get(1)?.toIntOrNull()
+            ?: return hunk.lines.map { null }
+        var next = start
+        return hunk.lines.map { line ->
+            if (line.startsWith("+") || line.startsWith("\\")) null else next++
         }
     }
 

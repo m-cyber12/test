@@ -102,6 +102,12 @@ data class PullPreview(val base: String, val compareId: String, val comparison: 
 private enum class PullsPage(val depth: Int) { LIST(0), NEW(1), DETAIL(1), FILE(2) }
 
 /**
+ * The Refresh glyph is 16 of its 24 units tall, the trash glyph 18 (2026-12-19, owner: the same size). At 27 dp the
+ * Refresh glyph is 18 dp tall, as the trash glyph is at its default 24 dp.
+ */
+private val RefreshIconSize = 27.dp
+
+/**
  * 2026-12-18 (owner): the pull request sheet, opened from the pull request button beside the new-branch button. It lists
  * the project's pull requests (local ones, and the GitHub ones for a GitHub project), makes a new one by choosing the base
  * and compare branches as GitHub does, and shows a pull request's commits, files, mergeability, and its merge on request.
@@ -255,7 +261,7 @@ private fun PullRequestsSheet(
         // The header changes with the page: the list has Refresh, the other pages have Back and a title.
         AnimatedContent(
             targetState = page,
-            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
+            transitionSpec = { pageTransition(initialState, targetState) },
             label = "pullsHeader",
         ) { p ->
             Row(
@@ -290,6 +296,7 @@ private fun PullRequestsSheet(
                         tag = "pulls_refresh",
                         rotation = refreshTurns * 360f,
                         spinMillis = 600,
+                        iconSize = RefreshIconSize,
                         onClick = {
                             refreshTurns += 1
                             onRefresh()
@@ -459,7 +466,7 @@ private fun PullList(
 
         if (showGithub) {
             item(key = "github-label") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SheetSectionLabel(stringResource(R.string.pulls_github_section))
                     if (githubPulls != null) CountPill(githubPulls.size.toString())
                 }
@@ -914,6 +921,7 @@ private fun PullDetailPage(
                         tag = "pulls_check",
                         rotation = checkTurns * 360f,
                         spinMillis = 600,
+                        iconSize = RefreshIconSize,
                         onClick = {
                             checkTurns += 1
                             onRefresh()
@@ -934,7 +942,7 @@ private fun PullDetailPage(
         }
 
         item(key = "commits-label") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SheetSectionLabel(stringResource(R.string.pulls_commits))
                 CountPill(c.commits.size.toString())
             }
@@ -969,7 +977,7 @@ private fun PullDetailPage(
         }
 
         item(key = "files-label") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SheetSectionLabel(stringResource(R.string.pulls_files))
                 CountPill(c.files.size.toString())
             }

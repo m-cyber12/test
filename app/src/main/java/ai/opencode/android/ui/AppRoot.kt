@@ -407,7 +407,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             return
         }
         val before = ai.opencode.android.projects.AutoCommit.describe(dir)
-        ai.opencode.android.projects.AutoCommit.commitPending(dir, savePromptName.value)
+        // Only the turn end saves a prompt's changes, so only it names the commit after the prompt. Any other save
+        // (sheet open, create, pull request, or the prompt itself) takes the app's own name, and is not a prompt commit.
+        val name = if (trigger == "turn end") savePromptName.value else ""
+        ai.opencode.android.projects.AutoCommit.commitPending(dir, name)
             .onSuccess { made ->
                 val after = if (made) " -> " + ai.opencode.android.projects.AutoCommit.describe(dir) else ""
                 runtime.note("git", "auto-save ($trigger): ${if (made) "committed" else "nothing to save"}; was $before$after")
@@ -487,8 +490,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         // 2026-12-19 (owner): the start points are the rows of Existing Branches: the main checkout (master) and
                         // each worktree, each with its own commits. Built here, off the main thread.
                         refs = ProjectGit.Refs(
-                            branches = emptyList(),
-                            commits = emptyList(),
                             sources = WorktreeSources.build(runtime.worktreeGit(), project.dir, listed.map { File(it.directory) }),
                         ),
                         hasCommits = commits.getOrNull(),
@@ -707,10 +708,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
     }
 
-    /** The branches, and the compare choices: every branch, plus each worktree that has no branch yet. */
+    /**
+     * The branches and the compare choices, read from the folders the project has (2026-12-19, owner: the New PR fields
+     * must match the actual branches and worktrees). A branch is offered only while a folder has it checked out, master
+     * first, so a branch whose worktree was removed is not listed. Each worktree with no branch is offered as itself.
+     */
     fun pullBranchesOf(dir: File): Pair<List<String>, List<PullBranch>> {
         val git = runtime.worktreeGit()
-        val branches = PullGit.branches(git, dir)
+        val branches = PullGit.checkedOut(git, dir).keys.sortedWith(compareBy { it != WorktreeMerge.MAIN })
         val main = dir.canonicalPath
         val detached = PullGit.detachedFolders(git, dir).filter { it.canonicalPath != main }
         val options = branches.map { PullBranch(it, it) } +

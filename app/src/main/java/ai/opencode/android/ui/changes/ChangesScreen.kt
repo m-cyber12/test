@@ -83,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
@@ -571,7 +572,7 @@ private fun CreatedLine(
     onOpenComment: (ReviewComments.Comment) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onComment)) {
+        Row(modifier = Modifier.fillMaxWidth().background(diffTint("+")).clickable(onClick = onComment)) {
             Text(
                 text = number.toString().padStart(4),
                 style = MonoSmall,
@@ -745,6 +746,7 @@ private fun HunkReviewPanel(
             }
             // REV-02: each line of the new file can be commented; removed lines have no line in the new file.
             val numbers = remember(change.partId, hunk.header, hunk.lines) { ReviewComments.newLineNumbers(hunk) }
+            val oldNumbers = remember(change.partId, hunk.header, hunk.lines) { ReviewComments.oldLineNumbers(hunk) }
             Column(Modifier.fillMaxWidth()) {
                 for (i in hunk.lines.indices) {
                     val line = hunk.lines[i]
@@ -757,6 +759,7 @@ private fun HunkReviewPanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(diffTint(line))
                             .then(
                                 if (number != null) {
                                     Modifier.clickable {
@@ -768,11 +771,9 @@ private fun HunkReviewPanel(
                                 },
                             ),
                     ) {
-                        Text(
-                            text = number?.toString()?.padStart(4) ?: "    ",
-                            style = MonoSmall,
-                            color = chat.muted,
-                        )
+                        DiffNumber(oldNumbers[i])
+                        Spacer(Modifier.width(4.dp))
+                        DiffNumber(number)
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = line.ifEmpty { " " },
@@ -902,6 +903,26 @@ private fun writeOutcomeText(context: Context, outcome: HunkWriter.Outcome, reje
     is HunkWriter.Outcome.Refused -> context.getString(R.string.changes_toggle_refused, outcome.reason)
     is HunkWriter.Outcome.Failed -> context.getString(R.string.changes_revert_failed)
 }
+
+/** The tint of a diff row (2026-12-19, owner): green for an added line, red for a removed one, none for context. */
+@Composable
+private fun diffTint(line: String): Color = when {
+    line.startsWith("+") -> ChatTheme.chat.success.copy(alpha = DIFF_TINT_ALPHA)
+    line.startsWith("-") -> MaterialTheme.colorScheme.error.copy(alpha = DIFF_TINT_ALPHA)
+    else -> Color.Transparent
+}
+
+/** A line number of a diff, four digits wide, in the muted colour. Blank when the line has no number on that side. */
+@Composable
+private fun DiffNumber(number: Int?) {
+    Text(
+        text = number?.toString()?.padStart(4) ?: "    ",
+        style = MonoSmall,
+        color = ChatTheme.chat.muted,
+    )
+}
+
+private const val DIFF_TINT_ALPHA = 0.16f
 
 /** "+12 -3", coloured, always both signs so the shape of the row is stable. */
 @Composable

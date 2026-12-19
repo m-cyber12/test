@@ -201,7 +201,7 @@ private fun DetailsSheet(
                         Text(detail.folder, color = ChatTheme.chat.muted, fontSize = 11.sp, fontFamily = Mono)
                     }
                     item(key = "label") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             SheetSectionLabel(stringResource(R.string.worktree_details_changed))
                             if (changed != null) CountPill(changed.size.toString())
                         }

@@ -91,8 +91,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -291,7 +295,7 @@ internal fun WorktreesSheet(
                 Row(
                     modifier = Modifier.padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     SheetSectionLabel(stringResource(R.string.worktree_existing))
                     if (rows != null) CountPill(rows.size.toString())
@@ -628,9 +632,8 @@ private fun NewWorktreeCard(
         Spacer(Modifier.height(2.dp))
         SheetFieldLabel(stringResource(R.string.worktree_commits))
         // "Latest" is the branch's current commit and is selected by default; the other commits follow it. The list holds
-        // only this branch's own commits. A merge commit (Update branch, or a merge) carries a Merge tag and no prompt number.
+        // only this branch's own prompt commits (the app's merges and auto-saves are not listed).
         val latestLabel = stringResource(R.string.worktree_latest)
-        val mergeLabel = stringResource(R.string.worktree_merge_tag)
         val pickedIndex = if (commit.isEmpty()) 0 else commitOptions.indexOfFirst { it.id == commit }.coerceAtLeast(0)
         val picked = commitOptions.getOrNull(pickedIndex)
         val pickedLatest = commit.isEmpty() || pickedIndex == 0
@@ -642,7 +645,6 @@ private fun NewWorktreeCard(
             tag = "worktree_commit_pick",
             trailing = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (picked?.merge == true) GreenTag(mergeLabel)
                     if (pickedLatest) {
                         GreenTag(latestLabel)
                     } else {
@@ -654,11 +656,7 @@ private fun NewWorktreeCard(
                 PickOption(
                     id = if (index == 0) "" else c.id,
                     label = c.id.take(7),
-                    badge = if (c.merge) {
-                        mergeLabel
-                    } else {
-                        c.prompt?.let { stringResource(R.string.worktree_prompt_n, it) }
-                    },
+                    badge = c.prompt?.let { stringResource(R.string.worktree_prompt_n, it) },
                     latest = if (index == 0) latestLabel else null,
                 )
             },
@@ -758,6 +756,7 @@ internal fun SheetCircleButton(
     tag: String,
     rotation: Float = 0f,
     spinMillis: Int = 220,
+    iconSize: Dp = 24.dp,
     onClick: () -> Unit,
 ) = SheetCircleButton(
     icon = rememberVectorPainter(icon),
@@ -766,6 +765,7 @@ internal fun SheetCircleButton(
     tag = tag,
     rotation = rotation,
     spinMillis = spinMillis,
+    iconSize = iconSize,
     onClick = onClick,
 )
 
@@ -808,15 +808,16 @@ internal fun SheetCircleButton(
 }
 
 /**
- * The item count after a section label (2026-12-19, owner: smaller and strictly round). A fixed 18 dp circle with a
- * gold tint and gold digits. Counts above 99 read "99+", so the circle never stretches.
+ * The item count after a section label (2026-12-19, owner: a smaller circle, the number centred exactly in it). A fixed
+ * 16 dp circle with a gold tint. The text line is trimmed to the digits, with no font padding, so they sit in the middle.
+ * Counts above 99 read "99+", in a smaller size so the circle never stretches.
  */
 @Composable
 internal fun CountPill(text: String) {
     val shown = text.toIntOrNull()?.let { if (it > 99) "99+" else it.toString() } ?: text
     Box(
         modifier = Modifier
-            .size(18.dp)
+            .size(16.dp)
             .clip(CircleShape)
             .background(ChatTheme.chat.goldBright.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
@@ -824,9 +825,15 @@ internal fun CountPill(text: String) {
         Text(
             shown,
             color = ChatTheme.chat.goldBright,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Medium,
-            fontFamily = Mono,
+            style = TextStyle(
+                fontSize = if (shown.length > 2) 6.sp else 8.sp,
+                lineHeight = 8.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = Mono,
+                textAlign = TextAlign.Center,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+            ),
             maxLines = 1,
             softWrap = false,
         )

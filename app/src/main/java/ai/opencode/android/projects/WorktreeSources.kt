@@ -7,6 +7,9 @@ import java.io.File
  * checkout, which is master, and each worktree folder. A worktree is created detached (`git worktree add --detach`), so
  * its own commits are the walk from its HEAD back to master. A source reads nothing from another source, and it is
  * numbered as its own project: its first commit of its own is Prompt 1.
+ *
+ * Only prompt commits are offered. The app's own commits are left out: its merges (the Update branch and the merged
+ * pull request) and its auto-save made before any prompt, which is named [AutoCommit.FALLBACK_NAME].
  */
 object WorktreeSources {
     /** The id of the main checkout's source. Stable, whatever branch the checkout is on. */
@@ -67,8 +70,8 @@ object WorktreeSources {
     }
 
     /**
-     * The commits of one source, newest first, without the initial commit. When a source has none of its own (a branch
-     * cut from master with nothing made since), its head is offered alone, so the commit field is never empty.
+     * The prompt commits of one source, newest first, numbered, and at most [SHOW_LIMIT]. When a source has no prompt of
+     * its own (a branch cut from master with nothing made since), its head is offered alone, if that head is a prompt.
      */
     private fun commitsOf(runner: WorktreeMerge.Runner, dir: File, head: String, exclude: String?): List<ProjectGit.Commit> {
         val args = mutableListOf("log", "-n", READ_LIMIT.toString(), FORMAT, head)
@@ -84,34 +87,28 @@ object WorktreeSources {
         return parse(runner.run(dir, listOf("log", "-n", "1", FORMAT, head)).out).take(1)
     }
 
-    /** One `git log` line per commit: id, parents, subject. The initial commit is not offered. */
+    /**
+     * One `git log` line per commit: id, parents, subject. Only prompt commits are kept: the initial commit, the app's
+     * merges (more than one parent), and the app's auto-save named [AutoCommit.FALLBACK_NAME] are left out.
+     */
     internal fun parse(text: String): List<ProjectGit.Commit> {
         val out = ArrayList<ProjectGit.Commit>()
         for (line in text.lineSequence()) {
             if (line.isBlank()) continue
             val parts = line.split(SEP, limit = 3)
             if (parts.size < 3) continue
-            if (parts[2] == ProjectGit.INITIAL_MESSAGE) continue
+            val subject = parts[2]
+            if (subject == ProjectGit.INITIAL_MESSAGE || subject == AutoCommit.FALLBACK_NAME) continue
             val parents = parts[1].split(' ').filter { it.isNotEmpty() }
-            out += ProjectGit.Commit(id = parts[0], subject = parts[2], merge = parents.size > 1)
+            if (parents.size > 1) continue
+            out += ProjectGit.Commit(id = parts[0], subject = subject)
         }
         return out
     }
 
-    /**
-     * The "Prompt N" number of each commit, counted from the oldest: a prompt commit is numbered, and a merge commit (the
-     * Update branch action, or a merged pull request) is not a prompt, so it takes no number. [newestFirst] is the list as
-     * git shows it.
-     */
+    /** The "Prompt N" number of each commit, counted from the oldest. [newestFirst] is the list as git shows it. */
     fun numberPrompts(newestFirst: List<ProjectGit.Commit>): List<ProjectGit.Commit> {
-        val numbers = arrayOfNulls<Int>(newestFirst.size)
-        var seen = 0
-        for (i in newestFirst.indices.reversed()) {
-            if (!newestFirst[i].merge) {
-                seen++
-                numbers[i] = seen
-            }
-        }
-        return newestFirst.mapIndexed { i, c -> c.copy(prompt = numbers[i]) }
+        val total = newestFirst.size
+        return newestFirst.mapIndexed { i, c -> c.copy(prompt = total - i) }
     }
 }
