@@ -32,6 +32,8 @@ object PullGit {
         val conflicts: List<String>,
         /** What git said when it could not read the comparison, or "". */
         val problem: String = "",
+        /** Commits the base has that the branch lacks. The Update button shows when this is above zero (2026-12-19). */
+        val behind: Int = 0,
     )
 
     enum class Status { MERGED, CONFLICTS, NOTHING_NEW, MAIN_DIRTY, BASE_IN_WORKTREE, BASE_MISSING, FAILED }
@@ -130,7 +132,37 @@ object PullGit {
         val list = commits.getOrThrow()
         if (list.isEmpty()) return Comparison(base, compare, list, files.getOrThrow(), Mergeable.NOTHING_NEW, emptyList())
         val check = mergeability(runner, dir, baseRef, compareRef)
-        return Comparison(base, compare, list, files.getOrThrow(), check.state, check.conflicts, check.problem)
+        val behind = runner.run(dir, listOf("rev-list", "--count", "$compareRef..$baseRef")).out.trim().toIntOrNull() ?: 0
+        return Comparison(base, compare, list, files.getOrThrow(), check.state, check.conflicts, check.problem, behind)
+    }
+
+    /**
+     * Brings the base into the compare branch, so a pull request that is behind can merge (2026-12-19, owner: an Update
+     * button, as on GitHub). A folder that has the compare branch open gets the merge there, and that folder must be
+     * clean; otherwise the merge commit is written without a checkout. A conflict changes nothing. MERGED means the branch
+     * moved; NOTHING_NEW means it was already up to date.
+     */
+    fun update(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String, message: String): MergeOutcome {
+        val baseRef = ref(base)
+        val compareRef = ref(compare)
+        if (!runner.run(dir, listOf("rev-parse", "--verify", "-q", baseRef)).ok) return MergeOutcome(Status.BASE_MISSING)
+        val behind = commitsOf(runner, dir, listOf("$compareRef..$baseRef"))
+        if (behind.isFailure) return MergeOutcome(Status.FAILED, detail = behind.exceptionOrNull()?.message.orEmpty())
+        if (behind.getOrThrow().isEmpty()) return MergeOutcome(Status.NOTHING_NEW)
+        val check = mergeability(runner, dir, compareRef, baseRef)
+        if (check.state == Mergeable.CONFLICTS) return MergeOutcome(Status.CONFLICTS)
+        if (check.state == Mergeable.UNKNOWN) return MergeOutcome(Status.FAILED, detail = check.problem)
+        val holder = checkedOut(runner, dir)[compare]
+            ?: return mergeWithoutCheckout(runner, dir, compare, base, message)
+        val dirty = runner.run(holder, listOf("status", "--porcelain"))
+        if (!dirty.ok) return MergeOutcome(Status.FAILED, detail = problemOf(dirty))
+        if (dirty.out.isNotBlank()) return MergeOutcome(Status.MAIN_DIRTY)
+        val merged = runner.run(holder, listOf("merge", "--no-ff", "-m", message, baseRef))
+        if (merged.ok) {
+            return MergeOutcome(Status.MERGED, sha = runner.run(holder, listOf("rev-parse", "HEAD")).out.trim())
+        }
+        runner.run(holder, listOf("merge", "--abort"))
+        return MergeOutcome(Status.FAILED, detail = problemOf(merged))
     }
 
     /** What a merged pull request brought in, read from its merge commit. */

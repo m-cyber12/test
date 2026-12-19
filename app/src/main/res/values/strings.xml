@@ -1130,4 +1130,9 @@
     <string name="pulls_delete_title">Delete pull request?</string>
     <string name="pulls_delete_body">#%1$d is removed from this phone. Its branches and commits stay. This can\'t be undone.</string>
     <string name="pulls_delete_failed">Could not delete the pull request.</string>
+    <string name="pulls_update">Update branch (%1$d behind)</string>
+    <string name="pulls_update_done">Updated with %1$s.</string>
+    <string name="pulls_update_nothing">Already up to date with %1$s.</string>
+    <string name="pulls_update_conflicts">Can\'t update automatically: there are conflicts. Nothing was changed.</string>
+    <string name="pulls_update_failed">Could not update the branch: %1$s</string>
 </resources>

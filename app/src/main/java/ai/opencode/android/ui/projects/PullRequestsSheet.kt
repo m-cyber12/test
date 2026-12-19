@@ -126,6 +126,7 @@ fun PullRequestsDialog(
     onOpen: (Int) -> Unit,
     onMerge: (Int) -> Unit,
     onDelete: (Int) -> Unit,
+    onUpdate: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -169,6 +170,7 @@ fun PullRequestsDialog(
                     onOpen = onOpen,
                     onMerge = onMerge,
                     onDelete = onDelete,
+                    onUpdate = onUpdate,
                     onOpenFile = onOpenFile,
                     onOpenGithub = onOpenGithub,
                     onRefresh = onRefresh,
@@ -199,6 +201,7 @@ private fun PullRequestsSheet(
     onOpen: (Int) -> Unit,
     onMerge: (Int) -> Unit,
     onDelete: (Int) -> Unit,
+    onUpdate: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -360,6 +363,7 @@ private fun PullRequestsSheet(
                     onRefresh = { onOpen(selected) },
                     onAskMerge = { askMerge = true },
                     onDelete = { page = PullsPage.LIST; onDelete(selected) },
+                    onUpdate = { onUpdate(selected) },
                 )
                 PullsPage.FILE -> FileDiff(
                     text = diff?.takeIf { it.number == selected && it.path == selectedPath }?.text,
@@ -753,6 +757,7 @@ private fun PullDetailPage(
     onRefresh: () -> Unit,
     onAskMerge: () -> Unit,
     onDelete: () -> Unit,
+    onUpdate: () -> Unit,
 ) {
     /** One full turn per tap of Check again. */
     var askDelete by remember { mutableStateOf(false) }
@@ -839,6 +844,28 @@ private fun PullDetailPage(
                         MergedLine(pull.base, sha)
                     } else {
                         CheckSummary(c, "")
+                    }
+                }
+                // Update (2026-12-19, owner): only when the branch is behind the base, as on GitHub.
+                if (!merged && c.behind > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(PickShape)
+                            .background(ChatTheme.chat.toolContainer)
+                            .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
+                            .clickable(enabled = !busy, onClick = onUpdate)
+                            .semantics { testTag = "pulls_update" },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            stringResource(R.string.pulls_update, c.behind),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

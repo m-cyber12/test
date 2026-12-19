@@ -852,6 +852,42 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
     }
 
+    /** Brings the base into a pull request's branch so it can merge (2026-12-19, owner). Pending work is saved first. */
+    fun updatePull(name: String, number: Int) {
+        val project = store.projects().firstOrNull { it.name == name } ?: return
+        if (pullBusy) {
+            pullNotice = context.getString(R.string.pulls_busy)
+            return
+        }
+        pullBusy = true
+        pullNotice = ""
+        scope.launch {
+            val done = withContext(Dispatchers.IO) {
+                runCatching {
+                    saveAllFolders(project.dir, name)
+                    val git = runtime.worktreeGit()
+                    val pull = LocalPulls.read(pullsStore(name)).firstOrNull { it.number == number }
+                        ?: throw IllegalStateException("pull request $number is not in the list")
+                    val outcome = PullGit.update(git, project.dir, pull.base, pull.compare, "Update ${pull.compare} with ${pull.base} (pull request #${pull.number})")
+                    runtime.note("worktree", "pull request #$number update: ${outcome.status} ${outcome.detail.take(160)}")
+                    Pair(outcome, pullDetailOf(project.dir, pull))
+                }
+            }
+            done.onSuccess { (outcome, detail) ->
+                pullDetail = detail
+                pullNotice = when (outcome.status) {
+                    PullGit.Status.MERGED -> context.getString(R.string.pulls_update_done, detail.pull.base)
+                    PullGit.Status.NOTHING_NEW -> context.getString(R.string.pulls_update_nothing, detail.pull.base)
+                    PullGit.Status.CONFLICTS -> context.getString(R.string.pulls_update_conflicts)
+                    else -> context.getString(R.string.pulls_update_failed, outcome.detail.take(160))
+                }
+            }.onFailure {
+                pullNotice = context.getString(R.string.pulls_update_failed, it.message.orEmpty().take(160))
+            }
+            pullBusy = false
+        }
+    }
+
     fun mergePull(name: String, number: Int) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
         if (pullBusy) {
@@ -2588,6 +2624,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         onOpen = { number -> openPull(worktreeFor, number) },
                         onMerge = { number -> mergePull(worktreeFor, number) },
                         onDelete = { number -> deletePull(worktreeFor, number) },
+                        onUpdate = { number -> updatePull(worktreeFor, number) },
                         onOpenFile = { number, path -> openPullFile(worktreeFor, number, path) },
                         onOpenGithub = { url -> onOpenUrl(url) },
                         onRefresh = {

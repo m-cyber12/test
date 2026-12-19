@@ -212,4 +212,39 @@ class PullGitTest {
         git(main, "worktree", "add", "--detach", wt.absolutePath)
         assertEquals(head(main), PullGit.headOf(runner, wt))
     }
+
+    /** 2026-12-19 (owner: Update branch). The branch is behind master; Update brings master in, with no checkout. */
+    @Test
+    fun updateBringsTheBaseIntoABranchThatIsBehind() {
+        val main = repo()
+        git(main, "branch", "feature")
+        File(main, "b.txt").writeText("new on master\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "master moves on")
+
+        assertEquals(1, PullGit.compare(runner, main, "master", "feature").behind)
+        val out = PullGit.update(runner, main, "master", "feature", "update")
+        assertEquals(PullGit.Status.MERGED, out.status)
+
+        val after = PullGit.compare(runner, main, "master", "feature")
+        assertEquals(0, after.behind)
+        assertEquals(PullGit.Mergeable.NOTHING_NEW, after.mergeable)
+        assertTrue(runner.run(main, listOf("cat-file", "-e", "feature:b.txt")).ok)
+    }
+
+    /** A conflict changes nothing: the branch keeps its commit. */
+    @Test
+    fun updateLeavesTheBranchAloneOnAConflict() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "a.txt").writeText("from feature\n")
+        git(main, "commit", "-qam", "feature edit")
+        val before = head(main, "feature")
+        git(main, "checkout", "-q", "master")
+        File(main, "a.txt").writeText("from master\n")
+        git(main, "commit", "-qam", "master edit")
+
+        assertEquals(PullGit.Status.CONFLICTS, PullGit.update(runner, main, "master", "feature", "update").status)
+        assertEquals(before, head(main, "feature"))
+    }
 }
