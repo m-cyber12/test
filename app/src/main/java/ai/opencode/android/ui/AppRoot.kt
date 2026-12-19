@@ -1092,16 +1092,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // The folder the open chat runs in: its worktree, or the folder the user continued in (the draft). Empty = the
     // main checkout. The Sandbox and the worktree sheet's Active both follow it.
     val activeChatFolder = uiState.selectedInfo?.directory?.takeIf { it.isNotEmpty() } ?: uiState.draftFolder
-    // The drawer lists the chats of this folder only, titled with its branch (2026-12-19, owner). The branch is read off the
-    // main thread; a detached folder has none, and the title then reads just "Chats".
-    val chatFolder = activeChatFolder.ifEmpty { projectDir?.path.orEmpty() }
-    val chatBranch by produceState("", chatFolder, projectDir) {
-        value = if (projectDir == null || chatFolder.isEmpty()) {
-            ""
-        } else {
-            withContext(Dispatchers.IO) { branchOfFolder(projectDir, chatFolder) }.orEmpty()
-        }
-    }
     // A fork moved into its own project folder: the open project follows it, and the fork's chat opens there.
     // The fork's notice is shown in the fork's own repository (the old one is no longer on screen).
     DisposableEffect(repository) {
@@ -1243,6 +1233,17 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var openFile by remember { mutableStateOf<OpenFile?>(null) }
     val projectDir = remember(projectName) {
         if (projectName.isEmpty()) null else File(container.workspacesRoot(), projectName)
+    }
+
+    // The drawer lists the chats of this folder only, titled with its branch (2026-12-19, owner). The branch is read off the
+    // main thread; a detached folder has none, and the title then reads just "Chats".
+    val chatFolder = activeChatFolder.ifEmpty { projectDir?.path.orEmpty() }
+    val chatBranch by produceState("", chatFolder, projectDir) {
+        value = if (projectDir == null || chatFolder.isEmpty()) {
+            ""
+        } else {
+            withContext(Dispatchers.IO) { branchOfFolder(projectDir, chatFolder) }.orEmpty()
+        }
     }
 
     // v9.28 (owner): a GitHub project is ALWAYS on its project branch - the
