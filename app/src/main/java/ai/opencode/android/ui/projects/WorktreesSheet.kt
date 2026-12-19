@@ -16,7 +16,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectTapGestures
 import ai.opencode.android.R
 import ai.opencode.android.client.WorktreeApi
+import ai.opencode.android.projects.ExtraFiles
 import ai.opencode.android.projects.ProjectGit
+import ai.opencode.android.client.NoticeTone
+import ai.opencode.android.ui.notice.SheetNotice
 import ai.opencode.android.ui.chat.ChatMenuItem
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
@@ -25,6 +28,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.Switch
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -104,6 +108,10 @@ internal val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 internal val CardShape = RoundedCornerShape(20.dp)
 internal val PickShape = RoundedCornerShape(16.dp)
 
+/** The opening motion of the rows (2026-12-19, owner): a section, a list and an arrow open in this time. */
+internal const val MotionFadeMs = 220
+internal const val MotionExpandMs = 260
+
 /** One folder of the project: the main checkout (shown as "master"), or a linked worktree. */
 private class FolderRow(val directory: String, val isMain: Boolean)
 
@@ -124,7 +132,13 @@ internal fun WorktreesSheet(
     busy: Boolean,
     noCommits: Boolean,
     notice: String,
+    /** The tone of [notice]: a refusal or failure is red. Worktree notices are all failures today. */
+    noticeTone: NoticeTone = NoticeTone.ERROR,
     problem: String,
+    /** Files the user added by hand that no commit holds; null while they are read. */
+    extra: ExtraFiles.Found? = null,
+    includeExtra: Boolean = false,
+    onIncludeExtra: (Boolean) -> Unit = {},
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -137,17 +151,17 @@ internal fun WorktreesSheet(
 ) {
     val mainLabel = stringResource(R.string.worktree_main_branch)
     /** Whether the New worktree section is open. */
-    var newOpen by remember { mutableStateOf(false) }
+    var newOpen by remember(projectName) { mutableStateOf(false) }
     /** One full turn per tap of Refresh: a quick spin that shows the list is being read again. */
     var refreshTurns by remember { mutableStateOf(0) }
     /** The branch to start from: "" is the current commit, null until one is chosen. Required before Create. */
-    var branch by remember { mutableStateOf<String?>(null) }
+    var branch by remember(projectName) { mutableStateOf<String?>(null) }
     /** The commit to start from: "" is the latest commit of the chosen branch. */
-    var commit by remember { mutableStateOf("") }
+    var commit by remember(projectName) { mutableStateOf("") }
     /** Folders whose Delete is confirmed. Their rows fade out first; the removal is sent when the fade ends. */
-    var hidden by remember { mutableStateOf(emptySet<String>()) }
+    var hidden by remember(projectName) { mutableStateOf(emptySet<String>()) }
     /** The folder whose Delete is waiting for the user's confirmation. */
-    var confirming by remember { mutableStateOf<String?>(null) }
+    var confirming by remember(projectName) { mutableStateOf<String?>(null) }
     // A removal that failed brings its row back: once the request is over, no row stays hidden.
     LaunchedEffect(busy) {
         if (!busy) hidden = emptySet()
@@ -231,7 +245,7 @@ internal fun WorktreesSheet(
             item(key = "new") {
                 AnimatedVisibility(
                     visible = newOpen,
-                    enter = fadeIn(tween(200)) + expandVertically(tween(260)),
+                    enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
                     exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,6 +258,9 @@ internal fun WorktreesSheet(
                             busy = busy,
                             noCommits = noCommits,
                             canCreate = canCreate,
+                            extra = extra,
+                            includeExtra = includeExtra,
+                            onIncludeExtra = onIncludeExtra,
                             onBranch = { picked ->
                                 branch = picked
                                 commit = ""
@@ -309,18 +326,18 @@ internal fun WorktreesSheet(
 
             if (noCommits) {
                 item(key = "no-commits") {
-                    Text(stringResource(R.string.worktree_no_commits), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    SheetNotice(stringResource(R.string.worktree_no_commits), NoticeTone.ERROR, tag = "worktree_no_commits")
                 }
             }
             if (problem.isNotEmpty()) {
                 item(key = "problem") {
-                    Text(stringResource(R.string.worktree_repo_problem, problem), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
                 }
             }
             if (notice.isNotEmpty()) {
                 item(key = "notice") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(notice, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                        SheetNotice(notice, noticeTone, tag = "worktree_notice")
                         // Git's "invalid reference" means the start point it was given does not exist.
                         if (notice.contains("invalid reference", ignoreCase = true)) {
                             Text(stringResource(R.string.worktree_invalid_start), color = ChatTheme.chat.muted, fontSize = 13.sp)
@@ -556,7 +573,10 @@ internal fun ConfirmDeleteDialog(title: String, body: String, onDismiss: () -> U
     )
 }
 
-/** The New worktree card: a Branch, then optionally a Commit of that branch, then Create. */
+/**
+ * The New worktree card: a Branch, then optionally a Commit of that branch, then the files the user added by hand (when
+ * there are any), then Create.
+ */
 @Composable
 private fun NewWorktreeCard(
     refs: ProjectGit.Refs?,
@@ -566,6 +586,9 @@ private fun NewWorktreeCard(
     busy: Boolean,
     noCommits: Boolean,
     canCreate: Boolean,
+    extra: ExtraFiles.Found?,
+    includeExtra: Boolean,
+    onIncludeExtra: (Boolean) -> Unit,
     onBranch: (String) -> Unit,
     onCommit: (String) -> Unit,
     onCreate: () -> Unit,
@@ -591,33 +614,53 @@ private fun NewWorktreeCard(
         )
         Spacer(Modifier.height(2.dp))
         SheetFieldLabel(stringResource(R.string.worktree_commits))
-        // "Latest" is the branch's current commit and is selected by default; the other commits follow it.
-        // The commit field (2026-12-19, owner): the commit name, then its tag. "Prompt N" counts oldest first; "Latest"
-        // is the branch's current commit and shows only its name and the Latest tag.
+        // "Latest" is the branch's current commit and is selected by default; the other commits follow it. The list holds
+        // only this branch's own commits. A merge commit (Update branch, or a merge) carries a Merge tag and no prompt number.
         val latestLabel = stringResource(R.string.worktree_latest)
-        val total = commitOptions.size
+        val mergeLabel = stringResource(R.string.worktree_merge_tag)
+        val prompts = remember(commitOptions) { promptNumbers(commitOptions) }
         val pickedIndex = if (commit.isEmpty()) 0 else commitOptions.indexOfFirst { it.id == commit }.coerceAtLeast(0)
         val picked = commitOptions.getOrNull(pickedIndex)
         val pickedLatest = commit.isEmpty() || pickedIndex == 0
-        val pickedPrompt = stringResource(R.string.worktree_prompt_n, total - pickedIndex)
         DropdownField(
             iconPainter = painterResource(R.drawable.ic_tag),
             text = picked?.subject?.takeIf { it.isNotBlank() } ?: (picked?.id?.take(7) ?: ""),
             filled = true,
             enabled = branch != null && !busy && !noCommits,
             tag = "worktree_commit_pick",
-            trailing = { if (pickedLatest) GreenTag(latestLabel) else GreenTag(pickedPrompt) },
+            trailing = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (picked?.merge == true) GreenTag(mergeLabel)
+                    if (pickedLatest) {
+                        GreenTag(latestLabel)
+                    } else if (picked?.merge != true) {
+                        GreenTag(stringResource(R.string.worktree_prompt_n, prompts.getOrNull(pickedIndex) ?: 0))
+                    }
+                }
+            },
             options = commitOptions.mapIndexed { index, c ->
                 PickOption(
                     id = if (index == 0) "" else c.id,
                     label = c.id.take(7),
-                    badge = stringResource(R.string.worktree_prompt_n, total - index),
+                    badge = if (c.merge) {
+                        mergeLabel
+                    } else {
+                        prompts.getOrNull(index)?.let { stringResource(R.string.worktree_prompt_n, it) }
+                    },
                     subject = c.subject,
                     latest = if (index == 0) latestLabel else null,
                 )
             },
             onPick = onCommit,
         )
+        if (extra != null && !extra.empty) {
+            ExtraFilesRow(
+                extra = extra,
+                checked = includeExtra,
+                enabled = !busy && !noCommits && branch != null,
+                onChange = onIncludeExtra,
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier
@@ -653,6 +696,61 @@ private fun NewWorktreeCard(
     }
 }
 
+/**
+ * The toggle for files the user added by hand (2026-12-19, owner). It shows how many files, and their size, and the switch
+ * carries them into the new worktree. Above the copy limit the switch is disabled and says so.
+ */
+@Composable
+private fun ExtraFilesRow(extra: ExtraFiles.Found, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val mb = "%.1f".format(extra.bytes / 1048576.0)
+    val tooLarge = extra.tooLarge
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(PickShape)
+            .background(ChatTheme.chat.toolContainer)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                stringResource(R.string.worktree_extra_title),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+            )
+            Text(
+                if (tooLarge) {
+                    stringResource(R.string.worktree_extra_large, extra.count, mb)
+                } else {
+                    stringResource(R.string.worktree_extra_detail, extra.count, mb)
+                },
+                color = ChatTheme.chat.muted,
+                fontSize = 12.sp,
+            )
+        }
+        Switch(
+            checked = checked && !tooLarge,
+            onCheckedChange = onChange,
+            enabled = enabled && !tooLarge,
+            modifier = Modifier.semantics { testTag = "worktree_extra_toggle" },
+        )
+    }
+}
+
+/** The prompt number of each commit, oldest prompt first. A merge commit is not a prompt, so it takes no number. */
+private fun promptNumbers(list: List<ProjectGit.Commit>): List<Int?> {
+    val out = arrayOfNulls<Int>(list.size)
+    var seen = 0
+    for (i in list.indices.reversed()) {
+        if (!list[i].merge) {
+            seen++
+            out[i] = seen
+        }
+    }
+    return out.toList()
+}
+
 @Composable
 internal fun SheetCircleButton(
     icon: ImageVector,
@@ -683,6 +781,7 @@ internal fun SheetCircleButton(
     spinMillis: Int = 220,
     iconSize: Dp = 24.dp,
     tint: Color? = null,
+    background: Color? = null,
     onClick: () -> Unit,
 ) {
     // The Add button turns into a cross while its section is open; Refresh spins once per tap. Finite turns, not loops.
@@ -692,7 +791,7 @@ internal fun SheetCircleButton(
             .size(40.dp)
             .alpha(if (enabled) 1f else 0.38f)
             .clip(CircleShape)
-            .background(ChatTheme.chat.toolContainer)
+            .background(background ?: ChatTheme.chat.toolContainer)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics {
                 testTag = tag
@@ -709,18 +808,29 @@ internal fun SheetCircleButton(
     }
 }
 
+/**
+ * The item count after a section label (2026-12-19, owner: smaller and strictly round). A fixed 18 dp circle with a
+ * gold tint and gold digits. Counts above 99 read "99+", so the circle never stretches.
+ */
 @Composable
 internal fun CountPill(text: String) {
-    // A count disc (2026-12-19, owner: small and strictly round). Fixed 20 dp on both sides, so it can never stretch
-    // into a capsule or a diamond; two or three digits still fit inside it.
+    val shown = text.toIntOrNull()?.let { if (it > 99) "99+" else it.toString() } ?: text
     Box(
         modifier = Modifier
-            .size(20.dp)
+            .size(18.dp)
             .clip(CircleShape)
-            .background(ChatTheme.chat.toolContainer),
+            .background(ChatTheme.chat.goldBright.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = ChatTheme.chat.muted, fontSize = 9.sp, fontFamily = Mono, maxLines = 1, softWrap = false)
+        Text(
+            shown,
+            color = ChatTheme.chat.goldBright,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = Mono,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -748,7 +858,7 @@ internal data class PickOption(
     val latest: String? = null,
 )
 
-/** A tiny green tag: the commit names and the \"Latest\" marker. */
+/** A tiny green tag: the commit names and the "Latest" marker. */
 @Composable
 internal fun GreenTag(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -848,6 +958,8 @@ internal fun DropdownField(
 ) {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) { if (!enabled) open = false }
+    // The arrow turns 180 degrees on open and back on close, with one time and curve both ways (DESIGN §5).
+    val turn by animateFloatAsState(if (open) 180f else 0f, animationSpec = tween(MotionFadeMs), label = "dropdownArrow")
     Column(
         Modifier
             .fillMaxWidth()
@@ -889,21 +1001,19 @@ internal fun DropdownField(
                 Icons.Filled.KeyboardArrowDown,
                 contentDescription = null,
                 tint = ChatTheme.chat.muted,
-                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                modifier = Modifier.size(20.dp).rotate(turn).clearAndSetSemantics { },
             )
         }
         AnimatedVisibility(
             visible = open,
-            enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+            enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
             exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
         ) {
             Column {
                 HorizontalDivider(color = ChatTheme.chat.toolBorder)
                 Column(
                     Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 280.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .fillMaxWidth(),
                 ) {
                     options.forEach { option ->
                         Row(

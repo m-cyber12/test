@@ -1128,6 +1128,10 @@
     <!-- 2026-12-17 (owner, option 3): merging a local project's work into master. -->
     <!-- 2026-12-17 (owner approved): review and merge of a worktree, and the worktrees folder. -->
     <string name="worktree_prompt_n">Prompt %1$d</string>
+    <string name="worktree_merge_tag">Merge</string>
+    <string name="worktree_extra_title">Include files added by you</string>
+    <string name="worktree_extra_detail">%1$d files, %2$s MB, not in any commit</string>
+    <string name="worktree_extra_large">%1$d files, %2$s MB, too large to copy</string>
     <string name="pulls_delete">Delete pull request</string>
     <string name="pulls_delete_title">Delete pull request?</string>
     <string name="pulls_delete_body">#%1$d is removed from this phone. Its branches and commits stay. This can\'t be undone.</string>

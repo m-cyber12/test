@@ -103,9 +103,12 @@ each control it had before.
 
 ## 11. Dropdown fields, counts, tags and rows (2026-12-19, owner-approved)
 
-- **Dropdown field.** The field and its list are one outlined element. The list opens inside the field's outline, under a 1 dp divider, at the field's exact width. There is no popup, so there is no side inset, no rounded list corners and no seam. Tapping the field opens or closes the list. The list fades and expands in about 200 ms, and it scrolls past 280 dp. Rows are rectangular with the same 14 dp text inset as the field.
+- **Dropdown field.** The field and its list are one outlined element. The list opens inside the field's outline, under a 1 dp divider, at the field's exact width. There is no popup, so there is no side inset, no rounded list corners and no seam. Tapping the field opens or closes the list. The list fades and expands in the row timing (220 ms fade, 260 ms expand). It has no scroll of its own, so the sheet scrolls past it (2026-12-19, owner: the list's own scroll took the drag from the sheet). The arrow turns 180 degrees in 220 ms on open and back in the same time on close. Rows are rectangular with the same 14 dp text inset as the field.
 - **Commit field.** It shows the commit name, then its tag: "Prompt N" (N counts oldest first, so the oldest prompt is "Prompt 1"). For the branch's current commit it shows the name and the "Latest" tag only. In the list, "Latest" sits to the right of the prompt tag.
-- **Counts.** A count is a 18 dp circle with 9 sp digits. Two or more digits stretch it to a capsule of the same height.
+- **Counts.** A count is a fixed 18 dp circle with a gold tint and 9 sp digits (2026-12-19, owner: smaller and strictly round). Counts above 99 read "99+", so the circle never stretches into a capsule.
+- **Notices.** Every sheet notice uses the fork and restore bubble's surface (`SheetNotice`): green for a finished action, grey for information, red for a failure or refusal, and yellow while work runs. The tone is set where the notice text is set.
+- **Commit names.** A commit that is a merge (Update branch, or a merge) carries a "Merge" tag and no "Prompt N". Prompt numbers count only prompt commits, oldest first.
+- **Files added by hand.** A worktree takes the commit's tree. Files that no commit holds (git-ignored files, and new files over 2 MB) are offered as one switch in the New worktree section, and copied only when it is on.
 - **Status tags.** "Open" is green. "Merged" is purple (`MergedPurple`). Neither uses the gold accent.
 - **Long-press menus.** A menu opens at the point of the long press, not at a fixed place on the row.
 - **Rows.** The border of a row is drawn after its ripple, so a press never covers the border. Every card uses the same 1 dp border and 20 dp corners.

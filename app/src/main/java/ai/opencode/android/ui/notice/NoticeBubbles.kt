@@ -219,3 +219,13 @@ private fun accentOf(tone: NoticeTone): Color = when (tone) {
     NoticeTone.ERROR -> MaterialTheme.colorScheme.error
     NoticeTone.INFO -> MaterialTheme.colorScheme.outline
 }
+
+/**
+ * A notice on a sheet or page (2026-12-19, owner: every notice uses the fork and restore bubble's design). It is the same
+ * surface and tone colour as the bubble, drawn in place rather than from the screen edge. Green is done, grey is
+ * information, red is a refusal or failure, and yellow is work in progress.
+ */
+@Composable
+fun SheetNotice(text: String, tone: NoticeTone, tag: String, modifier: Modifier = Modifier) {
+    BubbleBody(text = text, tone = tone, tag = tag, modifier = modifier)
+}

@@ -1,5 +1,7 @@
 package ai.opencode.android.ui.projects
 
+import ai.opencode.android.client.NoticeTone
+import ai.opencode.android.ui.notice.SheetNotice
 import ai.opencode.android.ui.theme.MergedPurple
 import androidx.compose.material.icons.filled.Add
 import ai.opencode.android.R
@@ -117,6 +119,7 @@ fun PullRequestsDialog(
     showGithub: Boolean,
     busy: Boolean,
     notice: String,
+    noticeTone: NoticeTone,
     detail: PullDetail?,
     diff: PullDiff?,
     preview: PullPreview?,
@@ -161,6 +164,7 @@ fun PullRequestsDialog(
                     showGithub = showGithub,
                     busy = busy,
                     notice = notice,
+                        noticeTone = noticeTone,
                     detail = detail,
                     diff = diff,
                     preview = preview,
@@ -192,6 +196,7 @@ private fun PullRequestsSheet(
     showGithub: Boolean,
     busy: Boolean,
     notice: String,
+    noticeTone: NoticeTone,
     detail: PullDetail?,
     diff: PullDiff?,
     preview: PullPreview?,
@@ -214,7 +219,13 @@ private fun PullRequestsSheet(
     var askMerge by remember { mutableStateOf(false) }
     // The notice stays on screen while it fades out, so an empty notice does not blank the text mid-animation.
     var shownNotice by remember { mutableStateOf("") }
-    LaunchedEffect(notice) { if (notice.isNotEmpty()) shownNotice = notice }
+    var shownTone by remember { mutableStateOf(noticeTone) }
+    LaunchedEffect(notice, noticeTone) {
+        if (notice.isNotEmpty()) {
+            shownNotice = notice
+            shownTone = noticeTone
+        }
+    }
 
     // A new pull request opens on its own detail page, once it exists.
     LaunchedEffect(detail?.pull?.number) {
@@ -333,6 +344,7 @@ private fun PullRequestsSheet(
                     githubProblem = githubProblem,
                     showGithub = showGithub,
                     notice = shownNotice,
+                    noticeTone = shownTone,
                     noticeShown = notice.isNotEmpty(),
                     onOpen = { number ->
                         selected = number
@@ -353,6 +365,7 @@ private fun PullRequestsSheet(
                     detail = detail?.takeIf { it.pull.number == selected },
                     busy = busy,
                     notice = shownNotice,
+                    noticeTone = shownTone,
                     noticeShown = notice.isNotEmpty(),
                     onFile = { path ->
                         selectedPath = path
@@ -413,6 +426,7 @@ private fun PullList(
     githubProblem: String,
     showGithub: Boolean,
     notice: String,
+    noticeTone: NoticeTone,
     noticeShown: Boolean,
     onOpen: (Int) -> Unit,
     onOpenGithub: (String) -> Unit,
@@ -473,19 +487,20 @@ private fun PullList(
             }
         }
 
-        item(key = "notice") { NoticeLine(notice, noticeShown) }
+        item(key = "notice") { NoticeLine(notice, noticeShown, noticeTone) }
     }
 }
 
 /** A notice line: it fades and grows in when it appears, and shrinks away when it clears. */
 @Composable
-private fun androidx.compose.foundation.lazy.LazyItemScope.NoticeLine(text: String, shown: Boolean) {
+private fun androidx.compose.foundation.lazy.LazyItemScope.NoticeLine(text: String, shown: Boolean, tone: NoticeTone) {
     AnimatedVisibility(
         visible = shown,
         enter = fadeIn(tween(200)) + expandVertically(tween(200)),
         exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
     ) {
-        Text(text, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+        // 2026-12-19 (owner): every notice uses the fork and restore bubble's design. The tone sets the colour.
+        SheetNotice(text, tone, tag = "pulls_notice")
     }
 }
 
@@ -500,6 +515,11 @@ private fun NewPull(
     onCreate: (String, String, String) -> Unit,
 ) {
     var base by remember { mutableStateOf(branches.firstOrNull { it == WorktreeMerge.MAIN } ?: branches.firstOrNull().orEmpty()) }
+    // 2026-12-19 (owner: the sheets update in the background): a base that was deleted is replaced, so the picker never
+    // keeps a branch that is gone.
+    LaunchedEffect(branches) {
+        if (base !in branches) base = branches.firstOrNull { it == WorktreeMerge.MAIN } ?: branches.firstOrNull().orEmpty()
+    }
     var compareId by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     val choices = compareOptions.filter { it.id != base }
@@ -747,6 +767,7 @@ private fun PullDetailPage(
     detail: PullDetail?,
     busy: Boolean,
     notice: String,
+    noticeTone: NoticeTone,
     noticeShown: Boolean,
     onFile: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -904,7 +925,8 @@ private fun PullDetailPage(
                         label = stringResource(R.string.pulls_delete),
                         enabled = !busy,
                         tag = "pulls_delete",
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = MaterialTheme.colorScheme.onError,
+                        background = MaterialTheme.colorScheme.error,
                         onClick = { askDelete = true },
                     )
                 }
@@ -984,7 +1006,7 @@ private fun PullDetailPage(
             }
         }
 
-        item(key = "notice") { NoticeLine(notice, noticeShown) }
+        item(key = "notice") { NoticeLine(notice, noticeShown, noticeTone) }
     }
 }
 

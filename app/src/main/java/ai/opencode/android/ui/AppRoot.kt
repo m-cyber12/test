@@ -1,5 +1,9 @@
 package ai.opencode.android.ui
 
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import ai.opencode.android.projects.ExtraFiles
 import ai.opencode.android.memory.MemorySwitch
 import ai.opencode.android.client.ChatLockActions
 import ai.opencode.android.client.ChatMoveActions
@@ -353,6 +357,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeProblem by remember { mutableStateOf("") }
     // 2026-12-15 (owner): the branches and commits the Create section offers as start points.
     var worktreeRefs by remember { mutableStateOf<ProjectGit.Refs?>(null) }
+    // Files the user added by hand that no commit holds, and whether the next worktree takes them (2026-12-19).
+    var worktreeExtra by remember { mutableStateOf<ExtraFiles.Found?>(null) }
+    var worktreeIncludeExtra by remember { mutableStateOf(false) }
+    var pullNoticeTone by remember { mutableStateOf(NoticeTone.ERROR) }
     // GitHub pull requests of the project (read-only). Null when not read; the section needs GitHub connected.
     var worktreePulls by remember { mutableStateOf<List<PullRequest>?>(null) }
     var worktreePullsProblem by remember { mutableStateOf("") }
@@ -407,6 +415,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
 
     fun loadWorktrees(name: String, refresh: Boolean, keepNotice: Boolean = false) {
         worktreeBusy = true
+        scope.launch {
+            // 2026-12-19: the files a commit cannot hold (ignored, or over 2 MB), read from the main folder.
+            val dir = withContext(Dispatchers.IO) { store.projects().firstOrNull { it.name == name }?.dir }
+            val found = dir?.let { d -> withContext(Dispatchers.IO) { ExtraFiles.find(runtime.worktreeGit(), d).getOrNull() } }
+            if (worktreeFor == name) worktreeExtra = found
+        }
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -479,6 +493,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     )
                 }
             }.onSuccess { load ->
+                // A list read for a project that is no longer open must not overwrite the one that is.
+                if (worktreeFor != name) return@onSuccess
                 worktreeProjectID = load.projectID
                 worktreeEntries = load.entries
                 worktreeNoCommits = load.hasCommits == false
@@ -506,6 +522,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         val id = worktreeProjectID
         if (id.isEmpty()) return
         worktreeBusy = true
+        // Copied only when the user chose it, and never above the copy limit (the toggle is off there).
+        val copyExtra = worktreeIncludeExtra && worktreeExtra?.let { !it.tooLarge && !it.empty } == true
+        val extraEntries = worktreeExtra?.entries.orEmpty()
         val before = worktreeEntries.orEmpty().map { it.directory }.toSet()
         scope.launch {
             runCatching {
@@ -519,6 +538,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     val (base, name) = runtime.newWorktreeSlot(store.worktreesFolder(projectName))
                     repository.api.createWorktree(id, branch = branch, directory = base, name = name)
                     val listed = repository.api.worktrees(id)
+                    if (copyExtra) {
+                        val folderNow = store.projects().firstOrNull { it.name == projectName }?.dir
+                        val made = listed.firstOrNull { it.directory !in before }
+                        if (folderNow != null && made != null) {
+                            val copied = ai.opencode.android.projects.ExtraFiles.copy(folderNow, File(made.directory), extraEntries)
+                            runtime.note("worktree", "create: files added by hand copied ${copied.copied}, kept ${copied.failed}")
+                        }
+                    }
                     listed.filter { it.directory !in before }.forEach {
                         runtime.note("worktree", "create: new folder ${ai.opencode.android.projects.AutoCommit.describeFolder(File(it.directory))}")
                     }
@@ -634,6 +661,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     fun openWorktrees(name: String) {
         worktreeFor = name
         worktreeEntries = null
+        // 2026-12-19 (owner: the previous project's branches showed in a new project): nothing from the last project is kept.
+        worktreeRefs = null
+        worktreeExtra = null
+        worktreeIncludeExtra = false
         worktreeNotice = ""
         worktreeNoCommits = false
         worktreeProblem = ""
@@ -642,6 +673,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     fun closeWorktrees() {
         worktreeFor = ""
         worktreeEntries = null
+        worktreeExtra = null
+        worktreeIncludeExtra = false
         worktreeNotice = ""
         worktreeForce = ""
         pullsOpen = false
@@ -713,11 +746,25 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullCompare = options
             }.onFailure {
                 pullNotice = context.getString(R.string.pulls_load_failed, it.message.orEmpty().take(160))
+                pullNoticeTone = NoticeTone.ERROR
             }
             pullBusy = false
         }
     }
 
+    // 2026-12-19 (owner: the New section and every sheet update in the background): on return to the foreground the
+    // open worktree and pull request sheets read their data again, so branches added or deleted meanwhile show at once.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && worktreeFor.isNotEmpty()) {
+                loadWorktrees(worktreeFor, refresh = true, keepNotice = true)
+                if (pullsOpen) loadPulls(worktreeFor)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     fun openPulls(name: String) {
         pullsOpen = true
         pullDetail = null
@@ -743,6 +790,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }
             opened.onSuccess { pullDetail = it }.onFailure {
                 pullNotice = context.getString(R.string.pulls_load_failed, it.message.orEmpty().take(160))
+                pullNoticeTone = NoticeTone.ERROR
             }
             pullBusy = false
         }
@@ -824,10 +872,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
         if (pullBusy) {
             pullNotice = context.getString(R.string.pulls_busy)
+            pullNoticeTone = NoticeTone.PROGRESS
             return
         }
         if (ai.opencode.android.github.GitSync.hasOrigin(project.dir)) {
             pullNotice = context.getString(R.string.pulls_github_refused)
+            pullNoticeTone = NoticeTone.ERROR
             return
         }
         pullBusy = true
@@ -862,8 +912,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullCompare = choices.second
                 pullDetail = detail
                 pullNotice = context.getString(R.string.pulls_created, pull.number)
+                pullNoticeTone = NoticeTone.SUCCESS
             }.onFailure {
                 pullNotice = context.getString(R.string.pulls_create_failed, it.message.orEmpty().take(160))
+                pullNoticeTone = NoticeTone.ERROR
             }
             pullBusy = false
         }
@@ -891,6 +943,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }.onFailure {
                 runtime.note("worktree", "pull request #$number not removed: ${it.message.orEmpty().take(160)}")
                 pullNotice = context.getString(R.string.pulls_delete_failed)
+                pullNoticeTone = NoticeTone.ERROR
             }
         }
     }
@@ -900,6 +953,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
         if (pullBusy) {
             pullNotice = context.getString(R.string.pulls_busy)
+            pullNoticeTone = NoticeTone.PROGRESS
             return
         }
         pullBusy = true
@@ -918,6 +972,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }
             done.onSuccess { (outcome, detail) ->
                 pullDetail = detail
+                pullNoticeTone = when (outcome.status) {
+                    PullGit.Status.MERGED -> NoticeTone.SUCCESS
+                    PullGit.Status.NOTHING_NEW -> NoticeTone.INFO
+                    else -> NoticeTone.ERROR
+                }
                 pullNotice = when (outcome.status) {
                     PullGit.Status.MERGED -> context.getString(R.string.pulls_update_done, detail.pull.base)
                     PullGit.Status.NOTHING_NEW -> context.getString(R.string.pulls_update_nothing, detail.pull.base)
@@ -926,6 +985,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 }
             }.onFailure {
                 pullNotice = context.getString(R.string.pulls_update_failed, it.message.orEmpty().take(160))
+                pullNoticeTone = NoticeTone.ERROR
             }
             pullBusy = false
         }
@@ -935,6 +995,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
         if (pullBusy) {
             pullNotice = context.getString(R.string.pulls_busy)
+            pullNoticeTone = NoticeTone.PROGRESS
             return
         }
         pullBusy = true
@@ -966,6 +1027,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 runtime.note("worktree", "pull request #$number: ${result.outcome.status} ${result.outcome.detail.take(160)}")
                 pullList = result.list
                 pullDetail = result.detail
+                pullNoticeTone = when (result.outcome.status) {
+                    PullGit.Status.MERGED -> NoticeTone.SUCCESS
+                    PullGit.Status.NOTHING_NEW -> NoticeTone.INFO
+                    else -> NoticeTone.ERROR
+                }
                 pullNotice = when (result.outcome.status) {
                     PullGit.Status.MERGED -> context.getString(R.string.pulls_merge_done, result.detail.pull.base)
                     PullGit.Status.CONFLICTS -> context.getString(R.string.pulls_merge_conflicts)
@@ -977,6 +1043,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 }
             }.onFailure {
                 pullNotice = context.getString(R.string.pulls_merge_failed, it.message.orEmpty().take(160))
+                pullNoticeTone = NoticeTone.ERROR
             }
             pullBusy = false
         }
@@ -2632,6 +2699,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // 2026-12-18 (owner): the pull request sheet opens over this one.
                     onOpenPulls = { openPulls(worktreeFor) },
                     onDetails = { folder -> openWorktreeDetails(folder, File(folder).name) },
+                    extra = worktreeExtra,
+                    includeExtra = worktreeIncludeExtra,
+                    onIncludeExtra = { worktreeIncludeExtra = it },
                     onCreate = { branch -> createWorktreeFor(branch) },
                     onChatHere = { folder ->
                         runtime.note("worktree", "continue in $folder; selected session folder=${uiState.selectedInfo?.directory ?: "none"}")
@@ -2659,6 +2729,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         showGithub = githubConnected && (worktreePulls != null || worktreePullsProblem.isNotEmpty()),
                         busy = pullBusy,
                         notice = pullNotice,
+                        noticeTone = pullNoticeTone,
                         detail = pullDetail,
                         diff = pullDiff,
                         preview = pullPreview,

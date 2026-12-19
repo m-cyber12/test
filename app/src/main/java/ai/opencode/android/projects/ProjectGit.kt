@@ -14,7 +14,8 @@ object ProjectGit {
     const val INITIAL_MESSAGE = "Initial commit (OpenCode)"
 
     /** One commit a worktree can start from: its full id and its subject line. */
-    data class Commit(val id: String, val subject: String)
+    /** [merge] is true for a merge commit (the Update branch and merge actions), which is not a prompt. */
+    data class Commit(val id: String, val subject: String, val merge: Boolean = false)
 
     /** The local branches and the newest commits of a repository, for the worktree start list. */
     /** [commits] is the current branch; [commitsByBranch] lists each local branch, newest first. */
@@ -34,17 +35,45 @@ object ProjectGit {
             Refs(
                 branches = branches,
                 commits = recentCommits(git, "HEAD", maxCommits),
-                commitsByBranch = branches.associateWith { recentCommits(git, "refs/heads/$it", maxCommits) },
+                // 2026-12-19 (owner: commits from one branch never show under another): a branch lists only its own
+                // commits. master's history is not repeated under the branches cut from it.
+                commitsByBranch = branches.associateWith { b ->
+                    val main = WorktreeMerge.MAIN
+                    val hasMain = git.repository.resolve("refs/heads/$main") != null
+                    if (b == main || !hasMain) {
+                        recentCommits(git, "refs/heads/$b", maxCommits)
+                    } else {
+                        recentCommits(git, "refs/heads/$b", maxCommits, exclude = "refs/heads/$main")
+                    }
+                },
             )
         }
     }
 
     /** The newest [max] commits reachable from [rev]; none when [rev] does not resolve (no commit yet). */
-    private fun recentCommits(git: Git, rev: String, max: Int): List<Commit> {
-        val id = git.repository.resolve(rev) ?: return emptyList()
-        return git.log().add(id).setMaxCount(max).call()
-            .filterNot { it.shortMessage == INITIAL_MESSAGE }
-            .map { Commit(it.name, it.shortMessage) }
+    private fun recentCommits(git: Git, rev: String, max: Int, exclude: String? = null): List<Commit> {
+        val repo = git.repository
+        val id = repo.resolve(rev) ?: return emptyList()
+        val hidden = exclude?.let { repo.resolve(it) }
+        // A RevWalk, not git.log(): it can hide the commits of [exclude], and it stops after [max] commits, so a long
+        // history costs no more than the commits shown.
+        org.eclipse.jgit.revwalk.RevWalk(repo).use { walk ->
+            walk.markStart(walk.parseCommit(id))
+            if (hidden != null) walk.markUninteresting(walk.parseCommit(hidden))
+            val out = ArrayList<Commit>()
+            for (c in walk) {
+                if (out.size >= max) break
+                if (c.shortMessage == INITIAL_MESSAGE) continue
+                out += Commit(c.name, c.shortMessage, c.parentCount > 1)
+            }
+            // A branch that has no commit of its own (cut from master, and nothing made since) still offers its head,
+            // so the commit field is never empty for a branch that exists.
+            if (out.isEmpty() && exclude != null) {
+                val head = walk.parseCommit(id)
+                if (head.shortMessage != INITIAL_MESSAGE) out += Commit(head.name, head.shortMessage, head.parentCount > 1)
+            }
+            return out
+        }
     }
 
     /**

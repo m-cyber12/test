@@ -147,9 +147,10 @@ object PullGit {
         val baseRef = ref(base)
         val compareRef = ref(compare)
         if (!runner.run(dir, listOf("rev-parse", "--verify", "-q", baseRef)).ok) return MergeOutcome(Status.BASE_MISSING)
-        val behind = commitsOf(runner, dir, listOf("$compareRef..$baseRef"))
+        // A count, not the list: a branch far behind a long-lived master costs one number, not every commit (large projects).
+        val behind = countBehind(runner, dir, base, compare)
         if (behind.isFailure) return MergeOutcome(Status.FAILED, detail = behind.exceptionOrNull()?.message.orEmpty())
-        if (behind.getOrThrow().isEmpty()) return MergeOutcome(Status.NOTHING_NEW)
+        if (behind.getOrThrow() == 0) return MergeOutcome(Status.NOTHING_NEW)
         val check = mergeability(runner, dir, compareRef, baseRef)
         if (check.state == Mergeable.CONFLICTS) return MergeOutcome(Status.CONFLICTS)
         if (check.state == Mergeable.UNKNOWN) return MergeOutcome(Status.FAILED, detail = check.problem)
@@ -164,6 +165,16 @@ object PullGit {
         }
         runner.run(holder, listOf("merge", "--abort"))
         return MergeOutcome(Status.FAILED, detail = problemOf(merged))
+    }
+
+    /**
+     * How many commits [base] has that [compare] lacks: the Update button's count and the notice's number. A git failure
+     * is returned, so a broken repository is never read as "up to date".
+     */
+    fun countBehind(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String): Result<Int> {
+        val r = runner.run(dir, listOf("rev-list", "--count", "${ref(compare)}..${ref(base)}"))
+        if (!r.ok) return Result.failure(IllegalStateException(problemOf(r)))
+        return Result.success(r.out.trim().toIntOrNull() ?: 0)
     }
 
     /** What a merged pull request brought in, read from its merge commit. */
