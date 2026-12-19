@@ -13,9 +13,14 @@ object ProjectGit {
     /** The empty commit the app makes so a repository has a HEAD. It holds no files, so it is never offered as a start point. */
     const val INITIAL_MESSAGE = "Initial commit (OpenCode)"
 
-    /** One commit a worktree can start from: its full id and its subject line. */
-    /** [merge] is true for a merge commit (the Update branch and merge actions), which is not a prompt. */
-    data class Commit(val id: String, val subject: String, val merge: Boolean = false)
+    /** One commit a worktree can start from: its full id and subject. [merge] is true for a merge commit (the Update branch and merge actions), which is not a prompt. */
+    data class Commit(val id: String, val subject: String, val merge: Boolean = false, val prompt: Int? = null)
+
+    /**
+     * One start point of the New worktree section: its id, the label shown, the ref a new worktree is cut from when no
+     * commit is picked, and its own commits (newest first, [Commit.prompt] numbered). See [WorktreeSources].
+     */
+    data class Source(val id: String, val label: String, val ref: String, val commits: List<Commit>)
 
     /** The local branches and the newest commits of a repository, for the worktree start list. */
     /** [commits] is the current branch; [commitsByBranch] lists each local branch, newest first. */
@@ -23,6 +28,7 @@ object ProjectGit {
         val branches: List<String>,
         val commits: List<Commit>,
         val commitsByBranch: Map<String, List<Commit>> = emptyMap(),
+        val sources: List<Source> = emptyList(),
     )
 
     /**

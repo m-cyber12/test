@@ -1,5 +1,7 @@
 package ai.opencode.android.ui
 
+import kotlinx.coroutines.delay
+import ai.opencode.android.projects.WorktreeSources
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -482,7 +484,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         },
                         projectID = id,
                         entries = listed,
-                        refs = ProjectGit.refs(project.dir).getOrNull(),
+                        // 2026-12-19 (owner): the start points are the rows of Existing Branches: the main checkout (master) and
+                        // each worktree, each with its own commits. Built here, off the main thread.
+                        refs = ProjectGit.Refs(
+                            branches = emptyList(),
+                            commits = emptyList(),
+                            sources = WorktreeSources.build(runtime.worktreeGit(), project.dir, listed.map { File(it.directory) }),
+                        ),
                         hasCommits = commits.getOrNull(),
                         rootDirectory = project.dir.canonicalPath,
                         local = localProject,
@@ -764,6 +772,20 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // 2026-12-19 (owner: the bubbles disappear after three seconds): a notice is cleared three seconds after it appears.
+    // A new notice, or the same text again later, starts a new three seconds.
+    LaunchedEffect(worktreeNotice) {
+        if (worktreeNotice.isNotEmpty()) {
+            delay(3_000)
+            worktreeNotice = ""
+        }
+    }
+    LaunchedEffect(pullNotice) {
+        if (pullNotice.isNotEmpty()) {
+            delay(3_000)
+            pullNotice = ""
+        }
     }
     fun openPulls(name: String) {
         pullsOpen = true
@@ -2695,7 +2717,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     problem = worktreeProblem,
                     // The project's own branch (opencode/<project>) is not a start point the user picks: master and the
                     // existing branches are.
-                    refs = worktreeRefs?.let { r -> r.copy(branches = r.branches.filter { it != GitClone.projectBranch(worktreeFor) }) },
+                    refs = worktreeRefs,
                     // 2026-12-18 (owner): the pull request sheet opens over this one.
                     onOpenPulls = { openPulls(worktreeFor) },
                     onDetails = { folder -> openWorktreeDetails(folder, File(folder).name) },

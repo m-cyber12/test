@@ -20,6 +20,7 @@ import ai.opencode.android.projects.ExtraFiles
 import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.ui.notice.SheetNotice
+import ai.opencode.android.ui.notice.SheetNoticeSlot
 import ai.opencode.android.ui.chat.ChatMenuItem
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
@@ -172,7 +173,20 @@ internal fun WorktreesSheet(
         rows?.firstOrNull { sameFolder(it.directory, activeDirectory) }?.directory.orEmpty()
     }
     val canCreate = branch != null && !busy && !noCommits
-    val commitOptions = branch?.let { b -> refs?.commitsByBranch?.get(b) }.orEmpty()
+    // The start points that exist now (2026-12-19, owner: the menu matches the existing branches). The source of this
+    // project, its commits, and the picks are all read from the list the app built.
+    val source = refs?.sources?.firstOrNull { it.id == branch }
+    val commitOptions = source?.commits.orEmpty()
+    // A source that is gone (its worktree was removed) clears the pick; a commit that is not in the source clears too.
+    LaunchedEffect(refs, branch) {
+        if (refs == null) return@LaunchedEffect
+        if (branch != null && source == null) {
+            branch = null
+            commit = ""
+        } else if (commit.isNotEmpty() && commitOptions.none { it.id == commit }) {
+            commit = ""
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -251,7 +265,7 @@ internal fun WorktreesSheet(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SheetSectionLabel(stringResource(R.string.worktree_new))
                         NewWorktreeCard(
-                            refs = refs,
+                            sources = refs?.sources.orEmpty(),
                             branch = branch,
                             commit = commit,
                             commitOptions = commitOptions,
@@ -266,7 +280,8 @@ internal fun WorktreesSheet(
                                 commit = ""
                             },
                             onCommit = { commit = it },
-                            onCreate = { onCreate(if (commit.isNotEmpty()) commit else branch.orEmpty()) },
+                            // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
+                            onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
                         )
                     }
                 }
@@ -334,16 +349,14 @@ internal fun WorktreesSheet(
                     SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
                 }
             }
-            if (notice.isNotEmpty()) {
-                item(key = "notice") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SheetNotice(notice, noticeTone, tag = "worktree_notice")
-                        // Git's "invalid reference" means the start point it was given does not exist.
-                        if (notice.contains("invalid reference", ignoreCase = true)) {
-                            Text(stringResource(R.string.worktree_invalid_start), color = ChatTheme.chat.muted, fontSize = 13.sp)
-                        }
-                    }
+            item(key = "notice") {
+                // Git's "invalid reference" means the start point it was given does not exist: the hint follows the text.
+                val text = if (notice.contains("invalid reference", ignoreCase = true)) {
+                    notice + " " + stringResource(R.string.worktree_invalid_start)
+                } else {
+                    notice
                 }
+                SheetNoticeSlot(text = text, tone = noticeTone, tag = "worktree_notice")
             }
         }
     }
@@ -579,7 +592,7 @@ internal fun ConfirmDeleteDialog(title: String, body: String, onDismiss: () -> U
  */
 @Composable
 private fun NewWorktreeCard(
-    refs: ProjectGit.Refs?,
+    sources: List<ProjectGit.Source>,
     branch: String?,
     commit: String,
     commitOptions: List<ProjectGit.Commit>,
@@ -605,11 +618,11 @@ private fun NewWorktreeCard(
         // Source branch: master and the existing branches only (the app's own project branch is left out by the caller).
         DropdownField(
             iconPainter = painterResource(R.drawable.ic_call_split),
-            text = branch ?: stringResource(R.string.worktree_pick_branch),
-            filled = branch != null,
+            text = sources.firstOrNull { it.id == branch }?.label ?: stringResource(R.string.worktree_pick_branch),
+            filled = sources.any { it.id == branch },
             enabled = !busy && !noCommits,
             tag = "worktree_branch_pick",
-            options = (refs?.branches.orEmpty()).map { PickOption(it, it) },
+            options = sources.map { PickOption(it.id, it.label) },
             onPick = onBranch,
         )
         Spacer(Modifier.height(2.dp))
@@ -618,13 +631,12 @@ private fun NewWorktreeCard(
         // only this branch's own commits. A merge commit (Update branch, or a merge) carries a Merge tag and no prompt number.
         val latestLabel = stringResource(R.string.worktree_latest)
         val mergeLabel = stringResource(R.string.worktree_merge_tag)
-        val prompts = remember(commitOptions) { promptNumbers(commitOptions) }
         val pickedIndex = if (commit.isEmpty()) 0 else commitOptions.indexOfFirst { it.id == commit }.coerceAtLeast(0)
         val picked = commitOptions.getOrNull(pickedIndex)
         val pickedLatest = commit.isEmpty() || pickedIndex == 0
         DropdownField(
             iconPainter = painterResource(R.drawable.ic_tag),
-            text = picked?.subject?.takeIf { it.isNotBlank() } ?: (picked?.id?.take(7) ?: ""),
+            text = picked?.id?.take(7).orEmpty(),
             filled = true,
             enabled = branch != null && !busy && !noCommits,
             tag = "worktree_commit_pick",
@@ -633,8 +645,8 @@ private fun NewWorktreeCard(
                     if (picked?.merge == true) GreenTag(mergeLabel)
                     if (pickedLatest) {
                         GreenTag(latestLabel)
-                    } else if (picked?.merge != true) {
-                        GreenTag(stringResource(R.string.worktree_prompt_n, prompts.getOrNull(pickedIndex) ?: 0))
+                    } else {
+                        picked?.prompt?.let { GreenTag(stringResource(R.string.worktree_prompt_n, it)) }
                     }
                 }
             },
@@ -645,9 +657,8 @@ private fun NewWorktreeCard(
                     badge = if (c.merge) {
                         mergeLabel
                     } else {
-                        prompts.getOrNull(index)?.let { stringResource(R.string.worktree_prompt_n, it) }
+                        c.prompt?.let { stringResource(R.string.worktree_prompt_n, it) }
                     },
-                    subject = c.subject,
                     latest = if (index == 0) latestLabel else null,
                 )
             },
@@ -738,18 +749,6 @@ private fun ExtraFilesRow(extra: ExtraFiles.Found, checked: Boolean, enabled: Bo
     }
 }
 
-/** The prompt number of each commit, oldest prompt first. A merge commit is not a prompt, so it takes no number. */
-private fun promptNumbers(list: List<ProjectGit.Commit>): List<Int?> {
-    val out = arrayOfNulls<Int>(list.size)
-    var seen = 0
-    for (i in list.indices.reversed()) {
-        if (!list[i].merge) {
-            seen++
-            out[i] = seen
-        }
-    }
-    return out.toList()
-}
 
 @Composable
 internal fun SheetCircleButton(

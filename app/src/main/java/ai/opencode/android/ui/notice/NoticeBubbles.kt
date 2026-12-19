@@ -1,5 +1,7 @@
 package ai.opencode.android.ui.notice
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedVisibility
@@ -53,7 +55,8 @@ import kotlin.math.roundToInt
 /** One notice on the screen. [id] is the counter value it was set with; the work in progress uses [PROGRESS_ID]. */
 private data class Bubble(val id: Int, val text: String, val tone: NoticeTone) {
     /** How long it stays before it leaves to the right. Errors stay a little longer: they are the ones to read. */
-    val holdMs: Long get() = if (tone == NoticeTone.ERROR) 6_000L else 3_000L
+    /** Every bubble leaves after three seconds (owner, 12-19: the bubbles are fine, but they disappear after 3 s). */
+    val holdMs: Long get() = 3_000L
 }
 
 private const val PROGRESS_ID = -1
@@ -228,4 +231,29 @@ private fun accentOf(tone: NoticeTone): Color = when (tone) {
 @Composable
 fun SheetNotice(text: String, tone: NoticeTone, tag: String, modifier: Modifier = Modifier) {
     BubbleBody(text = text, tone = tone, tag = tag, modifier = modifier)
+}
+
+/**
+ * The slot a sheet keeps for its notice (owner, 12-19: the bubbles disappear after three seconds, with a transition). The
+ * caller clears the text when it has been shown for three seconds; this slot fades and shrinks in and out. The last words
+ * stay while it leaves, so the exit shows the text and not an empty box.
+ */
+@Composable
+fun SheetNoticeSlot(text: String, tone: NoticeTone, tag: String, modifier: Modifier = Modifier) {
+    var shownText by remember { mutableStateOf(text) }
+    var shownTone by remember { mutableStateOf(tone) }
+    LaunchedEffect(text, tone) {
+        if (text.isNotEmpty()) {
+            shownText = text
+            shownTone = tone
+        }
+    }
+    AnimatedVisibility(
+        visible = text.isNotEmpty(),
+        modifier = modifier,
+        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+    ) {
+        SheetNotice(shownText, shownTone, tag)
+    }
 }
