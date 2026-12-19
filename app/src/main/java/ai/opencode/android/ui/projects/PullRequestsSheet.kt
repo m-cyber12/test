@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.projects
 
+import androidx.compose.material.icons.filled.Add
 import ai.opencode.android.R
 import ai.opencode.android.github.PullRequest
 import ai.opencode.android.projects.LocalPulls
@@ -257,6 +258,14 @@ private fun PullRequestsSheet(
                         )
                         Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1)
                     }
+                    // The New PR button sits in the header, as the worktree sheet's New worktree (+) does.
+                    SheetCircleButton(
+                        icon = Icons.Filled.Add,
+                        label = stringResource(R.string.pulls_new),
+                        enabled = localProject && !busy && compareOptions.isNotEmpty(),
+                        tag = "pulls_new",
+                        onClick = { page = PullsPage.NEW },
+                    )
                     SheetCircleButton(
                         icon = Icons.Filled.Refresh,
                         label = stringResource(R.string.worktree_refresh),
@@ -314,13 +323,11 @@ private fun PullRequestsSheet(
                 PullsPage.LIST -> PullList(
                     localProject = localProject,
                     pulls = pulls,
-                    canCreate = localProject && !busy && compareOptions.isNotEmpty(),
                     githubPulls = githubPulls,
                     githubProblem = githubProblem,
                     showGithub = showGithub,
                     notice = shownNotice,
                     noticeShown = notice.isNotEmpty(),
-                    onNew = { page = PullsPage.NEW },
                     onOpen = { number ->
                         selected = number
                         page = PullsPage.DETAIL
@@ -398,13 +405,11 @@ private fun pageTransition(from: PullsPage, to: PullsPage): ContentTransform {
 private fun PullList(
     localProject: Boolean,
     pulls: List<LocalPulls.Pull>,
-    canCreate: Boolean,
     githubPulls: List<PullRequest>?,
     githubProblem: String,
     showGithub: Boolean,
     notice: String,
     noticeShown: Boolean,
-    onNew: () -> Unit,
     onOpen: (Int) -> Unit,
     onOpenGithub: (String) -> Unit,
 ) {
@@ -413,21 +418,9 @@ private fun PullList(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "new") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CreateButton(
-                    text = stringResource(R.string.pulls_new),
-                    icon = painterResource(R.drawable.ic_pull_request),
-                    enabled = canCreate,
-                    tag = "pulls_new",
-                    onClick = onNew,
-                )
-                AnimatedVisibility(visible = !localProject, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
-                    Text(stringResource(R.string.pulls_github_only), color = ChatTheme.chat.muted, fontSize = 13.sp)
-                }
-                AnimatedVisibility(visible = localProject, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
-                    Text(stringResource(R.string.pulls_local_note), color = ChatTheme.chat.muted, fontSize = 12.sp)
-                }
+        if (!localProject) {
+            item(key = "github-note") {
+                Text(stringResource(R.string.pulls_github_only), color = ChatTheme.chat.muted, fontSize = 13.sp)
             }
         }
 

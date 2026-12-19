@@ -1,5 +1,18 @@
 package ai.opencode.android.ui.projects
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import ai.opencode.android.R
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.projects.ProjectGit
@@ -18,13 +31,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,7 +58,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,8 +79,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -83,7 +91,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
@@ -120,8 +127,6 @@ internal fun WorktreesSheet(
     onCreate: (String) -> Unit,
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
-    /** Changed files per worktree folder (2026-12-17). */
-    changes: Map<String, Int>,
     /** Opens the pull requests sheet (2026-12-18). */
     onOpenPulls: () -> Unit,
     /** Opens a worktree's details: its changed files and their changes (2026-12-19). */
@@ -286,11 +291,6 @@ internal fun WorktreesSheet(
                             onDetails = { onDetails(row.directory) },
                             onDelete = { confirming = row.directory },
                             onGone = { onRemove(row.directory) },
-                            changedText = if (row.isMain || (changes[row.directory] ?: 0) == 0) {
-                                null
-                            } else {
-                                stringResource(R.string.worktree_changed_count, changes[row.directory] ?: 0)
-                            },
                         )
                     }
                 }
@@ -378,8 +378,6 @@ private fun ExistingRow(
     leaving: Boolean,
     busy: Boolean,
     mainLabel: String,
-    /** The changed-file line of a worktree row, or null. */
-    changedText: String?,
     onChat: () -> Unit,
     onDetails: () -> Unit,
     onDelete: () -> Unit,
@@ -393,6 +391,9 @@ private fun ExistingRow(
         if (leaving && shown.isIdle && !shown.targetState) currentGone()
     }
     var menuOpen by remember { mutableStateOf(false) }
+    // Where the long press landed, in pixels inside the row. The menu opens from that point (2026-12-19, owner).
+    var pressAt by remember { mutableStateOf(IntOffset.Zero) }
+    val interaction = remember { MutableInteractionSource() }
     val border by animateColorAsState(
         if (active) ChatTheme.chat.goldBright.copy(alpha = 0.4f) else ChatTheme.chat.toolBorder,
         animationSpec = tween(220),
@@ -410,19 +411,36 @@ private fun ExistingRow(
         enter = fadeIn(tween(220)) + expandVertically(tween(260)),
         exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
     ) {
-        // The menu hangs off the row, right-aligned, as the chat menu does.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val menuX = maxWidth - WorktreeMenuWidth
+        Box(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(CardShape)
                     .border(1.dp, border, CardShape)
-                    .combinedClickable(
-                        enabled = !busy && !leaving,
-                        onClick = onChat,
-                        // The main checkout has no menu: it is never removed from here.
-                        onLongClick = if (isMain) null else ({ menuOpen = true }),
+                    .indication(interaction, LocalIndication.current)
+                    .then(
+                        if (busy || leaving) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(isMain) {
+                                detectTapGestures(
+                                    onPress = { at ->
+                                        val press = PressInteraction.Press(at)
+                                        interaction.emit(press)
+                                        val released = tryAwaitRelease()
+                                        interaction.emit(
+                                            if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press),
+                                        )
+                                    },
+                                    onTap = { onChat() },
+                                    // The main checkout has no menu: it is never removed from here.
+                                    onLongPress = if (isMain) null else ({ at: Offset ->
+                                        pressAt = IntOffset(at.x.roundToInt(), at.y.roundToInt())
+                                        menuOpen = true
+                                    }),
+                                )
+                            }
+                        },
                     )
                     .semantics { testTag = "worktree_chat_$index" }
                     .padding(14.dp),
@@ -474,45 +492,38 @@ private fun ExistingRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (changedText != null) {
-                        Text(
-                            changedText,
-                            color = ChatTheme.chat.muted,
-                            fontSize = 11.sp,
-                            fontFamily = Mono,
-                            maxLines = 1,
-                        )
-                    }
                 }
             }
             if (!isMain) {
-                MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(16.dp))) {
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        modifier = Modifier.width(WorktreeMenuWidth).semantics { testTag = "worktree_menu_$index" },
-                        offset = DpOffset(menuX, 0.dp),
-                    ) {
-                        ChatMenuItem(
-                            text = detailsLabel,
-                            icon = R.drawable.ic_chat_menu_info,
-                            tag = "worktree_details_$index",
-                            onClick = {
-                                menuOpen = false
-                                onDetails()
-                            },
-                        )
-                        HorizontalDivider(color = ChatTheme.chat.toolBorder, modifier = Modifier.padding(vertical = 4.dp))
-                        ChatMenuItem(
-                            text = deleteLabel,
-                            icon = R.drawable.ic_chat_menu_delete,
-                            tag = "worktree_delete_$index",
-                            color = MaterialTheme.colorScheme.error,
-                            onClick = {
-                                menuOpen = false
-                                onDelete()
-                            },
-                        )
+                // An empty anchor at the press point. The menu hangs from it, so it opens where the finger was.
+                Box(Modifier.offset { pressAt }.size(0.dp)) {
+                    MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(16.dp))) {
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            modifier = Modifier.width(WorktreeMenuWidth).semantics { testTag = "worktree_menu_$index" },
+                        ) {
+                            ChatMenuItem(
+                                text = detailsLabel,
+                                icon = R.drawable.ic_chat_menu_info,
+                                tag = "worktree_details_$index",
+                                onClick = {
+                                    menuOpen = false
+                                    onDetails()
+                                },
+                            )
+                            HorizontalDivider(color = ChatTheme.chat.toolBorder, modifier = Modifier.padding(vertical = 4.dp))
+                            ChatMenuItem(
+                                text = deleteLabel,
+                                icon = R.drawable.ic_chat_menu_delete,
+                                tag = "worktree_delete_$index",
+                                color = MaterialTheme.colorScheme.error,
+                                onClick = {
+                                    menuOpen = false
+                                    onDelete()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -851,8 +862,9 @@ internal fun SheetFieldLabel(text: String) {
 }
 
 /**
- * A dropdown field. The menu is exactly as wide as the field it opens from. The menu scrolls, so a long list of
- * branches or commits stays usable.
+ * A dropdown field (2026-12-19, owner: no gap at the sides). The field and its list are one outlined element: the list
+ * opens inside the field's outline, under a divider, at the field's exact width. There is no popup, so no side inset,
+ * no rounded list corners, and no seam: the outline is the same shape open or closed. Tapping the field again closes it.
  */
 @Composable
 internal fun DropdownField(
@@ -866,19 +878,20 @@ internal fun DropdownField(
     badge: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
-    var fieldWidth by remember { mutableStateOf(0.dp) }
-    Box(Modifier.fillMaxWidth()) {
+    LaunchedEffect(enabled) { if (!enabled) open = false }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(PickShape)
+            .background(ChatTheme.chat.toolContainer)
+            .border(1.dp, ChatTheme.chat.toolBorder, PickShape),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .onGloballyPositioned { fieldWidth = (it.size.width / density.density).dp }
-                .alpha(if (enabled) 1f else 0.45f)
-                .clip(PickShape)
-                .background(ChatTheme.chat.toolContainer)
-                .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
-                .clickable(enabled = enabled) { open = true }
+                .clickable(enabled = enabled) { open = !open }
                 .semantics { testTag = tag }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -909,19 +922,34 @@ internal fun DropdownField(
                 modifier = Modifier.size(20.dp).clearAndSetSemantics { },
             )
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            modifier = Modifier.width(fieldWidth),
+        AnimatedVisibility(
+            visible = open,
+            enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+            exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
         ) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { PickRow(option) },
-                    onClick = {
-                        open = false
-                        onPick(option.id)
-                    },
-                )
+            Column {
+                HorizontalDivider(color = ChatTheme.chat.toolBorder)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    options.forEach { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    open = false
+                                    onPick(option.id)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PickRow(option)
+                        }
+                    }
+                }
             }
         }
     }

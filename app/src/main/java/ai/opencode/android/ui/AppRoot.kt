@@ -359,7 +359,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // 2026-12-18 (owner): a local project's pull requests are kept on the phone; a GitHub project's are read from GitHub.
     var worktreeLocal by remember { mutableStateOf(false) }
     // 2026-12-17 (owner approved): changed files per worktree.
-    var worktreeChanges by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     // 2026-12-18 (owner): the pull request sheet, opened from the pull request button beside the new-branch button.
     var pullsOpen by remember { mutableStateOf(false) }
     var pullList by remember { mutableStateOf<List<LocalPulls.Pull>>(emptyList()) }
@@ -462,13 +461,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     val localProject = !GitSync.hasOrigin(project.dir) &&
                         !ai.opencode.android.github.GithubProjectMeta.has(context, name)
                     val listed = repository.api.worktrees(id)
-                    val changes = if (!localProject) {
-                        emptyMap()
-                    } else {
-                        listed.filter { it.directory != project.dir.canonicalPath }.associate {
-                            it.directory to ai.opencode.android.projects.WorktreeMerge.changedFiles(runtime.worktreeGit(), File(it.directory))
-                        }
-                    }
                     WorktreeLoad(
                         pulls = pullCall?.getOrNull(),
                         pullsProblem = pullsWhy.ifEmpty {
@@ -476,7 +468,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         },
                         projectID = id,
                         entries = listed,
-                        changes = changes,
                         refs = ProjectGit.refs(project.dir).getOrNull(),
                         hasCommits = commits.getOrNull(),
                         rootDirectory = project.dir.canonicalPath,
@@ -497,7 +488,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreePullsProblem = load.pullsProblem
                 worktreeRoot = load.rootDirectory
                 worktreeLocal = load.local
-                worktreeChanges = load.changes
                 runtime.note(
                     "worktree",
                     "list ok: ${load.entries.size} worktrees, hasCommits=${load.hasCommits}, " +
@@ -2535,7 +2525,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // The project's own branch (opencode/<project>) is not a start point the user picks: master and the
                     // existing branches are.
                     refs = worktreeRefs?.let { r -> r.copy(branches = r.branches.filter { it != GitClone.projectBranch(worktreeFor) }) },
-                    changes = worktreeChanges,
                     // 2026-12-18 (owner): the pull request sheet opens over this one.
                     onOpenPulls = { openPulls(worktreeFor) },
                     onDetails = { folder -> openWorktreeDetails(folder, File(folder).name) },

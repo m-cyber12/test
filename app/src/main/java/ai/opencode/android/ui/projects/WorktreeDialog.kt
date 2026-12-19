@@ -45,8 +45,6 @@ data class WorktreeLoad(
     val pulls: List<PullRequest>? = null,
     /** Why the pull requests could not be read, or empty. */
     val pullsProblem: String = "",
-    /** Changed files per worktree folder (2026-12-17). The main checkout is not in it. */
-    val changes: Map<String, Int> = emptyMap(),
     /** A local project (no GitHub origin): its pull requests are kept on the phone. */
     val local: Boolean = false,
 )
@@ -79,8 +77,6 @@ fun WorktreeDialog(
     activeDirectory: String,
     /** The branches and newest commits to start from. Null while they load or when they cannot be read. */
     refs: ProjectGit.Refs?,
-    /** Changed files per worktree folder (2026-12-17). */
-    changes: Map<String, Int>,
     /** Opens the pull requests sheet (2026-12-18). */
     onOpenPulls: () -> Unit,
     /** Opens a worktree's details (2026-12-19). */
@@ -123,7 +119,6 @@ fun WorktreeDialog(
                     activeDirectory = activeDirectory,
                     rootDirectory = rootDirectory,
                     refs = refs,
-                    changes = changes,
                     onOpenPulls = onOpenPulls,
                     onDetails = onDetails,
                     busy = busy,

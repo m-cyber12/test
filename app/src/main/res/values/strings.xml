@@ -1083,7 +1083,6 @@
     <string name="pulls_none">No pull requests yet.</string>
     <string name="pulls_github_section">On GitHub</string>
     <string name="pulls_github_only">This is a GitHub project. Its pull requests are read from GitHub, and new ones are not made here yet.</string>
-    <string name="pulls_local_note">Pull requests stay on this phone. Merging makes a merge commit on the base branch. Nothing is pushed.</string>
     <string name="pulls_base">Base branch</string>
     <string name="pulls_compare">Compare branch</string>
     <string name="pulls_title_field">Title</string>
@@ -1126,5 +1125,4 @@
     <string name="pulls_load_failed">Could not read the pull requests: %1$s</string>
     <!-- 2026-12-17 (owner, option 3): merging a local project's work into master. -->
     <!-- 2026-12-17 (owner approved): review and merge of a worktree, and the worktrees folder. -->
-    <string name="worktree_changed_count">%1$d changed file(s)</string>
 </resources>
