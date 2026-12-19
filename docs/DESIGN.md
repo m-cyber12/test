@@ -95,3 +95,15 @@ They include the chat drawer, Settings, the Projects list, Changes, and Terminal
 
 Migrating one section means: adopt sections 1 to 8 for that section only, keep its behaviour, and add a test tag for
 each control it had before.
+
+## 11. Dropdown fields, counts, tags and rows (2026-12-19, owner-approved)
+
+- **Dropdown field.** The field and its list are one outlined element. The list opens inside the field's outline, under a 1 dp divider, at the field's exact width. There is no popup, so there is no side inset, no rounded list corners and no seam. Tapping the field opens or closes the list. The list fades and expands in about 200 ms, and it scrolls past 280 dp. Rows are rectangular with the same 14 dp text inset as the field.
+- **Commit field.** It shows the commit name, then its tag: "Prompt N" (N counts oldest first, so the oldest prompt is "Prompt 1"). For the branch's current commit it shows the name and the "Latest" tag only. In the list, "Latest" sits to the right of the prompt tag.
+- **Counts.** A count is a 18 dp circle with 9 sp digits. Two or more digits stretch it to a capsule of the same height.
+- **Status tags.** "Open" is green. "Merged" is purple (`MergedPurple`). Neither uses the gold accent.
+- **Long-press menus.** A menu opens at the point of the long press, not at a fixed place on the row.
+- **Rows.** The border of a row is drawn after its ripple, so a press never covers the border. Every card uses the same 1 dp border and 20 dp corners.
+- **Paths.** A sheet shows a folder without the phone's storage root (`/storage/emulated/0`).
+- **Diffs.** A file diff shows the diff only: git's file headers, hunk headers and "no newline" notes are left out.
+- **Deleting.** Removing a pull request from the phone asks first, with a card like the chat delete card. It removes the record only; branches and commits stay.

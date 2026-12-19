@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.projects
 
+import ai.opencode.android.ui.theme.MergedPurple
 import androidx.compose.material.icons.filled.Add
 import ai.opencode.android.R
 import ai.opencode.android.github.PullRequest
@@ -124,6 +125,7 @@ fun PullRequestsDialog(
     onCreate: (base: String, compareId: String, title: String) -> Unit,
     onOpen: (Int) -> Unit,
     onMerge: (Int) -> Unit,
+    onDelete: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -166,6 +168,7 @@ fun PullRequestsDialog(
                     onCreate = onCreate,
                     onOpen = onOpen,
                     onMerge = onMerge,
+                    onDelete = onDelete,
                     onOpenFile = onOpenFile,
                     onOpenGithub = onOpenGithub,
                     onRefresh = onRefresh,
@@ -195,6 +198,7 @@ private fun PullRequestsSheet(
     onCreate: (String, String, String) -> Unit,
     onOpen: (Int) -> Unit,
     onMerge: (Int) -> Unit,
+    onDelete: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -355,6 +359,7 @@ private fun PullRequestsSheet(
                     },
                     onRefresh = { onOpen(selected) },
                     onAskMerge = { askMerge = true },
+                    onDelete = { page = PullsPage.LIST; onDelete(selected) },
                 )
                 PullsPage.FILE -> FileDiff(
                     text = diff?.takeIf { it.number == selected && it.path == selectedPath }?.text,
@@ -668,7 +673,7 @@ private fun LocalPullRow(pull: LocalPulls.Pull, onOpen: () -> Unit) {
     } else {
         stringResource(R.string.worktree_pr_open)
     }
-    val stateColor = if (pull.state == LocalPulls.State.MERGED) MaterialTheme.colorScheme.primary else Green
+    val stateColor = if (pull.state == LocalPulls.State.MERGED) MergedPurple else Green
     PullCard(
         tag = "pulls_row_${pull.number}",
         title = stringResource(R.string.worktree_pr_line, pull.number, pull.title),
@@ -688,7 +693,7 @@ private fun GithubPullRow(pr: PullRequest, onOpen: () -> Unit) {
         else -> stringResource(R.string.worktree_pr_closed)
     }
     val stateColor = when {
-        pr.merged -> MaterialTheme.colorScheme.primary
+        pr.merged -> MergedPurple
         pr.state == "open" -> Green
         else -> ChatTheme.chat.muted
     }
@@ -708,8 +713,8 @@ private fun PullCard(tag: String, title: String, line: String, stateLabel: Strin
         modifier = Modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
             .clickable(onClick = onClick)
+            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .semantics { testTag = tag },
         verticalAlignment = Alignment.CenterVertically,
@@ -747,8 +752,10 @@ private fun PullDetailPage(
     onFile: (String) -> Unit,
     onRefresh: () -> Unit,
     onAskMerge: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     /** One full turn per tap of Check again. */
+    var askDelete by remember { mutableStateOf(false) }
     var checkTurns by remember { mutableStateOf(0) }
     if (detail == null) {
         AnimatedVisibility(visible = true, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
@@ -766,6 +773,17 @@ private fun PullDetailPage(
     val merged = pull.state == LocalPulls.State.MERGED
     val canMerge = c.mergeable == PullGit.Mergeable.CLEAN && !busy && !merged
     val mergeAlpha by animateFloatAsState(if (canMerge) 1f else 0.45f, tween(200), label = "mergeAlpha")
+    if (askDelete) {
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.pulls_delete_title),
+            body = stringResource(R.string.pulls_delete_body, pull.number),
+            onDismiss = { askDelete = false },
+            onConfirm = {
+                askDelete = false
+                onDelete()
+            },
+        )
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
@@ -787,7 +805,7 @@ private fun PullDetailPage(
                     ) { isMerged ->
                         SheetPill(
                             if (isMerged) stringResource(R.string.worktree_pr_merged) else stringResource(R.string.worktree_pr_open),
-                            if (isMerged) MaterialTheme.colorScheme.primary else Green,
+                            if (isMerged) MergedPurple else Green,
                         )
                     }
                     Text(
@@ -857,6 +875,14 @@ private fun PullDetailPage(
                             checkTurns += 1
                             onRefresh()
                         },
+                    )
+                    // Trash, to the right of Refresh: removes this pull request from the phone after a confirmation.
+                    SheetCircleButton(
+                        icon = painterResource(R.drawable.ic_chat_menu_delete),
+                        label = stringResource(R.string.pulls_delete),
+                        enabled = !busy,
+                        tag = "pulls_delete",
+                        onClick = { askDelete = true },
                     )
                 }
             }
@@ -1004,7 +1030,13 @@ internal fun FileDiff(text: String?) {
         }
         return
     }
-    val lines = remember(text) { text.lines() }
+    // The diff alone (2026-12-19, owner): git's file headers, hunk headers and "no newline" notes are left out.
+    val lines = remember(text) {
+        val all = text.lines()
+        val firstHunk = all.indexOfFirst { it.startsWith("@@") }
+        val body = if (firstHunk >= 0) all.drop(firstHunk) else all.filterNot { it.startsWith("diff --git") || it.startsWith("index ") || it.startsWith("--- ") || it.startsWith("+++ ") }
+        body.filterNot { it.startsWith("@@") || it.startsWith("\\ No newline") }
+    }
     if (lines.all { it.isBlank() }) {
         Text(
             stringResource(R.string.pulls_no_diff),
@@ -1020,10 +1052,8 @@ internal fun FileDiff(text: String?) {
     ) {
         itemsIndexed(lines) { _, line ->
             val color = when {
-                line.startsWith("+++") || line.startsWith("---") -> ChatTheme.chat.muted
                 line.startsWith("+") -> Green
                 line.startsWith("-") -> Red
-                line.startsWith("@@") -> ChatTheme.chat.muted
                 else -> MaterialTheme.colorScheme.onSurface
             }
             Text(line, color = color, fontSize = 12.sp, fontFamily = Mono)

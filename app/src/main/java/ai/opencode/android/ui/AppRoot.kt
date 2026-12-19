@@ -827,6 +827,31 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     }
 
     /** Merges a local pull request into its base, with a merge commit. A conflict or a dirty checkout changes nothing. */
+    /** Removes a pull request from this phone (2026-12-19, owner). Git is not changed: the branches and commits stay. */
+    fun deletePull(name: String, number: Int) {
+        val file = pullsStore(name)
+        scope.launch {
+            val kept = withContext(Dispatchers.IO) {
+                runCatching {
+                    val all = LocalPulls.read(file)
+                    // An unreadable file reads as empty, so only write when the pull request is really in the list.
+                    if (all.none { it.number == number }) throw IllegalStateException("pull request $number is not in the list")
+                    val rest = all.filterNot { it.number == number }
+                    LocalPulls.write(file, rest)
+                    rest.sortedByDescending { it.number }
+                }
+            }
+            kept.onSuccess { list ->
+                runtime.note("worktree", "pull request #$number removed from this phone")
+                pullList = list
+                pullDetail = null
+            }.onFailure {
+                runtime.note("worktree", "pull request #$number not removed: ${it.message.orEmpty().take(160)}")
+                pullNotice = context.getString(R.string.pulls_delete_failed)
+            }
+        }
+    }
+
     fun mergePull(name: String, number: Int) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
         if (pullBusy) {
@@ -2562,6 +2587,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         onCreate = { base, compareId, title -> createPull(worktreeFor, base, compareId, title) },
                         onOpen = { number -> openPull(worktreeFor, number) },
                         onMerge = { number -> mergePull(worktreeFor, number) },
+                        onDelete = { number -> deletePull(worktreeFor, number) },
                         onOpenFile = { number, path -> openPullFile(worktreeFor, number, path) },
                         onOpenGithub = { url -> onOpenUrl(url) },
                         onRefresh = {

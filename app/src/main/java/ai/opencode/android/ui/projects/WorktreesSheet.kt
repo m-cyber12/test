@@ -333,7 +333,8 @@ internal fun WorktreesSheet(
     val asking = confirming
     if (asking != null) {
         ConfirmDeleteDialog(
-            name = File(asking).name,
+            title = stringResource(R.string.worktree_delete_title),
+            body = stringResource(R.string.worktree_delete_body, File(asking).name),
             onDismiss = { confirming = null },
             onConfirm = {
                 confirming = null
@@ -362,6 +363,10 @@ private fun sameFolder(a: String, b: String): Boolean {
 }
 
 /** The width of a row's menu, as in the chat menu. */
+/** The folder as the sheet shows it: the phone's storage root is left out (2026-12-19, owner). */
+internal fun shownPath(path: String): String =
+    path.removePrefix("/storage/emulated/0").ifEmpty { "/" }
+
 private val WorktreeMenuWidth = 150.dp
 
 /**
@@ -416,8 +421,8 @@ private fun ExistingRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(CardShape)
-                    .border(1.dp, border, CardShape)
                     .indication(interaction, LocalIndication.current)
+                    .border(1.dp, border, CardShape)
                     .then(
                         if (busy || leaving) {
                             Modifier
@@ -485,7 +490,7 @@ private fun ExistingRow(
                         if (active) SheetPill(stringResource(R.string.worktree_active), Green)
                     }
                     Text(
-                        directory,
+                        shownPath(directory),
                         color = ChatTheme.chat.muted,
                         fontSize = 11.sp,
                         fontFamily = Mono,
@@ -536,7 +541,7 @@ private fun ExistingRow(
  * and scales in, and it fades out before the answer is acted on.
  */
 @Composable
-private fun ConfirmDeleteDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun ConfirmDeleteDialog(title: String, body: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val shown = remember { MutableTransitionState(false) }
     var then by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(Unit) { shown.targetState = true }
@@ -568,13 +573,13 @@ private fun ConfirmDeleteDialog(name: String, onDismiss: () -> Unit, onConfirm: 
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        stringResource(R.string.worktree_delete_title),
+                        title,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        stringResource(R.string.worktree_delete_body, name),
+                        body,
                         color = ChatTheme.chat.muted,
                         fontSize = 14.sp,
                     )
@@ -657,21 +662,30 @@ private fun NewWorktreeCard(
         // "Latest" is the branch's current commit and is selected by default; the other commits follow it.
         val latestLabel = stringResource(R.string.worktree_latest)
         val tip = commitOptions.firstOrNull()
+        // The commit field (2026-12-19, owner): the commit name, then its tag. "Prompt N" counts oldest first; "Latest"
+        // is the branch's current commit and shows only its name and the Latest tag.
+        val latestLabel = stringResource(R.string.worktree_latest)
+        val total = commitOptions.size
+        val pickedIndex = if (commit.isEmpty()) 0 else commitOptions.indexOfFirst { it.id == commit }.coerceAtLeast(0)
+        val picked = commitOptions.getOrNull(pickedIndex)
+        val pickedLatest = commit.isEmpty() || pickedIndex == 0
+        val pickedPrompt = stringResource(R.string.worktree_prompt_n, total - pickedIndex)
         DropdownField(
             iconPainter = painterResource(R.drawable.ic_tag),
-            text = if (commit.isEmpty()) {
-                latestLabel
-            } else {
-                commitOptions.firstOrNull { it.id == commit }
-                    ?.let { "${it.id.take(7)}  ${it.subject}" } ?: commit.take(7)
-            },
-            filled = commit.isNotEmpty(),
+            text = picked?.subject?.takeIf { it.isNotBlank() } ?: picked?.id?.take(7).orEmpty(),
+            filled = true,
             enabled = branch != null && !busy && !noCommits,
             tag = "worktree_commit_pick",
-            badge = if (commit.isEmpty()) latestLabel else null,
-            options = listOf(
-                PickOption("", label = tip?.id?.take(7).orEmpty(), badge = latestLabel, subject = tip?.subject),
-            ) + commitOptions.drop(1).map { PickOption(it.id, label = it.id.take(7), subject = it.subject) },
+            trailing = { if (pickedLatest) GreenTag(latestLabel) else GreenTag(pickedPrompt) },
+            options = commitOptions.mapIndexed { index, c ->
+                PickOption(
+                    id = if (index == 0) "" else c.id,
+                    label = c.id.take(7),
+                    badge = stringResource(R.string.worktree_prompt_n, total - index),
+                    subject = c.subject,
+                    latest = if (index == 0) latestLabel else null,
+                )
+            },
             onPick = onCommit,
         )
         Spacer(Modifier.height(6.dp))
@@ -766,13 +780,16 @@ internal fun SheetCircleButton(
 
 @Composable
 internal fun CountPill(text: String) {
+    // A small round count (2026-12-19, owner): one digit makes a true circle; more digits stretch it to a capsule.
     Box(
         modifier = Modifier
+            .height(18.dp)
+            .then(if (text.length > 1) Modifier.widthIn(min = 18.dp) else Modifier.width(18.dp))
             .clip(CircleShape)
-            .background(ChatTheme.chat.toolContainer)
-            .padding(horizontal = 7.dp, vertical = 1.dp),
+            .background(ChatTheme.chat.toolContainer),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = ChatTheme.chat.muted, fontSize = 11.sp, fontFamily = Mono)
+        Text(text, color = ChatTheme.chat.muted, fontSize = 9.sp, fontFamily = Mono, maxLines = 1)
     }
 }
 
@@ -791,7 +808,14 @@ internal fun TagPill(text: String) {
 }
 
 /** One row of a dropdown: an id to report, the text shown, and optional tiny green tags (a badge, a commit name). */
-internal data class PickOption(val id: String, val label: String, val badge: String? = null, val subject: String? = null)
+internal data class PickOption(
+    val id: String,
+    val label: String,
+    val badge: String? = null,
+    val subject: String? = null,
+    /** A second tag, placed right of [badge] (2026-12-19: the "Latest" tag of a commit). */
+    val latest: String? = null,
+)
 
 /** A tiny green tag: the commit names and the \"Latest\" marker. */
 @Composable
@@ -812,15 +836,27 @@ internal fun GreenTag(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun PickRow(option: PickOption) {
+    // The commit name is plain text; its tags sit at the right, the prompt number first and "Latest" after it.
     Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (option.label.isNotEmpty()) {
             Text(option.label, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1)
         }
+        option.subject?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
         option.badge?.let { GreenTag(it) }
-        option.subject?.let { GreenTag(it, Modifier.weight(1f, fill = false)) }
+        option.latest?.let { GreenTag(it) }
     }
 }
 
@@ -876,6 +912,8 @@ internal fun DropdownField(
     options: List<PickOption>,
     onPick: (String) -> Unit,
     badge: String? = null,
+    /** Drawn after the text, at the right: the commit field's prompt and "Latest" tags. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) { if (!enabled) open = false }
@@ -915,6 +953,7 @@ internal fun DropdownField(
                     modifier = Modifier.weight(1f),
                 )
             }
+            trailing?.invoke()
             Icon(
                 Icons.Filled.KeyboardArrowDown,
                 contentDescription = null,

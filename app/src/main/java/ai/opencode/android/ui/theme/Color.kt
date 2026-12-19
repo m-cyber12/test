@@ -139,3 +139,6 @@ internal val DiffLightAdded = Color(0xFF1A6B2F)
 internal val DiffLightAddedBg = Color(0x3345C463)
 internal val DiffLightRemoved = Color(0xFF9C2318)
 internal val DiffLightRemovedBg = Color(0x30F0655D)
+
+/** The colour of a merged pull request tag (2026-12-19, owner: purple). */
+internal val MergedPurple = Color(0xFFB69CF5)
