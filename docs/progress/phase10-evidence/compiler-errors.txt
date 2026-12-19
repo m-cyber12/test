@@ -1,11 +1,11 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:575:77 Unresolved reference: branchOfFolder
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:597:58 Unresolved reference: deleteBranchAfterRemove
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:598:26 Unresolved reference. None of the following candidates is applicable because of receiver type mismatch: 
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:598:57 Type mismatch: inferred type is Unit but String was expected
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:1097:49 Unresolved reference: projectDir
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:1098:52 Unresolved reference: projectDir
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:1099:21 Unresolved reference: projectDir
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/AppRoot.kt:1102:58 Unresolved reference: projectDir
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 23s
+BUILD FAILED in 1m 41s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
