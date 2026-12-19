@@ -105,9 +105,6 @@ data class PullPreview(val base: String, val compareId: String, val comparison: 
 /** The pages of the sheet. [depth] decides the direction of the slide between them. */
 private enum class PullsPage(val depth: Int) { LIST(0), NEW(1), DETAIL(1), FILE(2) }
 
-// The Material refresh ring fills 16 of its 24 units and reads lighter than the trash glyph (28x36 px at 24 dp, measured on
-// the owner's screenshot); 30 dp draws the ring at 40 px, so the two icons carry the same weight (2026-12-19, owner).
-private val RefreshIconSize = 30.dp
 
 /**
  * 2026-12-18 (owner): the pull request sheet, opened from the pull request button beside the new-branch button. It lists
@@ -298,7 +295,6 @@ private fun PullRequestsSheet(
                         tag = "pulls_refresh",
                         rotation = refreshTurns * 360f,
                         spinMillis = 600,
-                        iconSize = RefreshIconSize,
                         onClick = {
                             refreshTurns += 1
                             onRefresh()
@@ -871,8 +867,9 @@ private fun PullDetailPage(
                         CheckSummary(c, "")
                     }
                 }
-                // Update (2026-12-19, owner): only when the branch is behind the base, as on GitHub.
-                if (!merged && c.behind > 0) {
+                // Update (2026-12-19, owner): only when the pull request has commits to bring in and the branch is behind the
+                // base. A pull request that says "Nothing new" has nothing to update.
+                if (!merged && c.behind > 0 && c.commits.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -923,7 +920,6 @@ private fun PullDetailPage(
                         tag = "pulls_check",
                         rotation = checkTurns * 360f,
                         spinMillis = 600,
-                        iconSize = RefreshIconSize,
                         onClick = {
                             checkTurns += 1
                             onRefresh()
