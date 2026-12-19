@@ -561,17 +561,25 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             worktreeBusy = false
         }
     }
+    /**
+     * Removes a worktree's folder. 2026-12-19 (owner): Delete takes the folder's branch and the empty project folder with
+     * it, so the branch leaves every picker. The branch is read before git forgets the folder. A branch that still has
+     * commits master lacks is kept (git branch -d refuses), and the sheet says so.
+     */
     fun removeWorktreeFor(folder: String, force: Boolean) {
         val id = worktreeProjectID
         if (id.isEmpty()) return
+        val project = store.projects().firstOrNull { it.name == worktreeFor }
         worktreeBusy = true
         scope.launch {
-            runCatching {
+            val branch = if (project != null) withContext(Dispatchers.IO) { branchOfFolder(project.dir, folder) } else null
+            val removed = runCatching {
                 withContext(Dispatchers.IO) {
                     repository.api.removeWorktree(id, folder, force)
                     repository.api.worktrees(id)
                 }
-            }.onSuccess {
+            }
+            removed.onSuccess {
                 worktreeEntries = it
                 worktreeNotice = ""
                 worktreeForce = ""
@@ -585,8 +593,43 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     worktreeNotice = worktreeNoticeOf(it)
                 }
             }
+            if (removed.isSuccess && project != null) {
+                val kept = withContext(Dispatchers.IO) { deleteBranchAfterRemove(project, branch) }
+                if (kept.isNotEmpty()) worktreeNotice = kept
+            }
             worktreeBusy = false
         }
+    }
+
+    /** The branch checked out in a worktree folder; null when the folder has none (detached) or cannot be matched. */
+    fun branchOfFolder(dir: File, folder: String): String? {
+        val target = runCatching { File(folder).canonicalPath }.getOrDefault(folder)
+        return PullGit.checkedOut(runtime.worktreeGit(), dir).entries.firstOrNull { entry ->
+            runCatching { entry.value.canonicalPath == target }.getOrDefault(false)
+        }?.key
+    }
+
+    /**
+     * Deletes the branch of a removed worktree with `git branch -d`, which keeps any branch that has commits the main
+     * checkout lacks, so no work is lost. The main branch and the app's project branch are never touched. Then the
+     * project's worktrees folder goes too once it is empty. Returns a notice when a branch was kept, else "".
+     */
+    fun deleteBranchAfterRemove(project: Project, branch: String?): String {
+        val git = runtime.worktreeGit()
+        var notice = ""
+        if (branch != null && branch != WorktreeMerge.MAIN && !branch.startsWith("opencode/")) {
+            val r = git.run(project.dir, listOf("branch", "-d", branch))
+            if (r.ok) {
+                runtime.note("worktree", "branch $branch deleted with its folder")
+            } else {
+                val why = r.err.ifBlank { r.out }.trim().take(160)
+                runtime.note("worktree", "branch $branch kept: $why")
+                notice = context.getString(R.string.worktree_delete_kept, branch)
+            }
+        }
+        val parent = store.worktreesFolder(project.name)
+        if (parent.isDirectory && parent.list().isNullOrEmpty()) parent.delete()
+        return notice
     }
     fun openWorktrees(name: String) {
         worktreeFor = name

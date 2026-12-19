@@ -313,25 +313,19 @@ fun ProjectsScreen(
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.projects_delete_title, target.name)) },
-            text = { Text(stringResource(R.string.projects_delete_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDelete(target.name)
-                        deleteTarget = null
-                    },
-                    modifier = Modifier.semantics { testTag = "project_delete_confirm" },
-                ) {
-                    Text(stringResource(R.string.projects_delete_confirm), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.action_cancel), textAlign = TextAlign.Center)
-                }
+        // A project delete is a destructive confirmation: the shared card (2026-12-19, owner).
+        ConfirmCard(
+            icon = R.drawable.ic_chat_menu_delete,
+            tone = ConfirmTone.DESTRUCTIVE,
+            title = stringResource(R.string.projects_delete_title, target.name),
+            body = stringResource(R.string.projects_delete_body),
+            confirmText = stringResource(R.string.projects_delete_confirm),
+            confirmTag = "project_delete_confirm",
+            cancelTag = "project_delete_cancel",
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                onDelete(target.name)
+                deleteTarget = null
             },
         )
     }
@@ -366,23 +360,18 @@ fun ProjectsScreen(
     }
 
     sessionDeleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { sessionDeleteTarget = null },
-            title = { Text(stringResource(R.string.projects_session_delete_title, activeName)) },
-            text = { Text(stringResource(R.string.projects_session_delete_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteSession(target.id)
-                        sessionDeleteTarget = null
-                    },
-                    modifier = Modifier.semantics { testTag = "session_delete_confirm" },
-                ) {
-                    Text(stringResource(R.string.projects_session_delete_confirm), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { sessionDeleteTarget = null }) { Text(stringResource(R.string.action_cancel), textAlign = TextAlign.Center) }
+        ConfirmCard(
+            icon = R.drawable.ic_chat_menu_delete,
+            tone = ConfirmTone.DESTRUCTIVE,
+            title = stringResource(R.string.projects_session_delete_title, activeName),
+            body = stringResource(R.string.projects_session_delete_body),
+            confirmText = stringResource(R.string.projects_session_delete_confirm),
+            confirmTag = "session_delete_confirm",
+            cancelTag = "session_delete_cancel",
+            onDismiss = { sessionDeleteTarget = null },
+            onConfirm = {
+                onDeleteSession(target.id)
+                sessionDeleteTarget = null
             },
         )
     }

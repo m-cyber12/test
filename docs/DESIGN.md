@@ -74,8 +74,13 @@ The reference implementations are `ui/projects/WorktreesSheet.kt` (sheet, rows, 
   session list (see `OpenCodeRepository.folderSessions`).
 - A worktree row opens its menu on a long press: Details (changed files and their changes) and Delete. The menu is the
   chat menu's (`ChatMenuItem`).
-- Destructive actions ask for confirmation. The confirmation is a short card in the sheet's surface, with Cancel and a red
-  Delete (`ConfirmDeleteDialog`). Only a removal that needs force (uncommitted work) uses an `AlertDialog`.
+- Every confirmation uses one card, `ConfirmCard` (2026-12-19, owner): a rounded card on the sheet surface with an icon
+  in a tinted disc, a title, a short body, an optional monospace line that names the thing (for example `wt-e4cf2b9e into
+  master`), and two capsule buttons. Destructive ones are red; Merge takes the primary colour. Each one fades and scales
+  in, and fades out before its answer runs. No system `AlertDialog` is used for a confirmation. Rename keeps its text
+  field in an `AlertDialog`, since it is an input, not a confirmation.
+- Deleting a worktree removes its folder, its branch, and the project's worktrees folder once it is empty. A branch with
+  commits that master lacks is kept (`git branch -d` refuses), and the sheet says so, so no work is lost.
 
 ## 8. Accessibility and test tags
 

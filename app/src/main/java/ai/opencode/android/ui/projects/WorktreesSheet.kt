@@ -538,91 +538,22 @@ private fun ExistingRow(
 }
 
 /**
- * The Delete confirmation (2026-12-19, owner): a short card in the sheet's surface, with Cancel and a red Delete. It fades
- * and scales in, and it fades out before the answer is acted on.
+ * The Delete confirmation of worktrees and pull requests (2026-12-19, owner: the same card as every other confirmation).
+ * A destructive [ConfirmCard] with the worktree Delete tags.
  */
 @Composable
 internal fun ConfirmDeleteDialog(title: String, body: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val shown = remember { MutableTransitionState(false) }
-    var then by remember { mutableStateOf<(() -> Unit)?>(null) }
-    LaunchedEffect(Unit) { shown.targetState = true }
-    LaunchedEffect(shown.isIdle, shown.targetState) {
-        if (shown.isIdle && !shown.targetState) {
-            val action = then
-            then = null
-            action?.invoke()
-        }
-    }
-    fun close(action: () -> Unit) {
-        then = action
-        shown.targetState = false
-    }
-    Dialog(onDismissRequest = { close(onDismiss) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-            AnimatedVisibility(
-                visibleState = shown,
-                enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.92f),
-                exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.92f),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(sheetSurface())
-                        .border(1.dp, ChatTheme.chat.toolBorder, RoundedCornerShape(28.dp))
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        title,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        body,
-                        color = ChatTheme.chat.muted,
-                        fontSize = 14.sp,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ConfirmPill(
-                            text = stringResource(R.string.action_cancel),
-                            tag = "worktree_delete_cancel",
-                            fill = ChatTheme.chat.toolContainer,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                            onClick = { close(onDismiss) },
-                        )
-                        ConfirmPill(
-                            text = stringResource(R.string.worktree_delete_confirm),
-                            tag = "worktree_delete_confirm",
-                            fill = MaterialTheme.colorScheme.error,
-                            color = MaterialTheme.colorScheme.onError,
-                            modifier = Modifier.weight(1f),
-                            onClick = { close(onConfirm) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A capsule button of the Delete confirmation. */
-@Composable
-private fun ConfirmPill(text: String, tag: String, fill: Color, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .clickable(onClick = onClick)
-            .semantics { testTag = tag },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    }
+    ConfirmCard(
+        icon = R.drawable.ic_chat_menu_delete,
+        tone = ConfirmTone.DESTRUCTIVE,
+        title = title,
+        body = body,
+        confirmText = stringResource(R.string.worktree_delete_confirm),
+        confirmTag = "worktree_delete_confirm",
+        cancelTag = "worktree_delete_cancel",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
 }
 
 /** The New worktree card: a Branch, then optionally a Commit of that branch, then Create. */
@@ -751,6 +682,7 @@ internal fun SheetCircleButton(
     rotation: Float = 0f,
     spinMillis: Int = 220,
     iconSize: Dp = 24.dp,
+    tint: Color? = null,
     onClick: () -> Unit,
 ) {
     // The Add button turns into a cross while its section is open; Refresh spins once per tap. Finite turns, not loops.
@@ -771,7 +703,7 @@ internal fun SheetCircleButton(
         Icon(
             icon,
             contentDescription = null,
-            tint = ChatTheme.chat.onToolContainer,
+            tint = tint ?: ChatTheme.chat.onToolContainer,
             modifier = Modifier.size(iconSize).rotate(angle).clearAndSetSemantics { },
         )
     }
@@ -779,16 +711,16 @@ internal fun SheetCircleButton(
 
 @Composable
 internal fun CountPill(text: String) {
-    // A small round count (2026-12-19, owner): one digit makes a true circle; more digits stretch it to a capsule.
+    // A count disc (2026-12-19, owner: small and strictly round). Fixed 20 dp on both sides, so it can never stretch
+    // into a capsule or a diamond; two or three digits still fit inside it.
     Box(
         modifier = Modifier
-            .height(18.dp)
-            .then(if (text.length > 1) Modifier.widthIn(min = 18.dp) else Modifier.width(18.dp))
+            .size(20.dp)
             .clip(CircleShape)
             .background(ChatTheme.chat.toolContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = ChatTheme.chat.muted, fontSize = 9.sp, fontFamily = Mono, maxLines = 1)
+        Text(text, color = ChatTheme.chat.muted, fontSize = 9.sp, fontFamily = Mono, maxLines = 1, softWrap = false)
     }
 }
 

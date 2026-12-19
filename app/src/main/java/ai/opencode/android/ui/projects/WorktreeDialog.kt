@@ -14,7 +14,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,18 +134,17 @@ fun WorktreeDialog(
         }
     }
     if (forceFolder.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = onDismissForce,
-            title = { Text(stringResource(R.string.worktree_force_title)) },
-            text = { Text(stringResource(R.string.worktree_force_body)) },
-            confirmButton = {
-                TextButton(onClick = { onConfirmForce(forceFolder) }) {
-                    Text(stringResource(R.string.worktree_force_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissForce) { Text(stringResource(R.string.worktree_close)) }
-            },
+        // Removing with uncommitted work is the one confirmation the user must answer twice (DESIGN §7): the shared card.
+        ConfirmCard(
+            icon = R.drawable.ic_chat_menu_delete,
+            tone = ConfirmTone.DESTRUCTIVE,
+            title = stringResource(R.string.worktree_force_title),
+            body = stringResource(R.string.worktree_force_body),
+            confirmText = stringResource(R.string.worktree_force_confirm),
+            confirmTag = "worktree_force_confirm",
+            cancelTag = "worktree_force_cancel",
+            onDismiss = onDismissForce,
+            onConfirm = { onConfirmForce(forceFolder) },
         )
     }
 }

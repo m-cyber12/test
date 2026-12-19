@@ -53,7 +53,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -374,29 +373,25 @@ private fun PullRequestsSheet(
 
     val current = detail?.takeIf { it.pull.number == selected }
     if (askMerge && current != null) {
-        AlertDialog(
-            onDismissRequest = { askMerge = false },
-            title = { Text(stringResource(R.string.pulls_merge_title, current.pull.base)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.pulls_merge_body,
-                        current.comparison.commits.size,
-                        current.pull.compare,
-                        current.pull.base,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    askMerge = false
-                    onMerge(current.pull.number)
-                }) {
-                    Text(stringResource(R.string.pulls_merge_confirm), color = MaterialTheme.colorScheme.primary)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { askMerge = false }) { Text(stringResource(R.string.action_cancel)) }
+        // The merge confirmation is the shared ConfirmCard (2026-12-19, owner: one confirmation style everywhere).
+        ConfirmCard(
+            icon = R.drawable.ic_pull_request,
+            tone = ConfirmTone.PRIMARY,
+            title = stringResource(R.string.pulls_merge_title, current.pull.base),
+            body = stringResource(
+                R.string.pulls_merge_body,
+                current.comparison.commits.size,
+                current.pull.compare,
+                current.pull.base,
+            ),
+            detail = stringResource(R.string.pulls_route, current.pull.compare, current.pull.base),
+            confirmText = stringResource(R.string.pulls_merge_confirm),
+            confirmTag = "pulls_merge_confirm",
+            cancelTag = "pulls_merge_cancel",
+            onDismiss = { askMerge = false },
+            onConfirm = {
+                askMerge = false
+                onMerge(current.pull.number)
             },
         )
     }
@@ -909,6 +904,7 @@ private fun PullDetailPage(
                         label = stringResource(R.string.pulls_delete),
                         enabled = !busy,
                         tag = "pulls_delete",
+                        tint = MaterialTheme.colorScheme.error,
                         onClick = { askDelete = true },
                     )
                 }
