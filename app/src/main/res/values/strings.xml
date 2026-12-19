@@ -282,6 +282,7 @@
 
     <!-- ============================================================ sessions -->
     <string name="sessions_title">Chats</string>
+    <string name="drawer_chats_on">Chats on %1$s</string>
     <string name="sessions_subtitle">Every chat belongs to the project you opened it in.</string>
     <string name="sessions_empty_title">No chats yet</string>
     <string name="sessions_empty_body">Start one from the chat screen, or send a first message and it is created for you.</string>

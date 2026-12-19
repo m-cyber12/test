@@ -1,16 +1,20 @@
 package ai.opencode.android.ui.projects
 
-import ai.opencode.android.client.NoticeTone
-import ai.opencode.android.ui.notice.SheetNotice
-import ai.opencode.android.ui.theme.MergedPurple
-import androidx.compose.material.icons.filled.Add
 import ai.opencode.android.R
+import ai.opencode.android.client.HunkReview
+import ai.opencode.android.client.NoticeTone
+import ai.opencode.android.client.ReviewComments
 import ai.opencode.android.github.PullRequest
 import ai.opencode.android.projects.LocalPulls
 import ai.opencode.android.projects.PullGit
 import ai.opencode.android.projects.WorktreeMerge
 import ai.opencode.android.ui.chat.sheetSurface
+import ai.opencode.android.ui.common.DiffNumber
+import ai.opencode.android.ui.common.diffTint
+import ai.opencode.android.ui.notice.SheetNotice
 import ai.opencode.android.ui.theme.ChatTheme
+import ai.opencode.android.ui.theme.MergedPurple
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -101,11 +105,9 @@ data class PullPreview(val base: String, val compareId: String, val comparison: 
 /** The pages of the sheet. [depth] decides the direction of the slide between them. */
 private enum class PullsPage(val depth: Int) { LIST(0), NEW(1), DETAIL(1), FILE(2) }
 
-/**
- * The Refresh glyph is 16 of its 24 units tall, the trash glyph 18 (2026-12-19, owner: the same size). At 27 dp the
- * Refresh glyph is 18 dp tall, as the trash glyph is at its default 24 dp.
- */
-private val RefreshIconSize = 27.dp
+// The Material refresh ring fills 16 of its 24 units and reads lighter than the trash glyph (28x36 px at 24 dp, measured on
+// the owner's screenshot); 30 dp draws the ring at 40 px, so the two icons carry the same weight (2026-12-19, owner).
+private val RefreshIconSize = 30.dp
 
 /**
  * 2026-12-18 (owner): the pull request sheet, opened from the pull request button beside the new-branch button. It lists
@@ -1083,14 +1085,18 @@ internal fun FileDiff(text: String?) {
         }
         return
     }
-    // The diff alone (2026-12-19, owner): git's file headers, hunk headers and "no newline" notes are left out.
-    val lines = remember(text) {
-        val all = text.lines()
-        val firstHunk = all.indexOfFirst { it.startsWith("@@") }
-        val body = if (firstHunk >= 0) all.drop(firstHunk) else all.filterNot { it.startsWith("diff --git") || it.startsWith("index ") || it.startsWith("--- ") || it.startsWith("+++ ") }
-        body.filterNot { it.startsWith("@@") || it.startsWith("\\ No newline") }
+    // The diff with line numbers, the same rows as the Changes screen (2026-12-19, owner): an added line is green, a
+    // removed one red, a long line wraps. Git's file headers, hunk headers and "no newline" notes are left out.
+    val rows = remember(text) {
+        HunkReview.parse(text).hunks.flatMap { hunk ->
+            val old = ReviewComments.oldLineNumbers(hunk)
+            val new = ReviewComments.newLineNumbers(hunk)
+            hunk.lines.indices
+                .filterNot { hunk.lines[it].startsWith("\\") }
+                .map { DiffRow(old[it], new[it], hunk.lines[it]) }
+        }
     }
-    if (lines.all { it.isBlank() }) {
+    if (rows.isEmpty()) {
         Text(
             stringResource(R.string.pulls_no_diff),
             modifier = Modifier.padding(20.dp),
@@ -1099,17 +1105,27 @@ internal fun FileDiff(text: String?) {
         )
         return
     }
+    val numberStyle = remember { TextStyle(fontSize = 12.sp, fontFamily = Mono) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
     ) {
-        itemsIndexed(lines) { _, line ->
+        itemsIndexed(rows) { _, row ->
             val color = when {
-                line.startsWith("+") -> Green
-                line.startsWith("-") -> Red
+                row.text.startsWith("+") -> Green
+                row.text.startsWith("-") -> Red
                 else -> MaterialTheme.colorScheme.onSurface
             }
-            Text(line, color = color, fontSize = 12.sp, fontFamily = Mono)
+            Row(modifier = Modifier.fillMaxWidth().background(diffTint(row.text))) {
+                DiffNumber(row.old, numberStyle)
+                Spacer(Modifier.width(4.dp))
+                DiffNumber(row.new, numberStyle)
+                Spacer(Modifier.width(6.dp))
+                Text(row.text.ifEmpty { " " }, color = color, fontSize = 12.sp, fontFamily = Mono, modifier = Modifier.weight(1f))
+            }
         }
     }
 }
+
+/** One line of a file's diff, with its line number in the old file and in the new one (null where it has none). */
+private data class DiffRow(val old: Int?, val new: Int?, val text: String)

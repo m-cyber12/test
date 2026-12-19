@@ -39,6 +39,7 @@ import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.TodoItem
 import ai.opencode.android.client.TodoBoard
 import ai.opencode.android.client.ZenPolicy
+import ai.opencode.android.ui.projects.sameFolder
 import ai.opencode.android.ui.theme.ChatTheme
 import ai.opencode.android.ui.theme.MonoSmall
 import ai.opencode.android.ui.theme.goldAccentBrush
@@ -307,6 +308,9 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
     listState: LazyListState = rememberLazyListState(),
+    /** 2026-12-19 (owner): the folder whose chats the drawer lists, and the branch's name for its title. */
+    scopeFolder: String = "",
+    scopeLabel: String = "",
 ) {
     val messages = state.messages
     // 2026-12-01 (owner): the drawer lists only this mode's sessions.
@@ -567,6 +571,8 @@ fun ChatScreen(
         githubProject = githubProject,
         sessionTitle = sessionTitle,
         sessions = modeSessions,
+        scopeFolder = scopeFolder,
+        scopeLabel = scopeLabel,
         appMode = state.appMode,
         onPickAppMode = { mode -> drawerOpen = false; onPickAppMode(mode) },
         customModes = customModes,
@@ -2204,6 +2210,9 @@ private fun ChatConversationDrawer(
     projectsDescription: String,
     githubProject: Boolean,
     sessions: List<ai.opencode.android.client.OpenCodeApi.SessionInfo>,
+    /** The folder whose chats are listed ("" lists every chat), and the branch's name for the title. */
+    scopeFolder: String,
+    scopeLabel: String,
     selectedSession: String,
     transcript: Transcript.Snapshot,
     now: Long,
@@ -2364,7 +2373,11 @@ private fun ChatConversationDrawer(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = stringResource(R.string.sessions_title),
+                        text = if (scopeLabel.isEmpty()) {
+                            stringResource(R.string.sessions_title)
+                        } else {
+                            stringResource(R.string.drawer_chats_on, scopeLabel)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = chat.muted,
                         modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
@@ -2373,9 +2386,13 @@ private fun ChatConversationDrawer(
                     var chatQuery by rememberSaveable { mutableStateOf("") }
                     DrawerSearch(query = chatQuery, onQuery = { chatQuery = it })
                     Spacer(Modifier.height(4.dp))
-                    val shownSessions = remember(sessions, chatQuery) {
+                    // The chats of one folder only: a branch's chats never show under another (2026-12-19, owner).
+                    val folderSessions = remember(sessions, scopeFolder) {
+                        if (scopeFolder.isEmpty()) sessions else sessions.filter { sameFolder(it.directory, scopeFolder) }
+                    }
+                    val shownSessions = remember(folderSessions, chatQuery) {
                         val q = chatQuery.trim()
-                        if (q.isEmpty()) sessions else sessions.filter { it.title.contains(q, ignoreCase = true) }
+                        if (q.isEmpty()) folderSessions else folderSessions.filter { it.title.contains(q, ignoreCase = true) }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (!ready || !sessionsLoaded) {
@@ -2395,7 +2412,7 @@ private fun ChatConversationDrawer(
                                 color = chat.muted,
                             )
                         }
-                    } else if (sessions.isEmpty()) {
+                    } else if (folderSessions.isEmpty()) {
                         Text(
                             text = stringResource(R.string.sessions_empty_title),
                             style = MaterialTheme.typography.bodySmall,

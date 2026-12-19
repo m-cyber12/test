@@ -392,7 +392,7 @@ private fun folderRows(entries: List<WorktreeApi.Entry>?, root: String): List<Fo
 }
 
 /** Two folder paths name the same place: equal after trailing slashes are dropped, or the same real path. */
-private fun sameFolder(a: String, b: String): Boolean {
+internal fun sameFolder(a: String, b: String): Boolean {
     if (a.trimEnd('/') == b.trimEnd('/')) return true
     return runCatching { File(a).canonicalPath == File(b).canonicalPath }.getOrDefault(false)
 }

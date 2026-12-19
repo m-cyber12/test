@@ -144,6 +144,9 @@ object PullGit {
         val behind = countBehind(runner, dir, base, compare)
         if (behind.isFailure) return MergeOutcome(Status.FAILED, detail = behind.exceptionOrNull()?.message.orEmpty())
         if (behind.getOrThrow() == 0) return MergeOutcome(Status.NOTHING_NEW)
+        // 2026-12-19 (owner: every pull request came out one unknown commit behind). A branch with no commit of its own only
+        // moves forward: the update is a fast-forward, so no "Update" merge commit is made for the next merge to carry.
+        if (isOnlyBehind(runner, dir, baseRef, compareRef)) return fastForward(runner, dir, compare, baseRef)
         val check = mergeability(runner, dir, compareRef, baseRef)
         if (check.state == Mergeable.CONFLICTS) return MergeOutcome(Status.CONFLICTS)
         if (check.state == Mergeable.UNKNOWN) return MergeOutcome(Status.FAILED, detail = check.problem)
@@ -158,6 +161,34 @@ object PullGit {
         }
         runner.run(holder, listOf("merge", "--abort"))
         return MergeOutcome(Status.FAILED, detail = problemOf(merged))
+    }
+
+    /** True when [compare] is a branch and every commit of it is already in [base]: it can only move forward. */
+    private fun isOnlyBehind(runner: WorktreeMerge.Runner, dir: File, baseRef: String, compareRef: String): Boolean {
+        val isBranch = runner.run(dir, listOf("show-ref", "--verify", "-q", compareRef)).ok
+        return isBranch && runner.run(dir, listOf("merge-base", "--is-ancestor", compareRef, baseRef)).ok
+    }
+
+    /**
+     * Moves [compare] to [baseRef] without a merge commit. A folder that has the branch open gets the move there, and that
+     * folder must be clean. Otherwise the branch ref is moved, if it is still where it was read.
+     */
+    private fun fastForward(runner: WorktreeMerge.Runner, dir: File, compare: String, baseRef: String): MergeOutcome {
+        val holder = checkedOut(runner, dir)[compare]
+        if (holder != null) {
+            val dirty = runner.run(holder, listOf("status", "--porcelain"))
+            if (!dirty.ok) return MergeOutcome(Status.FAILED, detail = problemOf(dirty))
+            if (dirty.out.isNotBlank()) return MergeOutcome(Status.MAIN_DIRTY)
+            val moved = runner.run(holder, listOf("merge", "--ff-only", baseRef))
+            if (!moved.ok) return MergeOutcome(Status.FAILED, detail = problemOf(moved))
+        } else {
+            val before = runner.run(dir, listOf("rev-parse", "refs/heads/$compare")).out.trim()
+            val target = runner.run(dir, listOf("rev-parse", baseRef)).out.trim()
+            val moved = runner.run(dir, listOf("update-ref", "-m", "update", "refs/heads/$compare", target, before))
+            if (!moved.ok) return MergeOutcome(Status.FAILED, detail = problemOf(moved))
+        }
+        val sha = runner.run(dir, listOf("rev-parse", "refs/heads/$compare")).out.trim()
+        return MergeOutcome(Status.MERGED, sha = sha)
     }
 
     /**
@@ -226,7 +257,9 @@ object PullGit {
         if (dirty.out.isNotBlank()) return MergeOutcome(Status.MAIN_DIRTY)
         val merged = runner.run(dir, listOf("merge", "--no-ff", "-m", message, "refs/heads/$compare"))
         if (merged.ok) {
-            return MergeOutcome(Status.MERGED, sha = runner.run(dir, listOf("rev-parse", "HEAD")).out.trim())
+            val sha = runner.run(dir, listOf("rev-parse", "HEAD")).out.trim()
+            followMerge(runner, dir, compare, sha)
+            return MergeOutcome(Status.MERGED, sha = sha)
         }
         val conflicted = runner.run(dir, listOf("rev-parse", "-q", "--verify", "MERGE_HEAD")).ok
         runner.run(dir, listOf("merge", "--abort"))
@@ -253,7 +286,26 @@ object PullGit {
         val sha = commit.out.trim()
         val moved = runner.run(dir, listOf("update-ref", "-m", message, "refs/heads/$base", sha, before))
         if (!moved.ok) return MergeOutcome(Status.FAILED, detail = problemOf(moved))
+        followMerge(runner, dir, compare, sha)
         return MergeOutcome(Status.MERGED, sha = sha)
+    }
+
+    /**
+     * After a merge the compare branch moves to the merge commit, which already holds it. Without this the branch is one
+     * commit behind the base, so the next pull request for it asks for an update that has nothing in it (2026-12-19, owner).
+     * A folder that has the branch open moves there, and only when that folder is clean. Best effort: the merge has happened,
+     * so a branch that cannot move is left where it is.
+     */
+    private fun followMerge(runner: WorktreeMerge.Runner, dir: File, compare: String, sha: String) {
+        if (sha.isEmpty()) return
+        val holder = checkedOut(runner, dir)[compare]
+        if (holder != null) {
+            val dirty = runner.run(holder, listOf("status", "--porcelain"))
+            if (dirty.ok && dirty.out.isBlank()) runner.run(holder, listOf("merge", "--ff-only", sha))
+        } else {
+            val before = runner.run(dir, listOf("rev-parse", "refs/heads/$compare")).out.trim()
+            runner.run(dir, listOf("update-ref", "-m", "merged", "refs/heads/$compare", sha, before))
+        }
     }
 
     /**

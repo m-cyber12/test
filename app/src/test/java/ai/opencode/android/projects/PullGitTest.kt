@@ -233,6 +233,40 @@ class PullGitTest {
         assertTrue(runner.run(main, listOf("cat-file", "-e", "feature:b.txt")).ok)
     }
 
+    /** 2026-12-19 (owner): a pull request merged after Update must not ask for another Update when opened again. */
+    @Test
+    fun aMergedPullRequestIsNotBehindAfterward() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("feature\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "feature work")
+        git(main, "checkout", "-q", "master")
+        File(main, "c.txt").writeText("master\n")
+        git(main, "add", "c.txt")
+        git(main, "commit", "-q", "-m", "master moves on")
+
+        assertEquals(PullGit.Status.MERGED, PullGit.update(runner, main, "master", "feature", "update").status)
+        assertEquals(PullGit.Status.MERGED, PullGit.merge(runner, main, "master", "feature", "Merge feature").status)
+
+        assertEquals(0, PullGit.compare(runner, main, "master", "feature").behind)
+        assertEquals(head(main), head(main, "refs/heads/feature"))
+    }
+
+    /** A branch with no commits of its own is brought up to date by moving it, not by a merge commit. */
+    @Test
+    fun updateOfABranchWithNothingOfItsOwnIsAFastForward() {
+        val main = repo()
+        git(main, "branch", "feature")
+        File(main, "b.txt").writeText("new on master\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "master moves on")
+
+        assertEquals(PullGit.Status.MERGED, PullGit.update(runner, main, "master", "feature", "update").status)
+        assertEquals(head(main), head(main, "refs/heads/feature"))
+        assertEquals(1, runner.run(main, listOf("rev-list", "--parents", "-n", "1", "feature")).out.trim().split(" ").size - 1)
+    }
+
     /** A conflict changes nothing: the branch keeps its commit. */
     @Test
     fun updateLeavesTheBranchAloneOnAConflict() {
