@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.projects
 
+import androidx.compose.foundation.layout.widthIn
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -660,8 +661,6 @@ private fun NewWorktreeCard(
         Spacer(Modifier.height(2.dp))
         SheetFieldLabel(stringResource(R.string.worktree_commits))
         // "Latest" is the branch's current commit and is selected by default; the other commits follow it.
-        val latestLabel = stringResource(R.string.worktree_latest)
-        val tip = commitOptions.firstOrNull()
         // The commit field (2026-12-19, owner): the commit name, then its tag. "Prompt N" counts oldest first; "Latest"
         // is the branch's current commit and shows only its name and the Latest tag.
         val latestLabel = stringResource(R.string.worktree_latest)
@@ -672,7 +671,7 @@ private fun NewWorktreeCard(
         val pickedPrompt = stringResource(R.string.worktree_prompt_n, total - pickedIndex)
         DropdownField(
             iconPainter = painterResource(R.drawable.ic_tag),
-            text = picked?.subject?.takeIf { it.isNotBlank() } ?: picked?.id?.take(7).orEmpty(),
+            text = picked?.subject?.takeIf { it.isNotBlank() } ?: (picked?.id?.take(7) ?: ""),
             filled = true,
             enabled = branch != null && !busy && !noCommits,
             tag = "worktree_commit_pick",
