@@ -1,9 +1,10 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/PullRequestsSheet.kt:41:43 Unresolved reference: matchParentSize
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/WorktreesSheet.kt:543:22 Unresolved reference: fillMaxSize
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/WorktreesSheet.kt:663:13 Conflicting declarations: val latestLabel: String, val latestLabel: String
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/WorktreesSheet.kt:667:13 Conflicting declarations: val latestLabel: String, val latestLabel: String
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/WorktreesSheet.kt:787:49 Unresolved reference: widthIn
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 1m 53s
+BUILD FAILED in 2m 25s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
