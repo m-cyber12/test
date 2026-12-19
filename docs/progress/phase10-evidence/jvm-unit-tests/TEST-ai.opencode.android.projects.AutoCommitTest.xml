@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.AutoCommitTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:49:40" hostname="runnervmdxvd2" time="0.085">
+<testsuite name="ai.opencode.android.projects.AutoCommitTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:34:34" hostname="runnervmdxvd2" time="0.084">
   <properties/>
-  <testcase name="debugLinesNameTheBranchTheCommitAndTheFiles" classname="ai.opencode.android.projects.AutoCommitTest" time="0.023"/>
-  <testcase name="savesChangesOnceThenHasNothingToSave" classname="ai.opencode.android.projects.AutoCommitTest" time="0.022"/>
-  <testcase name="ignoresAFolderWithoutGit" classname="ai.opencode.android.projects.AutoCommitTest" time="0.0"/>
-  <testcase name="skipsNewFilesOverTheLimit" classname="ai.opencode.android.projects.AutoCommitTest" time="0.02"/>
-  <testcase name="aCommitIsNamedAfterItsPrompt" classname="ai.opencode.android.projects.AutoCommitTest" time="0.02"/>
+  <testcase name="debugLinesNameTheBranchTheCommitAndTheFiles" classname="ai.opencode.android.projects.AutoCommitTest" time="0.024"/>
+  <testcase name="savesChangesOnceThenHasNothingToSave" classname="ai.opencode.android.projects.AutoCommitTest" time="0.025"/>
+  <testcase name="ignoresAFolderWithoutGit" classname="ai.opencode.android.projects.AutoCommitTest" time="0.001"/>
+  <testcase name="skipsNewFilesOverTheLimit" classname="ai.opencode.android.projects.AutoCommitTest" time="0.015"/>
+  <testcase name="aCommitIsNamedAfterItsPrompt" classname="ai.opencode.android.projects.AutoCommitTest" time="0.018"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

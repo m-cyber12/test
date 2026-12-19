@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.WorktreeMergeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:49:41" hostname="runnervmdxvd2" time="0.203">
+<testsuite name="ai.opencode.android.projects.WorktreeMergeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:34:35" hostname="runnervmdxvd2" time="0.158">
   <properties/>
-  <testcase name="savingTheWorktreeCommitsItsWork" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.062"/>
-  <testcase name="theChangedFilesListAgreesWithTheCount" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.045"/>
+  <testcase name="savingTheWorktreeCommitsItsWork" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.045"/>
+  <testcase name="theChangedFilesListAgreesWithTheCount" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.035"/>
   <testcase name="branchNameComesFromTheFolderName" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.0"/>
-  <testcase name="theDiffOfOneChangedFileShowsTheLine" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.031"/>
-  <testcase name="anUnsavedNewFileIsCounted" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.032"/>
-  <testcase name="aWorktreeWithNoChangesCountsZero" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.033"/>
+  <testcase name="theDiffOfOneChangedFileShowsTheLine" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.024"/>
+  <testcase name="anUnsavedNewFileIsCounted" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.027"/>
+  <testcase name="aWorktreeWithNoChangesCountsZero" classname="ai.opencode.android.projects.WorktreeMergeTest" time="0.027"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
