@@ -183,7 +183,7 @@ class PullGitTest {
     }
 
     @Test
-    fun aBranchsCommitsEndWithTheInitialCommitAndOneCommitHasItsPatch() {
+    fun aBranchsCommitsEndWithTheInitialCommitAndACommitHasItsPatch() {
         val main = repo()
         git(main, "checkout", "-q", "-b", "feature")
         File(main, "b.txt").writeText("new\n")

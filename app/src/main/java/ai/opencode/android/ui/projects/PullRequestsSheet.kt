@@ -531,7 +531,6 @@ private fun NewPull(
     var title by remember { mutableStateOf("") }
     val choices = compareOptions.filter { it.id != base }
     val compare = choices.firstOrNull { it.id == compareId } ?: choices.firstOrNull()
-    val ready = base.isNotEmpty() && compare != null && !busy
 
     // The merge check runs as soon as both branches are chosen, as GitHub's compare page does.
     LaunchedEffect(base, compare?.id) {
@@ -539,6 +538,9 @@ private fun NewPull(
         if (base.isNotEmpty() && chosen != null && chosen.id != base) onPreview(base, chosen.id)
     }
     val checked = preview?.takeIf { it.base == base && compare != null && it.compareId == compare.id }
+    // 2026-12-20 (owner): with nothing to bring in, the pull request is not created. The check's card says why.
+    val nothingToBring = checked?.comparison?.mergeable == PullGit.Mergeable.NOTHING_NEW
+    val ready = base.isNotEmpty() && compare != null && !busy && !nothingToBring
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

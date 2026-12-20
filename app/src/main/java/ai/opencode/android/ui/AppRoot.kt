@@ -633,6 +633,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         if (parent.isDirectory && parent.list().isNullOrEmpty()) parent.delete()
         return notice
     }
+    fun pullsStore(name: String): File = LocalPulls.fileFor(context.filesDir, name)
     /** Drops the pull requests whose base or compare is [branch]. Returns how many. A list that cannot be read drops nothing. */
     fun deletePullsOf(name: String, branch: String): Int {
         val file = pullsStore(name)
@@ -726,7 +727,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     val uiState by stateFlow.collectAsState()
     // 2026-12-18 (owner): the local pull requests. Every step runs on IO. Each folder is saved first, so the comparison
     // and the merge read the last edit of every branch.
-    fun pullsStore(name: String): File = LocalPulls.fileFor(context.filesDir, name)
 
     /** The main checkout through the app's own auto-save; each linked worktree through the same bundled git. */
     fun saveAllFolders(dir: File, name: String) {
