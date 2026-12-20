@@ -183,14 +183,16 @@ class PullGitTest {
     }
 
     @Test
-    fun aBranchsCommitsEndWithTheInitialCommitAndACommitHasItsPatch() {
+    fun aBranchListsOnlyItsOwnCommitsAndACommitHasItsPatch() {
         val main = repo()
         git(main, "checkout", "-q", "-b", "feature")
         File(main, "b.txt").writeText("new\n")
         git(main, "add", "b.txt")
         git(main, "commit", "-q", "-m", "add b")
         val commits = PullGit.branchCommits(runner, main).getOrThrow()
-        assertEquals(listOf("add b", "first"), commits.map { it.subject })
+        assertEquals(listOf("add b"), commits.map { it.subject })
+        git(main, "checkout", "-q", "master")
+        assertEquals(emptyList<String>(), PullGit.branchCommits(runner, main).getOrThrow().map { it.subject })
         val patch = PullGit.commitPatch(runner, main, commits.first().sha)
         assertTrue(patch, patch.contains("+new"))
     }

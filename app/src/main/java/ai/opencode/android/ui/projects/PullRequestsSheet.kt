@@ -242,6 +242,10 @@ private fun PullRequestsSheet(
             page = PullsPage.DETAIL
         }
     }
+    // A pull request that left the list (merged, or removed with its branch) has no page any more: back to the list.
+    LaunchedEffect(pulls) {
+        if ((page == PullsPage.DETAIL || page == PullsPage.FILE) && pulls.none { it.number == selected }) page = PullsPage.LIST
+    }
 
     val back: () -> Unit = {
         page = when (page) {
@@ -529,8 +533,8 @@ private fun NewPull(
     }
     var compareId by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
-    val choices = compareOptions.filter { it.id != base }
-    val compare = choices.firstOrNull { it.id == compareId } ?: choices.firstOrNull()
+    // Every branch is offered, base included: choosing the base as compare shows "Choose two different branches".
+    val compare = compareOptions.firstOrNull { it.id == compareId } ?: compareOptions.firstOrNull { it.id != base }
 
     // The merge check runs as soon as both branches are chosen, as GitHub's compare page does.
     LaunchedEffect(base, compare?.id) {
@@ -540,7 +544,7 @@ private fun NewPull(
     val checked = preview?.takeIf { it.base == base && compare != null && it.compareId == compare.id }
     // 2026-12-20 (owner): with nothing to bring in, the pull request is not created. The check's card says why.
     val nothingToBring = checked?.comparison?.mergeable == PullGit.Mergeable.NOTHING_NEW
-    val ready = base.isNotEmpty() && compare != null && !busy && !nothingToBring
+    val ready = base.isNotEmpty() && compare != null && compare.id != base && !busy && !nothingToBring
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -568,9 +572,9 @@ private fun NewPull(
                 iconPainter = painterResource(R.drawable.ic_worktree_branch),
                 text = compare?.label ?: stringResource(R.string.pulls_pick_compare),
                 filled = compare != null,
-                enabled = choices.isNotEmpty() && !busy,
+                enabled = compareOptions.isNotEmpty() && !busy,
                 tag = "pulls_compare_pick",
-                options = choices.map { PickOption(it.id, it.label, it.badge) },
+                options = compareOptions.map { PickOption(it.id, it.label, it.badge) },
                 onPick = { compareId = it },
                 badge = compare?.badge,
             )

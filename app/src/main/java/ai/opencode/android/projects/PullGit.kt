@@ -217,9 +217,12 @@ object PullGit {
         raw = raw,
     )
 
-    /** The commits of a branch's folder, newest first, the initial commit included (2026-12-20, owner: branch details). */
+    /**
+     * The commits the branch made since it left master, newest first; its first commit of its own is the last one.
+     * Master's own commits are not in it (2026-12-20, owner: a branch shows its commits, not the project's). Master has none.
+     */
     fun branchCommits(runner: WorktreeMerge.Runner, folder: File): Result<List<Commit>> =
-        commitsOf(runner, folder, listOf("-n", "$BRANCH_LOG_LIMIT", "HEAD"))
+        commitsOf(runner, folder, listOf("-n", "$BRANCH_LOG_LIMIT", "${ref(WorktreeMerge.MAIN)}..HEAD"))
 
     /** One commit's changes as a patch, cut at [MAX_DIFF]. For the commit's own page in the branch details. */
     fun commitPatch(runner: WorktreeMerge.Runner, folder: File, sha: String): String {
