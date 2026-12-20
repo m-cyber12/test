@@ -101,6 +101,17 @@ object WorktreeMerge {
         return if (commit.ok) null else "commit: ${commit.err.ifBlank { commit.out }.take(MAX)}"
     }
 
+    /**
+     * When the folder's branch was started and last committed, in epoch seconds (2026-12-20, owner: the details show them).
+     * [first] is the oldest commit the branch has of its own, not in master; [last] is its HEAD. Null where git cannot say.
+     */
+    fun datesOf(runner: Runner, folder: File): Pair<Long?, Long?> {
+        val last = runner.run(folder, listOf("log", "-1", "--format=%ct", "HEAD")).out.trim().toLongOrNull()
+        val first = runner.run(folder, listOf("log", "--reverse", "--format=%ct", "refs/heads/$MAIN..HEAD"))
+            .out.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.toLongOrNull()
+        return first to last
+    }
+
     /** One path per line, without the carriage return some platforms add. */
     fun names(text: String): List<String> =
         text.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotEmpty() }.toList()

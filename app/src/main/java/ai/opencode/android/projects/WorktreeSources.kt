@@ -83,24 +83,25 @@ object WorktreeSources {
         if (!log.ok) return emptyList()
         val own = parse(log.out)
         if (own.isNotEmpty()) return numberPrompts(own).take(SHOW_LIMIT)
-        // Nothing of its own: the head alone, and it is not a prompt of this source, so it takes no number.
-        return parse(runner.run(dir, listOf("log", "-n", "1", FORMAT, head)).out).take(1)
+        // Nothing of its own: the head alone, and it is not a prompt of this source, so it takes no number. It is offered even
+        // when it is an app commit (2026-12-20, owner: the menu was empty); the menu shows only its id, never its subject.
+        return parse(runner.run(dir, listOf("log", "-n", "1", FORMAT, head)).out, every = true).take(1)
     }
 
     /**
      * One `git log` line per commit: id, parents, subject. Only prompt commits are kept: the initial commit, the app's
      * merges (more than one parent), and the app's auto-save named [AutoCommit.FALLBACK_NAME] are left out.
      */
-    internal fun parse(text: String): List<ProjectGit.Commit> {
+    internal fun parse(text: String, every: Boolean = false): List<ProjectGit.Commit> {
         val out = ArrayList<ProjectGit.Commit>()
         for (line in text.lineSequence()) {
             if (line.isBlank()) continue
             val parts = line.split(SEP, limit = 3)
             if (parts.size < 3) continue
             val subject = parts[2]
-            if (subject == ProjectGit.INITIAL_MESSAGE || subject == AutoCommit.FALLBACK_NAME) continue
             val parents = parts[1].split(' ').filter { it.isNotEmpty() }
-            if (parents.size > 1) continue
+            // [every] keeps the commits the prompt list leaves out: the one commit a source always offers as Latest.
+            if (!every && (subject == ProjectGit.INITIAL_MESSAGE || subject == AutoCommit.FALLBACK_NAME || parents.size > 1)) continue
             out += ProjectGit.Commit(id = parts[0], subject = subject)
         }
         return out

@@ -37,6 +37,7 @@ The reference implementations are `ui/projects/WorktreesSheet.kt` (sheet, rows, 
 ## 3. Shapes and surfaces
 
 - Cards and rows: 20 dp corners, 1 dp `toolBorder`, 14 dp inner padding.
+- Lists keep 48 dp below their last item, so it never sits on the screen edge (2026-12-20, owner: a rule for every list).
 - Icon tile: 42 dp square, 12 dp corners.
 - Circle buttons (header actions): 40 dp circle, `toolContainer` fill, no border, 24 dp icon. A drawable whose glyph fills
   its box is drawn at 20 dp so it reads the same size as the Material glyphs.

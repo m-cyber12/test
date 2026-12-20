@@ -56,7 +56,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /** A worktree's changes since it forked from master. [files] is null while they load; [problem] says why they cannot be read. */
-data class WorktreeDetail(val folder: String, val name: String, val files: List<WorktreeMerge.Change>?, val problem: String)
+data class WorktreeDetail(
+    val folder: String,
+    val name: String,
+    val files: List<WorktreeMerge.Change>?,
+    val problem: String,
+    /** Epoch seconds: the branch's first commit of its own, and its last commit. */
+    val created: Long? = null,
+    val last: Long? = null,
+)
 
 /** One file's diff in a worktree's details. [text] is null while it loads. */
 data class WorktreeFileDiff(val folder: String, val path: String, val text: String?)
@@ -200,6 +208,21 @@ private fun DetailsSheet(
                     item(key = "where") {
                         Text(detail.folder, color = ChatTheme.chat.muted, fontSize = 11.sp, fontFamily = Mono)
                     }
+                    if (detail.files != null) {
+                        item(key = "dates") {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    detail.created?.let { stringResource(R.string.worktree_details_created, shortDate(it)) }
+                                        ?: stringResource(R.string.worktree_details_no_own),
+                                    color = ChatTheme.chat.muted,
+                                    fontSize = 12.sp,
+                                )
+                                detail.last?.let {
+                                    Text(stringResource(R.string.worktree_details_last, shortDate(it)), color = ChatTheme.chat.muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
                     item(key = "label") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             SheetSectionLabel(stringResource(R.string.worktree_details_changed))
@@ -255,3 +278,7 @@ private fun DetailsSheet(
         }
     }
 }
+
+/** A date for the details, in the phone's own format. [epochSeconds] is when git says the commit was made. */
+private fun shortDate(epochSeconds: Long): String =
+    java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(epochSeconds * 1000))

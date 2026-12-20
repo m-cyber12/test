@@ -457,10 +457,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // Pull requests (read-only): only with the stored GitHub token and a GitHub origin. The token rides
                     // in a header; a failure is shown in the section, not thrown.
                     val token = githubToken()
-                    val repoName = if (token != null && GitSync.isGithubProject(project.dir)) {
-                        GitSync.originRepo(project.dir)
-                    } else {
-                        ""
+                    // The repository the project was created around comes first; the folder's own origin is the fallback.
+                    val createdRepo = if (token != null) ai.opencode.android.github.GithubProjectMeta.read(context, name)?.repo ?: "" else ""
+                    val repoName = when {
+                        token == null -> ""
+                        createdRepo.isNotEmpty() -> createdRepo
+                        GitSync.isGithubProject(project.dir) -> GitSync.originRepo(project.dir)
+                        else -> ""
                     }
                     val pullCall = if (token != null && repoName.isNotEmpty()) {
                         runCatching { GithubPulls.fetch(context.getString(R.string.github_api_url), repoName, token) }
@@ -838,13 +841,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 runCatching {
                     val git = runtime.worktreeGit()
                     WorktreeMerge.save(git, File(folder))?.let { runtime.note("git", "save before details ($name): $it") }
-                    WorktreeMerge.changes(git, File(folder)).getOrThrow()
+                    val changes = WorktreeMerge.changes(git, File(folder)).getOrThrow()
+                    changes to WorktreeMerge.datesOf(git, File(folder))
                 }
             }
             // The sheet may have been closed while the list was read.
             if (worktreeDetail?.folder != folder) return@launch
             worktreeDetail = read.fold(
-                onSuccess = { WorktreeDetail(folder, name, it, "") },
+                onSuccess = { (files, dates) -> WorktreeDetail(folder, name, files, "", dates.first, dates.second) },
                 onFailure = { WorktreeDetail(folder, name, emptyList(), it.message.orEmpty().take(240)) },
             )
         }
@@ -888,7 +892,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     val compareSha = git.run(project.dir, listOf("rev-parse", "-q", "--verify", PullGit.ref(compare))).out.trim()
                     runtime.note(
                         "worktree",
-                        "pull preview $base ($baseSha) <- $compare ($compareSha): ${comparison.mergeable} conflicts=${comparison.conflicts.size} commits=${comparison.commits.size} git=${comparison.problem.take(120)}",
+                        "pull preview $base ($baseSha) <- $compare ($compareSha): ${comparison.mergeable} conflicts=${comparison.conflicts.size} commits=${comparison.commits.size} git=${comparison.raw.ifEmpty { comparison.problem }.take(400)}",
                     )
                     comparison
                 }
@@ -1243,15 +1247,20 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // The drawer lists the chats of this folder only, titled with its branch (2026-12-19, owner). The branch is read off the
     // main thread; a detached folder has none, and the title then reads just "Chats".
     val chatFolder = activeChatFolder.ifEmpty { projectDir?.path.orEmpty() }
-    // The branch the folder has checked out, read from the folder itself, so the title shows even for a folder with no chat
-    // (2026-12-20, owner). A detached folder reads as no branch.
     val chatBranch by produceState("", chatFolder) {
         value = if (chatFolder.isEmpty()) {
             ""
         } else {
             withContext(Dispatchers.IO) {
-                runtime.worktreeGit().run(File(chatFolder), listOf("symbolic-ref", "-q", "--short", "HEAD"))
-                    .let { if (it.ok) it.out.trim() else "" }
+                runtime.worktreeGit().run(File(chatFolder), listOf("symbolic-ref", "-q", "--short", "HEAD")).let { r ->
+                    if (r.ok) {
+                        r.out.trim()
+                    } else {
+                        // Detached HEAD has no branch to name; the log says why the title reads "Chats" (2026-12-20).
+                        runtime.note("chat", "no branch for $chatFolder (title reads Chats): ${r.err.ifBlank { r.out }.trim().take(200)}")
+                        ""
+                    }
+                }
             }
         }
     }

@@ -1089,15 +1089,19 @@ internal fun FileDiff(text: String?) {
         }
         return
     }
-    // The diff with one line-number column (2026-12-20, owner): the new file's numbers, so every line that is in the new file
-    // has its own number and none repeats; a removed line has none. An added line is green, a removed one red, a long line
-    // wraps. Git's file headers, hunk headers and "no newline" notes are left out.
+    // One line-number column (2026-12-20, owner). A removed line shows its number in the old file, as the added line that
+    // replaces it shows its number in the new one, so every red and green line is numbered. An added line is green, a removed
+    // one red, a long line wraps. Git's file headers, hunk headers and "no newline" notes are left out.
     val rows = remember(text) {
         HunkReview.parse(text).hunks.flatMap { hunk ->
-            val numbers = ReviewComments.newLineNumbers(hunk)
+            val old = ReviewComments.oldLineNumbers(hunk)
+            val new = ReviewComments.newLineNumbers(hunk)
             hunk.lines.indices
                 .filterNot { hunk.lines[it].startsWith("\\") }
-                .map { DiffRow(numbers[it], hunk.lines[it]) }
+                .map { i ->
+                    val line = hunk.lines[i]
+                    DiffRow(if (line.startsWith("-")) old[i] else new[i], line)
+                }
         }
     }
     if (rows.isEmpty()) {

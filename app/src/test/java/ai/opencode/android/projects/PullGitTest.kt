@@ -181,6 +181,15 @@ class PullGitTest {
     }
 
     @Test
+    fun aRemovedBranchIsSaidPlainlyNotAsGitsAmbiguousArgument() {
+        val main = repo()
+        val c = PullGit.compare(runner, main, "master", "wt-gone")
+        assertEquals(PullGit.Mergeable.UNKNOWN, c.mergeable)
+        assertTrue(c.problem.contains("no longer exists"))
+        assertFalse(c.problem.contains("ambiguous"))
+    }
+
+    @Test
     fun aGitFailureIsReportedNotHiddenAsNothingNew() {
         val main = repo()
         val c = PullGit.compare(runner, main, "master", "no-such-branch")
