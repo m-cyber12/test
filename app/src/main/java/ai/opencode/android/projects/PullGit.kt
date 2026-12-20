@@ -218,11 +218,26 @@ object PullGit {
     )
 
     /**
-     * The commits the branch made since it left master, newest first; its first commit of its own is the last one.
-     * Master's own commits are not in it (2026-12-20, owner: a branch shows its commits, not the project's). Master has none.
+     * The commits the branch made, newest first; its first commit of its own is the last one. Master's commits are not in
+     * it (2026-12-20, owner: a branch shows its own commits, not the project's). Master has none.
      */
     fun branchCommits(runner: WorktreeMerge.Runner, folder: File): Result<List<Commit>> =
-        commitsOf(runner, folder, listOf("-n", "$BRANCH_LOG_LIMIT", "${ref(WorktreeMerge.MAIN)}..HEAD"))
+        commitsOf(runner, folder, listOf("-n", "$BRANCH_LOG_LIMIT", "${branchStart(runner, folder)}..HEAD"))
+
+    /**
+     * Where the branch's own commits start: the point it forked from master, which git keeps while master moves on. A merged
+     * branch has no fork point left, so its creation point is used. Failing both, master itself.
+     */
+    private fun branchStart(runner: WorktreeMerge.Runner, folder: File): String {
+        val fork = runner.run(folder, listOf("merge-base", "--fork-point", ref(WorktreeMerge.MAIN), "HEAD"))
+        if (fork.ok && fork.out.isNotBlank()) return fork.out.trim()
+        val name = runner.run(folder, listOf("symbolic-ref", "-q", "--short", "HEAD"))
+        if (name.ok && name.out.isNotBlank()) {
+            val history = runner.run(folder, listOf("log", "-g", "--format=%H", "refs/heads/${name.out.trim()}"))
+            if (history.ok) history.out.lineSequence().filter { it.isNotBlank() }.lastOrNull()?.let { return it.trim() }
+        }
+        return ref(WorktreeMerge.MAIN)
+    }
 
     /** One commit's changes as a patch, cut at [MAX_DIFF]. For the commit's own page in the branch details. */
     fun commitPatch(runner: WorktreeMerge.Runner, folder: File, sha: String): String {

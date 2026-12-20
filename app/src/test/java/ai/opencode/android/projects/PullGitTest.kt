@@ -198,6 +198,19 @@ class PullGitTest {
     }
 
     @Test
+    fun aMergedBranchStillListsItsOwnCommits() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        git(main, "checkout", "-q", "master")
+        git(main, "merge", "-q", "--no-ff", "feature", "-m", "merged")
+        git(main, "checkout", "-q", "feature")
+        assertEquals(listOf("add b"), PullGit.branchCommits(runner, main).getOrThrow().map { it.subject })
+    }
+
+    @Test
     fun aRemovedBranchIsSaidPlainlyNotAsGitsAmbiguousArgument() {
         val main = repo()
         val c = PullGit.compare(runner, main, "master", "wt-gone")

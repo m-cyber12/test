@@ -74,6 +74,8 @@ class OpenCodeRepository(
     private val gitProbe: ((String) -> String)? = null,
     /** 2026-12-10: writes a line to the runtime log (Settings > Diagnostics); null falls back to logcat. */
     private val appLog: ((String, String) -> Unit)? = null,
+    /** 2026-12-20: the device's git, which moves a chat folder's branch with a restored prompt; null leaves the branch alone. */
+    private val gitRunner: ai.opencode.android.projects.WorktreeMerge.Runner? = null,
     /** 2026-12-11 (fork option 2): new project folders and snapshot reads for a fork; null means a fork is not possible. */
     private val forkFolders: ForkFolders? = null,
     /**
@@ -1504,6 +1506,30 @@ class OpenCodeRepository(
     }
 
     /** When a prompt of this chat (or its hidden tail) was sent, in ms; 0 when it is not known. */
+    /** The chat folder, when it is a git folder the restore can move a branch in. */
+    private fun gitFolder(sid: String): java.io.File? {
+        val directory = _state.value.sessions.firstOrNull { it.id == sid }?.directory.orEmpty()
+        if (directory.isBlank()) return null
+        return java.io.File(directory).takeIf { java.io.File(it, ".git").exists() }
+    }
+
+    /** 2026-12-20 (owner): a restored prompt restores its commit too: the branch moves to the state before the prompt. */
+    private suspend fun moveBranchToPrompt(sid: String, userMessageID: String, trim: Boolean) {
+        val runner = gitRunner ?: return
+        val folder = gitFolder(sid) ?: return
+        val sentMs = messageCreatedMs(sid, userMessageID)
+        val staged = _state.value.sessions.firstOrNull { it.id == sid }?.revertMessageID?.isNotEmpty() == true
+        val moved = withContext(Dispatchers.IO) { ai.opencode.android.projects.PromptRestore.restoreTo(runner, folder, sid, sentMs, trim, staged) }
+        appLog?.invoke("restore", if (moved != null) "branch moved to ${moved.take(7)}" else "branch not moved: no commit before the prompt")
+    }
+
+    /** Back to latest: the branch returns to where it was before the restore. */
+    private suspend fun moveBranchBackToLatest(sid: String) {
+        val runner = gitRunner ?: return
+        val folder = gitFolder(sid) ?: return
+        withContext(Dispatchers.IO) { ai.opencode.android.projects.PromptRestore.back(runner, folder, sid) }
+    }
+
     private fun messageCreatedMs(sid: String, messageID: String): Long {
         transcript.snapshot().session(sid)?.messages?.firstOrNull { it.id == messageID }?.let { return it.createdMs }
         return revertedTails[sid]?.firstOrNull { it.id == messageID }?.info?.optJSONObject("time")?.optLong("created") ?: 0L
@@ -2535,6 +2561,7 @@ class OpenCodeRepository(
                 val started = System.currentTimeMillis()
                 val staged = api.revert(sid, userMessageID)
                 Log.i("OpenCode/restore", "revert staged in ${System.currentTimeMillis() - started} ms")
+                moveBranchToPrompt(sid, userMessageID, trim)
                 if (trim) api.commitRevert(sid)
                 // The checkpoint is shown from the restore point itself, so the screen does not wait for the session list.
                 // Trim removes the later prompts on the server, so it refreshes the list first.
@@ -2689,6 +2716,7 @@ class OpenCodeRepository(
                 // No other-chat confirmation here: back to latest only exists after a restore that did not trim, and the
                 // owner's rule is that the confirmation appears only with trim prompts on.
                 api.unrevert(sid)
+                moveBranchBackToLatest(sid)
                 revertedTails.remove(sid)
                 // The server answered 204: the staged revert is gone. Clear the marker now, so the button does not wait
                 // for the next list refresh.

@@ -95,6 +95,7 @@ class AppContainer private constructor(private val context: Context) {
             hunkReviewDir = java.io.File(context.filesDir, "hunk-review"),
             // 2026-12-09: the device's own git, asked what it makes of a project folder the server calls "not git".
             gitProbe = { dir -> ai.opencode.android.runtime.GitProbe.revParse(paths, java.io.File(dir)) },
+            gitRunner = ai.opencode.android.runtime.RuntimeManager.get(context).worktreeGit(),
             appLog = { tag, msg -> ai.opencode.android.runtime.RuntimeManager.get(context).note(tag, msg) },
             // 2026-12-11 (fork option 2): folders for a fork, and reads from the server's snapshot store (read-only).
             forkFolders = object : ai.opencode.android.client.ForkFolders {
