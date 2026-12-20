@@ -17,8 +17,6 @@ import ai.opencode.android.ui.theme.MergedPurple
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
@@ -97,8 +95,8 @@ import androidx.compose.ui.window.DialogProperties
 /** A branch, or a worktree that has no branch yet, offered as the compare side of a new pull request. [id] comes back as given. */
 data class PullBranch(val id: String, val label: String, val badge: String? = null)
 
-/** A local pull request with its comparison, as its detail page shows it. [mergeSha] is set once it is merged. */
-data class PullDetail(val pull: LocalPulls.Pull, val comparison: PullGit.Comparison, val mergeSha: String = "")
+/** An open local pull request with its comparison, as its detail page shows it. */
+data class PullDetail(val pull: LocalPulls.Pull, val comparison: PullGit.Comparison)
 
 /** The diff of one file of pull request [number]. */
 data class PullDiff(val number: Int, val path: String, val text: String)
@@ -696,18 +694,12 @@ private fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: Str
 /** One pull request: its number and title, then the branches, with its state. */
 @Composable
 private fun LocalPullRow(pull: LocalPulls.Pull, onOpen: () -> Unit) {
-    val stateLabel = if (pull.state == LocalPulls.State.MERGED) {
-        stringResource(R.string.worktree_pr_merged)
-    } else {
-        stringResource(R.string.worktree_pr_open)
-    }
-    val stateColor = if (pull.state == LocalPulls.State.MERGED) MergedPurple else Green
     PullCard(
         tag = "pulls_row_${pull.number}",
         title = stringResource(R.string.worktree_pr_line, pull.number, pull.title),
         line = stringResource(R.string.pulls_branches, pull.base, pull.compare),
-        stateLabel = stateLabel,
-        stateColor = stateColor,
+        stateLabel = stringResource(R.string.worktree_pr_open),
+        stateColor = Green,
         onClick = onOpen,
     )
 }
@@ -800,8 +792,7 @@ private fun PullDetailPage(
     }
     val pull = detail.pull
     val c = detail.comparison
-    val merged = pull.state == LocalPulls.State.MERGED
-    val canMerge = c.mergeable == PullGit.Mergeable.CLEAN && !busy && !merged
+    val canMerge = c.mergeable == PullGit.Mergeable.CLEAN && !busy
     val mergeAlpha by animateFloatAsState(if (canMerge) 1f else 0.45f, tween(200), label = "mergeAlpha")
     if (askDelete) {
         ConfirmDeleteDialog(
@@ -828,16 +819,7 @@ private fun PullDetailPage(
                     fontWeight = FontWeight.Medium,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AnimatedContent(
-                        targetState = merged,
-                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
-                        label = "prState",
-                    ) { isMerged ->
-                        SheetPill(
-                            if (isMerged) stringResource(R.string.worktree_pr_merged) else stringResource(R.string.worktree_pr_open),
-                            if (isMerged) MergedPurple else Green,
-                        )
-                    }
+                    SheetPill(stringResource(R.string.worktree_pr_open), Green)
                     Text(
                         stringResource(R.string.pulls_branches, pull.base, pull.compare),
                         color = ChatTheme.chat.muted,
@@ -860,20 +842,10 @@ private fun PullDetailPage(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AnimatedContent(
-                    targetState = Triple(merged, c.mergeable, detail.mergeSha),
-                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
-                    label = "mergeResult",
-                ) { (isMerged, _, sha) ->
-                    if (isMerged) {
-                        MergedLine(pull.base, sha)
-                    } else {
-                        CheckSummary(c, "")
-                    }
-                }
+                CheckSummary(c, "")
                 // Update (2026-12-19, owner): only when the pull request has commits to bring in and the branch is behind the
                 // base. A pull request that says "Nothing new" has nothing to update.
-                if (!merged && c.behind > 0 && c.commits.isNotEmpty()) {
+                if (c.behind > 0 && c.commits.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -895,52 +867,42 @@ private fun PullDetailPage(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!merged) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .alpha(mergeAlpha)
-                                .clip(PickShape)
-                                .background(ChatTheme.chat.goldBright.copy(alpha = 0.2f))
-                                .border(1.dp, ChatTheme.chat.goldBright.copy(alpha = 0.5f), PickShape)
-                                .clickable(enabled = canMerge, onClick = onAskMerge)
-                                .semantics { testTag = "pulls_merge" },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                stringResource(R.string.pulls_merge),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-                    // A merged pull request has nothing to check again (2026-12-20, owner): no Refresh button.
-                    if (merged) {
-                        Spacer(Modifier.weight(1f))
-                    } else {
-                        SheetCircleButton(
-                            icon = Icons.Filled.Refresh,
-                            label = stringResource(R.string.pulls_check_again),
-                            enabled = !busy,
-                            tag = "pulls_check",
-                            rotation = checkTurns * 360f,
-                            spinMillis = 600,
-                            onClick = {
-                                checkTurns += 1
-                                onRefresh()
-                            },
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .alpha(mergeAlpha)
+                            .clip(PickShape)
+                            .background(ChatTheme.chat.goldBright.copy(alpha = 0.2f))
+                            .border(1.dp, ChatTheme.chat.goldBright.copy(alpha = 0.5f), PickShape)
+                            .clickable(enabled = canMerge, onClick = onAskMerge)
+                            .semantics { testTag = "pulls_merge" },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            stringResource(R.string.pulls_merge),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
-                    // Trash, at the end: removes this pull request from the phone after a confirmation. Merged, it is a capsule
-                    // with its text (2026-12-20, owner).
+                    SheetCircleButton(
+                        icon = Icons.Filled.Refresh,
+                        label = stringResource(R.string.pulls_check_again),
+                        enabled = !busy,
+                        tag = "pulls_check",
+                        rotation = checkTurns * 360f,
+                        spinMillis = 600,
+                        onClick = {
+                            checkTurns += 1
+                            onRefresh()
+                        },
+                    )
+                    // Trash, at the end: removes this pull request from the phone after a confirmation.
                     PullDeleteButton(
-                        merged = merged,
                         enabled = !busy,
                         label = stringResource(R.string.pulls_delete),
-                        text = stringResource(R.string.pulls_remove_history),
                         onClick = { askDelete = true },
                     )
                 }
@@ -1021,19 +983,6 @@ private fun PullDetailPage(
         }
 
         item(key = "notice") { NoticeLine(notice, noticeShown, noticeTone) }
-    }
-}
-
-/** The merged line of a merged pull request: where it went, and its merge commit. */
-@Composable
-private fun MergedLine(base: String, sha: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.pulls_merged_into, base),
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-        )
-        if (sha.isNotEmpty()) GreenTag(sha.take(7))
     }
 }
 
@@ -1137,26 +1086,22 @@ internal fun FileDiff(text: String?) {
 /** One line of a file's diff, with its number in the new file (null for a removed line, which is not in it). */
 private data class DiffRow(val number: Int?, val text: String)
 
-/**
- * The trash button of a pull request (2026-12-20, owner). An open pull request has a round button; a merged one has a
- * capsule with the text "Remove from history" beside the trash icon. The change of shape is animated.
- */
+/** The trash button of a pull request: it removes the pull request from this phone, after a confirmation. */
 @Composable
-private fun PullDeleteButton(merged: Boolean, enabled: Boolean, label: String, text: String, onClick: () -> Unit) {
+private fun PullDeleteButton(enabled: Boolean, label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .height(40.dp)
+            .size(40.dp)
             .alpha(if (enabled) 1f else 0.38f)
             .clip(RoundedCornerShape(percent = 50))
             .background(MaterialTheme.colorScheme.error)
             .clickable(enabled = enabled, onClick = onClick)
-            .animateContentSize(tween(220))
-            .padding(horizontal = 8.dp)
             .semantics {
                 testTag = "pulls_delete"
                 contentDescription = label
             },
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_chat_menu_delete),
@@ -1164,19 +1109,5 @@ private fun PullDeleteButton(merged: Boolean, enabled: Boolean, label: String, t
             tint = MaterialTheme.colorScheme.onError,
             modifier = Modifier.size(24.dp).clearAndSetSemantics { },
         )
-        AnimatedVisibility(
-            visible = merged,
-            enter = fadeIn(tween(220)) + expandHorizontally(tween(220)),
-            exit = fadeOut(tween(160)) + shrinkHorizontally(tween(160)),
-        ) {
-            Text(
-                text,
-                color = MaterialTheme.colorScheme.onError,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
     }
 }

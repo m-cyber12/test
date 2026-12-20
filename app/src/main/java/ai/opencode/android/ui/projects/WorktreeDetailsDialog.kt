@@ -1,7 +1,7 @@
 package ai.opencode.android.ui.projects
 
 import ai.opencode.android.R
-import ai.opencode.android.projects.WorktreeMerge
+import ai.opencode.android.projects.PullGit
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedContent
@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -55,29 +55,27 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-/** A worktree's changes since it forked from master. [files] is null while they load; [problem] says why they cannot be read. */
+/** A branch's commits, newest first, the initial commit included. [commits] is null while they load; [problem] says why they cannot be read. */
 data class WorktreeDetail(
     val folder: String,
     val name: String,
-    val files: List<WorktreeMerge.Change>?,
+    val commits: List<PullGit.Commit>?,
     val problem: String,
-    /** Epoch seconds: the branch's first commit of its own, and its last commit. */
-    val created: Long? = null,
-    val last: Long? = null,
 )
 
-/** One file's diff in a worktree's details. [text] is null while it loads. */
-data class WorktreeFileDiff(val folder: String, val path: String, val text: String?)
+/** One commit's changes in a worktree's details. [text] is null while it loads. */
+data class WorktreeCommitDiff(val folder: String, val sha: String, val text: String?)
 
 /**
- * The details of a worktree (2026-12-19, owner): the files it changed since master, with their added and removed lines.
- * Opening a file slides to its diff. It is pinned to the bottom like the other sheets, and it slides down before it closes.
+ * The details of a branch (2026-12-20, owner): the date it was last modified, under its name, and its commits. The
+ * initial commit is in the list. Tapping a commit slides to its changes. It is pinned to the bottom like the other
+ * sheets, and it slides down before it closes.
  */
 @Composable
 fun WorktreeDetailsDialog(
     detail: WorktreeDetail,
-    file: WorktreeFileDiff?,
-    onFile: (String) -> Unit,
+    commit: WorktreeCommitDiff?,
+    onCommit: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val shown = remember { MutableTransitionState(false) }
@@ -102,7 +100,7 @@ fun WorktreeDetailsDialog(
                 enter = slideInVertically(tween(280)) { it / 3 } + fadeIn(tween(220)),
                 exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(180)),
             ) {
-                DetailsSheet(detail = detail, file = file, onFile = onFile, onClose = { close() })
+                DetailsSheet(detail = detail, commit = commit, onCommit = onCommit, onClose = { close() })
             }
         }
     }
@@ -111,14 +109,16 @@ fun WorktreeDetailsDialog(
 @Composable
 private fun DetailsSheet(
     detail: WorktreeDetail,
-    file: WorktreeFileDiff?,
-    onFile: (String) -> Unit,
+    commit: WorktreeCommitDiff?,
+    onCommit: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    /** True on a file's diff page; false on the list of changed files. */
-    var inFile by remember { mutableStateOf(false) }
-    var selectedPath by remember { mutableStateOf("") }
-    val changed = detail.files
+    /** True on a commit's page; false on the list of commits. */
+    var inCommit by remember { mutableStateOf(false) }
+    var selectedSha by remember { mutableStateOf("") }
+    val commits = detail.commits
+    // The date the branch was last modified: its newest commit, since the pending work was saved before the list was read.
+    val modified = commits?.firstOrNull()?.time
 
     Column(
         modifier = Modifier
@@ -129,9 +129,9 @@ private fun DetailsSheet(
             .border(1.dp, ChatTheme.chat.toolBorder, SheetShape)
             .navigationBarsPadding(),
     ) {
-        // The header follows the page: the list has the folder name, a file has Back and its path.
+        // The header follows the page: the list has the branch name and its modified date, a commit has Back and its id.
         AnimatedContent(
-            targetState = inFile,
+            targetState = inCommit,
             transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
             label = "detailsHeader",
         ) { opened ->
@@ -148,10 +148,10 @@ private fun DetailsSheet(
                         label = stringResource(R.string.action_back),
                         enabled = true,
                         tag = "worktree_details_back",
-                        onClick = { inFile = false },
+                        onClick = { inCommit = false },
                     )
                     Text(
-                        selectedPath,
+                        selectedSha.take(7),
                         modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
@@ -169,6 +169,9 @@ private fun DetailsSheet(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(detail.name, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        modified?.let {
+                            Text(stringResource(R.string.worktree_details_modified, shortDate(it)), color = ChatTheme.chat.muted, fontSize = 12.sp)
+                        }
                     }
                 }
                 SheetCircleButton(
@@ -182,9 +185,9 @@ private fun DetailsSheet(
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
 
-        // The body slides: a file comes in from the right, and going back slides out to the right.
+        // The body slides: a commit comes in from the right, and going back slides out to the right.
         AnimatedContent(
-            targetState = inFile,
+            targetState = inCommit,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             transitionSpec = {
                 if (targetState) {
@@ -198,35 +201,17 @@ private fun DetailsSheet(
             label = "detailsBody",
         ) { opened ->
             if (opened) {
-                FileDiff(text = file?.takeIf { it.folder == detail.folder && it.path == selectedPath }?.text)
+                FileDiff(text = commit?.takeIf { it.folder == detail.folder && it.sha == selectedSha }?.text)
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "where") {
-                        Text(detail.folder, color = ChatTheme.chat.muted, fontSize = 11.sp, fontFamily = Mono)
-                    }
-                    if (detail.files != null) {
-                        item(key = "dates") {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    detail.created?.let { stringResource(R.string.worktree_details_created, shortDate(it)) }
-                                        ?: stringResource(R.string.worktree_details_no_own),
-                                    color = ChatTheme.chat.muted,
-                                    fontSize = 12.sp,
-                                )
-                                detail.last?.let {
-                                    Text(stringResource(R.string.worktree_details_last, shortDate(it)), color = ChatTheme.chat.muted, fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
                     item(key = "label") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            SheetSectionLabel(stringResource(R.string.worktree_details_changed))
-                            if (changed != null) CountPill(changed.size.toString())
+                            SheetSectionLabel(stringResource(R.string.pulls_commits))
+                            if (commits != null) CountPill(commits.size.toString())
                         }
                     }
                     when {
@@ -237,39 +222,35 @@ private fun DetailsSheet(
                                 fontSize = 13.sp,
                             )
                         }
-                        changed == null -> item(key = "loading") {
+                        commits == null -> item(key = "loading") {
                             Text(stringResource(R.string.worktree_loading), color = ChatTheme.chat.muted, fontSize = 13.sp)
                         }
-                        changed.isEmpty() -> item(key = "none") {
-                            Text(stringResource(R.string.worktree_details_none), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                        commits.isEmpty() -> item(key = "none") {
+                            Text(stringResource(R.string.pulls_no_commits), color = ChatTheme.chat.muted, fontSize = 13.sp)
                         }
-                        else -> itemsIndexed(changed, key = { _, c -> c.path }) { index, change ->
-                            Row(
+                        else -> items(commits, key = { it.sha }) { entry ->
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(CardShape)
                                     .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
                                     .clickable {
-                                        selectedPath = change.path
-                                        inFile = true
-                                        onFile(change.path)
+                                        selectedSha = entry.sha
+                                        inCommit = true
+                                        onCommit(entry.sha)
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
-                                    .semantics { testTag = "worktree_detail_file_$index" },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .semantics { testTag = "worktree_detail_commit_${entry.sha.take(7)}" },
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    change.path,
-                                    modifier = Modifier.weight(1f),
+                                    entry.subject,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 12.sp,
-                                    fontFamily = Mono,
-                                    maxLines = 1,
+                                    fontSize = 14.sp,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(stringResource(R.string.pulls_added, change.added), color = Green, fontSize = 12.sp, fontFamily = Mono)
-                                Text(stringResource(R.string.pulls_removed, change.removed), color = Red, fontSize = 12.sp, fontFamily = Mono)
+                                GreenTag(entry.sha.take(7))
                             }
                         }
                     }

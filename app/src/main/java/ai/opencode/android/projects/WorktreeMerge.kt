@@ -38,47 +38,6 @@ object WorktreeMerge {
         return (names(tracked.out) + names(untracked.out)).toSet().size
     }
 
-    /** One file a worktree changed since it forked from master, with its added and removed lines. */
-    data class Change(val path: String, val added: Int, val removed: Int)
-
-    private const val MAX_DIFF_CHARS = 200_000
-
-    /** The commit the worktree forked from master at, or null when git cannot say. */
-    private fun forkOf(runner: Runner, folder: File): String? {
-        val fork = runner.run(folder, listOf("merge-base", "HEAD", MAIN))
-        return if (fork.ok) fork.out.trim().ifEmpty { null } else null
-    }
-
-    /**
-     * The files a worktree changed since it forked from master, with their line counts (2026-12-19, owner: details of a
-     * worktree). The same set [changedFiles] counts, so the list and the row's count agree.
-     */
-    fun changes(runner: Runner, folder: File): Result<List<Change>> {
-        val fork = forkOf(runner, folder) ?: return Result.failure(IllegalStateException("no fork point with $MAIN"))
-        val numstat = runner.run(folder, listOf("diff", "--numstat", "--no-renames", fork))
-        if (!numstat.ok) return Result.failure(IllegalStateException(problemOf(numstat)))
-        val untracked = runner.run(folder, listOf("ls-files", "--others", "--exclude-standard"))
-        if (!untracked.ok) return Result.failure(IllegalStateException(problemOf(untracked)))
-        val listed = numstat.out.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
-            val p = line.split('\t', limit = 3)
-            if (p.size < 3) null else Change(p[2], p[0].toIntOrNull() ?: 0, p[1].toIntOrNull() ?: 0)
-        }.toList()
-        val seen = listed.map { it.path }.toSet()
-        val extra = names(untracked.out).filter { it !in seen }.map { Change(it, 0, 0) }
-        return Result.success((listed + extra).sortedBy { it.path })
-    }
-
-    /** The diff of one file since the fork point, cut at [MAX_DIFF_CHARS]. Empty when git has no diff for it. */
-    fun changeDiff(runner: Runner, folder: File, path: String): Result<String> {
-        val fork = forkOf(runner, folder) ?: return Result.failure(IllegalStateException("no fork point with $MAIN"))
-        val r = runner.run(folder, listOf("diff", "--no-renames", fork, "--", path))
-        if (!r.ok) return Result.failure(IllegalStateException(problemOf(r)))
-        return Result.success(r.out.take(MAX_DIFF_CHARS))
-    }
-
-    /** git's own words for a failed call: its error text, else its output, else the exit code. */
-    private fun problemOf(r: Run): String = r.err.ifBlank { r.out }.trim().ifEmpty { "git exit ${r.code}" }.take(240)
-
     /**
      * Commits the worktree's pending work on its own HEAD, the way the main checkout's auto-save does: tracked changes,
      * and new files up to [AutoCommit.MAX_NEW_FILE_BYTES]. Null when done or when there was nothing to save; else the reason.
@@ -99,17 +58,6 @@ object WorktreeMerge {
         if (staged.code != 1) return "diff: ${staged.err.take(MAX)}"
         val commit = runner.run(folder, listOf("commit", "-q", "-m", AutoCommit.FALLBACK_NAME))
         return if (commit.ok) null else "commit: ${commit.err.ifBlank { commit.out }.take(MAX)}"
-    }
-
-    /**
-     * When the folder's branch was started and last committed, in epoch seconds (2026-12-20, owner: the details show them).
-     * [first] is the oldest commit the branch has of its own, not in master; [last] is its HEAD. Null where git cannot say.
-     */
-    fun datesOf(runner: Runner, folder: File): Pair<Long?, Long?> {
-        val last = runner.run(folder, listOf("log", "-1", "--format=%ct", "HEAD")).out.trim().toLongOrNull()
-        val first = runner.run(folder, listOf("log", "--reverse", "--format=%ct", "refs/heads/$MAIN..HEAD"))
-            .out.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.toLongOrNull()
-        return first to last
     }
 
     /** One path per line, without the carriage return some platforms add. */

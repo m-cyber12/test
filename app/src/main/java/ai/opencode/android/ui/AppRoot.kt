@@ -64,9 +64,9 @@ import ai.opencode.android.ui.projects.PullPreview
 import ai.opencode.android.ui.projects.PullRequestsDialog
 import ai.opencode.android.ui.projects.ProjectSession
 import ai.opencode.android.ui.projects.ProjectsScreen
+import ai.opencode.android.ui.projects.WorktreeCommitDiff
 import ai.opencode.android.ui.projects.WorktreeDetail
 import ai.opencode.android.ui.projects.WorktreeDetailsDialog
-import ai.opencode.android.ui.projects.WorktreeFileDiff
 import ai.opencode.android.ui.projects.WorktreeDialog
 import ai.opencode.android.ui.projects.WorktreeLoad
 import ai.opencode.android.ui.projects.worktreeNoticeOf
@@ -379,9 +379,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var pullDiff by remember { mutableStateOf<PullDiff?>(null) }
     // The merge check of the New pull request page for the base and compare branches picked there.
     var pullPreview by remember { mutableStateOf<PullPreview?>(null) }
-    // 2026-12-19 (owner): a worktree's details: the files it changed since master, and the diff of one of them.
+    // 2026-12-19 (owner): a worktree's details: its commits, and the changes of one commit (2026-12-20).
     var worktreeDetail by remember { mutableStateOf<WorktreeDetail?>(null) }
-    var worktreeDetailFile by remember { mutableStateOf<WorktreeFileDiff?>(null) }
+    var worktreeCommit by remember { mutableStateOf<WorktreeCommitDiff?>(null) }
     var pullBusy by remember { mutableStateOf(false) }
     var pullNotice by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
@@ -633,6 +633,19 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         if (parent.isDirectory && parent.list().isNullOrEmpty()) parent.delete()
         return notice
     }
+    /** Drops the pull requests whose base or compare is [branch]. Returns how many. A list that cannot be read drops nothing. */
+    fun deletePullsOf(name: String, branch: String): Int {
+        val file = pullsStore(name)
+        val all = LocalPulls.read(file)
+        val rest = all.filterNot { it.base == branch || it.compare == branch }
+        val gone = all.size - rest.size
+        if (gone > 0) {
+            LocalPulls.write(file, rest)
+            runtime.note("worktree", "$gone pull request(s) removed with branch $branch")
+        }
+        return gone
+    }
+
     /**
      * Removes a worktree's folder. 2026-12-19 (owner): Delete takes the folder's branch and the empty project folder with
      * it, so the branch leaves every picker. The branch is read before git forgets the folder. A branch that still has
@@ -671,6 +684,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             if (removed.isSuccess && project != null) {
                 val kept = withContext(Dispatchers.IO) { deleteBranchAfterRemove(project, branch) }
                 if (kept.isNotEmpty()) worktreeNotice = kept
+                if (branch != null) {
+                    val gone = withContext(Dispatchers.IO) { deletePullsOf(project.name, branch) }
+                    if (gone > 0) {
+                        pullList = LocalPulls.read(pullsStore(project.name)).sortedByDescending { it.number }
+                        if (pullDetail?.pull?.let { it.base == branch || it.compare == branch } == true) pullDetail = null
+                    }
+                }
             }
             worktreeBusy = false
         }
@@ -701,7 +721,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         pullPreview = null
         pullNotice = ""
         worktreeDetail = null
-        worktreeDetailFile = null
+        worktreeCommit = null
     }
     val uiState by stateFlow.collectAsState()
     // 2026-12-18 (owner): the local pull requests. Every step runs on IO. Each folder is saved first, so the comparison
@@ -732,15 +752,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         return branches to options
     }
 
-    /** The comparison of one pull request; once merged, what the merge brought in. */
-    fun pullDetailOf(dir: File, pull: LocalPulls.Pull): PullDetail {
-        val git = runtime.worktreeGit()
-        return if (pull.state == LocalPulls.State.MERGED) {
-            PullDetail(pull, PullGit.merged(git, dir, pull.base, pull.compare, pull.mergeCommit), pull.mergeCommit)
-        } else {
-            PullDetail(pull, PullGit.compare(git, dir, pull.base, pull.compare))
-        }
-    }
+    /** The comparison of one open pull request. */
+    fun pullDetailOf(dir: File, pull: LocalPulls.Pull): PullDetail =
+        PullDetail(pull, PullGit.compare(runtime.worktreeGit(), dir, pull.base, pull.compare))
 
     fun closePulls() {
         pullsOpen = false
@@ -832,39 +846,34 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
     }
 
-    /** Opens a worktree's details. Its pending work is saved first, so the list is the last edit of the folder. */
+    /** Opens a worktree's details: its commits, newest first, initial commit included. Its pending work is saved first. */
     fun openWorktreeDetails(folder: String, name: String) {
         worktreeDetail = WorktreeDetail(folder, name, null, "")
-        worktreeDetailFile = null
+        worktreeCommit = null
         scope.launch {
             val read = withContext(Dispatchers.IO) {
                 runCatching {
                     val git = runtime.worktreeGit()
                     WorktreeMerge.save(git, File(folder))?.let { runtime.note("git", "save before details ($name): $it") }
-                    val changes = WorktreeMerge.changes(git, File(folder)).getOrThrow()
-                    changes to WorktreeMerge.datesOf(git, File(folder))
+                    PullGit.branchCommits(git, File(folder)).getOrThrow()
                 }
             }
             // The sheet may have been closed while the list was read.
             if (worktreeDetail?.folder != folder) return@launch
             worktreeDetail = read.fold(
-                onSuccess = { (files, dates) -> WorktreeDetail(folder, name, files, "", dates.first, dates.second) },
+                onSuccess = { commits -> WorktreeDetail(folder, name, commits, "") },
                 onFailure = { WorktreeDetail(folder, name, emptyList(), it.message.orEmpty().take(240)) },
             )
         }
     }
 
-    /** Opens the diff of one changed file of a worktree in its details. */
-    fun openWorktreeFile(folder: String, path: String) {
-        worktreeDetailFile = WorktreeFileDiff(folder, path, null)
+    /** Opens one commit's changes in the branch details. */
+    fun openWorktreeCommit(folder: String, sha: String) {
+        worktreeCommit = WorktreeCommitDiff(folder, sha, null)
         scope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching { WorktreeMerge.changeDiff(runtime.worktreeGit(), File(folder), path).getOrThrow() }
-                    .getOrElse { it.message.orEmpty() }
-            }
-            // Only the latest tap's file is shown: an earlier, slower read is dropped.
-            if (worktreeDetailFile?.folder == folder && worktreeDetailFile?.path == path) {
-                worktreeDetailFile = WorktreeFileDiff(folder, path, text)
+            val text = withContext(Dispatchers.IO) { PullGit.commitPatch(runtime.worktreeGit(), File(folder), sha) }
+            if (worktreeCommit?.folder == folder && worktreeCommit?.sha == sha) {
+                worktreeCommit = WorktreeCommitDiff(folder, sha, text)
             }
         }
     }
@@ -936,7 +945,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         title = title,
                         base = base,
                         compare = compare,
-                        state = LocalPulls.State.OPEN,
                         created = System.currentTimeMillis(),
                     )
                     LocalPulls.write(file, all + pull)
@@ -1047,17 +1055,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     val pull = all.firstOrNull { it.number == number }
                         ?: throw IllegalStateException("pull request $number is not in the list")
                     val out = PullGit.merge(git, project.dir, pull.base, pull.compare, "Merge pull request #${pull.number}: ${pull.title}")
+                    // A merged pull request leaves the list (2026-12-20, owner): the list keeps only the open ones.
                     val merged = out.status == PullGit.Status.MERGED
-                    val updated = all.map {
-                        if (merged && it.number == number) {
-                            it.copy(state = LocalPulls.State.MERGED, mergedAt = System.currentTimeMillis(), mergeCommit = out.sha)
-                        } else {
-                            it
-                        }
-                    }
-                    if (merged) LocalPulls.write(file, updated)
-                    val target = updated.first { it.number == number }
-                    MergeDone(out, pullDetailOf(project.dir, target), updated.sortedByDescending { it.number })
+                    val list = if (merged) all.filterNot { it.number == number } else all
+                    if (merged) LocalPulls.write(file, list)
+                    MergeDone(out, pull.base, if (merged) null else pullDetailOf(project.dir, pull), list.sortedByDescending { it.number })
                 }
             }
             done.onSuccess { result ->
@@ -1070,11 +1072,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     else -> NoticeTone.ERROR
                 }
                 pullNotice = when (result.outcome.status) {
-                    PullGit.Status.MERGED -> context.getString(R.string.pulls_merge_done, result.detail.pull.base)
+                    PullGit.Status.MERGED -> context.getString(R.string.pulls_merge_done, result.base)
                     PullGit.Status.CONFLICTS -> context.getString(R.string.pulls_merge_conflicts)
                     PullGit.Status.NOTHING_NEW -> context.getString(R.string.pulls_merge_nothing)
                     PullGit.Status.MAIN_DIRTY -> context.getString(R.string.pulls_merge_dirty)
-                    PullGit.Status.BASE_IN_WORKTREE -> context.getString(R.string.pulls_merge_in_worktree)
                     PullGit.Status.BASE_MISSING -> context.getString(R.string.pulls_merge_missing)
                     PullGit.Status.FAILED -> context.getString(R.string.pulls_merge_failed, result.outcome.detail.take(160))
                 }
@@ -1086,13 +1087,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
     }
 
-    /** The diff of one file of a pull request: the merge commit's for a merged one, base to compare otherwise. */
+    /** The diff of one file of a pull request, base to compare. */
     fun openPullFile(name: String, number: Int, path: String) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
         val d = pullDetail?.takeIf { it.pull.number == number } ?: return
         scope.launch {
             val text = withContext(Dispatchers.IO) {
-                runCatching { PullGit.fileDiff(runtime.worktreeGit(), project.dir, d.pull.base, d.pull.compare, d.mergeSha, path) }
+                runCatching { PullGit.fileDiff(runtime.worktreeGit(), project.dir, d.pull.base, d.pull.compare, path) }
             }
             pullDiff = PullDiff(number, path, text.getOrElse { it.message.orEmpty() })
         }
@@ -2809,11 +2810,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeDetail?.let { detail ->
                     WorktreeDetailsDialog(
                         detail = detail,
-                        file = worktreeDetailFile,
-                        onFile = { path -> openWorktreeFile(detail.folder, path) },
+                        commit = worktreeCommit,
+                        onCommit = { sha -> openWorktreeCommit(detail.folder, sha) },
                         onDismiss = {
                             worktreeDetail = null
-                            worktreeDetailFile = null
+                            worktreeCommit = null
                         },
                     )
                 }
@@ -3973,4 +3974,10 @@ private fun copyToClipboard(context: Context, text: String) {
 }
 
 /** What a pull request merge produced: the outcome, the pull request's detail afterwards, and the list afterwards. */
-private data class MergeDone(val outcome: PullGit.MergeOutcome, val detail: PullDetail, val list: List<LocalPulls.Pull>)
+private data class MergeDone(
+    val outcome: PullGit.MergeOutcome,
+    val base: String,
+    /** Null once merged: the page goes back to the list, which carries the notice. */
+    val detail: PullDetail?,
+    val list: List<LocalPulls.Pull>,
+)

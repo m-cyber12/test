@@ -38,7 +38,7 @@ object PullGit {
         val raw: String = "",
     )
 
-    enum class Status { MERGED, CONFLICTS, NOTHING_NEW, MAIN_DIRTY, BASE_IN_WORKTREE, BASE_MISSING, FAILED }
+    enum class Status { MERGED, CONFLICTS, NOTHING_NEW, MAIN_DIRTY, BASE_MISSING, FAILED }
 
     data class MergeOutcome(val status: Status, val sha: String = "", val detail: String = "")
 
@@ -210,38 +210,33 @@ object PullGit {
         return Result.success(r.out.trim().toIntOrNull() ?: 0)
     }
 
-    /** What a merged pull request brought in, read from its merge commit. */
-    fun merged(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String, mergeSha: String): Comparison {
-        val commits = commitsOf(runner, dir, listOf("$mergeSha^1..$mergeSha^2"))
-        val files = filesOf(runner, dir, listOf("$mergeSha^1", "$mergeSha^2"))
-        val failed = commits.exceptionOrNull()?.message ?: files.exceptionOrNull()?.message
-        if (failed != null) return unreadable(base, compare, failed)
-        return Comparison(base, compare, commits.getOrThrow(), files.getOrThrow(), Mergeable.CLEAN, emptyList())
-    }
-
     /** A comparison git could not read: the user is told so in plain words, and git's exact text goes to the log. */
     private fun unreadable(base: String, compare: String, raw: String) = Comparison(
         base, compare, emptyList(), emptyList(), Mergeable.UNKNOWN, emptyList(),
-        "Git could not read this branch's commits or files. Settings > Diagnostics has the details.",
+        "Git could not read this branch's commits or files.",
         raw = raw,
     )
 
-    /** One file's diff. For a merged pull request pass its merge commit; otherwise the diff is base to compare. */
-    fun fileDiff(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String, mergeSha: String, path: String): String {
-        val args = if (mergeSha.isEmpty()) {
-            listOf("diff", "${ref(base)}...${ref(compare)}", "--", path)
-        } else {
-            listOf("diff", "$mergeSha^1", "$mergeSha^2", "--", path)
-        }
-        val r = runner.run(dir, args)
+    /** The commits of a branch's folder, newest first, the initial commit included (2026-12-20, owner: branch details). */
+    fun branchCommits(runner: WorktreeMerge.Runner, folder: File): Result<List<Commit>> =
+        commitsOf(runner, folder, listOf("-n", "$BRANCH_LOG_LIMIT", "HEAD"))
+
+    /** One commit's changes as a patch, cut at [MAX_DIFF]. For the commit's own page in the branch details. */
+    fun commitPatch(runner: WorktreeMerge.Runner, folder: File, sha: String): String {
+        val r = runner.run(folder, listOf("show", "--format=", "--no-color", sha))
+        return if (r.ok) r.out.take(MAX_DIFF) else problemOf(r)
+    }
+
+    /** One file's diff, from the base to the compare branch. */
+    fun fileDiff(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String, path: String): String {
+        val r = runner.run(dir, listOf("diff", "${ref(base)}...${ref(compare)}", "--", path))
         return if (r.ok) r.out.take(MAX_DIFF) else problemOf(r)
     }
 
     /**
-     * Merges [compare] into [base] with a merge commit. When [base] is checked out in the main folder, the merge runs there,
-     * and that folder must be clean. When [base] is not checked out anywhere, the merge commit is written straight to the
-     * branch, without a checkout. A base checked out in another worktree is refused: that folder would fall out of step.
-     * A conflict changes nothing.
+     * Merges [compare] into [base] with a merge commit. The merge runs in the folder that has [base] checked out, the main
+     * checkout or a worktree, and that folder must be clean. When no folder has [base] checked out, the merge commit is
+     * written straight to the branch. A conflict changes nothing.
      */
     fun merge(
         runner: WorktreeMerge.Runner,
@@ -261,18 +256,16 @@ object PullGit {
         val check = mergeability(runner, dir, baseRef, compareRef)
         if (check.state == Mergeable.CONFLICTS) return MergeOutcome(Status.CONFLICTS)
         if (check.state == Mergeable.UNKNOWN) return MergeOutcome(Status.FAILED, detail = check.problem)
+        // Git lets a branch move in the folder that has it open, so that folder takes the merge (2026-12-20, owner).
         val holder = checkedOut(runner, dir)[base]
             ?: return mergeWithoutCheckout(runner, dir, base, compare, message).also { out ->
                 if (out.status == Status.MERGED) followMerge(runner, dir, compare, out.sha)
             }
-        // Refused only when the base is open in a folder other than git's main checkout (the first folder `worktree list`
-        // reports). The merge then runs in that folder. Both sides come from git, so the comparison does not depend on how
-        // the project path is spelled.
-        if (holder != folders(runner, dir).firstOrNull()) return MergeOutcome(Status.BASE_IN_WORKTREE)
-        return mergeInMain(runner, holder, compare, message)
+        return mergeInFolder(runner, holder, compare, message)
     }
 
-    private fun mergeInMain(runner: WorktreeMerge.Runner, dir: File, compare: String, message: String): MergeOutcome {
+    /** Merges [compare] into the branch checked out in [dir], which must be clean. */
+    private fun mergeInFolder(runner: WorktreeMerge.Runner, dir: File, compare: String, message: String): MergeOutcome {
         val dirty = runner.run(dir, listOf("status", "--porcelain"))
         if (!dirty.ok) return MergeOutcome(Status.FAILED, detail = problemOf(dirty))
         if (dirty.out.isNotBlank()) return MergeOutcome(Status.MAIN_DIRTY)
@@ -369,4 +362,5 @@ object PullGit {
 
     private const val MAX_PROBLEM = 240
     private const val MAX_DIFF = 200_000
+    private const val BRANCH_LOG_LIMIT = 300
 }

@@ -13,26 +13,28 @@ class LocalPullsTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun pull(number: Int, state: LocalPulls.State = LocalPulls.State.OPEN) = LocalPulls.Pull(
+    private fun pull(number: Int) = LocalPulls.Pull(
         number = number,
         title = "Add b\tand c",
         base = "master",
         compare = "feature",
-        state = state,
         created = 100L,
-        mergedAt = if (state == LocalPulls.State.MERGED) 200L else 0L,
-        mergeCommit = if (state == LocalPulls.State.MERGED) "abc123" else "",
     )
 
     @Test
     fun aListSurvivesTheTextRoundTrip() {
-        val list = listOf(pull(1), pull(2, LocalPulls.State.MERGED))
-        val back = LocalPulls.parse(LocalPulls.format(list))
+        val back = LocalPulls.parse(LocalPulls.format(listOf(pull(1), pull(2))))
         assertEquals(2, back.size)
         assertEquals("Add b and c", back[0].title)
-        assertEquals(LocalPulls.State.MERGED, back[1].state)
-        assertEquals("abc123", back[1].mergeCommit)
-        assertEquals(200L, back[1].mergedAt)
+        assertEquals("feature", back[1].compare)
+        assertEquals(100L, back[1].created)
+    }
+
+    @Test
+    fun aMergedLineFromBeforeIsSkipped() {
+        // Merged pull requests are no longer kept (2026-12-20, owner): an old MERGED line reads as nothing.
+        val text = LocalPulls.format(listOf(pull(1))) + "2\tMERGED\t100\t200\tabc123\tmaster\tfeature\told merged\n"
+        assertEquals(listOf(1), LocalPulls.parse(text).map { it.number })
     }
 
     @Test

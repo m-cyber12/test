@@ -78,22 +78,10 @@ class WorktreeMergeTest {
     }
 
     @Test
-    fun theChangedFilesListAgreesWithTheCount() {
+    fun theCountCoversTrackedAndNewFiles() {
         val (_, wt) = setUp()
         File(wt, "a.txt").writeText("start\nmore\n")
         File(wt, "b.txt").writeText("new\n")
-        val list = WorktreeMerge.changes(runner, wt).getOrThrow()
-        assertEquals(WorktreeMerge.changedFiles(runner, wt), list.size)
-        assertEquals(listOf("a.txt", "b.txt"), list.map { it.path })
-        assertEquals(1, list.first { it.path == "a.txt" }.added)
-        assertEquals(0, list.first { it.path == "a.txt" }.removed)
-    }
-
-    @Test
-    fun theDiffOfOneChangedFileShowsTheLine() {
-        val (_, wt) = setUp()
-        File(wt, "a.txt").writeText("start\nmore\n")
-        val diff = WorktreeMerge.changeDiff(runner, wt, "a.txt").getOrThrow()
-        assertTrue(diff, diff.contains("+more"))
+        assertEquals(2, WorktreeMerge.changedFiles(runner, wt))
     }
 }

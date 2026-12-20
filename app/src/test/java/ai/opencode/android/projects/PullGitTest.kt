@@ -140,7 +140,7 @@ class PullGitTest {
     }
 
     @Test
-    fun aBaseCheckedOutInAWorktreeIsRefused() {
+    fun aBaseCheckedOutInAWorktreeTakesTheMerge() {
         val main = repo()
         git(main, "branch", "dev")
         val wt = File(tmp.root, "wt-dev")
@@ -151,7 +151,9 @@ class PullGitTest {
         git(main, "commit", "-q", "-m", "add b")
         git(main, "checkout", "-q", "master")
 
-        assertEquals(PullGit.Status.BASE_IN_WORKTREE, PullGit.merge(runner, main, "dev", "feature", "m").status)
+        // The merge runs in the worktree that has dev open, so that folder gets the feature's file (2026-12-20, owner).
+        assertEquals(PullGit.Status.MERGED, PullGit.merge(runner, main, "dev", "feature", "m").status)
+        assertTrue(File(wt, "b.txt").exists())
     }
 
     @Test
@@ -175,9 +177,22 @@ class PullGitTest {
         git(main, "commit", "-q", "-am", "edit a")
         git(main, "checkout", "-q", "master")
 
-        val diff = PullGit.fileDiff(runner, main, "master", "feature", "", "a.txt")
+        val diff = PullGit.fileDiff(runner, main, "master", "feature", "a.txt")
         assertTrue(diff.contains("+changed"))
         assertTrue(diff.contains("-start"))
+    }
+
+    @Test
+    fun aBranchsCommitsEndWithTheInitialCommitAndOneCommitHasItsPatch() {
+        val main = repo()
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        val commits = PullGit.branchCommits(runner, main).getOrThrow()
+        assertEquals(listOf("add b", "first"), commits.map { it.subject })
+        val patch = PullGit.commitPatch(runner, main, commits.first().sha)
+        assertTrue(patch, patch.contains("+new"))
     }
 
     @Test

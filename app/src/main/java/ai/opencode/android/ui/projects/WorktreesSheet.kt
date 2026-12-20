@@ -167,6 +167,8 @@ internal fun WorktreesSheet(
     var hidden by remember(projectName) { mutableStateOf(emptySet<String>()) }
     /** The folder whose Delete is waiting for the user's confirmation. */
     var confirming by remember(projectName) { mutableStateOf<String?>(null) }
+    /** Rows this list has shown. A row that scrolls out and back in is shown at once; only a new row fades in (2026-12-20). */
+    val shownRows = remember(projectName) { mutableSetOf<String>() }
     // A removal that failed brings its row back: once the request is over, no row stays hidden.
     LaunchedEffect(busy) {
         if (!busy) hidden = emptySet()
@@ -328,6 +330,7 @@ internal fun WorktreesSheet(
                             onDetails = { onDetails(row.directory) },
                             onDelete = { confirming = row.directory },
                             onGone = { onRemove(row.directory) },
+                            shownRows = shownRows,
                         )
                     }
                 }
@@ -405,7 +408,8 @@ internal fun shownPath(path: String): String =
 private val WorktreeMenuWidth = 150.dp
 
 /**
- * One folder row. It fades and expands in when it appears. A long press on a worktree opens its menu (Details, Delete).
+ * One folder row. A row new to the list fades and expands in; scrolling never replays that. A long press on a worktree
+ * opens its menu (Details, Delete).
  * Delete fades the row out, and only then does the caller remove it, so the row never jumps out of the list.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -423,8 +427,11 @@ private fun ExistingRow(
     onDelete: () -> Unit,
     /** Called once the row has faded out while leaving. The removal is sent from here. */
     onGone: () -> Unit,
+    shownRows: MutableSet<String>,
 ) {
-    val shown = remember(directory) { MutableTransitionState(false) }
+    // The state is kept by the list, not the row: a row scrolled off screen is disposed, and must come back without a fade.
+    val shown = remember(directory) { MutableTransitionState(directory in shownRows) }
+    LaunchedEffect(directory) { shownRows += directory }
     LaunchedEffect(leaving) { shown.targetState = !leaving }
     val currentGone by rememberUpdatedState(onGone)
     LaunchedEffect(shown.isIdle, shown.targetState) {
