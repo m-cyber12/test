@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.WorktreeSourcesTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T22:36:55" hostname="runnervmdxvd2" time="0.001">
+<testsuite name="ai.opencode.android.projects.WorktreeSourcesTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:38:20" hostname="runnervmdxvd2" time="0.001">
   <properties/>
   <testcase name="parseReadsIdParentsAndSubjectAndKeepsOnlyPrompts" classname="ai.opencode.android.projects.WorktreeSourcesTest" time="0.001"/>
   <testcase name="promptsCountFromTheOldestPrompt" classname="ai.opencode.android.projects.WorktreeSourcesTest" time="0.0"/>
