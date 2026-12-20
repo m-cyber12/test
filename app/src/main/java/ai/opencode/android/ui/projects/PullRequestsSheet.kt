@@ -17,6 +17,8 @@ import ai.opencode.android.ui.theme.MergedPurple
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
@@ -37,6 +39,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -438,7 +441,7 @@ private fun PullList(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (!localProject) {
@@ -540,7 +543,7 @@ private fun NewPull(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "base-label") { SheetFieldLabel(stringResource(R.string.pulls_base)) }
@@ -812,7 +815,7 @@ private fun PullDetailPage(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "head") {
@@ -913,26 +916,30 @@ private fun PullDetailPage(
                             )
                         }
                     }
-                    SheetCircleButton(
-                        icon = Icons.Filled.Refresh,
-                        label = stringResource(R.string.pulls_check_again),
+                    // A merged pull request has nothing to check again (2026-12-20, owner): no Refresh button.
+                    if (merged) {
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        SheetCircleButton(
+                            icon = Icons.Filled.Refresh,
+                            label = stringResource(R.string.pulls_check_again),
+                            enabled = !busy,
+                            tag = "pulls_check",
+                            rotation = checkTurns * 360f,
+                            spinMillis = 600,
+                            onClick = {
+                                checkTurns += 1
+                                onRefresh()
+                            },
+                        )
+                    }
+                    // Trash, at the end: removes this pull request from the phone after a confirmation. Merged, it is a capsule
+                    // with its text (2026-12-20, owner).
+                    PullDeleteButton(
+                        merged = merged,
                         enabled = !busy,
-                        tag = "pulls_check",
-                        rotation = checkTurns * 360f,
-                        spinMillis = 600,
-                        onClick = {
-                            checkTurns += 1
-                            onRefresh()
-                        },
-                    )
-                    // Trash, to the right of Refresh: removes this pull request from the phone after a confirmation.
-                    SheetCircleButton(
-                        icon = painterResource(R.drawable.ic_chat_menu_delete),
                         label = stringResource(R.string.pulls_delete),
-                        enabled = !busy,
-                        tag = "pulls_delete",
-                        tint = MaterialTheme.colorScheme.onError,
-                        background = MaterialTheme.colorScheme.error,
+                        text = stringResource(R.string.pulls_remove_history),
                         onClick = { askDelete = true },
                     )
                 }
@@ -1081,15 +1088,15 @@ internal fun FileDiff(text: String?) {
         }
         return
     }
-    // The diff with line numbers, the same rows as the Changes screen (2026-12-19, owner): an added line is green, a
-    // removed one red, a long line wraps. Git's file headers, hunk headers and "no newline" notes are left out.
+    // The diff with one line-number column (2026-12-20, owner): the new file's numbers, so every line that is in the new file
+    // has its own number and none repeats; a removed line has none. An added line is green, a removed one red, a long line
+    // wraps. Git's file headers, hunk headers and "no newline" notes are left out.
     val rows = remember(text) {
         HunkReview.parse(text).hunks.flatMap { hunk ->
-            val old = ReviewComments.oldLineNumbers(hunk)
-            val new = ReviewComments.newLineNumbers(hunk)
+            val numbers = ReviewComments.newLineNumbers(hunk)
             hunk.lines.indices
                 .filterNot { hunk.lines[it].startsWith("\\") }
-                .map { DiffRow(old[it], new[it], hunk.lines[it]) }
+                .map { DiffRow(numbers[it], hunk.lines[it]) }
         }
     }
     if (rows.isEmpty()) {
@@ -1101,7 +1108,8 @@ internal fun FileDiff(text: String?) {
         )
         return
     }
-    val numberStyle = remember { TextStyle(fontSize = 12.sp, fontFamily = Mono) }
+    // One style for the number and the text, so both sit on the same baseline (2026-12-20, owner: the text was too low).
+    val diffStyle = remember { TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontFamily = Mono) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
@@ -1113,15 +1121,57 @@ internal fun FileDiff(text: String?) {
                 else -> MaterialTheme.colorScheme.onSurface
             }
             Row(modifier = Modifier.fillMaxWidth().background(diffTint(row.text))) {
-                DiffNumber(row.old, numberStyle)
-                Spacer(Modifier.width(4.dp))
-                DiffNumber(row.new, numberStyle)
-                Spacer(Modifier.width(6.dp))
-                Text(row.text.ifEmpty { " " }, color = color, fontSize = 12.sp, fontFamily = Mono, modifier = Modifier.weight(1f))
+                DiffNumber(row.number, diffStyle)
+                Spacer(Modifier.width(8.dp))
+                Text(row.text.ifEmpty { " " }, color = color, style = diffStyle, modifier = Modifier.weight(1f))
             }
         }
     }
 }
 
-/** One line of a file's diff, with its line number in the old file and in the new one (null where it has none). */
-private data class DiffRow(val old: Int?, val new: Int?, val text: String)
+/** One line of a file's diff, with its number in the new file (null for a removed line, which is not in it). */
+private data class DiffRow(val number: Int?, val text: String)
+
+/**
+ * The trash button of a pull request (2026-12-20, owner). An open pull request has a round button; a merged one has a
+ * capsule with the text "Remove from history" beside the trash icon. The change of shape is animated.
+ */
+@Composable
+private fun PullDeleteButton(merged: Boolean, enabled: Boolean, label: String, text: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .height(40.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(MaterialTheme.colorScheme.error)
+            .clickable(enabled = enabled, onClick = onClick)
+            .animateContentSize(tween(220))
+            .padding(horizontal = 8.dp)
+            .semantics {
+                testTag = "pulls_delete"
+                contentDescription = label
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_chat_menu_delete),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onError,
+            modifier = Modifier.size(24.dp).clearAndSetSemantics { },
+        )
+        AnimatedVisibility(
+            visible = merged,
+            enter = fadeIn(tween(220)) + expandHorizontally(tween(220)),
+            exit = fadeOut(tween(160)) + shrinkHorizontally(tween(160)),
+        ) {
+            Text(
+                text,
+                color = MaterialTheme.colorScheme.onError,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+}

@@ -1133,6 +1133,7 @@
     <string name="worktree_extra_detail">%1$d files, %2$s MB, not in any commit</string>
     <string name="worktree_extra_large">%1$d files, %2$s MB, too large to copy</string>
     <string name="pulls_delete">Delete pull request</string>
+    <string name="pulls_remove_history">Remove from history</string>
     <string name="pulls_delete_title">Delete pull request?</string>
     <string name="pulls_delete_body">#%1$d is removed from this phone. Its branches and commits stay. This can\'t be undone.</string>
     <string name="pulls_delete_failed">Could not delete the pull request.</string>

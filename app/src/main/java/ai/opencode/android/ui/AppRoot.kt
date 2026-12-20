@@ -559,10 +559,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     listed.filter { it.directory !in before }.forEach {
                         runtime.note("worktree", "create: new folder ${ai.opencode.android.projects.AutoCommit.describeFolder(File(it.directory))}")
                     }
-                    listed
+                    // The Source list is read again with the folders: a new worktree is a new start point (2026-12-20, owner).
+                    listed to folder?.let { WorktreeSources.build(runtime.worktreeGit(), it, listed.map { f -> File(f.directory) }) }
                 }
-            }.onSuccess {
-                worktreeEntries = it
+            }.onSuccess { (listed, sources) ->
+                worktreeEntries = listed
+                sources?.let { worktreeRefs = ProjectGit.Refs(it) }
                 worktreeNotice = ""
             }.onFailure {
                 logWorktreeFailure("create (start point '$branch')", it)
@@ -643,11 +645,14 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             val removed = runCatching {
                 withContext(Dispatchers.IO) {
                     repository.api.removeWorktree(id, folder, force)
-                    repository.api.worktrees(id)
+                    // The Source list drops the removed folder too (2026-12-20, owner).
+                    val listed = repository.api.worktrees(id)
+                    listed to project?.let { WorktreeSources.build(runtime.worktreeGit(), it.dir, listed.map { f -> File(f.directory) }) }
                 }
             }
-            removed.onSuccess {
-                worktreeEntries = it
+            removed.onSuccess { (listed, sources) ->
+                worktreeEntries = listed
+                sources?.let { worktreeRefs = ProjectGit.Refs(it) }
                 worktreeNotice = ""
                 worktreeForce = ""
             }.onFailure {
@@ -1238,11 +1243,16 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // The drawer lists the chats of this folder only, titled with its branch (2026-12-19, owner). The branch is read off the
     // main thread; a detached folder has none, and the title then reads just "Chats".
     val chatFolder = activeChatFolder.ifEmpty { projectDir?.path.orEmpty() }
-    val chatBranch by produceState("", chatFolder, projectDir) {
-        value = if (projectDir == null || chatFolder.isEmpty()) {
+    // The branch the folder has checked out, read from the folder itself, so the title shows even for a folder with no chat
+    // (2026-12-20, owner). A detached folder reads as no branch.
+    val chatBranch by produceState("", chatFolder) {
+        value = if (chatFolder.isEmpty()) {
             ""
         } else {
-            withContext(Dispatchers.IO) { branchOfFolder(projectDir, chatFolder) }.orEmpty()
+            withContext(Dispatchers.IO) {
+                runtime.worktreeGit().run(File(chatFolder), listOf("symbolic-ref", "-q", "--short", "HEAD"))
+                    .let { if (it.ok) it.out.trim() else "" }
+            }
         }
     }
 
