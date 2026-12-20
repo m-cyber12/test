@@ -30,7 +30,7 @@ object PromptRestore {
     ): String? {
         val backup = resolve(runner, folder, backupRef(sessionId))
         val keepBackup = staged && backup != null
-        val target = commitBefore(runner, folder, sentMs, if (keepBackup) backup else "HEAD") ?: return null
+        val target = commitBefore(runner, folder, sentMs, backup?.takeIf { staged } ?: "HEAD") ?: return null
         if (trim) {
             if (backup != null) runner.run(folder, listOf("update-ref", "-d", backupRef(sessionId)))
         } else if (!keepBackup) {
@@ -52,7 +52,7 @@ object PromptRestore {
         val r = runner.run(folder, listOf("log", "-n", "$LOG_LIMIT", "--format=%H %ct", from))
         if (!r.ok) return null
         return r.out.lineSequence().map { it.trim().split(' ') }
-            .firstOrNull { it.size == 2 && (it[1].toLongOrNull() ?: Long.MAX_VALUE) * 1000 <= sentMs }
+            .firstOrNull { it.size == 2 && it[1].toLongOrNull()?.let { seconds -> seconds * 1000 <= sentMs } == true }
             ?.first()
     }
 
