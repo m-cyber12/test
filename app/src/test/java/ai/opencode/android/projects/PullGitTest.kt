@@ -192,7 +192,8 @@ class PullGitTest {
         val commits = PullGit.branchCommits(runner, main).getOrThrow()
         assertEquals(listOf("add b"), commits.map { it.subject })
         git(main, "checkout", "-q", "master")
-        assertEquals(emptyList<String>(), PullGit.branchCommits(runner, main).getOrThrow().map { it.subject })
+        // On master, the main branch's own history is its list (2026-12-21): the initial commit, not the feature's.
+        assertEquals(listOf("first"), PullGit.branchCommits(runner, main).getOrThrow().map { it.subject })
         val patch = PullGit.commitPatch(runner, main, commits.first().sha)
         assertTrue(patch, patch.contains("+new"))
     }
