@@ -1005,13 +1005,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
     }
 
-    /** Closes an open pull request (2026-12-21, owner). It is kept in the Closed list, and git is not changed. */
-    fun closePull(name: String, number: Int) = changePullState(name, number, LocalPulls.State.CLOSED)
-
-    /** Reopens a closed pull request when its branches still exist (2026-12-21, owner). */
-    fun reopenPull(name: String, number: Int) = changePullState(name, number, LocalPulls.State.OPEN)
-
-    private fun changePullState(name: String, number: Int, to: LocalPulls.State) {
+    /** The shared path of closing and reopening (2026-12-21). Declared before use: these are local functions. */
+    fun changePullState(name: String, number: Int, to: LocalPulls.State) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
         if (pullBusy) {
             pullNotice = context.getString(R.string.pulls_busy)
@@ -1061,6 +1056,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             pullBusy = false
         }
     }
+
+    /** Closes an open pull request (2026-12-21, owner). It is kept in the Closed list, and git is not changed. */
+    fun closePull(name: String, number: Int) = changePullState(name, number, LocalPulls.State.CLOSED)
+
+    /** Reopens a closed pull request when its branches still exist (2026-12-21, owner). */
+    fun reopenPull(name: String, number: Int) = changePullState(name, number, LocalPulls.State.OPEN)
 
     /** Brings the base into a pull request's branch so it can merge (2026-12-19, owner). Pending work is saved first. */
     fun updatePull(name: String, number: Int) {
