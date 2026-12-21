@@ -20,6 +20,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -39,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -71,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.draw.alpha
@@ -283,7 +286,7 @@ private fun PullRequestsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -471,12 +474,12 @@ private fun PullList(
             // Closed and merged pull requests leave the list on their own (owner, 2026-12-21): the notice is for Closed only.
             if (filter == PullFilter.CLOSED) {
                 item(key = "local-keep") {
-                    AppearingRow { Text(stringResource(R.string.pulls_keep_notice), color = ChatTheme.chat.muted, fontSize = 12.sp) }
+                    AppearingRow(fromEnd = true) { Text(stringResource(R.string.pulls_keep_notice), color = ChatTheme.chat.muted, fontSize = 12.sp) }
                 }
             }
             if (shown.isEmpty()) {
                 item(key = "local-none-${filter.name}") {
-                    AppearingRow {
+                    AppearingRow(fromEnd = filter == PullFilter.CLOSED) {
                         Text(
                             stringResource(if (filter == PullFilter.OPEN) R.string.pulls_none else R.string.pulls_none_closed),
                             color = ChatTheme.chat.muted,
@@ -486,7 +489,7 @@ private fun PullList(
                 }
             } else {
                 items(shown, key = { "local-${it.number}" }) { pull ->
-                    AppearingRow { LocalPullRow(pull = pull, onOpen = { onOpen(pull.number) }) }
+                    AppearingRow(fromEnd = filter == PullFilter.CLOSED) { LocalPullRow(pull = pull, onOpen = { onOpen(pull.number) }) }
                 }
             }
         }
@@ -527,56 +530,79 @@ private fun PullList(
  * and expands in on its first composition, so a row that comes in with a filter change animates too.
  */
 @Composable
-private fun AppearingRow(content: @Composable () -> Unit) {
+private fun AppearingRow(fromEnd: Boolean = false, content: @Composable () -> Unit) {
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     AnimatedVisibility(
         visibleState = shown,
-        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+        // Closed rows come in from the right and Open rows from the left (owner, 2026-12-21: the filter switch animates).
+        enter = fadeIn(tween(200)) +
+            slideInHorizontally(tween(220)) { if (fromEnd) it / 3 else -it / 3 } +
+            expandVertically(tween(200)),
         exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
     ) {
         content()
     }
 }
 
-/** The Open and Closed tabs above the local pull requests. Each shows how many pull requests it holds. */
+/**
+ * The Open and Closed tabs above the local pull requests. Each shows how many pull requests it holds. The selected tab's
+ * fill is one indicator that slides to the other tab (2026-12-21, owner: switching the filter must animate).
+ */
 @Composable
 private fun PullFilterBar(filter: PullFilter, open: Int, closed: Int, onFilter: (PullFilter) -> Unit) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(PickShape)
             .background(ChatTheme.chat.toolContainer)
             .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
             .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        PullFilterTab(
-            label = stringResource(R.string.worktree_pr_open),
-            count = open,
-            on = filter == PullFilter.OPEN,
-            tag = "pulls_filter_open",
-            modifier = Modifier.weight(1f),
-            onClick = { onFilter(PullFilter.OPEN) },
+        val tabWidth = (maxWidth - 4.dp) / 2
+        val slide by animateDpAsState(
+            targetValue = if (filter == PullFilter.OPEN) 0.dp else tabWidth + 4.dp,
+            animationSpec = tween(260),
+            label = "filterSlide",
         )
-        PullFilterTab(
-            label = stringResource(R.string.worktree_pr_closed),
-            count = closed,
-            on = filter == PullFilter.CLOSED,
-            tag = "pulls_filter_closed",
-            modifier = Modifier.weight(1f),
-            onClick = { onFilter(PullFilter.CLOSED) },
+        Box(
+            Modifier
+                .offset(x = slide)
+                .width(tabWidth)
+                .height(36.dp)
+                .clip(PickShape)
+                .background(ChatTheme.chat.toolBorder),
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            PullFilterTab(
+                label = stringResource(R.string.worktree_pr_open),
+                count = open,
+                on = filter == PullFilter.OPEN,
+                tag = "pulls_filter_open",
+                modifier = Modifier.weight(1f),
+                onClick = { onFilter(PullFilter.OPEN) },
+            )
+            PullFilterTab(
+                label = stringResource(R.string.worktree_pr_closed),
+                count = closed,
+                on = filter == PullFilter.CLOSED,
+                tag = "pulls_filter_closed",
+                modifier = Modifier.weight(1f),
+                onClick = { onFilter(PullFilter.CLOSED) },
+            )
+        }
     }
 }
 
 @Composable
 private fun PullFilterTab(label: String, count: Int, on: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
-    val fill by animateColorAsState(if (on) ChatTheme.chat.toolBorder else Color.Transparent, tween(200), label = "filterFill")
+    val ink by animateColorAsState(
+        if (on) MaterialTheme.colorScheme.onSurface else ChatTheme.chat.muted,
+        tween(200),
+        label = "filterInk",
+    )
     Row(
         modifier = modifier
             .height(36.dp)
-            .clip(PickShape)
-            .background(fill)
             .clickable(onClick = onClick)
             .semantics { testTag = tag },
         verticalAlignment = Alignment.CenterVertically,
@@ -584,7 +610,7 @@ private fun PullFilterTab(label: String, count: Int, on: Boolean, tag: String, m
     ) {
         Text(
             label,
-            color = if (on) MaterialTheme.colorScheme.onSurface else ChatTheme.chat.muted,
+            color = ink,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -966,6 +992,8 @@ private fun PullDetailPage(
                         )
                     }
                 }
+                // Close sits above Merge (owner, 2026-12-21: the two swap places).
+                if (open) PullCloseButton(enabled = !busy, onClick = onClosePull)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Open: merge. Closed: reopen, only when the app can reopen it. Merged: nothing to act on but the list.
                     when (pull.state) {
@@ -1032,7 +1060,6 @@ private fun PullDetailPage(
                         )
                     }
                 }
-                if (open) PullCloseButton(enabled = !busy, onClick = onClosePull)
                 if (pull.state == LocalPulls.State.CLOSED && !detail.reopenable) {
                     Text(stringResource(R.string.pulls_reopen_blocked_hint), color = ChatTheme.chat.muted, fontSize = 12.sp)
                 }

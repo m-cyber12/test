@@ -1051,8 +1051,8 @@
     <string name="worktree_menu_details">Details</string>
     <string name="worktree_menu_delete">Delete</string>
     <string name="worktree_delete_title">Delete worktree?</string>
-    <string name="worktree_delete_body">%1$s and its branch will be removed, with its files. A branch that has commits master does not have is kept, so no work is lost.</string>
-    <string name="worktree_delete_kept">The folder is removed. Branch %1$s has commits that master does not have, so it was kept.</string>
+    <string name="worktree_delete_body">%1$s and its branch will be removed, with its files. A branch that has commits the main branch does not have is kept, so no work is lost.</string>
+    <string name="worktree_delete_kept">The folder is removed. Branch %1$s has commits that the main branch does not have, so it was kept.</string>
     <string name="worktree_delete_confirm">Delete</string>
     <string name="worktree_details_title">Details</string>
     <string name="worktree_details_problem">Could not read the commits: %1$s</string>

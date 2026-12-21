@@ -26,11 +26,11 @@ object WorktreeMerge {
         folder.name.replace(Regex("[^A-Za-z0-9._-]"), "-").ifEmpty { "worktree" }
 
     /**
-     * How many files the worktree changed since it forked from master: tracked changes (saved or not) plus the new files
+     * How many files the worktree changed since it forked from [main]: tracked changes (saved or not) plus the new files
      * not yet saved. 0 when git cannot read the folder, so the row simply offers no merge.
      */
-    fun changedFiles(runner: Runner, folder: File): Int {
-        val fork = runner.run(folder, listOf("merge-base", "HEAD", MAIN))
+    fun changedFiles(runner: Runner, folder: File, main: String = MAIN): Int {
+        val fork = runner.run(folder, listOf("merge-base", "HEAD", main))
         if (!fork.ok) return 0
         val tracked = runner.run(folder, listOf("diff", "--name-only", fork.out.trim()))
         val untracked = runner.run(folder, listOf("ls-files", "--others", "--exclude-standard"))

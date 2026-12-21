@@ -625,7 +625,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     fun deleteBranchAfterRemove(project: Project, branch: String?): String {
         val git = runtime.worktreeGit()
         var notice = ""
-        if (branch != null && branch != WorktreeMerge.MAIN && !branch.startsWith("opencode/")) {
+        val main = PullGit.mainBranch(git, project.dir)
+        if (branch != null && branch != main && !branch.startsWith("opencode/")) {
             val r = git.run(project.dir, listOf("branch", "-d", branch))
             if (r.ok) {
                 runtime.note("worktree", "branch $branch deleted with its folder")
@@ -787,9 +788,20 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     saveAllFolders(project.dir, name)
                     val (branches, options) = pullBranchesOf(project.dir)
                     val file = pullsStore(name)
-                    val all = LocalPulls.read(file)
+                    val git = runtime.worktreeGit()
+                    val main = PullGit.mainBranch(git, project.dir)
+                    // A pull request stored with base "master" from before the main branch was read from the checkout
+                    // (2026-12-21, owner) is moved to the real main branch, when this project has no master at all.
+                    val legacy = main != WorktreeMerge.MAIN && !PullGit.hasBranch(git, project.dir, WorktreeMerge.MAIN)
+                    val raw = LocalPulls.read(file)
+                    val all = if (!legacy) raw else raw.map { p ->
+                        p.copy(
+                            base = if (p.base == WorktreeMerge.MAIN) main else p.base,
+                            compare = if (p.compare == WorktreeMerge.MAIN) main else p.compare,
+                        )
+                    }
                     val kept = LocalPulls.keptAt(all, System.currentTimeMillis())
-                    if (kept.size != all.size) LocalPulls.write(file, kept)
+                    if (kept != raw) LocalPulls.write(file, kept)
                     Triple(kept.sortedByDescending { it.number }, branches, options)
                 }
             }

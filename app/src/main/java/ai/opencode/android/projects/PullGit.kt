@@ -222,11 +222,17 @@ object PullGit {
      * already merged has none left, so its own history (from where it forked) is listed instead (2026-12-21, owner).
      */
     fun branchCommits(runner: WorktreeMerge.Runner, folder: File, main: String = WorktreeMerge.MAIN): Result<List<Commit>> {
+        // The main branch has nothing to be measured from, so its own history is its list (2026-12-21: it showed zero).
+        if (currentBranch(runner, folder) == main) return commitsOf(runner, folder, listOf("HEAD"))
         // No cap on the count: a limit would make this count differ from the pull request's (owner, 2026-12-21).
         val ahead = commitsOf(runner, folder, listOf("${ref(main)}..HEAD"))
         if (ahead.isFailure || ahead.getOrThrow().isNotEmpty()) return ahead
         return commitsOf(runner, folder, listOf("${branchStart(runner, folder, main)}..HEAD"))
     }
+
+    /** Whether the branch exists in the repository. */
+    fun hasBranch(runner: WorktreeMerge.Runner, dir: File, name: String): Boolean =
+        runner.run(dir, listOf("show-ref", "--verify", "-q", ref(name))).ok
 
     /**
      * The branch the project's main checkout is on: the base the branches are measured from. A project whose main branch

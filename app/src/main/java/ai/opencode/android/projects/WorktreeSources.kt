@@ -26,13 +26,14 @@ object WorktreeSources {
 
     /**
      * The sources, in menu order: the main checkout first, then each worktree folder that is not the main checkout.
-     * A checkout with no master offers its own HEAD under its branch name. A folder whose HEAD cannot be read is left out.
+     * A checkout whose main branch cannot be found offers its own HEAD under its branch name. A folder whose HEAD cannot be read is left out.
      */
     fun build(runner: WorktreeMerge.Runner, mainDir: File, worktrees: List<File>): List<ProjectGit.Source> {
         val out = ArrayList<ProjectGit.Source>()
-        val main = WorktreeMerge.MAIN
-        val hasMaster = runner.run(mainDir, listOf("rev-parse", "--verify", "-q", "refs/heads/$main")).ok
-        if (hasMaster) {
+        // The main checkout's own branch (2026-12-21: a project whose main is not master showed no commits).
+        val main = PullGit.mainBranch(runner, mainDir)
+        val hasMain = PullGit.hasBranch(runner, mainDir, main)
+        if (hasMain) {
             out += ProjectGit.Source(
                 id = MAIN_ID,
                 label = main,
@@ -57,7 +58,7 @@ object WorktreeSources {
                 id = dir.canonicalPath,
                 label = dir.name,
                 ref = head,
-                commits = commitsOf(runner, dir, head = "HEAD", exclude = if (hasMaster) "refs/heads/$main" else null),
+                commits = commitsOf(runner, dir, head = "HEAD", exclude = if (hasMain) "refs/heads/$main" else null),
             )
         }
         return out

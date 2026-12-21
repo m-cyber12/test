@@ -211,6 +211,16 @@ class PullGitTest {
     }
 
     @Test
+    fun theMainBranchListsItsWholeHistory() {
+        // 2026-12-21 (owner): the main branch showed zero commits. It has no base, so its own history is its list.
+        val main = repo()
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "second")
+        assertEquals(listOf("second", "first"), PullGit.branchCommits(runner, main, "master").getOrThrow().map { it.subject })
+    }
+
+    @Test
     fun aMergedBranchStillListsItsOwnCommits() {
         val main = repo()
         git(main, "checkout", "-q", "-b", "feature")

@@ -107,7 +107,7 @@ internal val PickShape = RoundedCornerShape(16.dp)
 internal const val MotionFadeMs = 220
 internal const val MotionExpandMs = 260
 
-/** One folder of the project: the main checkout (shown as "master"), or a linked worktree. */
+/** One folder of the project: the main checkout (shown by its branch name), or a linked worktree. */
 private class FolderRow(val directory: String, val isMain: Boolean)
 
 /**
@@ -193,7 +193,7 @@ internal fun WorktreesSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -296,7 +296,6 @@ internal fun WorktreesSheet(
                         stringResource(R.string.worktree_loading),
                         color = ChatTheme.chat.muted,
                         fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 2.dp),
                     )
                 }
             } else {
@@ -324,8 +323,7 @@ internal fun WorktreesSheet(
                             stringResource(R.string.worktree_empty),
                             color = ChatTheme.chat.muted,
                             fontSize = 13.sp,
-                            modifier = Modifier.padding(start = 2.dp),
-                        )
+                            )
                     }
                 }
             }
@@ -895,7 +893,7 @@ internal fun SheetSectionLabel(text: String) {
         color = ChatTheme.chat.onToolContainer,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+        modifier = Modifier.padding(top = 2.dp),
     )
 }
 
@@ -906,7 +904,6 @@ internal fun SheetFieldLabel(text: String) {
         color = ChatTheme.chat.muted,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(start = 4.dp),
     )
 }
 

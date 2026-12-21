@@ -74,7 +74,7 @@ fun WorktreeDialog(
     noCommits: Boolean,
     /** Why the repository could not be read or committed to, or "". Shown as it is, so it can be reported. */
     problem: String,
-    /** The project's own folder. It is the main checkout, shown as "master", and is never offered for removal. */
+    /** The project's own folder. It is the main checkout, shown by its branch name, and is never offered for removal. */
     rootDirectory: String,
     /** The folder the open chat runs in. Its row is the Active one. */
     activeDirectory: String,
