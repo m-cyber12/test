@@ -1,7 +1,5 @@
 package ai.opencode.android.ui.notice
 
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedVisibility
@@ -32,12 +30,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -234,26 +232,13 @@ fun SheetNotice(text: String, tone: NoticeTone, tag: String, modifier: Modifier 
 }
 
 /**
- * The slot a sheet keeps for its notice (owner, 12-19: the bubbles disappear after three seconds, with a transition). The
- * caller clears the text when it has been shown for three seconds; this slot fades and shrinks in and out. The last words
- * stay while it leaves, so the exit shows the text and not an empty box.
+ * The bubbles of a sheet (2026-12-21, owner: every bubble sits at the top right, as the diff page's do). A sheet's notice is
+ * a text its screen sets and clears after three seconds, so a text that arrives after a clear, or a new tone, is a new
+ * notice and shows again. [progress] shows the work in progress in the same bubble, as on the diff page.
  */
 @Composable
-fun SheetNoticeSlot(text: String, tone: NoticeTone, tag: String, modifier: Modifier = Modifier) {
-    var shownText by remember { mutableStateOf(text) }
-    var shownTone by remember { mutableStateOf(tone) }
-    LaunchedEffect(text, tone) {
-        if (text.isNotEmpty()) {
-            shownText = text
-            shownTone = tone
-        }
-    }
-    AnimatedVisibility(
-        visible = text.isNotEmpty(),
-        modifier = modifier,
-        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
-        exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
-    ) {
-        SheetNotice(shownText, shownTone, tag)
-    }
+fun SheetBubbles(notice: String, tone: NoticeTone, progress: String, modifier: Modifier = Modifier) {
+    var seq by remember { mutableStateOf(0) }
+    LaunchedEffect(notice, tone) { if (notice.isNotBlank()) seq += 1 }
+    NoticeBubbles(notice = notice, tone = tone, seq = seq, progress = progress, modifier = modifier)
 }

@@ -1050,7 +1050,6 @@
     <string name="worktree_no_commits">No commit, and none could be made.</string>
     <string name="worktree_repo_problem">Git: %1$s</string>
     <string name="worktree_invalid_start">Not found.</string>
-    <string name="worktree_remove">Remove</string>
     <string name="worktree_menu_details">Details</string>
     <string name="worktree_menu_delete">Delete</string>
     <string name="worktree_delete_title">Delete worktree?</string>
@@ -1122,7 +1121,6 @@
     <string name="pulls_merge_failed">Merge failed: %1$s</string>
     <string name="pulls_github_refused">GitHub projects are not merged here.</string>
     <string name="pulls_create_failed">Could not create the pull request: %1$s</string>
-    <string name="pulls_save_failed">Could not save the work first: %1$s</string>
     <string name="pulls_busy">Wait for the chat to finish, then try again.</string>
     <string name="pulls_no_diff">No change in this file.</string>
     <string name="pulls_worktree_tag">Worktree</string>
@@ -1146,6 +1144,14 @@
     <string name="pulls_closed_done">Pull request closed. It stays under Closed.</string>
     <string name="pulls_reopened">Pull request reopened.</string>
     <string name="pulls_change_failed">Could not change the pull request. Nothing was changed.</string>
+    <!-- 2026-12-21 (owner): the loading bubble of each action, shown at the top right while it runs. -->
+    <string name="worktree_progress_create">Creating the worktree…</string>
+    <string name="worktree_progress_remove">Removing the branch…</string>
+    <string name="pulls_progress_create">Creating the pull request…</string>
+    <string name="pulls_progress_update">Updating the branch…</string>
+    <string name="pulls_progress_merge">Merging…</string>
+    <string name="pulls_progress_close">Closing the pull request…</string>
+    <string name="pulls_progress_reopen">Reopening the pull request…</string>
     <string name="pulls_update">Update branch (%1$d behind)</string>
     <string name="pulls_update_done">Updated with %1$s.</string>
     <string name="pulls_update_nothing">Already up to date with %1$s.</string>

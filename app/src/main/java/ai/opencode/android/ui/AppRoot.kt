@@ -353,6 +353,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeEntries by remember { mutableStateOf<List<WorktreeApi.Entry>?>(null) }
     var worktreeProjectID by remember { mutableStateOf("") }
     var worktreeNotice by remember { mutableStateOf("") }
+    /** The work in progress of a worktree action, shown as a loading bubble (2026-12-21). */
+    var worktreeProgress by remember { mutableStateOf("") }
     var worktreeBusy by remember { mutableStateOf(false) }
     var worktreeForce by remember { mutableStateOf("") }
     var worktreeNoCommits by remember { mutableStateOf(false) }
@@ -384,6 +386,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeCommit by remember { mutableStateOf<WorktreeCommitDiff?>(null) }
     var pullBusy by remember { mutableStateOf(false) }
     var pullNotice by remember { mutableStateOf("") }
+    /** The work in progress of a pull request action, shown as a loading bubble (2026-12-21). */
+    var pullProgress by remember { mutableStateOf("") }
     val worktreeNoID = stringResource(R.string.worktree_no_id)
     // 2026-12-13 (owner: diagnostics must show the log): every worktree failure goes to the runtime log with the
     // server's own error body, so the reason is in Settings > Diagnostics.
@@ -535,6 +539,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         val id = worktreeProjectID
         if (id.isEmpty()) return
         worktreeBusy = true
+        worktreeProgress = context.getString(R.string.worktree_progress_create)
         // Copied only when the user chose it, and never above the copy limit (the toggle is off there).
         val copyExtra = worktreeIncludeExtra && worktreeExtra?.let { !it.tooLarge && !it.empty } == true
         val extraEntries = worktreeExtra?.entries.orEmpty()
@@ -600,6 +605,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     runtime.note("worktree", "new folder ${e.directory}: git says: $answer")
                 }
             }
+            worktreeProgress = ""
             worktreeBusy = false
         }
     }
@@ -657,6 +663,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         if (id.isEmpty()) return
         val project = store.projects().firstOrNull { it.name == worktreeFor }
         worktreeBusy = true
+        worktreeProgress = context.getString(R.string.worktree_progress_remove)
         scope.launch {
             val branch = if (project != null) withContext(Dispatchers.IO) { branchOfFolder(project.dir, folder) } else null
             val removed = runCatching {
@@ -693,6 +700,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     }
                 }
             }
+            worktreeProgress = ""
             worktreeBusy = false
         }
     }
@@ -939,6 +947,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             return
         }
         pullBusy = true
+        pullProgress = context.getString(R.string.pulls_progress_create)
         pullNotice = ""
         scope.launch {
             val made = withContext(Dispatchers.IO) {
@@ -974,6 +983,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullNotice = context.getString(R.string.pulls_create_failed, it.message.orEmpty().take(160))
                 pullNoticeTone = NoticeTone.ERROR
             }
+            pullProgress = ""
             pullBusy = false
         }
     }
@@ -1014,6 +1024,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             return
         }
         pullBusy = true
+        pullProgress = context.getString(if (to == LocalPulls.State.CLOSED) R.string.pulls_progress_close else R.string.pulls_progress_reopen)
         pullNotice = ""
         scope.launch {
             val done = withContext(Dispatchers.IO) {
@@ -1053,6 +1064,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullNotice = context.getString(R.string.pulls_change_failed)
                 pullNoticeTone = NoticeTone.ERROR
             }
+            pullProgress = ""
             pullBusy = false
         }
     }
@@ -1072,6 +1084,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             return
         }
         pullBusy = true
+        pullProgress = context.getString(R.string.pulls_progress_update)
         pullNotice = ""
         scope.launch {
             val done = withContext(Dispatchers.IO) {
@@ -1102,6 +1115,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullNotice = context.getString(R.string.pulls_update_failed, it.message.orEmpty().take(160))
                 pullNoticeTone = NoticeTone.ERROR
             }
+            pullProgress = ""
             pullBusy = false
         }
     }
@@ -1114,6 +1128,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             return
         }
         pullBusy = true
+        pullProgress = context.getString(R.string.pulls_progress_merge)
         pullNotice = ""
         scope.launch {
             val done = withContext(Dispatchers.IO) {
@@ -1157,6 +1172,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullNotice = context.getString(R.string.pulls_merge_failed, it.message.orEmpty().take(160))
                 pullNoticeTone = NoticeTone.ERROR
             }
+            pullProgress = ""
             pullBusy = false
         }
     }
@@ -2818,6 +2834,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     projectName = worktreeFor,
                     entries = worktreeEntries,
                     notice = worktreeNotice,
+                    progress = worktreeProgress,
                     busy = worktreeBusy,
                     forceFolder = worktreeForce,
                     noCommits = worktreeNoCommits,
@@ -2862,6 +2879,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         showGithub = githubConnected && (worktreePulls != null || worktreePullsProblem.isNotEmpty()),
                         busy = pullBusy,
                         notice = pullNotice,
+                        progress = pullProgress,
                         noticeTone = pullNoticeTone,
                         detail = pullDetail,
                         diff = pullDiff,

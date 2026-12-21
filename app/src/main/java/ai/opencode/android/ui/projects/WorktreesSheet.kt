@@ -1,13 +1,9 @@
 package ai.opencode.android.ui.projects
 
-import androidx.compose.foundation.layout.widthIn
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.indication
@@ -20,7 +16,6 @@ import ai.opencode.android.projects.ExtraFiles
 import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.ui.notice.SheetNotice
-import ai.opencode.android.ui.notice.SheetNoticeSlot
 import ai.opencode.android.ui.chat.ChatMenuItem
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
@@ -33,8 +28,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -47,7 +40,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -69,10 +61,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -98,8 +90,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,9 +126,6 @@ internal fun WorktreesSheet(
     refs: ProjectGit.Refs?,
     busy: Boolean,
     noCommits: Boolean,
-    notice: String,
-    /** The tone of [notice]: a refusal or failure is red. Worktree notices are all failures today. */
-    noticeTone: NoticeTone = NoticeTone.ERROR,
     problem: String,
     /** Files the user added by hand that no commit holds; null while they are read. */
     extra: ExtraFiles.Found? = null,
@@ -355,15 +342,6 @@ internal fun WorktreesSheet(
                 item(key = "problem") {
                     SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
                 }
-            }
-            item(key = "notice") {
-                // Git's "invalid reference" means the start point it was given does not exist: the hint follows the text.
-                val text = if (notice.contains("invalid reference", ignoreCase = true)) {
-                    notice + " " + stringResource(R.string.worktree_invalid_start)
-                } else {
-                    notice
-                }
-                SheetNoticeSlot(text = text, tone = noticeTone, tag = "worktree_notice")
             }
         }
     }

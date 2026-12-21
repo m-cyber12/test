@@ -11,7 +11,7 @@ import ai.opencode.android.projects.WorktreeMerge
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.common.DiffNumber
 import ai.opencode.android.ui.common.diffTint
-import ai.opencode.android.ui.notice.SheetNotice
+import ai.opencode.android.ui.notice.SheetBubbles
 import ai.opencode.android.ui.theme.ChatTheme
 import ai.opencode.android.ui.theme.MergedPurple
 import androidx.compose.material.icons.filled.Add
@@ -63,15 +63,17 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -131,6 +133,8 @@ fun PullRequestsDialog(
     busy: Boolean,
     notice: String,
     noticeTone: NoticeTone,
+    /** The work in progress, shown as a loading bubble (2026-12-21), or "". */
+    progress: String,
     detail: PullDetail?,
     diff: PullDiff?,
     preview: PullPreview?,
@@ -176,8 +180,6 @@ fun PullRequestsDialog(
                     githubProblem = githubProblem,
                     showGithub = showGithub,
                     busy = busy,
-                    notice = notice,
-                    noticeTone = noticeTone,
                     detail = detail,
                     diff = diff,
                     preview = preview,
@@ -195,6 +197,10 @@ fun PullRequestsDialog(
                     onClose = { close() },
                 )
             }
+            // The bubbles sit at the top right, as the diff page's do (2026-12-21, owner).
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+                SheetBubbles(notice = notice, tone = noticeTone, progress = progress, modifier = Modifier.align(Alignment.TopEnd))
+            }
         }
     }
 }
@@ -210,8 +216,6 @@ private fun PullRequestsSheet(
     githubProblem: String,
     showGithub: Boolean,
     busy: Boolean,
-    notice: String,
-    noticeTone: NoticeTone,
     detail: PullDetail?,
     diff: PullDiff?,
     preview: PullPreview?,
@@ -237,16 +241,6 @@ private fun PullRequestsSheet(
     var selected by remember { mutableStateOf(0) }
     var selectedPath by remember { mutableStateOf("") }
     var askMerge by remember { mutableStateOf(false) }
-    // The notice stays on screen while it fades out, so an empty notice does not blank the text mid-animation.
-    var shownNotice by remember { mutableStateOf("") }
-    var shownTone by remember { mutableStateOf(noticeTone) }
-    LaunchedEffect(notice, noticeTone) {
-        if (notice.isNotEmpty()) {
-            shownNotice = notice
-            shownTone = noticeTone
-        }
-    }
-
     // A new pull request opens on its own detail page, once it exists.
     LaunchedEffect(detail?.pull?.number) {
         val made = detail
@@ -374,9 +368,6 @@ private fun PullRequestsSheet(
                     githubPulls = githubPulls,
                     githubProblem = githubProblem,
                     showGithub = showGithub,
-                    notice = shownNotice,
-                    noticeTone = shownTone,
-                    noticeShown = notice.isNotEmpty(),
                     onOpen = { number ->
                         selected = number
                         page = PullsPage.DETAIL
@@ -395,9 +386,6 @@ private fun PullRequestsSheet(
                 PullsPage.DETAIL -> PullDetailPage(
                     detail = detail?.takeIf { it.pull.number == selected },
                     busy = busy,
-                    notice = shownNotice,
-                    noticeTone = shownTone,
-                    noticeShown = notice.isNotEmpty(),
                     onFile = { path ->
                         selectedPath = path
                         page = PullsPage.FILE
@@ -461,9 +449,6 @@ private fun PullList(
     githubPulls: List<PullRequest>?,
     githubProblem: String,
     showGithub: Boolean,
-    notice: String,
-    noticeTone: NoticeTone,
-    noticeShown: Boolean,
     onOpen: (Int) -> Unit,
     onOpenGithub: (String) -> Unit,
 ) {
@@ -536,7 +521,6 @@ private fun PullList(
             }
         }
 
-        item(key = "notice") { NoticeLine(notice, noticeShown, noticeTone) }
     }
 }
 
@@ -592,19 +576,6 @@ private fun PullFilterTab(label: String, count: Int, on: Boolean, tag: String, m
         )
         Spacer(Modifier.width(6.dp))
         CountPill(count.toString())
-    }
-}
-
-/** A notice line: it fades and grows in when it appears, and shrinks away when it clears. */
-@Composable
-private fun androidx.compose.foundation.lazy.LazyItemScope.NoticeLine(text: String, shown: Boolean, tone: NoticeTone) {
-    AnimatedVisibility(
-        visible = shown,
-        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
-        exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
-    ) {
-        // 2026-12-19 (owner): every notice uses the fork and restore bubble's design. The tone sets the colour.
-        SheetNotice(text, tone, tag = "pulls_notice")
     }
 }
 
@@ -880,9 +851,6 @@ private fun PullCard(tag: String, title: String, line: String, stateLabel: Strin
 private fun PullDetailPage(
     detail: PullDetail?,
     busy: Boolean,
-    notice: String,
-    noticeTone: NoticeTone,
-    noticeShown: Boolean,
     onFile: (String) -> Unit,
     onRefresh: () -> Unit,
     onAskMerge: () -> Unit,
@@ -1128,7 +1096,6 @@ private fun PullDetailPage(
             }
         }
 
-        item(key = "notice") { NoticeLine(notice, noticeShown, noticeTone) }
     }
 }
 

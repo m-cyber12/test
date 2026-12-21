@@ -13,18 +13,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import ai.opencode.android.client.NoticeTone
+import ai.opencode.android.ui.notice.SheetBubbles
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -65,6 +67,8 @@ fun WorktreeDialog(
     projectName: String,
     entries: List<WorktreeApi.Entry>?,
     notice: String,
+    /** The work in progress shown as a loading bubble (2026-12-21), or "". */
+    progress: String,
     busy: Boolean,
     forceFolder: String,
     noCommits: Boolean,
@@ -125,7 +129,6 @@ fun WorktreeDialog(
                     onDetails = onDetails,
                     busy = busy,
                     noCommits = noCommits,
-                    notice = notice,
                     problem = problem,
                     onCreate = onCreate,
                     extra = extra,
@@ -135,6 +138,20 @@ fun WorktreeDialog(
                     onRemove = onRemove,
                     onRefresh = onRefresh,
                     onClose = { close(onDismiss) },
+                )
+            }
+            // The bubbles sit at the top right, as the diff page's do (2026-12-21, owner). Git's "invalid reference" means the
+            // start point does not exist: the hint follows the text.
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+                SheetBubbles(
+                    notice = if (notice.contains("invalid reference", ignoreCase = true)) {
+                        notice + " " + stringResource(R.string.worktree_invalid_start)
+                    } else {
+                        notice
+                    },
+                    tone = NoticeTone.ERROR,
+                    progress = progress,
+                    modifier = Modifier.align(Alignment.TopEnd),
                 )
             }
         }
