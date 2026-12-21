@@ -221,11 +221,21 @@ object PullGit {
      * The commits the branch has that master does not, newest first: the same range the pull request counts. A branch
      * already merged has none left, so its own history (from where it forked) is listed instead (2026-12-21, owner).
      */
-    fun branchCommits(runner: WorktreeMerge.Runner, folder: File): Result<List<Commit>> {
+    fun branchCommits(runner: WorktreeMerge.Runner, folder: File, main: String = WorktreeMerge.MAIN): Result<List<Commit>> {
         // No cap on the count: a limit would make this count differ from the pull request's (owner, 2026-12-21).
-        val ahead = commitsOf(runner, folder, listOf("${ref(WorktreeMerge.MAIN)}..HEAD"))
+        val ahead = commitsOf(runner, folder, listOf("${ref(main)}..HEAD"))
         if (ahead.isFailure || ahead.getOrThrow().isNotEmpty()) return ahead
-        return commitsOf(runner, folder, listOf("${branchStart(runner, folder)}..HEAD"))
+        return commitsOf(runner, folder, listOf("${branchStart(runner, folder, main)}..HEAD"))
+    }
+
+    /**
+     * The branch the project's main checkout is on: the base the branches are measured from. A project whose main branch
+     * is not named master (2026-12-21: the details showed "ambiguous argument 'master..HEAD'") uses its own name. A
+     * detached main checkout falls back to master.
+     */
+    fun mainBranch(runner: WorktreeMerge.Runner, root: File): String {
+        val r = runner.run(root, listOf("symbolic-ref", "-q", "--short", "HEAD"))
+        return if (r.ok && r.out.isNotBlank()) r.out.trim() else WorktreeMerge.MAIN
     }
 
     /** When a branch was made and when its last commit was made, in epoch seconds; null where git cannot say. */
@@ -259,15 +269,15 @@ object PullGit {
      * Where the branch's own commits start: the point it forked from master, which git keeps while master moves on. A merged
      * branch has no fork point left, so its creation point is used. Failing both, master itself.
      */
-    private fun branchStart(runner: WorktreeMerge.Runner, folder: File): String {
-        val fork = runner.run(folder, listOf("merge-base", "--fork-point", ref(WorktreeMerge.MAIN), "HEAD"))
+    private fun branchStart(runner: WorktreeMerge.Runner, folder: File, main: String): String {
+        val fork = runner.run(folder, listOf("merge-base", "--fork-point", ref(main), "HEAD"))
         if (fork.ok && fork.out.isNotBlank()) return fork.out.trim()
         val name = runner.run(folder, listOf("symbolic-ref", "-q", "--short", "HEAD"))
         if (name.ok && name.out.isNotBlank()) {
             val history = runner.run(folder, listOf("log", "-g", "--format=%H", "refs/heads/${name.out.trim()}"))
             if (history.ok) history.out.lineSequence().filter { it.isNotBlank() }.lastOrNull()?.let { return it.trim() }
         }
-        return ref(WorktreeMerge.MAIN)
+        return ref(main)
     }
 
     /** One commit's changes as a patch, cut at [MAX_DIFF]. For the commit's own page in the branch details. */

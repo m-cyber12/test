@@ -198,6 +198,19 @@ class PullGitTest {
     }
 
     @Test
+    fun aProjectWhoseMainBranchIsNotMasterCountsFromThatBranch() {
+        // 2026-12-21 (owner): the details showed no commits where the main checkout is not named master.
+        val main = repo()
+        git(main, "branch", "-m", "master", "mobile-54")
+        assertEquals("mobile-54", PullGit.mainBranch(runner, main))
+        git(main, "checkout", "-q", "-b", "feature")
+        File(main, "b.txt").writeText("new\n")
+        git(main, "add", "b.txt")
+        git(main, "commit", "-q", "-m", "add b")
+        assertEquals(listOf("add b"), PullGit.branchCommits(runner, main, "mobile-54").getOrThrow().map { it.subject })
+    }
+
+    @Test
     fun aMergedBranchStillListsItsOwnCommits() {
         val main = repo()
         git(main, "checkout", "-q", "-b", "feature")

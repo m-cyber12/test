@@ -4,6 +4,7 @@ import ai.opencode.android.R
 import ai.opencode.android.projects.PullGit
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
+import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * A branch's commits, newest first, the initial commit included. [commits] is null while they load; [problem] says why
@@ -274,7 +280,8 @@ private fun DetailsSheet(
 private fun DetailsTable(detail: WorktreeDetail, commitsShown: Boolean, onCommits: () -> Unit) {
     val unknown = stringResource(R.string.worktree_details_unknown)
     val made = detail.dates?.made?.let { shortDate(it) } ?: unknown
-    val updated = detail.dates?.lastCommit?.let { shortDate(it) } ?: unknown
+    val context = LocalContext.current
+    val updated = detail.dates?.lastCommit?.let { relativeOrDate(context, it) } ?: unknown
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -326,6 +333,21 @@ private fun DetailsField(label: String, value: String, tag: String, expanded: Bo
 @Composable
 private fun Divider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
+}
+
+/**
+ * When the last commit was made (2026-12-21, owner): "Today", "Yesterday" or "N days ago" while it is within a year, the
+ * date once it is older than that.
+ */
+private fun relativeOrDate(context: Context, epochSeconds: Long): String {
+    val day = Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).toLocalDate()
+    val days = ChronoUnit.DAYS.between(day, LocalDate.now()).coerceAtLeast(0)
+    return when {
+        days > 365 -> shortDate(epochSeconds)
+        days == 0L -> context.getString(R.string.worktree_details_today)
+        days == 1L -> context.getString(R.string.worktree_details_yesterday)
+        else -> context.resources.getQuantityString(R.plurals.worktree_details_days_ago, days.toInt(), days.toInt())
+    }
 }
 
 /** A date for the details, in the phone's own format. [epochSeconds] is when git says the commit was made. */

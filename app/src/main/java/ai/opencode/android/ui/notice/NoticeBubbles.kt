@@ -3,6 +3,7 @@ package ai.opencode.android.ui.notice
 import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -182,8 +183,10 @@ private fun BubbleBody(
         animationSpec = tween(durationMillis = 260),
         label = "notice_accent",
     )
+    // 2026-12-21 (owner: the transitions between bubbles produce odd movement): the surface resizes with its words, so a
+    // change of text, or work turning into its result, grows or shrinks the bubble instead of snapping to the new size.
     Surface(
-        modifier = modifier.widthIn(max = 340.dp).semantics { testTag = tag },
+        modifier = modifier.widthIn(max = 340.dp).animateContentSize(tween(220)).semantics { testTag = tag },
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurface,

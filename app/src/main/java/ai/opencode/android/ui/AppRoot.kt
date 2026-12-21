@@ -752,7 +752,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
      */
     fun pullBranchesOf(dir: File): Pair<List<String>, List<PullBranch>> {
         val git = runtime.worktreeGit()
-        val branches = PullGit.checkedOut(git, dir).keys.sortedWith(compareBy { it != WorktreeMerge.MAIN })
+        // The main checkout's own branch comes first: it is the base the PR picker and branch details both count from.
+        val mainName = PullGit.mainBranch(git, dir)
+        val branches = PullGit.checkedOut(git, dir).keys.sortedWith(compareBy { it != mainName })
         val main = dir.canonicalPath
         val detached = PullGit.detachedFolders(git, dir).filter { it.canonicalPath != main }
         val options = branches.map { PullBranch(it, it) } +
@@ -872,7 +874,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     val git = runtime.worktreeGit()
                     val dir = File(folder)
                     WorktreeMerge.save(git, dir)?.let { runtime.note("git", "save before details ($name): $it") }
-                    val commits = PullGit.branchCommits(git, dir).getOrThrow()
+                    // The main checkout's own branch is the base; a worktree's branch must never be used here.
+                    val main = store.projects().firstOrNull { it.name == projectName }?.dir?.let { PullGit.mainBranch(git, it) }
+                        ?: WorktreeMerge.MAIN
+                    val commits = PullGit.branchCommits(git, dir, main).getOrThrow()
                     val branch = PullGit.currentBranch(git, dir)
                     val pulls = LocalPulls.read(pullsStore(projectName)).count { branch != null && (it.base == branch || it.compare == branch) }
                     Triple(commits, PullGit.branchDates(git, dir), pulls)

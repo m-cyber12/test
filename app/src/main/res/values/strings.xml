@@ -1038,8 +1038,6 @@
     <string name="worktree_loading">Loading…</string>
     <string name="worktree_empty">No linked worktrees yet.</string>
     <string name="worktree_existing">Existing Branches</string>
-    <string name="worktree_main_branch">master</string>
-    <string name="worktree_active">Active</string>
     <string name="worktree_sheet_title">Worktrees</string>
     <string name="worktree_new">New worktree</string>
     <string name="worktree_create_btn">Create worktree</string>
@@ -1063,6 +1061,12 @@
     <string name="worktree_details_pulls">Number of PRs</string>
     <string name="worktree_details_commit_count">Number of Commits</string>
     <string name="worktree_details_unknown">Unknown</string>
+    <string name="worktree_details_today">Today</string>
+    <string name="worktree_details_yesterday">Yesterday</string>
+    <plurals name="worktree_details_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
     <string name="worktree_refresh">Refresh</string>
     <string name="worktree_close">Close</string>
     <string name="worktree_force_title">Remove with uncommitted work?</string>

@@ -7,7 +7,6 @@ import ai.opencode.android.client.ReviewComments
 import ai.opencode.android.github.PullRequest
 import ai.opencode.android.projects.LocalPulls
 import ai.opencode.android.projects.PullGit
-import ai.opencode.android.projects.WorktreeMerge
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.common.DiffNumber
 import ai.opencode.android.ui.common.diffTint
@@ -466,27 +465,28 @@ private fun PullList(
         if (localProject) {
             val open = pulls.count { it.state == LocalPulls.State.OPEN }
             val shown = pulls.filter { (it.state == LocalPulls.State.OPEN) == (filter == PullFilter.OPEN) }
-            item(key = "local-label") { SheetSectionLabel(stringResource(R.string.pulls_title)) }
             item(key = "local-filter") {
                 PullFilterBar(filter, open, pulls.size - open, onFilter)
             }
-            // Closed and merged pull requests leave the list on their own (owner, 2026-12-21).
-            item(key = "local-keep") {
-                Text(stringResource(R.string.pulls_keep_notice), color = ChatTheme.chat.muted, fontSize = 12.sp)
+            // Closed and merged pull requests leave the list on their own (owner, 2026-12-21): the notice is for Closed only.
+            if (filter == PullFilter.CLOSED) {
+                item(key = "local-keep") {
+                    AppearingRow { Text(stringResource(R.string.pulls_keep_notice), color = ChatTheme.chat.muted, fontSize = 12.sp) }
+                }
             }
             if (shown.isEmpty()) {
-                item(key = "local-none") {
-                    Text(
-                        stringResource(if (filter == PullFilter.OPEN) R.string.pulls_none else R.string.pulls_none_closed),
-                        color = ChatTheme.chat.muted,
-                        fontSize = 13.sp,
-                    )
+                item(key = "local-none-${filter.name}") {
+                    AppearingRow {
+                        Text(
+                            stringResource(if (filter == PullFilter.OPEN) R.string.pulls_none else R.string.pulls_none_closed),
+                            color = ChatTheme.chat.muted,
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             } else {
                 items(shown, key = { "local-${it.number}" }) { pull ->
-                    Box(Modifier.animateItemPlacement()) {
-                        LocalPullRow(pull = pull, onOpen = { onOpen(pull.number) })
-                    }
+                    AppearingRow { LocalPullRow(pull = pull, onOpen = { onOpen(pull.number) }) }
                 }
             }
         }
@@ -500,9 +500,7 @@ private fun PullList(
             }
             if (githubPulls != null) {
                 items(githubPulls, key = { "gh-${it.number}" }) { pr ->
-                    Box(Modifier.animateItemPlacement()) {
-                        GithubPullRow(pr = pr, onOpen = { onOpenGithub(pr.url) })
-                    }
+                    AppearingRow { GithubPullRow(pr = pr, onOpen = { onOpenGithub(pr.url) }) }
                 }
                 if (githubPulls.isEmpty()) {
                     item(key = "github-none") {
@@ -521,6 +519,22 @@ private fun PullList(
             }
         }
 
+    }
+}
+
+/**
+ * Gives a list item its appearance transition (owner, 2026-12-21: any item's appearance is animated). The row starts hidden
+ * and expands in on its first composition, so a row that comes in with a filter change animates too.
+ */
+@Composable
+private fun AppearingRow(content: @Composable () -> Unit) {
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(
+        visibleState = shown,
+        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+    ) {
+        content()
     }
 }
 
@@ -589,11 +603,12 @@ private fun NewPull(
     onPreview: (String, String) -> Unit,
     onCreate: (String, String, String) -> Unit,
 ) {
-    var base by remember { mutableStateOf(branches.firstOrNull { it == WorktreeMerge.MAIN } ?: branches.firstOrNull().orEmpty()) }
+    // The first branch is the main checkout's (the list puts it first), so the base matches the branch details count.
+    var base by remember { mutableStateOf(branches.firstOrNull().orEmpty()) }
     // 2026-12-19 (owner: the sheets update in the background): a base that was deleted is replaced, so the picker never
     // keeps a branch that is gone.
     LaunchedEffect(branches) {
-        if (base !in branches) base = branches.firstOrNull { it == WorktreeMerge.MAIN } ?: branches.firstOrNull().orEmpty()
+        if (base !in branches) base = branches.firstOrNull().orEmpty()
     }
     var compareId by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
@@ -607,8 +622,9 @@ private fun NewPull(
     }
     val checked = preview?.takeIf { it.base == base && compare != null && it.compareId == compare.id }
     // 2026-12-20 (owner): with nothing to bring in, the pull request is not created. The check's card says why.
+    // 2026-12-21 (owner): Create waits for the automatic check to finish (`checked` is null while it runs).
     val nothingToBring = checked?.comparison?.mergeable == PullGit.Mergeable.NOTHING_NEW
-    val ready = base.isNotEmpty() && compare != null && compare.id != base && !busy && !nothingToBring
+    val ready = base.isNotEmpty() && compare != null && compare.id != base && !busy && checked != null && !nothingToBring
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

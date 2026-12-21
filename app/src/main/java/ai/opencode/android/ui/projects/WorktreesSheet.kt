@@ -141,7 +141,6 @@ internal fun WorktreesSheet(
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val mainLabel = stringResource(R.string.worktree_main_branch)
     /** Whether the New worktree section is open. */
     var newOpen by remember(projectName) { mutableStateOf(false) }
     /** One full turn per tap of Refresh: a quick spin that shows the list is being read again. */
@@ -246,7 +245,7 @@ internal fun WorktreesSheet(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "new") {
@@ -282,7 +281,6 @@ internal fun WorktreesSheet(
 
             item(key = "existing-label") {
                 Row(
-                    modifier = Modifier.padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -312,7 +310,6 @@ internal fun WorktreesSheet(
                             active = row.directory == activeFolder,
                             leaving = row.directory in hidden,
                             busy = busy,
-                            mainLabel = mainLabel,
                             onChat = { onChatHere(row.directory) },
                             onDetails = { onDetails(row.directory) },
                             onDelete = { confirming = row.directory },
@@ -399,7 +396,6 @@ private fun ExistingRow(
     active: Boolean,
     leaving: Boolean,
     busy: Boolean,
-    mainLabel: String,
     onChat: () -> Unit,
     onDetails: () -> Unit,
     onDelete: () -> Unit,
@@ -506,8 +502,6 @@ private fun ExistingRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (isMain) TagPill(mainLabel)
-                        if (active) SheetPill(stringResource(R.string.worktree_active), Green)
                     }
                     Text(
                         shownPath(directory),
@@ -825,19 +819,6 @@ internal fun CountPill(text: String) {
     }
 }
 
-/** A neutral tag: names a row without a status, such as the main checkout's "master". */
-@Composable
-internal fun TagPill(text: String) {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(ChatTheme.chat.toolContainer)
-            .border(1.dp, ChatTheme.chat.toolBorder, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-    ) {
-        Text(text, color = ChatTheme.chat.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-    }
-}
 
 /** One row of a dropdown: an id to report, the text shown, and optional tiny green tags (a badge, a commit name). */
 internal data class PickOption(
