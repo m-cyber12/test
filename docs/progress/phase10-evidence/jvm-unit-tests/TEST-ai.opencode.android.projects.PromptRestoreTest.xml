@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.PromptRestoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T12:02:11" hostname="ip-10-0-133-205" time="0.126">
+<testsuite name="ai.opencode.android.projects.PromptRestoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T13:25:00" hostname="runnervmdxvd2" time="0.241">
   <properties/>
-  <testcase name="aRestoreMovesTheBranchBackAndBackToLatestReturnsIt" classname="ai.opencode.android.projects.PromptRestoreTest" time="0.065"/>
-  <testcase name="aPromptSentBeforeAnyCommitLeavesTheBranchAlone" classname="ai.opencode.android.projects.PromptRestoreTest" time="0.033"/>
-  <testcase name="aTrimRestoreDropsTheLaterCommitsWithoutABackup" classname="ai.opencode.android.projects.PromptRestoreTest" time="0.028"/>
+  <testcase name="aRestoreMovesTheBranchBackAndBackToLatestReturnsIt" classname="ai.opencode.android.projects.PromptRestoreTest" time="0.162"/>
+  <testcase name="aPromptSentBeforeAnyCommitLeavesTheBranchAlone" classname="ai.opencode.android.projects.PromptRestoreTest" time="0.036"/>
+  <testcase name="aTrimRestoreDropsTheLaterCommitsWithoutABackup" classname="ai.opencode.android.projects.PromptRestoreTest" time="0.043"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
