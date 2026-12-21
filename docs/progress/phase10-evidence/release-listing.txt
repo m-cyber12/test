@@ -1,3 +1,8 @@
-total 8
-drwxr-xr-x 2 runner runner 4096 Dec 21 07:21 .
-drwxr-xr-x 6 runner runner 4096 Dec 21 07:54 ..
+total 233816
+drwxr-xr-x 2 runner runner      4096 Dec 21 08:43 .
+drwxr-xr-x 6 runner runner      4096 Dec 21 08:43 ..
+-rw-r--r-- 1 runner runner      2136 Dec 21 08:43 HOW-TO-SIGN-ON-PHONE.txt
+-rw-r--r-- 1 runner runner 127483297 Dec 21 08:43 app-release-unsigned.apk
+-rw-r--r-- 1 runner runner 111634567 Dec 21 08:43 app-release.aab
+-rw-r--r-- 1 runner runner    290642 Dec 21 08:39 runtime-manifest.json
+-rw-r--r-- 1 runner runner       177 Dec 21 08:43 sha256.txt
