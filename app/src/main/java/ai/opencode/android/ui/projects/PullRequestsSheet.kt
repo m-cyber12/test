@@ -96,7 +96,8 @@ import androidx.compose.ui.window.DialogProperties
 data class PullBranch(val id: String, val label: String, val badge: String? = null)
 
 /** An open local pull request with its comparison, as its detail page shows it. */
-data class PullDetail(val pull: LocalPulls.Pull, val comparison: PullGit.Comparison)
+/** [reopenable] is true only when the app can reopen the pull request: its branches still exist (2026-12-21, owner). */
+data class PullDetail(val pull: LocalPulls.Pull, val comparison: PullGit.Comparison, val reopenable: Boolean = false)
 
 /** The diff of one file of pull request [number]. */
 data class PullDiff(val number: Int, val path: String, val text: String)
@@ -106,6 +107,9 @@ data class PullPreview(val base: String, val compareId: String, val comparison: 
 
 /** The pages of the sheet. [depth] decides the direction of the slide between them. */
 private enum class PullsPage(val depth: Int) { LIST(0), NEW(1), DETAIL(1), FILE(2) }
+
+/** The two tabs of the local list (2026-12-21, owner): Open, and Closed with the merged ones. */
+private enum class PullFilter { OPEN, CLOSED }
 
 
 /**
@@ -136,6 +140,8 @@ fun PullRequestsDialog(
     onMerge: (Int) -> Unit,
     onDelete: (Int) -> Unit,
     onUpdate: (Int) -> Unit,
+    onClosePull: (Int) -> Unit,
+    onReopen: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -171,7 +177,7 @@ fun PullRequestsDialog(
                     showGithub = showGithub,
                     busy = busy,
                     notice = notice,
-                        noticeTone = noticeTone,
+                    noticeTone = noticeTone,
                     detail = detail,
                     diff = diff,
                     preview = preview,
@@ -181,6 +187,8 @@ fun PullRequestsDialog(
                     onMerge = onMerge,
                     onDelete = onDelete,
                     onUpdate = onUpdate,
+                    onClosePull = onClosePull,
+                    onReopen = onReopen,
                     onOpenFile = onOpenFile,
                     onOpenGithub = onOpenGithub,
                     onRefresh = onRefresh,
@@ -213,12 +221,17 @@ private fun PullRequestsSheet(
     onMerge: (Int) -> Unit,
     onDelete: (Int) -> Unit,
     onUpdate: (Int) -> Unit,
+    onClosePull: (Int) -> Unit,
+    onReopen: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(PullsPage.LIST) }
+    var filter by remember { mutableStateOf(PullFilter.OPEN) }
+    /** True from the merge confirmation until the merged pull request is seen, so the page then returns to the list. */
+    var merging by remember { mutableStateOf(false) }
     /** One full turn per tap of Refresh, as the worktree sheet's Refresh does. */
     var refreshTurns by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf(0) }
@@ -242,9 +255,14 @@ private fun PullRequestsSheet(
             page = PullsPage.DETAIL
         }
     }
-    // A pull request that left the list (merged, or removed with its branch) has no page any more: back to the list.
+    // A pull request that left the list (removed with its branch), or that was just merged, goes back to the list
+    // (2026-12-20, owner: after a merge the app goes to the PR list). A merged one stays in the list, under Closed.
     LaunchedEffect(pulls) {
-        if ((page == PullsPage.DETAIL || page == PullsPage.FILE) && pulls.none { it.number == selected }) page = PullsPage.LIST
+        val now = pulls.firstOrNull { it.number == selected }
+        if ((page == PullsPage.DETAIL || page == PullsPage.FILE) && (now == null || (merging && now.state == LocalPulls.State.MERGED))) {
+            page = PullsPage.LIST
+            merging = false
+        }
     }
 
     val back: () -> Unit = {
@@ -351,6 +369,8 @@ private fun PullRequestsSheet(
                 PullsPage.LIST -> PullList(
                     localProject = localProject,
                     pulls = pulls,
+                    filter = filter,
+                    onFilter = { filter = it },
                     githubPulls = githubPulls,
                     githubProblem = githubProblem,
                     showGithub = showGithub,
@@ -387,6 +407,8 @@ private fun PullRequestsSheet(
                     onAskMerge = { askMerge = true },
                     onDelete = { page = PullsPage.LIST; onDelete(selected) },
                     onUpdate = { onUpdate(selected) },
+                    onClosePull = { onClosePull(selected) },
+                    onReopen = { onReopen(selected) },
                 )
                 PullsPage.FILE -> FileDiff(
                     text = diff?.takeIf { it.number == selected && it.path == selectedPath }?.text,
@@ -415,6 +437,7 @@ private fun PullRequestsSheet(
             onDismiss = { askMerge = false },
             onConfirm = {
                 askMerge = false
+                merging = true
                 onMerge(current.pull.number)
             },
         )
@@ -433,6 +456,8 @@ private fun pageTransition(from: PullsPage, to: PullsPage): ContentTransform {
 private fun PullList(
     localProject: Boolean,
     pulls: List<LocalPulls.Pull>,
+    filter: PullFilter,
+    onFilter: (PullFilter) -> Unit,
     githubPulls: List<PullRequest>?,
     githubProblem: String,
     showGithub: Boolean,
@@ -454,13 +479,26 @@ private fun PullList(
         }
 
         if (localProject) {
+            val open = pulls.count { it.state == LocalPulls.State.OPEN }
+            val shown = pulls.filter { (it.state == LocalPulls.State.OPEN) == (filter == PullFilter.OPEN) }
             item(key = "local-label") { SheetSectionLabel(stringResource(R.string.pulls_title)) }
-            if (pulls.isEmpty()) {
+            item(key = "local-filter") {
+                PullFilterBar(filter, open, pulls.size - open, onFilter)
+            }
+            // Closed and merged pull requests leave the list on their own (owner, 2026-12-21).
+            item(key = "local-keep") {
+                Text(stringResource(R.string.pulls_keep_notice), color = ChatTheme.chat.muted, fontSize = 12.sp)
+            }
+            if (shown.isEmpty()) {
                 item(key = "local-none") {
-                    Text(stringResource(R.string.pulls_none), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                    Text(
+                        stringResource(if (filter == PullFilter.OPEN) R.string.pulls_none else R.string.pulls_none_closed),
+                        color = ChatTheme.chat.muted,
+                        fontSize = 13.sp,
+                    )
                 }
             } else {
-                items(pulls, key = { "local-${it.number}" }) { pull ->
+                items(shown, key = { "local-${it.number}" }) { pull ->
                     Box(Modifier.animateItemPlacement()) {
                         LocalPullRow(pull = pull, onOpen = { onOpen(pull.number) })
                     }
@@ -499,6 +537,61 @@ private fun PullList(
         }
 
         item(key = "notice") { NoticeLine(notice, noticeShown, noticeTone) }
+    }
+}
+
+/** The Open and Closed tabs above the local pull requests. Each shows how many pull requests it holds. */
+@Composable
+private fun PullFilterBar(filter: PullFilter, open: Int, closed: Int, onFilter: (PullFilter) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(PickShape)
+            .background(ChatTheme.chat.toolContainer)
+            .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        PullFilterTab(
+            label = stringResource(R.string.worktree_pr_open),
+            count = open,
+            on = filter == PullFilter.OPEN,
+            tag = "pulls_filter_open",
+            modifier = Modifier.weight(1f),
+            onClick = { onFilter(PullFilter.OPEN) },
+        )
+        PullFilterTab(
+            label = stringResource(R.string.worktree_pr_closed),
+            count = closed,
+            on = filter == PullFilter.CLOSED,
+            tag = "pulls_filter_closed",
+            modifier = Modifier.weight(1f),
+            onClick = { onFilter(PullFilter.CLOSED) },
+        )
+    }
+}
+
+@Composable
+private fun PullFilterTab(label: String, count: Int, on: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
+    val fill by animateColorAsState(if (on) ChatTheme.chat.toolBorder else Color.Transparent, tween(200), label = "filterFill")
+    Row(
+        modifier = modifier
+            .height(36.dp)
+            .clip(PickShape)
+            .background(fill)
+            .clickable(onClick = onClick)
+            .semantics { testTag = tag },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            label,
+            color = if (on) MaterialTheme.colorScheme.onSurface else ChatTheme.chat.muted,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.width(6.dp))
+        CountPill(count.toString())
     }
 }
 
@@ -704,10 +797,24 @@ private fun LocalPullRow(pull: LocalPulls.Pull, onOpen: () -> Unit) {
         tag = "pulls_row_${pull.number}",
         title = stringResource(R.string.worktree_pr_line, pull.number, pull.title),
         line = stringResource(R.string.pulls_branches, pull.base, pull.compare),
-        stateLabel = stringResource(R.string.worktree_pr_open),
-        stateColor = Green,
+        stateLabel = stateLabel(pull.state),
+        stateColor = stateColor(pull.state),
         onClick = onOpen,
     )
+}
+
+/** The tag of a local pull request: green Open, red Closed (owner, 2026-12-21), purple Merged. */
+@Composable
+private fun stateLabel(state: LocalPulls.State): String = when (state) {
+    LocalPulls.State.OPEN -> stringResource(R.string.worktree_pr_open)
+    LocalPulls.State.CLOSED -> stringResource(R.string.worktree_pr_closed)
+    LocalPulls.State.MERGED -> stringResource(R.string.worktree_pr_merged)
+}
+
+private fun stateColor(state: LocalPulls.State): Color = when (state) {
+    LocalPulls.State.OPEN -> Green
+    LocalPulls.State.CLOSED -> Red
+    LocalPulls.State.MERGED -> MergedPurple
 }
 
 /** A GitHub pull request, read-only. A tap opens it on GitHub. */
@@ -781,6 +888,8 @@ private fun PullDetailPage(
     onAskMerge: () -> Unit,
     onDelete: () -> Unit,
     onUpdate: () -> Unit,
+    onClosePull: () -> Unit,
+    onReopen: () -> Unit,
 ) {
     /** One full turn per tap of Check again. */
     var askDelete by remember { mutableStateOf(false) }
@@ -798,7 +907,8 @@ private fun PullDetailPage(
     }
     val pull = detail.pull
     val c = detail.comparison
-    val canMerge = c.mergeable == PullGit.Mergeable.CLEAN && !busy
+    val open = pull.state == LocalPulls.State.OPEN
+    val canMerge = open && c.mergeable == PullGit.Mergeable.CLEAN && !busy
     val mergeAlpha by animateFloatAsState(if (canMerge) 1f else 0.45f, tween(200), label = "mergeAlpha")
     if (askDelete) {
         ConfirmDeleteDialog(
@@ -825,7 +935,7 @@ private fun PullDetailPage(
                     fontWeight = FontWeight.Medium,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SheetPill(stringResource(R.string.worktree_pr_open), Green)
+                    SheetPill(stateLabel(pull.state), stateColor(pull.state))
                     Text(
                         stringResource(R.string.pulls_branches, pull.base, pull.compare),
                         color = ChatTheme.chat.muted,
@@ -851,7 +961,7 @@ private fun PullDetailPage(
                 CheckSummary(c, "")
                 // Update (2026-12-19, owner): only when the pull request has commits to bring in and the branch is behind the
                 // base. A pull request that says "Nothing new" has nothing to update.
-                if (c.behind > 0 && c.commits.isNotEmpty()) {
+                if (open && c.behind > 0 && c.commits.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -873,25 +983,49 @@ private fun PullDetailPage(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .alpha(mergeAlpha)
-                            .clip(PickShape)
-                            .background(ChatTheme.chat.goldBright.copy(alpha = 0.2f))
-                            .border(1.dp, ChatTheme.chat.goldBright.copy(alpha = 0.5f), PickShape)
-                            .clickable(enabled = canMerge, onClick = onAskMerge)
-                            .semantics { testTag = "pulls_merge" },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.pulls_merge),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
+                    // Open: merge. Closed: reopen, only when the app can reopen it. Merged: nothing to act on but the list.
+                    when (pull.state) {
+                        LocalPulls.State.OPEN -> Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .alpha(mergeAlpha)
+                                .clip(PickShape)
+                                .background(ChatTheme.chat.goldBright.copy(alpha = 0.2f))
+                                .border(1.dp, ChatTheme.chat.goldBright.copy(alpha = 0.5f), PickShape)
+                                .clickable(enabled = canMerge, onClick = onAskMerge)
+                                .semantics { testTag = "pulls_merge" },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                stringResource(R.string.pulls_merge),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        LocalPulls.State.CLOSED -> Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .alpha(if (detail.reopenable && !busy) 1f else 0.45f)
+                                .clip(PickShape)
+                                .background(ChatTheme.chat.toolContainer)
+                                .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
+                                .clickable(enabled = detail.reopenable && !busy, onClick = onReopen)
+                                .semantics { testTag = "pulls_reopen" },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                stringResource(R.string.pulls_reopen),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        LocalPulls.State.MERGED -> Spacer(Modifier.weight(1f))
                     }
                     SheetCircleButton(
                         icon = Icons.Filled.Refresh,
@@ -905,12 +1039,18 @@ private fun PullDetailPage(
                             onRefresh()
                         },
                     )
-                    // Trash, at the end: removes this pull request from the phone after a confirmation.
-                    PullDeleteButton(
-                        enabled = !busy,
-                        label = stringResource(R.string.pulls_delete),
-                        onClick = { askDelete = true },
-                    )
+                    // Trash: only for a closed or merged pull request, and it leaves the history (owner, 2026-12-21).
+                    if (!open) {
+                        PullDeleteButton(
+                            enabled = !busy,
+                            label = stringResource(R.string.pulls_delete),
+                            onClick = { askDelete = true },
+                        )
+                    }
+                }
+                if (open) PullCloseButton(enabled = !busy, onClick = onClosePull)
+                if (pull.state == LocalPulls.State.CLOSED && !detail.reopenable) {
+                    Text(stringResource(R.string.pulls_reopen_blocked_hint), color = ChatTheme.chat.muted, fontSize = 12.sp)
                 }
             }
         }
@@ -1091,6 +1231,36 @@ internal fun FileDiff(text: String?) {
 
 /** One line of a file's diff, with its number in the new file (null for a removed line, which is not in it). */
 private data class DiffRow(val number: Int?, val text: String)
+
+/**
+ * Close pull request (2026-12-21, owner): GitHub's control, a red pull-request-closed glyph and a white label on a dark
+ * rounded button. Closing keeps the pull request in the Closed list.
+ */
+@Composable
+private fun PullCloseButton(enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(PickShape)
+            .background(Color(0xFF21262D))
+            .border(1.dp, Color(0xFF3D444D), PickShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { testTag = "pulls_close_pr" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_pull_request_closed),
+            contentDescription = null,
+            tint = Red,
+            modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.pulls_close), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
 
 /** The trash button of a pull request: it removes the pull request from this phone, after a confirmation. */
 @Composable

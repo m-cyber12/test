@@ -7,9 +7,12 @@ import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +38,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -55,21 +63,27 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-/** A branch's commits, newest first, the initial commit included. [commits] is null while they load; [problem] says why they cannot be read. */
+/**
+ * A branch's commits, newest first, the initial commit included. [commits] is null while they load; [problem] says why
+ * they cannot be read. [dates] are the branch's created and last commit times; [pulls] counts the pull requests that use
+ * the branch (2026-12-21, owner: the details table).
+ */
 data class WorktreeDetail(
     val folder: String,
     val name: String,
     val commits: List<PullGit.Commit>?,
     val problem: String,
+    val dates: PullGit.BranchDates? = null,
+    val pulls: Int = 0,
 )
 
 /** One commit's changes in a worktree's details. [text] is null while it loads. */
 data class WorktreeCommitDiff(val folder: String, val sha: String, val text: String?)
 
 /**
- * The details of a branch (2026-12-20, owner): the date it was last modified, under its name, and its commits. The
- * initial commit is in the list. Tapping a commit slides to its changes. It is pinned to the bottom like the other
- * sheets, and it slides down before it closes.
+ * The details of a branch (2026-12-20, owner; table 2026-12-21): a table of its dates, its pull requests and its commit
+ * count. Tapping the commit count shows the commits, and tapping a commit slides to its changes. It is pinned to the
+ * bottom like the other sheets, and it slides down before it closes.
  */
 @Composable
 fun WorktreeDetailsDialog(
@@ -116,9 +130,9 @@ private fun DetailsSheet(
     /** True on a commit's page; false on the list of commits. */
     var inCommit by remember { mutableStateOf(false) }
     var selectedSha by remember { mutableStateOf("") }
+    /** The commit list is hidden until the commit count is tapped (owner, 2026-12-21). */
+    var commitsShown by remember { mutableStateOf(false) }
     val commits = detail.commits
-    // The date the branch was last modified: its newest commit, since the pending work was saved before the list was read.
-    val modified = commits?.firstOrNull()?.time
 
     Column(
         modifier = Modifier
@@ -129,7 +143,7 @@ private fun DetailsSheet(
             .border(1.dp, ChatTheme.chat.toolBorder, SheetShape)
             .navigationBarsPadding(),
     ) {
-        // The header follows the page: the list has the branch name and its modified date, a commit has Back and its id.
+        // The header follows the page: the list has the branch name, a commit has Back and its id.
         AnimatedContent(
             targetState = inCommit,
             transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
@@ -169,9 +183,6 @@ private fun DetailsSheet(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(detail.name, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        modified?.let {
-                            Text(stringResource(R.string.worktree_details_modified, shortDate(it)), color = ChatTheme.chat.muted, fontSize = 12.sp)
-                        }
                     }
                 }
                 SheetCircleButton(
@@ -208,49 +219,49 @@ private fun DetailsSheet(
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "label") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            SheetSectionLabel(stringResource(R.string.pulls_commits))
-                            if (commits != null) CountPill(commits.size.toString())
-                        }
+                    item(key = "table") {
+                        DetailsTable(detail, commitsShown, onCommits = { commitsShown = !commitsShown })
                     }
-                    when {
-                        detail.problem.isNotEmpty() -> item(key = "problem") {
-                            Text(
-                                stringResource(R.string.worktree_details_problem, detail.problem),
-                                color = MaterialTheme.colorScheme.error,
-                                fontSize = 13.sp,
-                            )
-                        }
-                        commits == null -> item(key = "loading") {
-                            Text(stringResource(R.string.worktree_loading), color = ChatTheme.chat.muted, fontSize = 13.sp)
-                        }
-                        commits.isEmpty() -> item(key = "none") {
-                            Text(stringResource(R.string.pulls_no_commits), color = ChatTheme.chat.muted, fontSize = 13.sp)
-                        }
-                        else -> items(commits, key = { it.sha }) { entry ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(CardShape)
-                                    .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
-                                    .clickable {
-                                        selectedSha = entry.sha
-                                        inCommit = true
-                                        onCommit(entry.sha)
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                                    .semantics { testTag = "worktree_detail_commit_${entry.sha.take(7)}" },
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
+                    // The commits are lazy and shown only once the count is tapped: a branch can have hundreds (2026-12-21).
+                    if (commitsShown) {
+                        when {
+                            detail.problem.isNotEmpty() -> item(key = "problem") {
                                 Text(
-                                    entry.subject,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 14.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    stringResource(R.string.worktree_details_problem, detail.problem),
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 13.sp,
                                 )
-                                GreenTag(entry.sha.take(7))
+                            }
+                            commits == null -> item(key = "loading") {
+                                Text(stringResource(R.string.worktree_loading), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                            }
+                            commits.isEmpty() -> item(key = "none") {
+                                Text(stringResource(R.string.pulls_no_commits), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                            }
+                            else -> items(commits, key = { it.sha }) { entry ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(CardShape)
+                                        .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
+                                        .clickable {
+                                            selectedSha = entry.sha
+                                            inCommit = true
+                                            onCommit(entry.sha)
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                        .semantics { testTag = "worktree_detail_commit_${entry.sha.take(7)}" },
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        entry.subject,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 14.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    GreenTag(entry.sha.take(7))
+                                }
                             }
                         }
                     }
@@ -258,6 +269,65 @@ private fun DetailsSheet(
             }
         }
     }
+}
+
+/** The branch's table (2026-12-21, owner): when it was made, its last commit, its pull requests and its commits. */
+@Composable
+private fun DetailsTable(detail: WorktreeDetail, commitsShown: Boolean, onCommits: () -> Unit) {
+    val unknown = stringResource(R.string.worktree_details_unknown)
+    val made = detail.dates?.made?.let { shortDate(it) } ?: unknown
+    val updated = detail.dates?.lastCommit?.let { shortDate(it) } ?: unknown
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .border(1.dp, ChatTheme.chat.toolBorder, CardShape),
+    ) {
+        DetailsField(stringResource(R.string.worktree_details_made), made, "worktree_details_made")
+        Divider()
+        DetailsField(stringResource(R.string.worktree_details_updated), updated, "worktree_details_updated")
+        Divider()
+        DetailsField(stringResource(R.string.worktree_details_pulls), detail.pulls.toString(), "worktree_details_pulls")
+        Divider()
+        DetailsField(
+            label = stringResource(R.string.worktree_details_commit_count),
+            value = detail.commits?.size?.toString() ?: "…",
+            tag = "worktree_details_commits",
+            expanded = commitsShown,
+            onClick = onCommits,
+        )
+    }
+}
+
+@Composable
+private fun DetailsField(label: String, value: String, tag: String, expanded: Boolean? = null, onClick: (() -> Unit)? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics { testTag = tag },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(label, modifier = Modifier.weight(1f), color = ChatTheme.chat.muted, fontSize = 13.sp)
+        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        if (expanded != null) {
+            // The arrow turns to show the list is open, as the other expanders do.
+            val turn by animateFloatAsState(if (expanded) 180f else 0f, tween(220), label = "detailsArrow")
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = ChatTheme.chat.muted,
+                modifier = Modifier.size(20.dp).rotate(turn).clearAndSetSemantics { },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Divider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
 }
 
 /** A date for the details, in the phone's own format. [epochSeconds] is when git says the commit was made. */

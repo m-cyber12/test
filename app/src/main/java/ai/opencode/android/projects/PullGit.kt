@@ -218,11 +218,42 @@ object PullGit {
     )
 
     /**
-     * The commits the branch made, newest first; its first commit of its own is the last one. Master's commits are not in
-     * it (2026-12-20, owner: a branch shows its own commits, not the project's). Master has none.
+     * The commits the branch has that master does not, newest first: the same range the pull request counts. A branch
+     * already merged has none left, so its own history (from where it forked) is listed instead (2026-12-21, owner).
      */
-    fun branchCommits(runner: WorktreeMerge.Runner, folder: File): Result<List<Commit>> =
-        commitsOf(runner, folder, listOf("-n", "$BRANCH_LOG_LIMIT", "${branchStart(runner, folder)}..HEAD"))
+    fun branchCommits(runner: WorktreeMerge.Runner, folder: File): Result<List<Commit>> {
+        // No cap on the count: a limit would make this count differ from the pull request's (owner, 2026-12-21).
+        val ahead = commitsOf(runner, folder, listOf("${ref(WorktreeMerge.MAIN)}..HEAD"))
+        if (ahead.isFailure || ahead.getOrThrow().isNotEmpty()) return ahead
+        return commitsOf(runner, folder, listOf("${branchStart(runner, folder)}..HEAD"))
+    }
+
+    /** When a branch was made and when its last commit was made, in epoch seconds; null where git cannot say. */
+    data class BranchDates(val made: Long?, val lastCommit: Long?)
+
+    fun branchDates(runner: WorktreeMerge.Runner, folder: File): BranchDates {
+        val last = runner.run(folder, listOf("log", "-1", "--format=%ct", "HEAD")).out.trim().toLongOrNull()
+        val name = currentBranch(runner, folder)
+        val made = if (name == null) null else {
+            // The oldest entry of the branch's reflog is the moment it was made.
+            val history = runner.run(folder, listOf("log", "-g", "--format=%ct", "refs/heads/$name"))
+            history.out.lineSequence().filter { it.isNotBlank() }.lastOrNull()?.trim()?.toLongOrNull()
+        }
+        return BranchDates(made, last)
+    }
+
+    /** The branch a folder has checked out, or null when its HEAD is detached. */
+    fun currentBranch(runner: WorktreeMerge.Runner, folder: File): String? {
+        val r = runner.run(folder, listOf("symbolic-ref", "-q", "--short", "HEAD"))
+        return if (r.ok) r.out.trim().ifEmpty { null } else null
+    }
+
+    /** A closed pull request can be reopened while both of its branches still exist (2026-12-21, owner). */
+    fun canReopen(runner: WorktreeMerge.Runner, dir: File, base: String, compare: String): Boolean =
+        branchExists(runner, dir, base) && branchExists(runner, dir, compare)
+
+    private fun branchExists(runner: WorktreeMerge.Runner, dir: File, name: String): Boolean =
+        SHA.matches(name) || runner.run(dir, listOf("show-ref", "--verify", "-q", ref(name))).ok
 
     /**
      * Where the branch's own commits start: the point it forked from master, which git keeps while master moves on. A merged
@@ -380,5 +411,4 @@ object PullGit {
 
     private const val MAX_PROBLEM = 240
     private const val MAX_DIFF = 200_000
-    private const val BRANCH_LOG_LIMIT = 300
 }

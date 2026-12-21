@@ -31,10 +31,32 @@ class LocalPullsTest {
     }
 
     @Test
-    fun aMergedLineFromBeforeIsSkipped() {
-        // Merged pull requests are no longer kept (2026-12-20, owner): an old MERGED line reads as nothing.
+    fun aStateAndItsCloseTimeSurviveTheRoundTrip() {
+        val closed = pull(2).copy(state = LocalPulls.State.CLOSED, closed = 500L)
+        val merged = pull(3).copy(state = LocalPulls.State.MERGED, closed = 600L)
+        val back = LocalPulls.parse(LocalPulls.format(listOf(pull(1), closed, merged)))
+        assertEquals(listOf(LocalPulls.State.OPEN, LocalPulls.State.CLOSED, LocalPulls.State.MERGED), back.map { it.state })
+        assertEquals(listOf(0L, 500L, 600L), back.map { it.closed })
+    }
+
+    @Test
+    fun aMergedLineFromBeforeReadsAsMerged() {
+        // Merged pull requests used to be removed; a line from then with its merge time still reads as merged.
         val text = LocalPulls.format(listOf(pull(1))) + "2\tMERGED\t100\t200\tabc123\tmaster\tfeature\told merged\n"
-        assertEquals(listOf(1), LocalPulls.parse(text).map { it.number })
+        val back = LocalPulls.parse(text).first { it.number == 2 }
+        assertEquals(LocalPulls.State.MERGED, back.state)
+        assertEquals(200L, back.closed)
+    }
+
+    @Test
+    fun aClosedPullRequestLeavesTheListAfterNinetyDays() {
+        val day = 24L * 60 * 60 * 1000
+        val now = 100 * day
+        val open = pull(1)
+        val recent = pull(2).copy(state = LocalPulls.State.CLOSED, closed = now - 10 * day)
+        val old = pull(3).copy(state = LocalPulls.State.MERGED, closed = now - 91 * day)
+        val unknown = pull(4).copy(state = LocalPulls.State.CLOSED, closed = 0L)
+        assertEquals(listOf(1, 2, 4), LocalPulls.keptAt(listOf(open, recent, old, unknown), now).map { it.number })
     }
 
     @Test

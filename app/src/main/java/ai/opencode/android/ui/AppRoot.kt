@@ -753,8 +753,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     }
 
     /** The comparison of one open pull request. */
-    fun pullDetailOf(dir: File, pull: LocalPulls.Pull): PullDetail =
-        PullDetail(pull, PullGit.compare(runtime.worktreeGit(), dir, pull.base, pull.compare))
+    fun pullDetailOf(dir: File, pull: LocalPulls.Pull): PullDetail {
+        val git = runtime.worktreeGit()
+        val reopenable = pull.state == LocalPulls.State.CLOSED && PullGit.canReopen(git, dir, pull.base, pull.compare)
+        return PullDetail(pull, PullGit.compare(git, dir, pull.base, pull.compare), reopenable)
+    }
 
     fun closePulls() {
         pullsOpen = false
@@ -773,7 +776,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 runCatching {
                     saveAllFolders(project.dir, name)
                     val (branches, options) = pullBranchesOf(project.dir)
-                    Triple(LocalPulls.read(pullsStore(name)).sortedByDescending { it.number }, branches, options)
+                    val file = pullsStore(name)
+                    val all = LocalPulls.read(file)
+                    val kept = LocalPulls.keptAt(all, System.currentTimeMillis())
+                    if (kept.size != all.size) LocalPulls.write(file, kept)
+                    Triple(kept.sortedByDescending { it.number }, branches, options)
                 }
             }
             loaded.onSuccess { (list, branches, options) ->
@@ -850,18 +857,23 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     fun openWorktreeDetails(folder: String, name: String) {
         worktreeDetail = WorktreeDetail(folder, name, null, "")
         worktreeCommit = null
+        val projectName = worktreeFor
         scope.launch {
             val read = withContext(Dispatchers.IO) {
                 runCatching {
                     val git = runtime.worktreeGit()
-                    WorktreeMerge.save(git, File(folder))?.let { runtime.note("git", "save before details ($name): $it") }
-                    PullGit.branchCommits(git, File(folder)).getOrThrow()
+                    val dir = File(folder)
+                    WorktreeMerge.save(git, dir)?.let { runtime.note("git", "save before details ($name): $it") }
+                    val commits = PullGit.branchCommits(git, dir).getOrThrow()
+                    val branch = PullGit.currentBranch(git, dir)
+                    val pulls = LocalPulls.read(pullsStore(projectName)).count { branch != null && (it.base == branch || it.compare == branch) }
+                    Triple(commits, PullGit.branchDates(git, dir), pulls)
                 }
             }
             // The sheet may have been closed while the list was read.
             if (worktreeDetail?.folder != folder) return@launch
             worktreeDetail = read.fold(
-                onSuccess = { commits -> WorktreeDetail(folder, name, commits, "") },
+                onSuccess = { (commits, dates, pulls) -> WorktreeDetail(folder, name, commits, "", dates, pulls) },
                 onFailure = { WorktreeDetail(folder, name, emptyList(), it.message.orEmpty().take(240)) },
             )
         }
@@ -993,6 +1005,63 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         }
     }
 
+    /** Closes an open pull request (2026-12-21, owner). It is kept in the Closed list, and git is not changed. */
+    fun closePull(name: String, number: Int) = changePullState(name, number, LocalPulls.State.CLOSED)
+
+    /** Reopens a closed pull request when its branches still exist (2026-12-21, owner). */
+    fun reopenPull(name: String, number: Int) = changePullState(name, number, LocalPulls.State.OPEN)
+
+    private fun changePullState(name: String, number: Int, to: LocalPulls.State) {
+        val project = store.projects().firstOrNull { it.name == name } ?: return
+        if (pullBusy) {
+            pullNotice = context.getString(R.string.pulls_busy)
+            pullNoticeTone = NoticeTone.PROGRESS
+            return
+        }
+        pullBusy = true
+        pullNotice = ""
+        scope.launch {
+            val done = withContext(Dispatchers.IO) {
+                runCatching<Pair<LocalPulls.Pull?, PullDetail>> {
+                    val file = pullsStore(name)
+                    val all = LocalPulls.read(file)
+                    val pull = all.firstOrNull { it.number == number }
+                        ?: throw IllegalStateException("pull request $number is not in the list")
+                    // Only an open one closes, and only a closed one reopens; a merged one never reopens.
+                    val allowed = if (to == LocalPulls.State.CLOSED) pull.state == LocalPulls.State.OPEN else pull.state == LocalPulls.State.CLOSED
+                    if (!allowed) throw IllegalStateException("pull request $number is ${pull.state}")
+                    val git = runtime.worktreeGit()
+                    // A pull request whose branch is gone stays closed; its page says why.
+                    if (to == LocalPulls.State.OPEN && !PullGit.canReopen(git, project.dir, pull.base, pull.compare)) {
+                        return@runCatching Pair(null, pullDetailOf(project.dir, pull))
+                    }
+                    val now = System.currentTimeMillis()
+                    val changed = pull.copy(state = to, closed = if (to == LocalPulls.State.CLOSED) now else 0L)
+                    LocalPulls.write(file, all.map { if (it.number == number) changed else it })
+                    Pair(changed, pullDetailOf(project.dir, changed))
+                }
+            }
+            done.onSuccess { (changed, detail) ->
+                if (changed == null) {
+                    pullNotice = context.getString(R.string.pulls_reopen_blocked)
+                    pullNoticeTone = NoticeTone.ERROR
+                    pullDetail = detail
+                    return@onSuccess
+                }
+                runtime.note("worktree", "pull request #$number: ${changed.state}")
+                pullList = LocalPulls.read(pullsStore(name)).sortedByDescending { it.number }
+                pullDetail = detail
+                pullNoticeTone = NoticeTone.SUCCESS
+                pullNotice = context.getString(if (to == LocalPulls.State.CLOSED) R.string.pulls_closed_done else R.string.pulls_reopened)
+            }.onFailure {
+                runtime.note("worktree", "pull request #$number not changed: ${it.message.orEmpty().take(160)}")
+                pullNotice = context.getString(R.string.pulls_change_failed)
+                pullNoticeTone = NoticeTone.ERROR
+            }
+            pullBusy = false
+        }
+    }
+
     /** Brings the base into a pull request's branch so it can merge (2026-12-19, owner). Pending work is saved first. */
     fun updatePull(name: String, number: Int) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
@@ -1055,9 +1124,13 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     val pull = all.firstOrNull { it.number == number }
                         ?: throw IllegalStateException("pull request $number is not in the list")
                     val out = PullGit.merge(git, project.dir, pull.base, pull.compare, "Merge pull request #${pull.number}: ${pull.title}")
-                    // A merged pull request leaves the list (2026-12-20, owner): the list keeps only the open ones.
                     val merged = out.status == PullGit.Status.MERGED
-                    val list = if (merged) all.filterNot { it.number == number } else all
+                    // A merged pull request is kept under Closed (2026-12-21, owner), so the list shows what was merged.
+                    val list = if (merged) {
+                        all.map { if (it.number == number) it.copy(state = LocalPulls.State.MERGED, closed = System.currentTimeMillis()) else it }
+                    } else {
+                        all
+                    }
                     if (merged) LocalPulls.write(file, list)
                     MergeDone(out, pull.base, if (merged) null else pullDetailOf(project.dir, pull), list.sortedByDescending { it.number })
                 }
@@ -2798,6 +2871,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         onMerge = { number -> mergePull(worktreeFor, number) },
                         onDelete = { number -> deletePull(worktreeFor, number) },
                         onUpdate = { number -> updatePull(worktreeFor, number) },
+                        onClosePull = { number -> closePull(worktreeFor, number) },
+                        onReopen = { number -> reopenPull(worktreeFor, number) },
                         onOpenFile = { number, path -> openPullFile(worktreeFor, number, path) },
                         onOpenGithub = { url -> onOpenUrl(url) },
                         onRefresh = {
