@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.LocalPullsTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-22T08:52:55" hostname="runnervmdxvd2" time="0.004">
+<testsuite name="ai.opencode.android.projects.LocalPullsTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-22T13:52:04" hostname="ip-10-0-143-250" time="0.003">
   <properties/>
   <testcase name="aWrittenFileIsReadBack" classname="ai.opencode.android.projects.LocalPullsTest" time="0.002"/>
   <testcase name="aClosedPullRequestLeavesTheListAfterNinetyDays" classname="ai.opencode.android.projects.LocalPullsTest" time="0.0"/>
-  <testcase name="aStateAndItsCloseTimeSurviveTheRoundTrip" classname="ai.opencode.android.projects.LocalPullsTest" time="0.001"/>
+  <testcase name="aStateAndItsCloseTimeSurviveTheRoundTrip" classname="ai.opencode.android.projects.LocalPullsTest" time="0.0"/>
   <testcase name="aDamagedLineIsSkippedAndTheRestKept" classname="ai.opencode.android.projects.LocalPullsTest" time="0.0"/>
-  <testcase name="theNextNumberFollowsTheHighest" classname="ai.opencode.android.projects.LocalPullsTest" time="0.0"/>
-  <testcase name="aMergedLineFromBeforeReadsAsMerged" classname="ai.opencode.android.projects.LocalPullsTest" time="0.001"/>
+  <testcase name="theNextNumberFollowsTheHighest" classname="ai.opencode.android.projects.LocalPullsTest" time="0.001"/>
+  <testcase name="aMergedLineFromBeforeReadsAsMerged" classname="ai.opencode.android.projects.LocalPullsTest" time="0.0"/>
   <testcase name="aListSurvivesTheTextRoundTrip" classname="ai.opencode.android.projects.LocalPullsTest" time="0.0"/>
   <testcase name="aMissingFileReadsAsNoPullRequests" classname="ai.opencode.android.projects.LocalPullsTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
