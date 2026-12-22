@@ -953,18 +953,16 @@ internal fun DropdownField(
                 tint = ChatTheme.chat.muted,
                 modifier = Modifier.size(18.dp).clearAndSetSemantics { },
             )
-            if (badge != null) {
-                Box(Modifier.weight(1f)) { GreenTag(badge) }
-            } else {
-                Text(
-                    text,
-                    color = if (filled) MaterialTheme.colorScheme.onSurface else ChatTheme.chat.muted,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            // The name always shows (2026-12-22, owner: a worktree showed only its badge). The badge follows it.
+            Text(
+                text,
+                color = if (filled) MaterialTheme.colorScheme.onSurface else ChatTheme.chat.muted,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            badge?.let { GreenTag(it) }
             trailing?.invoke()
             Icon(
                 Icons.Filled.KeyboardArrowDown,

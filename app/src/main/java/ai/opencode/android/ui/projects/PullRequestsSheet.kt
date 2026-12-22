@@ -629,13 +629,11 @@ private fun NewPull(
     onPreview: (String, String) -> Unit,
     onCreate: (String, String, String) -> Unit,
 ) {
-    // The first branch is the main checkout's (the list puts it first), so the base matches the branch details count.
-    var base by remember { mutableStateOf(branches.firstOrNull().orEmpty()) }
-    // 2026-12-19 (owner: the sheets update in the background): a base that was deleted is replaced, so the picker never
-    // keeps a branch that is gone.
-    LaunchedEffect(branches) {
-        if (base !in branches) base = branches.firstOrNull().orEmpty()
-    }
+    // 2026-12-22 (owner: the base field did not follow the branches). Until the user picks a base, it is the first branch,
+    // which is the main checkout's (the list puts it first), so it matches the branch details count. It is read every
+    // time the branches change, so a stale choice never sticks: a picked base that is gone falls back to the main one.
+    var picked by remember { mutableStateOf<String?>(null) }
+    val base = picked?.takeIf { it in branches } ?: branches.firstOrNull().orEmpty()
     var compareId by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     // Every branch is offered, base included: choosing the base as compare shows "Choose two different branches".
@@ -666,9 +664,9 @@ private fun NewPull(
                 enabled = branches.isNotEmpty() && !busy,
                 tag = "pulls_base_pick",
                 options = branches.map { PickOption(it, it) },
-                onPick = { picked ->
-                    base = picked
-                    if (compareId == picked) compareId = ""
+                onPick = { choice ->
+                    picked = choice
+                    if (compareId == choice) compareId = ""
                 },
             )
         }
@@ -752,8 +750,9 @@ private fun NewPull(
             }
         }
         item(key = "create") {
+            // While the merge check runs, the label says so: the button is off for that time, and must not look broken.
             CreateButton(
-                text = stringResource(R.string.pulls_create),
+                text = stringResource(if (checked == null && compare != null && compare.id != base) R.string.pulls_create_checking else R.string.pulls_create),
                 icon = painterResource(R.drawable.ic_pull_request),
                 enabled = ready,
                 tag = "pulls_create",

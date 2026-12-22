@@ -67,6 +67,8 @@ fun WorktreeDialog(
     projectName: String,
     entries: List<WorktreeApi.Entry>?,
     notice: String,
+    /** The tone of [notice]: green when it worked, grey for a kept branch, red for a failure. */
+    noticeTone: NoticeTone = NoticeTone.ERROR,
     /** The work in progress shown as a loading bubble (2026-12-21), or "". */
     progress: String,
     busy: Boolean,
@@ -149,7 +151,7 @@ fun WorktreeDialog(
                     } else {
                         notice
                     },
-                    tone = NoticeTone.ERROR,
+                    tone = noticeTone,
                     progress = progress,
                     modifier = Modifier.align(Alignment.TopEnd),
                 )

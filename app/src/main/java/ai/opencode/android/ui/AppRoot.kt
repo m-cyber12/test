@@ -353,6 +353,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeEntries by remember { mutableStateOf<List<WorktreeApi.Entry>?>(null) }
     var worktreeProjectID by remember { mutableStateOf("") }
     var worktreeNotice by remember { mutableStateOf("") }
+    /** The tone of [worktreeNotice]: red for a failure, green when it worked, grey when a branch was kept. */
+    var worktreeTone by remember { mutableStateOf(NoticeTone.ERROR) }
     /** The work in progress of a worktree action, shown as a loading bubble (2026-12-21). */
     var worktreeProgress by remember { mutableStateOf("") }
     var worktreeBusy by remember { mutableStateOf(false) }
@@ -577,6 +579,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             }.onFailure {
                 logWorktreeFailure("create (start point '$branch')", it)
                 worktreeNotice = worktreeNoticeOf(it)
+                worktreeTone = NoticeTone.ERROR
                 // 2026-12-13 (owner: "Created worktree could not be opened"): git made the folder, but the server could not
                 // open it. Ask git about each folder that is new since before the create, and log its own answer.
                 val listed = runCatching { withContext(Dispatchers.IO) { repository.api.worktrees(id) } }
@@ -678,7 +681,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             removed.onSuccess { (listed, sources) ->
                 worktreeEntries = listed
                 sources?.let { worktreeRefs = ProjectGit.Refs(it) }
-                worktreeNotice = ""
+                worktreeNotice = context.getString(R.string.worktree_removed, File(folder).name)
+                worktreeTone = NoticeTone.SUCCESS
                 worktreeForce = ""
             }.onFailure {
                 // The server refuses with uncommitted work and says so; only the user's second answer forces it.
@@ -688,11 +692,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 } else {
                     logWorktreeFailure("remove (force=$force) of $folder", it)
                     worktreeNotice = worktreeNoticeOf(it)
+                    worktreeTone = NoticeTone.ERROR
                 }
             }
             if (removed.isSuccess && project != null) {
                 val kept = withContext(Dispatchers.IO) { deleteBranchAfterRemove(project, branch) }
-                if (kept.isNotEmpty()) worktreeNotice = kept
+                if (kept.isNotEmpty()) {
+                    worktreeNotice = kept
+                    worktreeTone = NoticeTone.INFO
+                }
                 if (branch != null) {
                     val gone = withContext(Dispatchers.IO) { deletePullsOf(project.name, branch) }
                     if (gone > 0) {
@@ -2851,6 +2859,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     projectName = worktreeFor,
                     entries = worktreeEntries,
                     notice = worktreeNotice,
+                    noticeTone = worktreeTone,
                     progress = worktreeProgress,
                     busy = worktreeBusy,
                     forceFolder = worktreeForce,
