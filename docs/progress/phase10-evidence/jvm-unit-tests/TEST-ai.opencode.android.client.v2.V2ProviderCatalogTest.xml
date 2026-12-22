@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.v2.V2ProviderCatalogTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-22T13:52:00" hostname="ip-10-0-143-250" time="0.002">
+<testsuite name="ai.opencode.android.client.v2.V2ProviderCatalogTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-22T16:13:51" hostname="runnervmdxvd2" time="0.001">
   <properties/>
-  <testcase name="anUnconnectedIntegrationIsListedWithoutModelsOrConnection" classname="ai.opencode.android.client.v2.V2ProviderCatalogTest" time="0.002"/>
+  <testcase name="anUnconnectedIntegrationIsListedWithoutModelsOrConnection" classname="ai.opencode.android.client.v2.V2ProviderCatalogTest" time="0.001"/>
   <testcase name="aKeyMethodsFormFieldsReachTheProviderEntry" classname="ai.opencode.android.client.v2.V2ProviderCatalogTest" time="0.0"/>
   <testcase name="aProviderNamedTwiceIsListedOnce" classname="ai.opencode.android.client.v2.V2ProviderCatalogTest" time="0.0"/>
   <testcase name="withoutIntegrationsTheDocumentIsUnchanged" classname="ai.opencode.android.client.v2.V2ProviderCatalogTest" time="0.0"/>

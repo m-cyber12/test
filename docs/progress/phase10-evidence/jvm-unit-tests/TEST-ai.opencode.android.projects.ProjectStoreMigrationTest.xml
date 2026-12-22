@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.ProjectStoreMigrationTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-22T13:52:04" hostname="ip-10-0-143-250" time="0.008">
+<testsuite name="ai.opencode.android.projects.ProjectStoreMigrationTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-22T16:13:55" hostname="runnervmdxvd2" time="0.014">
   <properties/>
-  <testcase name="migrationIsIdempotentAndNeverResurrectsDeletedProjects" classname="ai.opencode.android.projects.ProjectStoreMigrationTest" time="0.001"/>
-  <testcase name="theUsersPreferenceHistorySurvivesTheMigration" classname="ai.opencode.android.projects.ProjectStoreMigrationTest" time="0.004"/>
+  <testcase name="migrationIsIdempotentAndNeverResurrectsDeletedProjects" classname="ai.opencode.android.projects.ProjectStoreMigrationTest" time="0.002"/>
+  <testcase name="theUsersPreferenceHistorySurvivesTheMigration" classname="ai.opencode.android.projects.ProjectStoreMigrationTest" time="0.009"/>
   <testcase name="theInternalRootIsUsedWhenExternalStorageIsUnavailable" classname="ai.opencode.android.projects.ProjectStoreMigrationTest" time="0.001"/>
   <testcase name="existingProjectsMoveAcrossFilesystemsAndTheOldRootIsRemoved" classname="ai.opencode.android.projects.ProjectStoreMigrationTest" time="0.001"/>
   <testcase name="aFreshInstallWithNoLegacyRootIsANoOp" classname="ai.opencode.android.projects.ProjectStoreMigrationTest" time="0.0"/>
