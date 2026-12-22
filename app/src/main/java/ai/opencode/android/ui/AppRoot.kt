@@ -387,6 +387,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreeDetail by remember { mutableStateOf<WorktreeDetail?>(null) }
     var worktreeCommit by remember { mutableStateOf<WorktreeCommitDiff?>(null) }
     var pullBusy by remember { mutableStateOf(false) }
+    /** True while the pull requests are read, so the list shows a loading state (2026-12-22, owner). */
+    var pullsLoading by remember { mutableStateOf(false) }
     var pullNotice by remember { mutableStateOf("") }
     /** The work in progress of a pull request action, shown as a loading bubble (2026-12-21). */
     var pullProgress by remember { mutableStateOf("") }
@@ -790,6 +792,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     fun loadPulls(name: String) {
         val project = store.projects().firstOrNull { it.name == name } ?: return
         pullBusy = true
+        pullsLoading = true
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
@@ -822,6 +825,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 pullNoticeTone = NoticeTone.ERROR
             }
             pullBusy = false
+            pullsLoading = false
         }
     }
 
@@ -2904,6 +2908,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         // Without GitHub connected the GitHub list does not appear at all.
                         showGithub = githubConnected && (worktreePulls != null || worktreePullsProblem.isNotEmpty()),
                         busy = pullBusy,
+                        loading = pullsLoading,
                         notice = pullNotice,
                         progress = pullProgress,
                         noticeTone = pullNoticeTone,
@@ -2920,10 +2925,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         onReopen = { number -> reopenPull(worktreeFor, number) },
                         onOpenFile = { number, path -> openPullFile(worktreeFor, number, path) },
                         onOpenGithub = { url -> onOpenUrl(url) },
-                        onRefresh = {
-                            loadPulls(worktreeFor)
-                            loadWorktrees(worktreeFor, refresh = false, keepNotice = true)
-                        },
                         onDismiss = { closePulls() },
                     )
                 }

@@ -133,6 +133,8 @@ fun PullRequestsDialog(
     githubProblem: String,
     showGithub: Boolean,
     busy: Boolean,
+    /** The pull requests are being read: the list shows a loading state until they are (2026-12-22, owner). */
+    loading: Boolean,
     notice: String,
     noticeTone: NoticeTone,
     /** The work in progress, shown as a loading bubble (2026-12-21), or "". */
@@ -150,7 +152,6 @@ fun PullRequestsDialog(
     onReopen: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
-    onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     // The same slide-in as the worktree sheet. Closing slides it down first, then the dismissal runs.
@@ -182,6 +183,7 @@ fun PullRequestsDialog(
                     githubProblem = githubProblem,
                     showGithub = showGithub,
                     busy = busy,
+                    loading = loading,
                     detail = detail,
                     diff = diff,
                     preview = preview,
@@ -195,7 +197,6 @@ fun PullRequestsDialog(
                     onReopen = onReopen,
                     onOpenFile = onOpenFile,
                     onOpenGithub = onOpenGithub,
-                    onRefresh = onRefresh,
                     onClose = { close() },
                 )
             }
@@ -218,6 +219,7 @@ private fun PullRequestsSheet(
     githubProblem: String,
     showGithub: Boolean,
     busy: Boolean,
+    loading: Boolean,
     detail: PullDetail?,
     diff: PullDiff?,
     preview: PullPreview?,
@@ -231,15 +233,12 @@ private fun PullRequestsSheet(
     onReopen: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
-    onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(PullsPage.LIST) }
     var filter by remember { mutableStateOf(PullFilter.OPEN) }
     /** True from the merge confirmation until the merged pull request is seen, so the page then returns to the list. */
     var merging by remember { mutableStateOf(false) }
-    /** One full turn per tap of Refresh, as the worktree sheet's Refresh does. */
-    var refreshTurns by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf(0) }
     var selectedPath by remember { mutableStateOf("") }
     var askMerge by remember { mutableStateOf(false) }
@@ -308,18 +307,6 @@ private fun PullRequestsSheet(
                         tag = "pulls_new",
                         onClick = { page = PullsPage.NEW },
                     )
-                    SheetCircleButton(
-                        icon = Icons.Filled.Refresh,
-                        label = stringResource(R.string.worktree_refresh),
-                        enabled = !busy,
-                        tag = "pulls_refresh",
-                        rotation = refreshTurns * 360f,
-                        spinMillis = 600,
-                        onClick = {
-                            refreshTurns += 1
-                            onRefresh()
-                        },
-                    )
                 } else {
                     SheetCircleButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -370,6 +357,7 @@ private fun PullRequestsSheet(
                     githubPulls = githubPulls,
                     githubProblem = githubProblem,
                     showGithub = showGithub,
+                    loading = loading,
                     onOpen = { number ->
                         selected = number
                         page = PullsPage.DETAIL
@@ -451,6 +439,7 @@ private fun PullList(
     githubPulls: List<PullRequest>?,
     githubProblem: String,
     showGithub: Boolean,
+    loading: Boolean,
     onOpen: (Int) -> Unit,
     onOpenGithub: (String) -> Unit,
 ) {
@@ -477,7 +466,12 @@ private fun PullList(
                     AppearingRow(fromEnd = true) { Text(stringResource(R.string.pulls_keep_notice), color = ChatTheme.chat.muted, fontSize = 12.sp) }
                 }
             }
-            if (shown.isEmpty()) {
+            // Until the pull requests are read, the list shows a loading state; New and the rows appear with the data.
+            if (loading) {
+                item(key = "local-loading") {
+                    AppearingRow { Text(stringResource(R.string.worktree_loading), color = ChatTheme.chat.muted, fontSize = 13.sp) }
+                }
+            } else if (shown.isEmpty()) {
                 item(key = "local-none-${filter.name}") {
                     AppearingRow(fromEnd = filter == PullFilter.CLOSED) {
                         Text(
@@ -530,7 +524,7 @@ private fun PullList(
  * and expands in on its first composition, so a row that comes in with a filter change animates too.
  */
 @Composable
-private fun AppearingRow(fromEnd: Boolean = false, content: @Composable () -> Unit) {
+internal fun AppearingRow(fromEnd: Boolean = false, content: @Composable () -> Unit) {
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     AnimatedVisibility(
         visibleState = shown,
@@ -991,8 +985,6 @@ private fun PullDetailPage(
                         )
                     }
                 }
-                // Close sits above Merge (owner, 2026-12-21: the two swap places).
-                if (open) PullCloseButton(enabled = !busy, onClick = onClosePull)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Open: merge. Closed: reopen, only when the app can reopen it. Merged: nothing to act on but the list.
                     when (pull.state) {
@@ -1037,6 +1029,17 @@ private fun PullDetailPage(
                             )
                         }
                         LocalPulls.State.MERGED -> Spacer(Modifier.weight(1f))
+                    }
+                    // Close is an icon only, in a circle beside Merge (owner, 2026-12-22). It keeps GitHub's closed-PR glyph.
+                    if (open) {
+                        SheetCircleButton(
+                            icon = painterResource(R.drawable.ic_pull_request_closed),
+                            label = stringResource(R.string.pulls_close),
+                            enabled = !busy,
+                            tag = "pulls_close_pr",
+                            tint = Red,
+                            onClick = onClosePull,
+                        )
                     }
                     SheetCircleButton(
                         icon = Icons.Filled.Refresh,
@@ -1240,36 +1243,6 @@ internal fun FileDiff(text: String?) {
 
 /** One line of a file's diff, with its number in the new file (null for a removed line, which is not in it). */
 private data class DiffRow(val number: Int?, val text: String)
-
-/**
- * Close pull request (2026-12-21, owner): GitHub's control, a red pull-request-closed glyph and a white label on a dark
- * rounded button. Closing keeps the pull request in the Closed list.
- */
-@Composable
-private fun PullCloseButton(enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(PickShape)
-            .background(Color(0xFF21262D))
-            .border(1.dp, Color(0xFF3D444D), PickShape)
-            .clickable(enabled = enabled, onClick = onClick)
-            .semantics { testTag = "pulls_close_pr" },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_pull_request_closed),
-            contentDescription = null,
-            tint = Red,
-            modifier = Modifier.size(20.dp).clearAndSetSemantics { },
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.pulls_close), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    }
-}
 
 /** The trash button of a pull request: it removes the pull request from this phone, after a confirmation. */
 @Composable

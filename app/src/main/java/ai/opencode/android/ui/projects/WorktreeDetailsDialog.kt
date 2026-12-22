@@ -10,8 +10,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -137,6 +139,8 @@ private fun DetailsSheet(
     /** The commit list is hidden until the commit count is tapped (owner, 2026-12-21). */
     var commitsShown by remember { mutableStateOf(false) }
     val commits = detail.commits
+    /** The commits already animated in since the list was opened; a row scrolled back into view does not animate again. */
+    val revealed = remember(commitsShown) { HashSet<String>() }
 
     Column(
         modifier = Modifier
@@ -230,41 +234,50 @@ private fun DetailsSheet(
                     if (commitsShown) {
                         when {
                             detail.problem.isNotEmpty() -> item(key = "problem") {
-                                Text(
-                                    stringResource(R.string.worktree_details_problem, detail.problem),
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontSize = 13.sp,
-                                )
+                                AppearingRow {
+                                    Text(
+                                        stringResource(R.string.worktree_details_problem, detail.problem),
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontSize = 13.sp,
+                                    )
+                                }
                             }
+                            // The commits load late: the loading line gives way to rows that each come in with a transition.
                             commits == null -> item(key = "loading") {
-                                Text(stringResource(R.string.worktree_loading), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                                AppearingRow {
+                                    Text(stringResource(R.string.worktree_loading), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                                }
                             }
                             commits.isEmpty() -> item(key = "none") {
-                                Text(stringResource(R.string.pulls_no_commits), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                                AppearingRow {
+                                    Text(stringResource(R.string.pulls_no_commits), color = ChatTheme.chat.muted, fontSize = 13.sp)
+                                }
                             }
                             else -> items(commits, key = { it.sha }) { entry ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(CardShape)
-                                        .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
-                                        .clickable {
-                                            selectedSha = entry.sha
-                                            inCommit = true
-                                            onCommit(entry.sha)
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                                        .semantics { testTag = "worktree_detail_commit_${entry.sha.take(7)}" },
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        entry.subject,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 14.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    GreenTag(entry.sha.take(7))
+                                RevealRow(sha = entry.sha, revealed = revealed) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(CardShape)
+                                            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
+                                            .clickable {
+                                                selectedSha = entry.sha
+                                                inCommit = true
+                                                onCommit(entry.sha)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            .semantics { testTag = "worktree_detail_commit_${entry.sha.take(7)}" },
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            entry.subject,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 14.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        GreenTag(entry.sha.take(7))
+                                    }
                                 }
                             }
                         }
@@ -272,6 +285,26 @@ private fun DetailsSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * A commit row that comes in with a transition the first time it is shown (2026-12-22, owner: the commits animate in
+ * when expanded, since they load late). [revealed] holds the rows already shown, so scrolling does not replay them.
+ */
+@Composable
+private fun RevealRow(sha: String, revealed: MutableSet<String>, content: @Composable () -> Unit) {
+    val shown = remember(sha) { MutableTransitionState(sha in revealed) }
+    LaunchedEffect(sha) {
+        revealed += sha
+        shown.targetState = true
+    }
+    AnimatedVisibility(
+        visibleState = shown,
+        enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+    ) {
+        content()
     }
 }
 
