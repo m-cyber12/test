@@ -1108,7 +1108,6 @@
     <string name="pulls_conflicts">Can\'t merge automatically. Conflicts in: %1$s</string>
     <string name="pulls_nothing">Nothing new: the compare branch has no commits the base lacks.</string>
     <string name="pulls_unknown">Could not check whether this merges.</string>
-    <string name="pulls_check_again">Check again</string>
     <string name="pulls_commits">Commits</string>
     <string name="pulls_files">Files changed</string>
     <string name="pulls_no_commits">No commits.</string>

@@ -69,6 +69,7 @@ import ai.opencode.android.ui.projects.WorktreeDetail
 import ai.opencode.android.ui.projects.WorktreeDetailsDialog
 import ai.opencode.android.ui.projects.WorktreeDialog
 import ai.opencode.android.ui.projects.WorktreeLoad
+import ai.opencode.android.ui.projects.sameFolder
 import ai.opencode.android.ui.projects.worktreeNoticeOf
 import ai.opencode.android.projects.LocalPulls
 import ai.opencode.android.projects.ProjectGit
@@ -686,6 +687,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeNotice = context.getString(R.string.worktree_removed, File(folder).name)
                 worktreeTone = NoticeTone.SUCCESS
                 worktreeForce = ""
+                // The chat (or draft) that ran in the removed folder moves to the main checkout (2026-12-22, owner).
+                val now = repository.state.value
+                val running = now.selectedInfo?.directory.orEmpty().ifEmpty { now.draftFolder }
+                if (running.isNotEmpty() && worktreeRoot.isNotEmpty() && sameFolder(running, folder)) {
+                    repository.continueInWorktree(worktreeRoot)
+                }
             }.onFailure {
                 // The server refuses with uncommitted work and says so; only the user's second answer forces it.
                 val needsForce = it is OpenCodeApi.ApiException && WorktreeApi.failureOf(it.status, it.body).forceRequired

@@ -311,10 +311,14 @@ private fun RevealRow(sha: String, revealed: MutableSet<String>, content: @Compo
 /** The branch's table (2026-12-21, owner): when it was made, its last commit, its pull requests and its commits. */
 @Composable
 private fun DetailsTable(detail: WorktreeDetail, commitsShown: Boolean, onCommits: () -> Unit) {
+    // Until the details are read, every value is a placeholder, not "Unknown" (2026-12-22, owner). "Unknown" is for a
+    // value git could not give once the read has finished.
+    val loaded = detail.commits != null
+    val pending = "…"
     val unknown = stringResource(R.string.worktree_details_unknown)
-    val made = detail.dates?.made?.let { shortDate(it) } ?: unknown
+    val made = if (!loaded) pending else detail.dates?.made?.let { shortDate(it) } ?: unknown
     val context = LocalContext.current
-    val updated = detail.dates?.lastCommit?.let { relativeOrDate(context, it) } ?: unknown
+    val updated = if (!loaded) pending else detail.dates?.lastCommit?.let { relativeOrDate(context, it) } ?: unknown
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -325,11 +329,15 @@ private fun DetailsTable(detail: WorktreeDetail, commitsShown: Boolean, onCommit
         Divider()
         DetailsField(stringResource(R.string.worktree_details_updated), updated, "worktree_details_updated")
         Divider()
-        DetailsField(stringResource(R.string.worktree_details_pulls), detail.pulls.toString(), "worktree_details_pulls")
+        DetailsField(
+            stringResource(R.string.worktree_details_pulls),
+            if (loaded) detail.pulls.toString() else pending,
+            "worktree_details_pulls",
+        )
         Divider()
         DetailsField(
             label = stringResource(R.string.worktree_details_commit_count),
-            value = detail.commits?.size?.toString() ?: "…",
+            value = detail.commits?.size?.toString() ?: pending,
             tag = "worktree_details_commits",
             expanded = commitsShown,
             onClick = onCommits,
@@ -349,7 +357,17 @@ private fun DetailsField(label: String, value: String, tag: String, expanded: Bo
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(label, modifier = Modifier.weight(1f), color = ChatTheme.chat.muted, fontSize = 13.sp)
-        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        // A value that arrives (or changes) comes in with a transition, and leaves the same way (2026-12-22, owner).
+        AnimatedContent(
+            targetState = value,
+            transitionSpec = {
+                (slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(220))) togetherWith
+                    (slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(160)))
+            },
+            label = "detailsValue",
+        ) { shown ->
+            Text(shown, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
         if (expanded != null) {
             // The arrow turns to show the list is open, as the other expanders do.
             val turn by animateFloatAsState(if (expanded) 180f else 0f, tween(220), label = "detailsArrow")

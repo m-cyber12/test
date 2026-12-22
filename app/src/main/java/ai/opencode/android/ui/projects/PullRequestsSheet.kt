@@ -381,7 +381,6 @@ private fun PullRequestsSheet(
                         page = PullsPage.FILE
                         onOpenFile(selected, path)
                     },
-                    onRefresh = { onOpen(selected) },
                     onAskMerge = { askMerge = true },
                     onDelete = { page = PullsPage.LIST; onDelete(selected) },
                     onUpdate = { onUpdate(selected) },
@@ -887,16 +886,13 @@ private fun PullDetailPage(
     detail: PullDetail?,
     busy: Boolean,
     onFile: (String) -> Unit,
-    onRefresh: () -> Unit,
     onAskMerge: () -> Unit,
     onDelete: () -> Unit,
     onUpdate: () -> Unit,
     onClosePull: () -> Unit,
     onReopen: () -> Unit,
 ) {
-    /** One full turn per tap of Check again. */
     var askDelete by remember { mutableStateOf(false) }
-    var checkTurns by remember { mutableStateOf(0) }
     if (detail == null) {
         AnimatedVisibility(visible = true, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
             Text(
@@ -1041,18 +1037,6 @@ private fun PullDetailPage(
                             onClick = onClosePull,
                         )
                     }
-                    SheetCircleButton(
-                        icon = Icons.Filled.Refresh,
-                        label = stringResource(R.string.pulls_check_again),
-                        enabled = !busy,
-                        tag = "pulls_check",
-                        rotation = checkTurns * 360f,
-                        spinMillis = 600,
-                        onClick = {
-                            checkTurns += 1
-                            onRefresh()
-                        },
-                    )
                     // Trash: only for a closed or merged pull request, and it leaves the history (owner, 2026-12-21).
                     if (!open) {
                         PullDeleteButton(

@@ -14,6 +14,7 @@ import ai.opencode.android.R
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.projects.ExtraFiles
 import ai.opencode.android.projects.ProjectGit
+import ai.opencode.android.projects.WorktreeSources
 import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.ui.notice.SheetNotice
 import ai.opencode.android.ui.chat.ChatMenuItem
@@ -161,6 +162,8 @@ internal fun WorktreesSheet(
     }
 
     val rows = remember(entries, rootDirectory) { folderRows(entries, rootDirectory) }
+    /** The main checkout's branch, from the start points the list is built with. */
+    val mainBranch = refs?.sources?.firstOrNull { it.id == WorktreeSources.MAIN_ID }?.label
     val activeFolder = remember(rows, activeDirectory) {
         rows?.firstOrNull { sameFolder(it.directory, activeDirectory) }?.directory.orEmpty()
     }
@@ -305,6 +308,8 @@ internal fun WorktreesSheet(
                         ExistingRow(
                             index = index,
                             directory = row.directory,
+                            // The main checkout is named by its branch (2026-12-22, owner), not by the project's folder.
+                            title = if (row.isMain) mainBranch.orEmpty() else File(row.directory).name.ifEmpty { row.directory },
                             isMain = row.isMain,
                             active = row.directory == activeFolder,
                             leaving = row.directory in hidden,
@@ -390,6 +395,7 @@ private val WorktreeMenuWidth = 150.dp
 private fun ExistingRow(
     index: Int,
     directory: String,
+    title: String,
     isMain: Boolean,
     active: Boolean,
     leaving: Boolean,
@@ -491,7 +497,7 @@ private fun ExistingRow(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            File(directory).name.ifEmpty { directory },
+                            title,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 15.sp,
                             fontFamily = Mono,
