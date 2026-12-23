@@ -1,5 +1,7 @@
 package ai.opencode.android.ui.projects
 
+import ai.opencode.android.ui.common.SheetDialog
+import ai.opencode.android.ui.common.SheetScrim
 import ai.opencode.android.R
 import ai.opencode.android.client.HunkReview
 import ai.opencode.android.client.NoticeTone
@@ -95,8 +97,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 /** A branch, or a worktree that has no branch yet, offered as the compare side of a new pull request. [id] comes back as given. */
 data class PullBranch(val id: String, val label: String, val badge: String? = null)
@@ -167,8 +167,9 @@ fun PullRequestsDialog(
         closing = true
         shown.targetState = false
     }
-    Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    SheetDialog(onDismissRequest = { close() }) {
         Box(Modifier.fillMaxSize()) {
+            SheetScrim(shown)
             AnimatedVisibility(
                 visibleState = shown,
                 modifier = Modifier.align(Alignment.BottomCenter),

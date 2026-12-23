@@ -534,7 +534,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 if (!keepNotice) worktreeNotice = ""
             }.onFailure {
                 logWorktreeFailure("list", it)
-                worktreeNotice = worktreeNoticeOf(it)
+                worktreeNotice = worktreeFailureText(context, it)
                 worktreeEntries = worktreeEntries ?: emptyList()
             }
             worktreeBusy = false
@@ -581,7 +581,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeNotice = ""
             }.onFailure {
                 logWorktreeFailure("create (start point '$branch')", it)
-                worktreeNotice = worktreeNoticeOf(it)
+                worktreeNotice = worktreeFailureText(context, it)
                 worktreeTone = NoticeTone.ERROR
                 // 2026-12-13 (owner: "Created worktree could not be opened"): git made the folder, but the server could not
                 // open it. Ask git about each folder that is new since before the create, and log its own answer.
@@ -700,7 +700,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     worktreeForce = folder
                 } else {
                     logWorktreeFailure("remove (force=$force) of $folder", it)
-                    worktreeNotice = worktreeNoticeOf(it)
+                    worktreeNotice = worktreeFailureText(context, it)
                     worktreeTone = NoticeTone.ERROR
                 }
             }
@@ -2319,7 +2319,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // controls; the singular "Save a copy" outcome is reported through the
                     // same storage channel the file screen already shows.
                     filesError = ""
-                    storageMessage = context.getString(R.string.files_save_copy_done, source.name, bytes)
+                    storageMessage = context.resources.getQuantityString(R.plurals.files_save_copy_done, bytes.toInt(), source.name, bytes)
                 }.onFailure { t ->
                     filesError = context.getString(R.string.files_save_copy_failed, t.message ?: t.javaClass.simpleName)
                 }
@@ -2508,7 +2508,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         if (migrated > 0) {
             projects = withContext(Dispatchers.IO) { ProjectStore.get(context).projects() }
             val now = RuntimePaths.get(context)
-            storageMessage = context.getString(R.string.files_storage_moved_on_start, migrated, storageLabel(now))
+            storageMessage = context.resources.getQuantityString(R.plurals.files_storage_moved_on_start, migrated, migrated, storageLabel(now))
         }
         storage = withContext(Dispatchers.IO) { storageController.snapshot() }
     }
@@ -4046,12 +4046,17 @@ private const val ANY_CONTENT = "*/*"
  * branch says what happened to their projects - a move is never silent, and a
  * partial move never reads as success.
  */
+/** A worktree request that failed: the server's own message, or a plain sentence with the technical text after it. */
+private fun worktreeFailureText(context: Context, t: Throwable): String =
+    if (t is OpenCodeApi.ApiException) worktreeNoticeOf(t)
+    else context.getString(R.string.worktree_request_failed, t.message.orEmpty())
+
 private fun storageMessageOf(context: Context, result: StorageController.ChangeResult): String =
     when (result.messageKey) {
         StorageController.MessageKey.MOVED ->
-            context.getString(R.string.files_storage_moved, result.moved, result.from, result.to)
+            context.resources.getQuantityString(R.plurals.files_storage_moved, result.moved, result.moved, result.from, result.to)
         StorageController.MessageKey.MOVED_SOME_FAILED ->
-            context.getString(R.string.files_storage_move_failed, result.moved, result.failed)
+            context.resources.getQuantityString(R.plurals.files_storage_move_failed, result.moved, result.moved, result.failed)
         StorageController.MessageKey.NOTHING_TO_MOVE ->
             context.getString(R.string.files_storage_nothing_to_move)
         StorageController.MessageKey.FOLDER_UNUSABLE ->

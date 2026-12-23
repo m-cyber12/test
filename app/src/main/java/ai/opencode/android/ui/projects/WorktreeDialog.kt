@@ -1,5 +1,7 @@
 package ai.opencode.android.ui.projects
 
+import ai.opencode.android.ui.common.SheetDialog
+import ai.opencode.android.ui.common.SheetScrim
 import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.WorktreeApi
@@ -28,8 +30,6 @@ import androidx.compose.ui.Modifier
 import ai.opencode.android.client.NoticeTone
 import ai.opencode.android.ui.notice.SheetBubbles
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 /** One load of the worktree list: the server's project id, its worktrees, and what the dialog needs to know about the project. */
 data class WorktreeLoad(
@@ -113,8 +113,9 @@ fun WorktreeDialog(
             action?.invoke()
         }
     }
-    Dialog(onDismissRequest = { close(onDismiss) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    SheetDialog(onDismissRequest = { close(onDismiss) }) {
         Box(Modifier.fillMaxSize()) {
+            SheetScrim(shown)
             AnimatedVisibility(
                 visibleState = shown,
                 modifier = Modifier.align(Alignment.BottomCenter),

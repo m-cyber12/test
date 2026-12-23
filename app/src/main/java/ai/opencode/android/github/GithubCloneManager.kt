@@ -143,7 +143,7 @@ class GithubCloneManager(
                 // The clone is needed when the folder has no origin, not merely no `.git`: ProjectStore makes a `.git`
                 // with an empty first commit when the project is created, so checking for `.git` skipped the clone.
                 if (meta != null && !GitSync.hasOrigin(dir)) {
-                    _state.value = _state.value.copy(progress = "cloning ${meta.repo.substringAfterLast('/')}")
+                    _state.value = _state.value.copy(progress = "Cloning ${meta.repo.substringAfterLast('/')}…")
                     val cloneUrl = GithubRepos.cloneUrl(webBase, meta.repo)
                     seedIfEmpty(meta.repo, cloneUrl, token)
                     GitSync.cloneOnly(
@@ -157,7 +157,7 @@ class GithubCloneManager(
                         _state.value = _state.value.copy(progress = line)
                     }
                 } else if (File(dir, ".git").isDirectory) {
-                    _state.value = _state.value.copy(progress = "refreshing")
+                    _state.value = _state.value.copy(progress = "Refreshing…")
                     GitSync.refreshFastForward(dir, token) { line ->
                         _state.value = _state.value.copy(progress = line)
                     }
@@ -189,7 +189,7 @@ class GithubCloneManager(
      */
     private fun seedIfEmpty(fullName: String, cloneUrl: String, token: String) {
         if (!GitSync.isEmptyRemote(cloneUrl, token)) return
-        _state.value = _state.value.copy(progress = "empty repository: adding README")
+        _state.value = _state.value.copy(progress = "The repository is empty. Adding a README…")
         send(
             "PUT",
             GithubRepos.readmeUrl(apiBase, fullName),

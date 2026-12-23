@@ -1,5 +1,7 @@
 package ai.opencode.android.ui.projects
 
+import ai.opencode.android.ui.common.SheetDialog
+import ai.opencode.android.ui.common.SheetScrim
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -47,8 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import ai.opencode.android.R
 import ai.opencode.android.ui.chat.sheetSurface
 import ai.opencode.android.ui.theme.ChatTheme
@@ -96,8 +96,9 @@ internal fun ConfirmCard(
     }
     val accent = if (tone == ConfirmTone.DESTRUCTIVE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     val discScale by animateFloatAsState(if (settled) 1f else 0.6f, tween(280), label = "confirmDisc")
-    Dialog(onDismissRequest = { close(onDismiss) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+    SheetDialog(onDismissRequest = { close(onDismiss) }) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SheetScrim(shown)
             AnimatedVisibility(
                 visibleState = shown,
                 enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.92f),
@@ -105,6 +106,7 @@ internal fun ConfirmCard(
             ) {
                 Column(
                     modifier = Modifier
+                        .padding(horizontal = 24.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(28.dp))
                         .background(sheetSurface())

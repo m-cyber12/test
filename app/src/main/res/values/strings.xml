@@ -84,7 +84,7 @@
     <string name="projects_done">Done</string>
     <string name="projects_name_taken">A project with that name already exists. A number will be added.</string>
     <string name="projects_import">Import a copy</string>
-    <string name="projects_import_done">Imported as a COPY: the folder is now project %1$s in this workspace. The original folder was not touched.</string>
+    <string name="projects_import_done">Imported a copy as project %1$s. The original folder wasn’t changed.</string>
     <string name="projects_importing">Copying the folder</string>
     <string name="projects_import_failed">Import failed: %1$s</string>
     <string name="projects_export_failed">Export failed: %1$s</string>
@@ -585,14 +585,23 @@
     <string name="files_location_app_external_android10">This folder is browsable by file managers on this Android version, and by adb on any version.</string>
     <string name="files_storage_make_visible">Put projects where file managers can see them</string>
     <string name="files_storage_make_visible_body">Android only allows an app to write to Documents/OpenCode if you grant "All files access". Without it your projects stay in Android/data, which file managers cannot open on Android 11+.</string>
-    <string name="files_storage_choose_failed">That folder cannot be used as the project location: %1$s</string>
+    <string name="files_storage_choose_failed">That folder can’t be used for projects. %1$s</string>
     <string name="files_storage_pending">%1$d project(s) are still in an older location. Move them to the location above so a file manager can open them.</string>
-    <string name="files_storage_moved_on_start">Moved %1$d project(s) into %2$s so a file manager can open them.</string>
-    <string name="files_storage_nothing_to_move">There was nothing to move: no project is left in an older location.</string>
-    <string name="files_storage_grant_not_applied">All files access is still not granted, so the projects stay in the current location. You can grant it in system settings, or pick a folder instead.</string>
+    <plurals name="files_storage_moved_on_start">
+        <item quantity="one">Moved %1$d project to %2$s, where a file manager can open it.</item>
+        <item quantity="other">Moved %1$d projects to %2$s, where a file manager can open them.</item>
+    </plurals>
+    <string name="files_storage_nothing_to_move">Nothing to move. No projects are left in an old location.</string>
+    <string name="files_storage_grant_not_applied">All files access is still off, so your projects haven’t moved. Turn it on in system settings, or choose a folder.</string>
     <string name="files_storage_move_action">Move them here</string>
-    <string name="files_storage_moved">Moved %1$d project(s) from %2$s to %3$s. Nothing was deleted.</string>
-    <string name="files_storage_move_failed">Moved %1$d project(s), %2$d could not be moved and are still in the old folder.</string>
+    <plurals name="files_storage_moved">
+        <item quantity="one">Moved %1$d project from %2$s to %3$s. Nothing was deleted.</item>
+        <item quantity="other">Moved %1$d projects from %2$s to %3$s. Nothing was deleted.</item>
+    </plurals>
+    <plurals name="files_storage_move_failed">
+        <item quantity="one">Moved %1$d project. %2$d couldn’t be moved and are still in the old folder.</item>
+        <item quantity="other">Moved %1$d projects. %2$d couldn’t be moved and are still in the old folder.</item>
+    </plurals>
     <string name="files_storage_mode_public">Documents/OpenCode</string>
     <string name="files_storage_mode_chosen">Your folder</string>
     <string name="files_storage_mode_app_external">App folder (Android/data)</string>
@@ -617,19 +626,22 @@
     <!-- v9.35: the preview console in the chat screen. -->
     <string name="sandbox_console_title">Live preview · :%1$d</string>
     <string name="sandbox_console_reload">Reload preview</string>
-    <string name="sandbox_console_reloaded">Reloaded</string>
+    <string name="sandbox_console_reloaded">Project reloaded.</string>
     <!-- v9.37 (owner): the console asks, it does not announce a server. -->
     <string name="sandbox_console_cta">See What You\'ve Made</string>
-    <string name="sandbox_console_updated">Project updated</string>
+    <string name="sandbox_console_updated">Project updated.</string>
     <string name="sandbox_preview_stop">Stop preview</string>
     <string name="files_info">About this folder</string>
     <string name="files_info_close">Close</string>
     <string name="files_row_folder">Folder</string>
     <string name="files_viewer_binary">This looks like a binary file, so it is not shown here. Save a copy to open it with another app.</string>
     <string name="files_viewer_truncated">Showing the first part of the file; save a copy for the whole thing.</string>
-    <string name="files_load_failed">Could not read the project files: %1$s</string>
-    <string name="files_save_copy_done">Saved %1$s (%2$d bytes) to the folder you picked</string>
-    <string name="files_save_copy_failed">Could not save the copy: %1$s</string>
+    <string name="files_load_failed">Couldn’t read the project files. %1$s</string>
+    <plurals name="files_save_copy_done">
+        <item quantity="one">Saved %1$s (%2$d byte) to the selected folder.</item>
+        <item quantity="other">Saved %1$s (%2$d bytes) to the selected folder.</item>
+    </plurals>
+    <string name="files_save_copy_failed">Couldn’t save the copy. %1$s</string>
     <!-- Phase 10 continuation v4, item 4: the first-run workspace step. One folder
          picker and one action; nothing else on the screen. -->
     <string name="onboarding_workspace_title">Where your files will live</string>
@@ -787,12 +799,12 @@
 
     <!-- v9.41 (owner list): drawer, attach menu, waits, providers/models split. -->
     <string name="chat_wait_repo">Updating the repository before the model reads it…</string>
-    <string name="chat_wait_boot">The agent is still starting - your message goes out the moment it is ready.</string>
+    <string name="chat_wait_boot">The agent is starting. Your message will be sent when it’s ready.</string>
     <string name="chat_asks_waiting">%1$d more waiting - answer them one at a time</string>
     <string name="chat_attach_camera">Camera</string>
     <string name="chat_attach_pictures">Pictures</string>
     <string name="chat_attach_files">Files</string>
-    <string name="chat_camera_unavailable">No camera app answered the capture request.</string>
+    <string name="chat_camera_unavailable">No camera app responded.</string>
     <string name="chat_model_free_title">Free Models</string>
     <string name="chat_thinking_expand">Thinking level</string>
     <string name="drawer_sessions_starting">Chats appear as soon as the agent is up.</string>
@@ -828,7 +840,7 @@
     <string name="projects_workspace_project_count">%1$d projects</string>
     <!-- v9.42 (owner): loading is a state, not an error - and a queued send is a message. -->
     <string name="chat_model_loading">Loading</string>
-    <string name="chat_repo_sync_failed">The repository could not be refreshed: %1$s</string>
+    <string name="chat_repo_sync_failed">Couldn’t refresh the repository. %1$s</string>
     <string name="settings_provider_ready">Ready</string>
     <string name="settings_provider_not_ready">Not Ready</string>
     <string name="settings_provider_connecting">Connecting</string>
@@ -1045,14 +1057,14 @@
     <string name="worktree_latest">Latest</string>
     <string name="worktree_branches">Source branch</string>
     <string name="worktree_commits">Commit</string>
-    <string name="worktree_no_commits">No commit, and none could be made.</string>
+    <string name="worktree_no_commits">There’s no commit, and one couldn’t be created.</string>
     <string name="worktree_repo_problem">Git: %1$s</string>
     <string name="worktree_invalid_start">Not found.</string>
     <string name="worktree_menu_details">Details</string>
     <string name="worktree_menu_delete">Delete</string>
     <string name="worktree_delete_title">Delete worktree?</string>
-    <string name="worktree_delete_body">The files in %1$s and the pull requests related to it will be deleted. Its branch will be deleted only if all its commits are already present in the main branch.</string>
-    <string name="worktree_delete_kept">The folder is removed. Branch %1$s has commits that the main branch does not have, so it was kept.</string>
+    <string name="worktree_delete_body">The files in %1$s and its related pull requests will be deleted. The branch will be deleted only if all its commits are already in the main branch.</string>
+    <string name="worktree_delete_kept">Folder removed. Branch %1$s was kept because it has commits that aren’t in the main branch.</string>
     <string name="worktree_delete_confirm">Delete</string>
     <string name="worktree_details_title">Details</string>
     <string name="worktree_details_problem">Could not read the commits: %1$s</string>
@@ -1070,7 +1082,7 @@
     <string name="worktree_refresh">Refresh</string>
     <string name="worktree_close">Close</string>
     <string name="worktree_force_title">Remove with uncommitted work?</string>
-    <string name="worktree_force_body">Uncommitted changes will be lost.</string>
+    <string name="worktree_force_body">Your uncommitted changes will be lost.</string>
     <string name="worktree_force_confirm">Remove anyway</string>
     <string name="worktree_pulls">Pull requests</string>
     <string name="worktree_pulls_none">No pull requests on GitHub for this repository.</string>
@@ -1081,7 +1093,7 @@
     <string name="worktree_pr_open">Open</string>
     <string name="worktree_pr_merged">Merged</string>
     <string name="worktree_pr_closed">Closed</string>
-    <string name="worktree_no_id">Server does not know this project yet. Try again.</string>
+    <string name="worktree_no_id">The server doesn’t recognize this project yet. Try again.</string>
     <string name="worktree_pulls_open">Pull requests</string>
     <string name="pulls_checking">Checking mergeability...</string>
     <string name="pulls_create_checking">Checking…</string>
@@ -1118,17 +1130,17 @@
     <string name="pulls_merge_confirm">Merge</string>
     <string name="pulls_route">%1$s into %2$s</string>
     <string name="pulls_merge_done">Merged into %1$s.</string>
-    <string name="pulls_merge_conflicts">Can\'t merge automatically: there are conflicts. Nothing was changed.</string>
-    <string name="pulls_merge_nothing">Nothing new to merge.</string>
-    <string name="pulls_merge_dirty">The main checkout has unsaved changes, so nothing was merged.</string>
-    <string name="pulls_merge_missing">The base branch does not exist.</string>
-    <string name="pulls_merge_failed">Merge failed: %1$s</string>
-    <string name="pulls_github_refused">GitHub projects are not merged here.</string>
-    <string name="pulls_create_failed">Could not create the pull request: %1$s</string>
+    <string name="pulls_merge_conflicts">Can’t merge automatically because there are conflicts. Nothing was changed.</string>
+    <string name="pulls_merge_nothing">There’s nothing new to merge.</string>
+    <string name="pulls_merge_dirty">Nothing was merged because the main folder has uncommitted changes.</string>
+    <string name="pulls_merge_missing">The base branch doesn’t exist.</string>
+    <string name="pulls_merge_failed">Couldn’t merge. %1$s</string>
+    <string name="pulls_github_refused">Create and merge pull requests for GitHub projects on GitHub.</string>
+    <string name="pulls_create_failed">Couldn’t create the pull request. %1$s</string>
     <string name="pulls_busy">Wait for the chat to finish, then try again.</string>
     <string name="pulls_no_diff">No change in this file.</string>
     <string name="pulls_worktree_tag">Worktree</string>
-    <string name="pulls_load_failed">Could not read the pull requests: %1$s</string>
+    <string name="pulls_load_failed">Couldn’t load pull requests. %1$s</string>
     <!-- 2026-12-17 (owner, option 3): merging a local project's work into master. -->
     <!-- 2026-12-17 (owner approved): review and merge of a worktree, and the worktrees folder. -->
     <string name="worktree_prompt_n">Prompt %1$d</string>
@@ -1138,28 +1150,29 @@
     <string name="pulls_delete">Remove from history</string>
     <string name="pulls_delete_title">Remove from history?</string>
     <string name="pulls_delete_body">#%1$d is removed from this phone. Its branches and commits stay. This can\'t be undone.</string>
-    <string name="pulls_delete_failed">Could not delete the pull request.</string>
+    <string name="pulls_delete_failed">Couldn’t delete the pull request.</string>
     <string name="pulls_keep_notice">Closed and merged pull requests are removed automatically after 90 days.</string>
     <string name="pulls_none_closed">No closed pull requests.</string>
     <string name="pulls_close">Close pull request</string>
     <string name="pulls_reopen">Reopen pull request</string>
     <string name="pulls_reopen_blocked_hint">This pull request can\'t be reopened: one of its branches no longer exists.</string>
-    <string name="pulls_reopen_blocked">This pull request can\'t be reopened: one of its branches no longer exists.</string>
-    <string name="pulls_closed_done">Pull request closed. It stays under Closed.</string>
+    <string name="pulls_reopen_blocked">Can’t reopen this pull request because one of its branches no longer exists.</string>
+    <string name="pulls_closed_done">Pull request closed. You can find it under Closed.</string>
     <string name="pulls_reopened">Pull request reopened.</string>
-    <string name="pulls_change_failed">Could not change the pull request. Nothing was changed.</string>
+    <string name="pulls_change_failed">Couldn’t change the pull request. Nothing was changed.</string>
     <!-- 2026-12-21 (owner): the loading bubble of each action, shown at the top right while it runs. -->
     <string name="worktree_progress_create">Creating the worktree…</string>
     <string name="worktree_progress_remove">Removing the branch…</string>
     <string name="worktree_removed">Worktree %1$s removed.</string>
+    <string name="worktree_request_failed">Couldn’t complete the worktree request. %1$s</string>
     <string name="pulls_progress_create">Creating the pull request…</string>
     <string name="pulls_progress_update">Updating the branch…</string>
     <string name="pulls_progress_merge">Merging…</string>
     <string name="pulls_progress_close">Closing the pull request…</string>
     <string name="pulls_progress_reopen">Reopening the pull request…</string>
     <string name="pulls_update">Update branch (%1$d behind)</string>
-    <string name="pulls_update_done">Updated with %1$s.</string>
+    <string name="pulls_update_done">Branch updated with %1$s.</string>
     <string name="pulls_update_nothing">Already up to date with %1$s.</string>
-    <string name="pulls_update_conflicts">Can\'t update automatically: there are conflicts. Nothing was changed.</string>
-    <string name="pulls_update_failed">Could not update the branch: %1$s</string>
+    <string name="pulls_update_conflicts">Can’t update automatically because there are conflicts. Nothing was changed.</string>
+    <string name="pulls_update_failed">Couldn’t update the branch. %1$s</string>
 </resources>

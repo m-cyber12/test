@@ -1,5 +1,6 @@
 package ai.opencode.android.ui.chat
 
+import ai.opencode.android.ui.common.SheetDialog
 import ai.opencode.android.R
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.core.Animatable
@@ -57,8 +58,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 
 /**
@@ -137,10 +136,7 @@ fun ModelSetupSheet(
     val onModelTab = !hasSetup || state.tab == ModelSetupSheetState.MODEL_TAB
     val scrim = (1f - offsetY.value / heightPx).coerceIn(0f, 1f) * 0.5f
 
-    Dialog(
-        onDismissRequest = close,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    SheetDialog(onDismissRequest = close) {
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier

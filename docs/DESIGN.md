@@ -25,6 +25,9 @@ The reference implementations are `ui/projects/WorktreesSheet.kt` (sheet, rows, 
 - The sheet slides up and fades in on open (about 280 ms slide, 220 ms fade). On close it slides down first, and
   only then runs what the close was for (for example, opening a chat).
 - Pad content 20 dp from the sides. Put the title on the left, and the actions on the right in circle buttons.
+- No dim from the window. A sheet is opened with `SheetDialog`, which switches off the dialog window's own dim. The
+  window dim darkened the screen ahead of the sheet and kept it dark after the sheet had gone (owner, 2026-12-23). A
+  `SheetScrim` in the sheet's own box fades a 50 % black layer with the sheet: 220 ms in, 180 ms out.
 
 ## 2. Colour
 
@@ -120,3 +123,33 @@ each control it had before.
 - **Paths.** A sheet shows a folder without the phone's storage root (`/storage/emulated/0`).
 - **Diffs.** A file diff shows the diff only: git's file headers, hunk headers and "no newline" notes are left out. An added line has a green row and a removed line a red row, both at 16 % alpha (2026-12-19, owner). Each row shows its line number in the old file and in the new one; a removed line has no new number, so it cannot be commented. A long line wraps onto the next row, and does not scroll sideways.
 - **Deleting.** Removing a pull request from the phone asks first, with a card like the chat delete card. It removes the record only; branches and commits stay.
+
+## 12. Notices (2026-12-23, owner-approved)
+
+Every notice follows this structure. It applies to every new feature, and to any notice that is changed.
+
+- **Where notices appear.** A notice is a bubble at the top right (one at a time, gone after three seconds), a progress
+  bubble while work runs, or a sheet notice inside a sheet (`SheetNotice`). A status line under the composer is not a
+  bubble.
+- **Structure, in this order.** A feature's notices are listed as: *Progress*, then *Notices* (grouped by topic), then
+  *Dialogs* (the confirm text), then *Inline* (text inside a sheet). A group the feature does not have is left out. The
+  owner approves the list before any code is written.
+- **Sentences.** Full sentences in sentence case, ending with a period. A progress message ends with "…". Use the curly
+  apostrophe and quotes (’ “ ”). Do not start a notice with a prefix such as "Error:", "warning:" or the feature name.
+- **Say what happened, then what is true now.** "Nothing was changed.", "Try again.", "Wait for the agent to finish, then
+  restore."
+- **Failures.** A plain sentence first, then the technical text: "Couldn’t save the copy. {details}". The target is the
+  technical text behind a Details control. That control is not built yet, so the text follows the sentence today. Do
+  not point to Diagnostics or to a log.
+- **Counts.** Use Android plurals (`<plurals>` in `strings.xml`) for every count. Exception: notices made in
+  `OpenCodeRepository`, which has no Android context. They use its private `countOf` until the repository is given a
+  string source.
+- **Where the text lives.** Text is defined once, in `strings.xml`. Repeated text uses the same key.
+- **Tone.** Green (SUCCESS) for a finished action, grey (INFO) for information or a kept item, red (ERROR) for a failure
+  or a refusal, yellow (PROGRESS) while work runs.
+- **Check the copy against the code before approval.** Each sentence must match what the code does. For example, a
+  sentence about keys must match where they are stored: the app's copy is in the Keystore, and OpenCode keeps its own
+  copy in `auth.json` in app-private storage, which is not encrypted. "Saved securely" would be false.
+- **New feature checklist.** (1) List the texts in the groups above. (2) The owner approves the list. (3) Implement with
+  resources and plurals. (4) Test the text where it is built, when the text is built in code. (5) Check on a device that
+  each bubble shows the right text in the right tone.
