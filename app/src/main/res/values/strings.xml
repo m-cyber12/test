@@ -1150,7 +1150,7 @@
     <string name="pulls_delete">Remove from history</string>
     <string name="pulls_delete_title">Remove from history?</string>
     <string name="pulls_delete_body">#%1$d is removed from this phone. Its branches and commits stay. This can\'t be undone.</string>
-    <string name="pulls_delete_failed">Couldn’t delete the pull request.</string>
+    <string name="pulls_delete_failed">Couldn’t remove the pull request from this phone.</string>
     <string name="pulls_keep_notice">Closed and merged pull requests are removed automatically after 90 days.</string>
     <string name="pulls_none_closed">No closed pull requests.</string>
     <string name="pulls_close">Close pull request</string>
