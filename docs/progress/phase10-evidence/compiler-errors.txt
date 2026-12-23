@@ -1,10 +1,8 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/PullRequestsSheet.kt:1258:13 Val cannot be reassigned
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/PullRequestsSheet.kt:1258:13 Type mismatch: inferred type is List<MutableList<String>> but kotlin.collections.ArrayList<MutableList<String>> /* = java.util.ArrayList<MutableList<String>> */ was expected
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/PullRequestsSheet.kt:1261:13 Type mismatch: inferred type is List<MutableList<String>> but kotlin.collections.ArrayList<MutableList<String>> /* = java.util.ArrayList<MutableList<String>> */ was expected
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/SheetDialog.kt:13:43 Unresolved reference: matchParentSize
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 12s
+BUILD FAILED in 2m 13s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
