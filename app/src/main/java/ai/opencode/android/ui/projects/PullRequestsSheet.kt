@@ -1238,7 +1238,7 @@ private fun diffItems(text: String): List<DiffItem> {
     val files = patchFiles(text)
     val named = files.size > 1
     return files.flatMap { file ->
-        val head = if (named) listOf(DiffItem.File(file.name)) else emptyList()
+        val head: List<DiffItem> = if (named) listOf(DiffItem.File(file.name)) else emptyList()
         head + diffRows(file.text).map { DiffItem.Line(it) }
     }
 }
@@ -1254,13 +1254,13 @@ private fun patchFiles(text: String): List<PatchFile> {
     val bodies = ArrayList<MutableList<String>>()
     for (line in text.split("\n")) {
         if (line.startsWith("diff --git ")) {
-            names += GIT_FILE_HEADER.find(line)?.groupValues?.get(1).orEmpty()
-            bodies += ArrayList()
+            names.add(GIT_FILE_HEADER.find(line)?.groupValues?.get(1).orEmpty())
+            bodies.add(ArrayList())
         } else if (bodies.isEmpty()) {
-            names += ""
-            bodies += ArrayList()
+            names.add("")
+            bodies.add(ArrayList())
         }
-        bodies.last() += line
+        bodies.last().add(line)
     }
     return names.indices.map { PatchFile(names[it], bodies[it].joinToString("\n")) }
 }
