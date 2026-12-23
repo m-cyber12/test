@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.WorkLogTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-22T16:13:51" hostname="runnervmdxvd2" time="0.003">
+<testsuite name="ai.opencode.android.client.WorkLogTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:18:14" hostname="ip-10-0-129-132" time="0.001">
   <properties/>
   <testcase name="readsSearchesAndShellRunsAreNotChanges" classname="ai.opencode.android.client.WorkLogTest" time="0.0"/>
-  <testcase name="aNullSessionAndGarbageJsonProduceEmptyPagesNotCrashes" classname="ai.opencode.android.client.WorkLogTest" time="0.003"/>
+  <testcase name="aNullSessionAndGarbageJsonProduceEmptyPagesNotCrashes" classname="ai.opencode.android.client.WorkLogTest" time="0.001"/>
   <testcase name="aWriteWithoutADiffStillCounts_theFileComesFromTheInput" classname="ai.opencode.android.client.WorkLogTest" time="0.0"/>
   <testcase name="userTurnsAndNonToolPartsNeverAppear" classname="ai.opencode.android.client.WorkLogTest" time="0.0"/>
   <testcase name="anEditBecomesAStageWithTheFileAndTheCounts" classname="ai.opencode.android.client.WorkLogTest" time="0.0"/>
