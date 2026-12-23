@@ -1166,7 +1166,10 @@ private fun CheckSummary(c: PullGit.Comparison?, problem: String) {
     }
 }
 
-/** One file's diff: added lines green, removed lines red, hunks muted. Scrolls by line. */
+/**
+ * A diff of one or more files (2026-12-22, owner): with several files, each one shows only its name, and its changes are
+ * listed underneath. Added lines are green, removed lines red, and a long line wraps. Scrolls by line.
+ */
 @Composable
 internal fun FileDiff(text: String?) {
     if (text == null) {
@@ -1180,22 +1183,8 @@ internal fun FileDiff(text: String?) {
         }
         return
     }
-    // One line-number column (2026-12-20, owner). A removed line shows its number in the old file, as the added line that
-    // replaces it shows its number in the new one, so every red and green line is numbered. An added line is green, a removed
-    // one red, a long line wraps. Git's file headers, hunk headers and "no newline" notes are left out.
-    val rows = remember(text) {
-        HunkReview.parse(text).hunks.flatMap { hunk ->
-            val old = ReviewComments.oldLineNumbers(hunk)
-            val new = ReviewComments.newLineNumbers(hunk)
-            hunk.lines.indices
-                .filterNot { hunk.lines[it].startsWith("\\") }
-                .map { i ->
-                    val line = hunk.lines[i]
-                    DiffRow(if (line.startsWith("-")) old[i] else new[i], line)
-                }
-        }
-    }
-    if (rows.isEmpty()) {
+    val items = remember(text) { diffItems(text) }
+    if (items.isEmpty()) {
         Text(
             stringResource(R.string.pulls_no_diff),
             modifier = Modifier.padding(20.dp),
@@ -1210,19 +1199,82 @@ internal fun FileDiff(text: String?) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
     ) {
-        itemsIndexed(rows) { _, row ->
-            val color = when {
-                row.text.startsWith("+") -> Green
-                row.text.startsWith("-") -> Red
-                else -> MaterialTheme.colorScheme.onSurface
-            }
-            Row(modifier = Modifier.fillMaxWidth().background(diffTint(row.text))) {
-                DiffNumber(row.number, diffStyle)
-                Spacer(Modifier.width(8.dp))
-                Text(row.text.ifEmpty { " " }, color = color, style = diffStyle, modifier = Modifier.weight(1f))
+        itemsIndexed(items) { _, item ->
+            when (item) {
+                is DiffItem.File -> Text(
+                    item.name,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontFamily = Mono,
+                    fontWeight = FontWeight.Medium,
+                )
+                is DiffItem.Line -> {
+                    val row = item.row
+                    val color = when {
+                        row.text.startsWith("+") -> Green
+                        row.text.startsWith("-") -> Red
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    Row(modifier = Modifier.fillMaxWidth().background(diffTint(row.text))) {
+                        DiffNumber(row.number, diffStyle)
+                        Spacer(Modifier.width(8.dp))
+                        Text(row.text.ifEmpty { " " }, color = color, style = diffStyle, modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
+}
+
+/** One row of a diff list: a file's name, or one line of a file's changes. */
+private sealed interface DiffItem {
+    class File(val name: String) : DiffItem
+    class Line(val row: DiffRow) : DiffItem
+}
+
+/** The rows of a patch as one list: each file's name first when the patch holds more than one file. */
+private fun diffItems(text: String): List<DiffItem> {
+    val files = patchFiles(text)
+    val named = files.size > 1
+    return files.flatMap { file ->
+        val head = if (named) listOf(DiffItem.File(file.name)) else emptyList()
+        head + diffRows(file.text).map { DiffItem.Line(it) }
+    }
+}
+
+/** One file of a patch: its path, and its own patch text. */
+private class PatchFile(val name: String, val text: String)
+
+private val GIT_FILE_HEADER = Regex("^diff --git a/.* b/(.*)$")
+
+/** Splits a patch at each `diff --git` line. A patch with no such line is one file, with no name. */
+private fun patchFiles(text: String): List<PatchFile> {
+    val names = ArrayList<String>()
+    val bodies = ArrayList<MutableList<String>>()
+    for (line in text.split("\n")) {
+        if (line.startsWith("diff --git ")) {
+            names += GIT_FILE_HEADER.find(line)?.groupValues?.get(1).orEmpty()
+            bodies += ArrayList()
+        } else if (bodies.isEmpty()) {
+            names += ""
+            bodies += ArrayList()
+        }
+        bodies.last() += line
+    }
+    return names.indices.map { PatchFile(names[it], bodies[it].joinToString("\n")) }
+}
+
+/** The numbered rows of one file's patch. Git's header and "no newline" lines are left out. */
+private fun diffRows(patch: String): List<DiffRow> = HunkReview.parse(patch).hunks.flatMap { hunk ->
+    val old = ReviewComments.oldLineNumbers(hunk)
+    val new = ReviewComments.newLineNumbers(hunk)
+    hunk.lines.indices
+        .filterNot { hunk.lines[it].startsWith("\\") }
+        .map { i ->
+            val line = hunk.lines[i]
+            DiffRow(if (line.startsWith("-")) old[i] else new[i], line)
+        }
 }
 
 /** One line of a file's diff, with its number in the new file (null for a removed line, which is not in it). */

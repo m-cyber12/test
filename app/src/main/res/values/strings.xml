@@ -1037,7 +1037,7 @@
     <string name="files_worktrees">Worktrees</string>
     <string name="worktree_loading">Loading…</string>
     <string name="worktree_empty">No linked worktrees yet.</string>
-    <string name="worktree_existing">Existing Branches</string>
+    <string name="worktree_existing">Existing Worktrees</string>
     <string name="worktree_sheet_title">Worktrees</string>
     <string name="worktree_new">New worktree</string>
     <string name="worktree_create_btn">Create worktree</string>

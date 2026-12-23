@@ -3,10 +3,10 @@ package ai.opencode.android.projects
 import java.io.File
 
 /**
- * The start points of the New worktree section (2026-12-19, owner). Each one is a row of "Existing Branches": the main
- * checkout, which is master, and each worktree folder. A worktree is created detached (`git worktree add --detach`), so
- * its own commits are the walk from its HEAD back to master. A source reads nothing from another source, and it is
- * numbered as its own project: its first commit of its own is Prompt 1.
+ * The start points of the New worktree section (2026-12-19, owner). Each one is a row of "Existing Worktrees": the main
+ * checkout, and each worktree folder. Each source lists the commits of its own branch, newest first (2026-12-22, owner:
+ * a branch other than master showed only its latest commit). A source reads nothing from another source, and it is
+ * numbered as its own project: its oldest prompt is Prompt 1.
  *
  * Only prompt commits are offered. The app's own commits are left out: its merges (the Update branch and the merged
  * pull request) and its auto-save made before any prompt, which is named [AutoCommit.FALLBACK_NAME].
@@ -38,7 +38,7 @@ object WorktreeSources {
                 id = MAIN_ID,
                 label = main,
                 ref = main,
-                commits = commitsOf(runner, mainDir, head = "refs/heads/$main", exclude = null),
+                commits = commitsOf(runner, mainDir, head = "refs/heads/$main"),
             )
         } else {
             val head = headOf(runner, mainDir) ?: return out
@@ -47,7 +47,7 @@ object WorktreeSources {
                 id = MAIN_ID,
                 label = name,
                 ref = head,
-                commits = commitsOf(runner, mainDir, head = head, exclude = null),
+                commits = commitsOf(runner, mainDir, head = head),
             )
         }
         val mainCanon = mainDir.canonicalPath
@@ -58,7 +58,7 @@ object WorktreeSources {
                 id = dir.canonicalPath,
                 label = dir.name,
                 ref = head,
-                commits = commitsOf(runner, dir, head = "HEAD", exclude = if (hasMain) "refs/heads/$main" else null),
+                commits = commitsOf(runner, dir, head = "HEAD"),
             )
         }
         return out
@@ -71,21 +71,16 @@ object WorktreeSources {
     }
 
     /**
-     * The prompt commits of one source, newest first, numbered, and at most [SHOW_LIMIT]. When a source has no prompt of
-     * its own (a branch cut from master with nothing made since), its head is offered alone, if that head is a prompt.
+     * The prompt commits of one source's branch, newest first, numbered, and at most [SHOW_LIMIT]. When the branch has no
+     * prompt at all, its head is offered alone.
      */
-    private fun commitsOf(runner: WorktreeMerge.Runner, dir: File, head: String, exclude: String?): List<ProjectGit.Commit> {
-        val args = mutableListOf("log", "-n", READ_LIMIT.toString(), FORMAT, head)
-        if (exclude != null) {
-            args += "--not"
-            args += exclude
-        }
-        val log = runner.run(dir, args)
+    private fun commitsOf(runner: WorktreeMerge.Runner, dir: File, head: String): List<ProjectGit.Commit> {
+        val log = runner.run(dir, listOf("log", "-n", READ_LIMIT.toString(), FORMAT, head))
         if (!log.ok) return emptyList()
-        val own = parse(log.out)
-        if (own.isNotEmpty()) return numberPrompts(own).take(SHOW_LIMIT)
-        // Nothing of its own: the head alone, and it is not a prompt of this source, so it takes no number. It is offered even
-        // when it is an app commit (2026-12-20, owner: the menu was empty); the menu shows only its id, never its subject.
+        val prompts = parse(log.out)
+        if (prompts.isNotEmpty()) return numberPrompts(prompts).take(SHOW_LIMIT)
+        // No prompt at all: the head alone, and it takes no number. It is offered even when it is an app commit
+        // (2026-12-20, owner: the menu was empty); the menu shows only its id, never its subject.
         return parse(runner.run(dir, listOf("log", "-n", "1", FORMAT, head)).out, every = true).take(1)
     }
 

@@ -3,6 +3,7 @@ package ai.opencode.android.ui.projects
 import ai.opencode.android.R
 import ai.opencode.android.projects.PullGit
 import ai.opencode.android.ui.chat.sheetSurface
+import ai.opencode.android.ui.common.LoadingDots
 import ai.opencode.android.ui.theme.ChatTheme
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
@@ -311,14 +312,13 @@ private fun RevealRow(sha: String, revealed: MutableSet<String>, content: @Compo
 /** The branch's table (2026-12-21, owner): when it was made, its last commit, its pull requests and its commits. */
 @Composable
 private fun DetailsTable(detail: WorktreeDetail, commitsShown: Boolean, onCommits: () -> Unit) {
-    // Until the details are read, every value is a placeholder, not "Unknown" (2026-12-22, owner). "Unknown" is for a
+    // Until the details are read, each value is loading dots, not "Unknown" (2026-12-22, owner). "Unknown" is for a
     // value git could not give once the read has finished.
     val loaded = detail.commits != null
-    val pending = "…"
     val unknown = stringResource(R.string.worktree_details_unknown)
-    val made = if (!loaded) pending else detail.dates?.made?.let { shortDate(it) } ?: unknown
+    val made = if (!loaded) null else detail.dates?.made?.let { shortDate(it) } ?: unknown
     val context = LocalContext.current
-    val updated = if (!loaded) pending else detail.dates?.lastCommit?.let { relativeOrDate(context, it) } ?: unknown
+    val updated = if (!loaded) null else detail.dates?.lastCommit?.let { relativeOrDate(context, it) } ?: unknown
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -331,13 +331,13 @@ private fun DetailsTable(detail: WorktreeDetail, commitsShown: Boolean, onCommit
         Divider()
         DetailsField(
             stringResource(R.string.worktree_details_pulls),
-            if (loaded) detail.pulls.toString() else pending,
+            if (loaded) detail.pulls.toString() else null,
             "worktree_details_pulls",
         )
         Divider()
         DetailsField(
             label = stringResource(R.string.worktree_details_commit_count),
-            value = detail.commits?.size?.toString() ?: pending,
+            value = detail.commits?.size?.toString(),
             tag = "worktree_details_commits",
             expanded = commitsShown,
             onClick = onCommits,
@@ -346,7 +346,7 @@ private fun DetailsTable(detail: WorktreeDetail, commitsShown: Boolean, onCommit
 }
 
 @Composable
-private fun DetailsField(label: String, value: String, tag: String, expanded: Boolean? = null, onClick: (() -> Unit)? = null) {
+private fun DetailsField(label: String, value: String?, tag: String, expanded: Boolean? = null, onClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -358,6 +358,7 @@ private fun DetailsField(label: String, value: String, tag: String, expanded: Bo
     ) {
         Text(label, modifier = Modifier.weight(1f), color = ChatTheme.chat.muted, fontSize = 13.sp)
         // A value that arrives (or changes) comes in with a transition, and leaves the same way (2026-12-22, owner).
+        // A null value is still loading: its three dots move until it arrives.
         AnimatedContent(
             targetState = value,
             transitionSpec = {
@@ -366,7 +367,11 @@ private fun DetailsField(label: String, value: String, tag: String, expanded: Bo
             },
             label = "detailsValue",
         ) { shown ->
-            Text(shown, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            if (shown == null) {
+                LoadingDots(color = ChatTheme.chat.muted)
+            } else {
+                Text(shown, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
         }
         if (expanded != null) {
             // The arrow turns to show the list is open, as the other expanders do.

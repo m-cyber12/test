@@ -876,18 +876,11 @@ class OpenCodeRepository(
     }
 
     /**
-     * Continue on a folder: a worktree, or the main checkout (empty = main). The folder's newest chat opens. With
-     * no chat in it yet, the folder becomes the draft, and the first prompt creates the chat there. Switching
-     * itself creates nothing.
+     * Continue on a folder: a worktree, or the main checkout (empty = main). A blank chat opens there, as the draft of
+     * that folder (2026-12-22, owner: moving between worktrees opens a blank chat, not an existing one). The first prompt
+     * creates the chat. Switching itself creates nothing.
      */
     fun continueInWorktree(folder: String) {
-        val existing = _state.value.sessions
-            .filter { sameFolderPath(it.directory, folder) }
-            .maxByOrNull { it.updatedAt }
-        if (existing != null) {
-            selectSession(existing.id)
-            return
-        }
         endIncognito(_state.value.selectedSession)
         val main = workspaceDir.orEmpty()
         val isMain = folder.isEmpty() || main.isEmpty() || sameFolderPath(folder, main)
