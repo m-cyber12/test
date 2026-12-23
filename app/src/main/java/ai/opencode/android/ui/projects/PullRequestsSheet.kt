@@ -54,6 +54,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
@@ -242,13 +244,19 @@ private fun PullRequestsSheet(
     var selected by remember { mutableStateOf(0) }
     var selectedPath by remember { mutableStateOf("") }
     var askMerge by remember { mutableStateOf(false) }
+    // Each page keeps its own scroll: the list stays where it was while a pull request is open, and returning from a
+    // file or a pull request lands where it was left (2026-12-23, owner). A pull request opened fresh starts at the top.
+    val listState = rememberLazyListState()
+    var detailState by remember { mutableStateOf(LazyListState()) }
+    fun openDetail(number: Int) {
+        selected = number
+        detailState = LazyListState()
+        page = PullsPage.DETAIL
+    }
     // A new pull request opens on its own detail page, once it exists.
     LaunchedEffect(detail?.pull?.number) {
         val made = detail
-        if (page == PullsPage.NEW && made != null) {
-            selected = made.pull.number
-            page = PullsPage.DETAIL
-        }
+        if (page == PullsPage.NEW && made != null) openDetail(made.pull.number)
     }
     // A pull request that left the list (removed with its branch), or that was just merged, goes back to the list
     // (2026-12-20, owner: after a merge the app goes to the PR list). A merged one stays in the list, under Closed.
@@ -350,6 +358,7 @@ private fun PullRequestsSheet(
         ) { p ->
             when (p) {
                 PullsPage.LIST -> PullList(
+                    state = listState,
                     localProject = localProject,
                     pulls = pulls,
                     filter = filter,
@@ -359,8 +368,7 @@ private fun PullRequestsSheet(
                     showGithub = showGithub,
                     loading = loading,
                     onOpen = { number ->
-                        selected = number
-                        page = PullsPage.DETAIL
+                        openDetail(number)
                         onOpen(number)
                     },
                     onOpenGithub = onOpenGithub,
@@ -374,6 +382,7 @@ private fun PullRequestsSheet(
                     onCreate = onCreate,
                 )
                 PullsPage.DETAIL -> PullDetailPage(
+                    state = detailState,
                     detail = detail?.takeIf { it.pull.number == selected },
                     busy = busy,
                     onFile = { path ->
@@ -431,6 +440,7 @@ private fun pageTransition(from: PullsPage, to: PullsPage): ContentTransform {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PullList(
+    state: LazyListState,
     localProject: Boolean,
     pulls: List<LocalPulls.Pull>,
     filter: PullFilter,
@@ -444,6 +454,7 @@ private fun PullList(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = state,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -883,6 +894,7 @@ private fun PullCard(tag: String, title: String, line: String, stateLabel: Strin
 /** One local pull request: whether it merges, its commits and its files, and the merge on request. */
 @Composable
 private fun PullDetailPage(
+    state: LazyListState,
     detail: PullDetail?,
     busy: Boolean,
     onFile: (String) -> Unit,
@@ -922,6 +934,7 @@ private fun PullDetailPage(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = state,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

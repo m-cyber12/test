@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -69,6 +70,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.delay
 
 /**
  * A branch's commits, newest first, the initial commit included. [commits] is null while they load; [problem] says why
@@ -139,6 +141,18 @@ private fun DetailsSheet(
     var selectedSha by remember { mutableStateOf("") }
     /** The commit list is hidden until the commit count is tapped (owner, 2026-12-21). */
     var commitsShown by remember { mutableStateOf(false) }
+    /** The rows stay in the list while it collapses, so they can leave with a transition (2026-12-23, owner). */
+    var commitRows by remember { mutableStateOf(false) }
+    LaunchedEffect(commitsShown) {
+        if (commitsShown) {
+            commitRows = true
+        } else {
+            delay(LEAVE_MS)
+            commitRows = false
+        }
+    }
+    /** The list keeps its scroll while a commit is open and comes back (2026-12-23, owner). */
+    val listState = rememberLazyListState()
     val commits = detail.commits
     /** The commits already animated in since the list was opened; a row scrolled back into view does not animate again. */
     val revealed = remember(commitsShown) { HashSet<String>() }
@@ -225,6 +239,7 @@ private fun DetailsSheet(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -232,10 +247,10 @@ private fun DetailsSheet(
                         DetailsTable(detail, commitsShown, onCommits = { commitsShown = !commitsShown })
                     }
                     // The commits are lazy and shown only once the count is tapped: a branch can have hundreds (2026-12-21).
-                    if (commitsShown) {
+                    if (commitRows) {
                         when {
                             detail.problem.isNotEmpty() -> item(key = "problem") {
-                                AppearingRow {
+                                RevealRow("problem", commitsShown, revealed) {
                                     Text(
                                         stringResource(R.string.worktree_details_problem, detail.problem),
                                         color = MaterialTheme.colorScheme.error,
@@ -245,17 +260,17 @@ private fun DetailsSheet(
                             }
                             // The commits load late: the loading line gives way to rows that each come in with a transition.
                             commits == null -> item(key = "loading") {
-                                AppearingRow {
+                                RevealRow("loading", commitsShown, revealed) {
                                     Text(stringResource(R.string.worktree_loading), color = ChatTheme.chat.muted, fontSize = 13.sp)
                                 }
                             }
                             commits.isEmpty() -> item(key = "none") {
-                                AppearingRow {
+                                RevealRow("none", commitsShown, revealed) {
                                     Text(stringResource(R.string.pulls_no_commits), color = ChatTheme.chat.muted, fontSize = 13.sp)
                                 }
                             }
                             else -> items(commits, key = { it.sha }) { entry ->
-                                RevealRow(sha = entry.sha, revealed = revealed) {
+                                RevealRow(entry.sha, commitsShown, revealed) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -289,16 +304,19 @@ private fun DetailsSheet(
     }
 }
 
+/** How long the rows take to leave; the list is removed after it (2026-12-23). */
+private const val LEAVE_MS = 260L
+
 /**
- * A commit row that comes in with a transition the first time it is shown (2026-12-22, owner: the commits animate in
- * when expanded, since they load late). [revealed] holds the rows already shown, so scrolling does not replay them.
+ * A row of the commit list that comes in with a transition, and leaves with one when the list collapses (2026-12-22 and
+ * 2026-12-23, owner). [revealed] holds the rows already shown, so a row scrolled back into view does not animate again.
  */
 @Composable
-private fun RevealRow(sha: String, revealed: MutableSet<String>, content: @Composable () -> Unit) {
-    val shown = remember(sha) { MutableTransitionState(sha in revealed) }
-    LaunchedEffect(sha) {
-        revealed += sha
-        shown.targetState = true
+private fun RevealRow(id: String, visible: Boolean, revealed: MutableSet<String>, content: @Composable () -> Unit) {
+    val shown = remember(id) { MutableTransitionState(visible && id in revealed) }
+    LaunchedEffect(id, visible) {
+        if (visible) revealed += id
+        shown.targetState = visible
     }
     AnimatedVisibility(
         visibleState = shown,
