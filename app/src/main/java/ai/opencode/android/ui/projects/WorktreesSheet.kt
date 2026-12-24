@@ -142,7 +142,7 @@ internal fun WorktreesSheet(
     onChatHere: (String) -> Unit,
     onRemove: (String) -> Unit,
     /** Opens the pull requests sheet (2026-12-18). */
-    onOpenPulls: () -> Unit,
+    onOpenPulls: (remote: Boolean) -> Unit,
     /** Opens a worktree's details: its changed files and their changes (2026-12-19). */
     onDetails: (String) -> Unit,
     /** Whether the project is on GitHub: its sheet then has the Local and Remote tabs (2026-12-24, owner). */
@@ -254,7 +254,7 @@ internal fun WorktreesSheet(
                 tag = "worktree_pulls",
                 // The Octicons glyph fills its whole box; 20 dp reads the same size as the 24 dp Material glyphs.
                 iconSize = 20.dp,
-                onClick = onOpenPulls,
+                onClick = { onOpenPulls(onRemote) },
             )
             SheetCircleButton(
                 icon = Icons.Filled.Refresh,
@@ -298,103 +298,107 @@ internal fun WorktreesSheet(
                     onOpenPull = onOpenGithub,
                 )
             } else {
-            // One scrolling list holds everything below the header, so many branches scroll.
-            LazyColumn(
-                state = localList,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "new") {
-                    AnimatedVisibility(
-                        visible = newOpen,
-                        enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
-                        exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+            // The New section is a plain column above the list, not a lazy item: a lazy item does not re-measure while its
+            // content animates, so the rows below did not move down as the source and commit menus opened.
+            Column(modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                    visible = newOpen,
+                    enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
+                    exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SheetSectionLabel(stringResource(R.string.worktree_new))
-                            NewWorktreeCard(
-                                sources = refs?.sources.orEmpty(),
-                                branch = branch,
-                                commit = commit,
-                                commitOptions = commitOptions,
-                                busy = busy,
-                                noCommits = noCommits,
-                                canCreate = canCreate,
-                                extra = extra,
-                                includeExtra = includeExtra,
-                                onIncludeExtra = onIncludeExtra,
-                                onBranch = { picked ->
-                                    branch = picked
-                                    commit = ""
-                                },
-                                onCommit = { commit = it },
-                                // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
-                                onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
-                            )
-                        }
-                    }
-                }
-
-                item(key = "existing-label") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        SheetSectionLabel(stringResource(R.string.worktree_existing))
-                        if (rows != null) CountPill(rows.size.toString())
-                    }
-                }
-
-                val list = rows
-                if (list == null) {
-                    item(key = "loading") {
-                        Text(
-                            stringResource(R.string.worktree_loading),
-                            color = ChatTheme.chat.muted,
-                            fontSize = 13.sp,
+                        SheetSectionLabel(stringResource(R.string.worktree_new))
+                        NewWorktreeCard(
+                            sources = refs?.sources.orEmpty(),
+                            branch = branch,
+                            commit = commit,
+                            commitOptions = commitOptions,
+                            busy = busy,
+                            noCommits = noCommits,
+                            canCreate = canCreate,
+                            extra = extra,
+                            includeExtra = includeExtra,
+                            onIncludeExtra = onIncludeExtra,
+                            onBranch = { picked ->
+                                branch = picked
+                                commit = ""
+                            },
+                            onCommit = { commit = it },
+                            // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
+                            onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
                         )
                     }
-                } else {
-                    itemsIndexed(list, key = { _, row -> row.directory }) { index, row ->
-                        // A row that moves (a new or removed row above it) slides to its place instead of jumping.
-                        Box(Modifier.animateItemPlacement()) {
-                            ExistingRow(
-                                index = index,
-                                directory = row.directory,
-                                // The main checkout is named by its branch (2026-12-22, owner), not by the project's folder.
-                                title = if (row.isMain) mainBranch.orEmpty() else File(row.directory).name.ifEmpty { row.directory },
-                                isMain = row.isMain,
-                                active = row.directory == activeFolder,
-                                leaving = row.directory in hidden,
-                                busy = busy,
-                                onChat = { onChatHere(row.directory) },
-                                onDetails = { onDetails(row.directory) },
-                                onDelete = { confirming = row.directory },
-                                onGone = { onRemove(row.directory) },
-                                shownRows = shownRows,
-                            )
+                }
+                // One scrolling list holds everything below the header, so many branches scroll.
+                LazyColumn(
+                    state = localList,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "existing-label") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            SheetSectionLabel(stringResource(R.string.worktree_existing))
+                            if (rows != null) CountPill(rows.size.toString())
                         }
                     }
-                    if (list.size <= 1) {
-                        item(key = "none") {
+
+                    val list = rows
+                    if (list == null) {
+                        item(key = "loading") {
                             Text(
-                                stringResource(R.string.worktree_empty),
+                                stringResource(R.string.worktree_loading),
                                 color = ChatTheme.chat.muted,
                                 fontSize = 13.sp,
+                            )
+                        }
+                    } else {
+                        itemsIndexed(list, key = { _, row -> row.directory }) { index, row ->
+                            // A row that moves (a new or removed row above it) slides to its place instead of jumping.
+                            Box(Modifier.animateItemPlacement()) {
+                                ExistingRow(
+                                    index = index,
+                                    directory = row.directory,
+                                    // The main checkout is named by its branch (2026-12-22, owner), not by the project's folder.
+                                    title = if (row.isMain) mainBranch.orEmpty() else File(row.directory).name.ifEmpty { row.directory },
+                                    isMain = row.isMain,
+                                    active = row.directory == activeFolder,
+                                    leaving = row.directory in hidden,
+                                    busy = busy,
+                                    onChat = { onChatHere(row.directory) },
+                                    onDetails = { onDetails(row.directory) },
+                                    onDelete = { confirming = row.directory },
+                                    onGone = { onRemove(row.directory) },
+                                    shownRows = shownRows,
                                 )
+                            }
+                        }
+                        if (list.size <= 1) {
+                            item(key = "none") {
+                                Text(
+                                    stringResource(R.string.worktree_empty),
+                                    color = ChatTheme.chat.muted,
+                                    fontSize = 13.sp,
+                                    )
+                            }
                         }
                     }
-                }
 
-                if (noCommits) {
-                    item(key = "no-commits") {
-                        SheetNotice(stringResource(R.string.worktree_no_commits), NoticeTone.ERROR, tag = "worktree_no_commits")
+                    if (noCommits) {
+                        item(key = "no-commits") {
+                            SheetNotice(stringResource(R.string.worktree_no_commits), NoticeTone.ERROR, tag = "worktree_no_commits")
+                        }
                     }
-                }
-                if (problem.isNotEmpty()) {
-                    item(key = "problem") {
-                        SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
+                    if (problem.isNotEmpty()) {
+                        item(key = "problem") {
+                            SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
+                        }
                     }
                 }
             }

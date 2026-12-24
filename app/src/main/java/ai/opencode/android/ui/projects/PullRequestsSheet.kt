@@ -134,6 +134,8 @@ fun PullRequestsDialog(
     githubPulls: List<PullRequest>?,
     githubProblem: String,
     showGithub: Boolean,
+    /** The Remote tab of a GitHub project: the GitHub pull requests only (2026-12-24, owner). */
+    remoteTab: Boolean = false,
     busy: Boolean,
     /** The pull requests are being read: the list shows a loading state until they are (2026-12-22, owner). */
     loading: Boolean,
@@ -179,6 +181,7 @@ fun PullRequestsDialog(
                 PullRequestsSheet(
                     projectName = projectName,
                     localProject = localProject,
+                    remoteTab = remoteTab,
                     pulls = pulls,
                     branches = branches,
                     compareOptions = compareOptions,
@@ -221,6 +224,7 @@ private fun PullRequestsSheet(
     githubPulls: List<PullRequest>?,
     githubProblem: String,
     showGithub: Boolean,
+    remoteTab: Boolean,
     busy: Boolean,
     loading: Boolean,
     detail: PullDetail?,
@@ -361,6 +365,7 @@ private fun PullRequestsSheet(
                 PullsPage.LIST -> PullList(
                     state = listState,
                     localProject = localProject,
+                    remoteTab = remoteTab,
                     pulls = pulls,
                     filter = filter,
                     onFilter = { filter = it },
@@ -449,6 +454,7 @@ private fun PullList(
     githubPulls: List<PullRequest>?,
     githubProblem: String,
     showGithub: Boolean,
+    remoteTab: Boolean,
     loading: Boolean,
     onOpen: (Int) -> Unit,
     onOpenGithub: (String) -> Unit,
@@ -459,13 +465,13 @@ private fun PullList(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (!localProject) {
+        if (remoteTab) {
             item(key = "github-note") {
                 Text(stringResource(R.string.pulls_github_only), color = ChatTheme.chat.muted, fontSize = 13.sp)
             }
         }
 
-        if (localProject) {
+        if (!remoteTab) {
             val open = pulls.count { it.state == LocalPulls.State.OPEN }
             val shown = pulls.filter { (it.state == LocalPulls.State.OPEN) == (filter == PullFilter.OPEN) }
             item(key = "local-filter") {
@@ -499,7 +505,8 @@ private fun PullList(
             }
         }
 
-        if (showGithub) {
+        // The GitHub section belongs to the Remote tab only (owner, 2026-12-24).
+        if (remoteTab && showGithub) {
             item(key = "github-label") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SheetSectionLabel(stringResource(R.string.pulls_github_section))
@@ -845,7 +852,8 @@ internal fun GithubPullRow(pr: PullRequest, onOpen: () -> Unit) {
     val stateColor = when {
         pr.merged -> MergedPurple
         pr.state == "open" -> Green
-        else -> ChatTheme.chat.muted
+        // The Closed tag is red everywhere (owner, 2026-12-21), GitHub rows included.
+        else -> Red
     }
     PullCard(
         tag = "worktree_pr_${pr.number}",

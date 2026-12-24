@@ -92,7 +92,7 @@ fun WorktreeDialog(
     /** The branches and newest commits to start from. Null while they load or when they cannot be read. */
     refs: ProjectGit.Refs?,
     /** Opens the pull requests sheet (2026-12-18). */
-    onOpenPulls: () -> Unit,
+    onOpenPulls: (remote: Boolean) -> Unit,
     /** Opens a worktree's details (2026-12-19). */
     onDetails: (String) -> Unit,
     onCreate: (String) -> Unit,

@@ -390,6 +390,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // 2026-12-17 (owner approved): changed files per worktree.
     // 2026-12-18 (owner): the pull request sheet, opened from the pull request button beside the new-branch button.
     var pullsOpen by remember { mutableStateOf(false) }
+    // Which tab the pull request sheet was opened from: Local shows local pull requests, Remote the GitHub ones (owner, 2026-12-24).
+    var pullsRemote by remember { mutableStateOf(false) }
     var pullList by remember { mutableStateOf<List<LocalPulls.Pull>>(emptyList()) }
     var pullBranches by remember { mutableStateOf<List<String>>(emptyList()) }
     var pullCompare by remember { mutableStateOf<List<PullBranch>>(emptyList()) }
@@ -918,8 +920,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             pullNotice = ""
         }
     }
-    fun openPulls(name: String) {
+    fun openPulls(name: String, remote: Boolean) {
         pullsOpen = true
+        pullsRemote = remote
         pullDetail = null
         pullDiff = null
         pullPreview = null
@@ -2939,7 +2942,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // existing branches are.
                     refs = worktreeRefs,
                     // 2026-12-18 (owner): the pull request sheet opens over this one.
-                    onOpenPulls = { openPulls(worktreeFor) },
+                    onOpenPulls = { remote -> openPulls(worktreeFor, remote) },
                     onDetails = { folder -> openWorktreeDetails(folder, File(folder).name) },
                     extra = worktreeExtra,
                     includeExtra = worktreeIncludeExtra,
@@ -2981,6 +2984,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     PullRequestsDialog(
                         projectName = worktreeFor,
                         localProject = worktreeLocal,
+                        remoteTab = pullsRemote,
                         pulls = pullList,
                         branches = pullBranches,
                         compareOptions = pullCompare,
