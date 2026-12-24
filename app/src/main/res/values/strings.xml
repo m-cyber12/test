@@ -1175,4 +1175,23 @@
     <string name="pulls_update_nothing">Already up to date with %1$s.</string>
     <string name="pulls_update_conflicts">Can’t update automatically because there are conflicts. Nothing was changed.</string>
     <string name="pulls_update_failed">Couldn’t update the branch. %1$s</string>
+    <!-- 2026-12-24 (owner): the Local and Remote tabs of a GitHub project's worktree sheet. -->
+    <string name="worktree_tab_local">Local</string>
+    <string name="worktree_tab_remote">Remote</string>
+    <string name="worktree_remote_branches">Branches</string>
+    <string name="worktree_remote_pulls">Pull requests</string>
+    <string name="worktree_remote_loading">Loading branches…</string>
+    <string name="worktree_remote_pulls_loading">Loading pull requests…</string>
+    <string name="worktree_remote_none">There are no branches on GitHub.</string>
+    <string name="worktree_remote_problem">Couldn’t load the branches. %1$s</string>
+    <string name="worktree_remote_detail_problem">Couldn’t read this branch. %1$s</string>
+    <string name="worktree_remote_default">Default branch</string>
+    <string name="worktree_remote_last_commit">Last commit</string>
+    <string name="worktree_remote_author">Author</string>
+    <string name="worktree_remote_ahead">Ahead of %1$s</string>
+    <string name="worktree_remote_behind">Behind %1$s</string>
+    <plurals name="worktree_remote_pr_count">
+        <item quantity="one">%d PR</item>
+        <item quantity="other">%d PRs</item>
+    </plurals>
 </resources>

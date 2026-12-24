@@ -17,8 +17,11 @@ import ai.opencode.android.client.AgentAvailability
 import ai.opencode.android.client.AppMode
 import ai.opencode.android.github.GitClone
 import ai.opencode.android.github.GitSync
+import ai.opencode.android.github.GithubBranches
 import ai.opencode.android.github.GithubPulls
 import ai.opencode.android.github.PullRequest
+import ai.opencode.android.github.RemoteDetail
+import ai.opencode.android.github.RemoteListing
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import ai.opencode.android.ui.common.HiddenFromUser
@@ -68,6 +71,7 @@ import ai.opencode.android.ui.projects.WorktreeCommitDiff
 import ai.opencode.android.ui.projects.WorktreeDetail
 import ai.opencode.android.ui.projects.WorktreeDetailsDialog
 import ai.opencode.android.ui.projects.WorktreeDialog
+import ai.opencode.android.ui.projects.RemoteBranchDialog
 import ai.opencode.android.ui.projects.WorktreeLoad
 import ai.opencode.android.ui.projects.sameFolder
 import ai.opencode.android.ui.projects.worktreeNoticeOf
@@ -374,6 +378,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var worktreePullsProblem by remember { mutableStateOf("") }
     // 2026-12-18 (owner): a local project's pull requests are kept on the phone; a GitHub project's are read from GitHub.
     var worktreeLocal by remember { mutableStateOf(false) }
+    // 2026-12-24 (owner): a GitHub project's Remote tab lists the repository's branches; one branch's details are read on tap.
+    var worktreeGithub by remember { mutableStateOf(false) }
+    var remoteListing by remember { mutableStateOf<RemoteListing?>(null) }
+    var remoteProblem by remember { mutableStateOf("") }
+    var remoteRepo by remember { mutableStateOf("") }
+    /** The branch whose details are open, or "" when none is. */
+    var remoteOpen by remember { mutableStateOf("") }
+    var remoteDetail by remember { mutableStateOf<RemoteDetail?>(null) }
+    var remoteDetailProblem by remember { mutableStateOf("") }
     // 2026-12-17 (owner approved): changed files per worktree.
     // 2026-12-18 (owner): the pull request sheet, opened from the pull request button beside the new-branch button.
     var pullsOpen by remember { mutableStateOf(false) }
@@ -428,8 +441,34 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             .onFailure { runtime.note("git", "auto-save ($trigger) FAILED: ${it.message ?: it.javaClass.simpleName}; was $before") }
     }
 
+    /** The Remote tab's details for one branch: read on tap and compared with the default branch (2026-12-24, owner). */
+    fun openRemoteBranch(branch: String) {
+        val listing = remoteListing ?: return
+        val token = githubToken() ?: return
+        val repo = remoteRepo
+        remoteOpen = branch
+        remoteDetail = null
+        remoteDetailProblem = ""
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    GithubBranches.detail(context.getString(R.string.github_api_url), repo, token, listing.defaultBranch, branch)
+                }
+            }
+            // A read for a branch that is no longer open must not overwrite the one that is.
+            if (remoteOpen != branch) return@launch
+            result.onSuccess { remoteDetail = it }
+                .onFailure { remoteDetailProblem = it.message ?: it.javaClass.simpleName }
+        }
+    }
+
     fun loadWorktrees(name: String, refresh: Boolean, keepNotice: Boolean = false) {
         worktreeBusy = true
+        // A fresh open shows the Remote tab's loading state, not the branches of the project opened before.
+        if (!refresh) {
+            remoteListing = null
+            remoteProblem = ""
+        }
         scope.launch {
             // 2026-12-19: the files a commit cannot hold (ignored, or over 2 MB), read from the main folder.
             val dir = withContext(Dispatchers.IO) { store.projects().firstOrNull { it.name == name }?.dir }
@@ -489,6 +528,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         repoName.isEmpty() -> context.getString(R.string.worktree_pulls_no_remote)
                         else -> ""
                     }
+                    // 2026-12-24 (owner): the Remote tab's branches, read with the same token and repository as the pull requests.
+                    val branchCall = if (token != null && repoName.isNotEmpty()) {
+                        runCatching { GithubBranches.fetch(context.getString(R.string.github_api_url), repoName, token) }
+                    } else {
+                        null
+                    }
                     // 2026-12-17 (owner approved): a local project can merge a worktree here; its rows show the changed files.
                     val localProject = !GitSync.hasOrigin(project.dir) &&
                         !ai.opencode.android.github.GithubProjectMeta.has(context, name)
@@ -508,6 +553,12 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         hasCommits = commits.getOrNull(),
                         rootDirectory = project.dir.canonicalPath,
                         local = localProject,
+                        githubProject = isGithubProject,
+                        remote = branchCall?.getOrNull(),
+                        remoteProblem = pullsWhy.ifEmpty {
+                            branchCall?.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: ""
+                        },
+                        remoteRepo = repoName,
                         // The first failure is the one to report: it is the reason no commit exists.
                         problem = (commit.exceptionOrNull() ?: commits.exceptionOrNull())
                             ?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
@@ -526,6 +577,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreePullsProblem = load.pullsProblem
                 worktreeRoot = load.rootDirectory
                 worktreeLocal = load.local
+                worktreeGithub = load.githubProject
+                remoteListing = load.remote
+                remoteProblem = load.remoteProblem
+                remoteRepo = load.remoteRepo
                 runtime.note(
                     "worktree",
                     "list ok: ${load.entries.size} worktrees, hasCommits=${load.hasCommits}, " +
@@ -2900,9 +2955,28 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     onRemove = { folder -> removeWorktreeFor(folder, force = false) },
                     onConfirmForce = { folder -> removeWorktreeFor(folder, force = true) },
                     onDismissForce = { worktreeForce = "" },
+                    // 2026-12-24 (owner): the Remote tab shows the repository's branches and pull requests.
+                    githubProject = worktreeGithub,
+                    remote = remoteListing,
+                    remoteProblem = remoteProblem,
+                    pulls = worktreePulls,
+                    pullsProblem = worktreePullsProblem,
+                    onRemoteDetails = { branch -> openRemoteBranch(branch) },
+                    onOpenGithub = { url -> onOpenUrl(url) },
                     onRefresh = { loadWorktrees(worktreeFor, refresh = true) },
                     onDismiss = { closeWorktrees() },
                 )
+                if (remoteOpen.isNotEmpty()) {
+                    RemoteBranchDialog(
+                        name = remoteOpen,
+                        defaultBranch = remoteListing?.defaultBranch.orEmpty(),
+                        detail = remoteDetail,
+                        problem = remoteDetailProblem,
+                        pullCount = worktreePulls?.count { it.head == remoteOpen } ?: 0,
+                        // The dialog asks for this only after it has slid away, so the removal is seen.
+                        onDismiss = { remoteOpen = "" },
+                    )
+                }
                 if (pullsOpen) {
                     PullRequestsDialog(
                         projectName = worktreeFor,

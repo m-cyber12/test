@@ -365,7 +365,7 @@ private fun DetailsTable(detail: WorktreeDetail, commitsShown: Boolean, onCommit
 }
 
 @Composable
-private fun DetailsField(label: String, value: String?, tag: String, expanded: Boolean? = null, onClick: (() -> Unit)? = null) {
+internal fun DetailsField(label: String, value: String?, tag: String, expanded: Boolean? = null, onClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -406,7 +406,7 @@ private fun DetailsField(label: String, value: String?, tag: String, expanded: B
 }
 
 @Composable
-private fun Divider() {
+internal fun Divider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
 }
 
@@ -414,7 +414,7 @@ private fun Divider() {
  * When the last commit was made (2026-12-21, owner): "Today", "Yesterday" or "N days ago" while it is within a year, the
  * date once it is older than that.
  */
-private fun relativeOrDate(context: Context, epochSeconds: Long): String {
+internal fun relativeOrDate(context: Context, epochSeconds: Long): String {
     val day = Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).toLocalDate()
     val days = ChronoUnit.DAYS.between(day, LocalDate.now()).coerceAtLeast(0)
     return when {

@@ -11,6 +11,12 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectTapGestures
 import ai.opencode.android.R
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ai.opencode.android.github.PullRequest
+import ai.opencode.android.github.RemoteListing
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.projects.ExtraFiles
 import ai.opencode.android.projects.ProjectGit
@@ -139,11 +145,31 @@ internal fun WorktreesSheet(
     onOpenPulls: () -> Unit,
     /** Opens a worktree's details: its changed files and their changes (2026-12-19). */
     onDetails: (String) -> Unit,
+    /** Whether the project is on GitHub: its sheet then has the Local and Remote tabs (2026-12-24, owner). */
+    githubProject: Boolean = false,
+    /** The repository's branches for the Remote tab; null while they load. */
+    remote: RemoteListing? = null,
+    /** Why the branches could not be read, or "". */
+    remoteProblem: String = "",
+    /** The repository's pull requests, shown on the Remote tab; null while they load. */
+    pulls: List<PullRequest>? = null,
+    /** Why the pull requests could not be read, or "". */
+    pullsProblem: String = "",
+    /** Opens a remote branch's details. */
+    onRemoteDetails: (String) -> Unit = {},
+    /** Opens a pull request on GitHub. */
+    onOpenGithub: (String) -> Unit = {},
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
     /** Whether the New worktree section is open. */
     var newOpen by remember(projectName) { mutableStateOf(false) }
+    /** The tab shown: false is Local, true is Remote (2026-12-24, owner). A local project has only Local. */
+    var remoteOn by remember(projectName) { mutableStateOf(false) }
+    val onRemote = githubProject && remoteOn
+    /** Each tab keeps its own scroll position while the other is shown. */
+    val localList = rememberLazyListState()
+    val remoteList = rememberLazyListState()
     /** One full turn per tap of Refresh: a quick spin that shows the list is being read again. */
     var refreshTurns by remember { mutableStateOf(0) }
     /** The branch to start from: "" is the current commit, null until one is chosen. Required before Create. */
@@ -209,14 +235,17 @@ internal fun WorktreesSheet(
                 )
                 Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono)
             }
-            SheetCircleButton(
-                icon = Icons.Filled.Add,
-                label = stringResource(R.string.worktree_new),
-                enabled = true,
-                tag = "worktree_add",
-                rotation = if (newOpen) 45f else 0f,
-                onClick = { newOpen = !newOpen },
-            )
+            // Creating a worktree is a Local action, so the Remote tab has no Add button.
+            if (!onRemote) {
+                SheetCircleButton(
+                    icon = Icons.Filled.Add,
+                    label = stringResource(R.string.worktree_new),
+                    enabled = true,
+                    tag = "worktree_add",
+                    rotation = if (newOpen) 45f else 0f,
+                    onClick = { newOpen = !newOpen },
+                )
+            }
             // 2026-12-18 (owner): the pull request button sits beside the new-branch (+) button.
             SheetCircleButton(
                 icon = painterResource(R.drawable.ic_pull_request),
@@ -243,105 +272,132 @@ internal fun WorktreesSheet(
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
 
-        // One scrolling list holds everything below the header, so many branches scroll.
-        LazyColumn(
+        if (githubProject) {
+            WorktreeTabs(
+                remoteOn = remoteOn,
+                onSelect = { remoteOn = it },
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+        }
+        AnimatedContent(
+            targetState = onRemote,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "new") {
-                AnimatedVisibility(
-                    visible = newOpen,
-                    enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
-                    exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SheetSectionLabel(stringResource(R.string.worktree_new))
-                        NewWorktreeCard(
-                            sources = refs?.sources.orEmpty(),
-                            branch = branch,
-                            commit = commit,
-                            commitOptions = commitOptions,
-                            busy = busy,
-                            noCommits = noCommits,
-                            canCreate = canCreate,
-                            extra = extra,
-                            includeExtra = includeExtra,
-                            onIncludeExtra = onIncludeExtra,
-                            onBranch = { picked ->
-                                branch = picked
-                                commit = ""
-                            },
-                            onCommit = { commit = it },
-                            // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
-                            onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
-                        )
-                    }
-                }
-            }
-
-            item(key = "existing-label") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    SheetSectionLabel(stringResource(R.string.worktree_existing))
-                    if (rows != null) CountPill(rows.size.toString())
-                }
-            }
-
-            val list = rows
-            if (list == null) {
-                item(key = "loading") {
-                    Text(
-                        stringResource(R.string.worktree_loading),
-                        color = ChatTheme.chat.muted,
-                        fontSize = 13.sp,
-                    )
-                }
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
+            label = "worktreeTab",
+        ) { remoteNow ->
+            if (remoteNow) {
+                RemoteBranchList(
+                    state = remoteList,
+                    listing = remote,
+                    problem = remoteProblem,
+                    pulls = pulls,
+                    pullsProblem = pullsProblem,
+                    onDetails = onRemoteDetails,
+                    onOpenPull = onOpenGithub,
+                )
             } else {
-                itemsIndexed(list, key = { _, row -> row.directory }) { index, row ->
-                    // A row that moves (a new or removed row above it) slides to its place instead of jumping.
-                    Box(Modifier.animateItemPlacement()) {
-                        ExistingRow(
-                            index = index,
-                            directory = row.directory,
-                            // The main checkout is named by its branch (2026-12-22, owner), not by the project's folder.
-                            title = if (row.isMain) mainBranch.orEmpty() else File(row.directory).name.ifEmpty { row.directory },
-                            isMain = row.isMain,
-                            active = row.directory == activeFolder,
-                            leaving = row.directory in hidden,
-                            busy = busy,
-                            onChat = { onChatHere(row.directory) },
-                            onDetails = { onDetails(row.directory) },
-                            onDelete = { confirming = row.directory },
-                            onGone = { onRemove(row.directory) },
-                            shownRows = shownRows,
-                        )
+            // One scrolling list holds everything below the header, so many branches scroll.
+            LazyColumn(
+                state = localList,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "new") {
+                    AnimatedVisibility(
+                        visible = newOpen,
+                        enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
+                        exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SheetSectionLabel(stringResource(R.string.worktree_new))
+                            NewWorktreeCard(
+                                sources = refs?.sources.orEmpty(),
+                                branch = branch,
+                                commit = commit,
+                                commitOptions = commitOptions,
+                                busy = busy,
+                                noCommits = noCommits,
+                                canCreate = canCreate,
+                                extra = extra,
+                                includeExtra = includeExtra,
+                                onIncludeExtra = onIncludeExtra,
+                                onBranch = { picked ->
+                                    branch = picked
+                                    commit = ""
+                                },
+                                onCommit = { commit = it },
+                                // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
+                                onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
+                            )
+                        }
                     }
                 }
-                if (list.size <= 1) {
-                    item(key = "none") {
+
+                item(key = "existing-label") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        SheetSectionLabel(stringResource(R.string.worktree_existing))
+                        if (rows != null) CountPill(rows.size.toString())
+                    }
+                }
+
+                val list = rows
+                if (list == null) {
+                    item(key = "loading") {
                         Text(
-                            stringResource(R.string.worktree_empty),
+                            stringResource(R.string.worktree_loading),
                             color = ChatTheme.chat.muted,
                             fontSize = 13.sp,
+                        )
+                    }
+                } else {
+                    itemsIndexed(list, key = { _, row -> row.directory }) { index, row ->
+                        // A row that moves (a new or removed row above it) slides to its place instead of jumping.
+                        Box(Modifier.animateItemPlacement()) {
+                            ExistingRow(
+                                index = index,
+                                directory = row.directory,
+                                // The main checkout is named by its branch (2026-12-22, owner), not by the project's folder.
+                                title = if (row.isMain) mainBranch.orEmpty() else File(row.directory).name.ifEmpty { row.directory },
+                                isMain = row.isMain,
+                                active = row.directory == activeFolder,
+                                leaving = row.directory in hidden,
+                                busy = busy,
+                                onChat = { onChatHere(row.directory) },
+                                onDetails = { onDetails(row.directory) },
+                                onDelete = { confirming = row.directory },
+                                onGone = { onRemove(row.directory) },
+                                shownRows = shownRows,
                             )
+                        }
+                    }
+                    if (list.size <= 1) {
+                        item(key = "none") {
+                            Text(
+                                stringResource(R.string.worktree_empty),
+                                color = ChatTheme.chat.muted,
+                                fontSize = 13.sp,
+                                )
+                        }
+                    }
+                }
+
+                if (noCommits) {
+                    item(key = "no-commits") {
+                        SheetNotice(stringResource(R.string.worktree_no_commits), NoticeTone.ERROR, tag = "worktree_no_commits")
+                    }
+                }
+                if (problem.isNotEmpty()) {
+                    item(key = "problem") {
+                        SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
                     }
                 }
             }
-
-            if (noCommits) {
-                item(key = "no-commits") {
-                    SheetNotice(stringResource(R.string.worktree_no_commits), NoticeTone.ERROR, tag = "worktree_no_commits")
-                }
-            }
-            if (problem.isNotEmpty()) {
-                item(key = "problem") {
-                    SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
-                }
             }
         }
     }

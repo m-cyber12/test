@@ -6,6 +6,7 @@ import ai.opencode.android.R
 import ai.opencode.android.client.OpenCodeApi
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.github.PullRequest
+import ai.opencode.android.github.RemoteListing
 import ai.opencode.android.projects.ProjectGit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -48,6 +49,14 @@ data class WorktreeLoad(
     val pullsProblem: String = "",
     /** A local project (no GitHub origin): its pull requests are kept on the phone. */
     val local: Boolean = false,
+    /** A GitHub project: its sheet has the Local and Remote tabs (2026-12-24, owner). */
+    val githubProject: Boolean = false,
+    /** The repository's branches for the Remote tab; null when they are not read. */
+    val remote: RemoteListing? = null,
+    /** Why the branches could not be read, or "". */
+    val remoteProblem: String = "",
+    /** The repository the branches and pull requests come from, or "". */
+    val remoteRepo: String = "",
 )
 
 /** What the user is told when a worktree request fails: the server's message. The force case is read by the caller. */
@@ -96,6 +105,18 @@ fun WorktreeDialog(
     onDismissForce: () -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
+    /** A GitHub project: the sheet shows the Local and Remote tabs (2026-12-24, owner). */
+    githubProject: Boolean = false,
+    /** The repository's branches for the Remote tab; null while they load. */
+    remote: RemoteListing? = null,
+    remoteProblem: String = "",
+    /** The repository's pull requests, shown on the Remote tab; null while they load. */
+    pulls: List<PullRequest>? = null,
+    pullsProblem: String = "",
+    /** Opens a remote branch's details. */
+    onRemoteDetails: (String) -> Unit = {},
+    /** Opens a pull request on GitHub. */
+    onOpenGithub: (String) -> Unit = {},
 ) {
     // 2026-12-15 (owner): the sheet slides up and fades in. Closing slides it down first, and only then does the
     // caller's action run (a chat opening, or the dialog going away).
@@ -139,6 +160,13 @@ fun WorktreeDialog(
                     onIncludeExtra = onIncludeExtra,
                     onChatHere = { folder -> close { onChatHere(folder) } },
                     onRemove = onRemove,
+                    githubProject = githubProject,
+                    remote = remote,
+                    remoteProblem = remoteProblem,
+                    pulls = pulls,
+                    pullsProblem = pullsProblem,
+                    onRemoteDetails = onRemoteDetails,
+                    onOpenGithub = onOpenGithub,
                     onRefresh = onRefresh,
                     onClose = { close(onDismiss) },
                 )

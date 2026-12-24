@@ -836,7 +836,7 @@ private fun stateColor(state: LocalPulls.State): Color = when (state) {
 
 /** A GitHub pull request, read-only. A tap opens it on GitHub. */
 @Composable
-private fun GithubPullRow(pr: PullRequest, onOpen: () -> Unit) {
+internal fun GithubPullRow(pr: PullRequest, onOpen: () -> Unit) {
     val stateLabel = when {
         pr.merged -> stringResource(R.string.worktree_pr_merged)
         pr.state == "open" -> stringResource(R.string.worktree_pr_open)
