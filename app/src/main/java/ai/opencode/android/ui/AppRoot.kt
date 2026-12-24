@@ -363,6 +363,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     /** The work in progress of a worktree action, shown as a loading bubble (2026-12-21). */
     var worktreeProgress by remember { mutableStateOf("") }
     var worktreeBusy by remember { mutableStateOf(false) }
+    // True only while the list is read again, so the refresh button spins for a refresh and not for a create or delete.
+    var worktreeRefreshing by remember { mutableStateOf(false) }
+    // Counts successful creates; the sheet closes its New section when it changes.
+    var worktreeCreated by remember { mutableStateOf(0) }
     var worktreeForce by remember { mutableStateOf("") }
     var worktreeNoCommits by remember { mutableStateOf(false) }
     var worktreeRoot by remember { mutableStateOf("") }
@@ -466,6 +470,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
 
     fun loadWorktrees(name: String, refresh: Boolean, keepNotice: Boolean = false) {
         worktreeBusy = true
+        worktreeRefreshing = refresh
         // A fresh open shows the Remote tab's loading state, not the branches of the project opened before.
         if (!refresh) {
             remoteListing = null
@@ -595,6 +600,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeEntries = worktreeEntries ?: emptyList()
             }
             worktreeBusy = false
+            worktreeRefreshing = false
         }
     }
     fun createWorktreeFor(branch: String) {
@@ -636,6 +642,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeEntries = listed
                 sources?.let { worktreeRefs = ProjectGit.Refs(it) }
                 worktreeNotice = ""
+                worktreeCreated += 1
             }.onFailure {
                 logWorktreeFailure("create (start point '$branch')", it)
                 worktreeNotice = worktreeFailureText(context, it)
@@ -2931,6 +2938,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     noticeTone = worktreeTone,
                     progress = worktreeProgress,
                     busy = worktreeBusy,
+                    refreshing = worktreeRefreshing,
+                    createdCount = worktreeCreated,
                     forceFolder = worktreeForce,
                     noCommits = worktreeNoCommits,
                     rootDirectory = worktreeRoot,

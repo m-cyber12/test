@@ -81,6 +81,10 @@ fun WorktreeDialog(
     /** The work in progress shown as a loading bubble (2026-12-21), or "". */
     progress: String,
     busy: Boolean,
+    /** The list is being read again (the refresh spin). */
+    refreshing: Boolean = false,
+    /** Counts successful creates. */
+    createdCount: Int = 0,
     forceFolder: String,
     noCommits: Boolean,
     /** Why the repository could not be read or committed to, or "". Shown as it is, so it can be reported. */
@@ -145,6 +149,8 @@ fun WorktreeDialog(
             ) {
                 WorktreesSheet(
                     projectName = projectName,
+                    refreshing = refreshing,
+                    createdCount = createdCount,
                     entries = entries,
                     activeDirectory = activeDirectory,
                     rootDirectory = rootDirectory,

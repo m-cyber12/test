@@ -29,6 +29,8 @@ import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.asState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.Switch
@@ -74,11 +76,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.State
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -105,6 +110,10 @@ import java.io.File
 internal val Mono = FontFamily.Monospace
 internal val Green = Color(0xFF5FB878)
 internal val Red = Color(0xFFE5584F)
+
+/** The refresh spin: one full turn, a little more, then back (degrees). */
+private const val REFRESH_TURN = 360f
+private const val REFRESH_EXTRA = 15f
 internal val Ink = Color(0xFF1A1407)
 internal val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 internal val CardShape = RoundedCornerShape(20.dp)
@@ -132,6 +141,10 @@ internal fun WorktreesSheet(
     rootDirectory: String,
     refs: ProjectGit.Refs?,
     busy: Boolean,
+    /** True while the list is being read again: the refresh button turns until it is done. */
+    refreshing: Boolean = false,
+    /** Counts successful creates; the New section closes when it changes (2026-12-24, owner). */
+    createdCount: Int = 0,
     noCommits: Boolean,
     problem: String,
     /** Files the user added by hand that no commit holds; null while they are read. */
@@ -164,6 +177,22 @@ internal fun WorktreesSheet(
 ) {
     /** Whether the New worktree section is open. */
     var newOpen by remember(projectName) { mutableStateOf(false) }
+    // A created worktree closes the New section with its usual exit animation (owner, 2026-12-24).
+    LaunchedEffect(createdCount) { if (createdCount > 0) newOpen = false }
+    // Refresh: turn a full turn plus a little more, return to the start, pause a second, and repeat while the list is read.
+    // Finite animations only: the UI layer may not hold an infinite one (phase10 gate). It settles on the nearest full turn.
+    val refreshAngle = remember { Animatable(0f) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            while (true) {
+                refreshAngle.animateTo(REFRESH_TURN + REFRESH_EXTRA, tween(700))
+                refreshAngle.animateTo(REFRESH_TURN, tween(220))
+                delay(1000)
+            }
+        } else {
+            refreshAngle.animateTo((refreshAngle.value / REFRESH_TURN).roundToInt() * REFRESH_TURN, tween(300))
+        }
+    }
     /** The tab shown: false is Local, true is Remote (2026-12-24, owner). A local project has only Local. */
     var remoteOn by remember(projectName) { mutableStateOf(false) }
     val onRemote = githubProject && remoteOn
@@ -171,7 +200,6 @@ internal fun WorktreesSheet(
     val localList = rememberLazyListState()
     val remoteList = rememberLazyListState()
     /** One full turn per tap of Refresh: a quick spin that shows the list is being read again. */
-    var refreshTurns by remember { mutableStateOf(0) }
     /** The branch to start from: "" is the current commit, null until one is chosen. Required before Create. */
     var branch by remember(projectName) { mutableStateOf<String?>(null) }
     /** The commit to start from: "" is the latest commit of the chosen branch. */
@@ -261,12 +289,8 @@ internal fun WorktreesSheet(
                 label = stringResource(R.string.worktree_refresh),
                 enabled = !busy,
                 tag = "worktree_refresh",
-                rotation = refreshTurns * 360f,
-                spinMillis = 600,
-                onClick = {
-                    refreshTurns += 1
-                    onRefresh()
-                },
+                liveRotation = refreshAngle.asState(),
+                onClick = onRefresh,
             )
             SheetCircleButton(Icons.Filled.Close, stringResource(R.string.worktree_close), true, "worktree_close", onClick = onClose)
         }
@@ -800,6 +824,7 @@ internal fun SheetCircleButton(
     rotation: Float = 0f,
     spinMillis: Int = 220,
     iconSize: Dp = 24.dp,
+    liveRotation: State<Float>? = null,
     onClick: () -> Unit,
 ) = SheetCircleButton(
     icon = rememberVectorPainter(icon),
@@ -809,6 +834,7 @@ internal fun SheetCircleButton(
     rotation = rotation,
     spinMillis = spinMillis,
     iconSize = iconSize,
+    liveRotation = liveRotation,
     onClick = onClick,
 )
 
@@ -824,6 +850,8 @@ internal fun SheetCircleButton(
     iconSize: Dp = 24.dp,
     tint: Color? = null,
     background: Color? = null,
+    /** A rotation driven elsewhere (the refresh spin); when set it replaces the tween on [rotation]. */
+    liveRotation: State<Float>? = null,
     onClick: () -> Unit,
 ) {
     // The Add button turns into a cross while its section is open; Refresh spins once per tap. Finite turns, not loops.
@@ -845,7 +873,7 @@ internal fun SheetCircleButton(
             icon,
             contentDescription = null,
             tint = tint ?: ChatTheme.chat.onToolContainer,
-            modifier = Modifier.size(iconSize).rotate(angle).clearAndSetSemantics { },
+            modifier = Modifier.size(iconSize).graphicsLayer { rotationZ = liveRotation?.value ?: angle }.clearAndSetSemantics { },
         )
     }
 }
