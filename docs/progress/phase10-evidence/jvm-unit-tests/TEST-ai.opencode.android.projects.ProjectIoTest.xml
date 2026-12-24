@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.ProjectIoTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-24T11:03:14" hostname="ip-10-0-134-255" time="0.004">
+<testsuite name="ai.opencode.android.projects.ProjectIoTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-24T21:19:56" hostname="ip-10-0-130-149" time="0.004">
   <properties/>
-  <testcase name="renameRefusesToClobberAnExistingDirectory" classname="ai.opencode.android.projects.ProjectIoTest" time="0.001"/>
-  <testcase name="copyTreeEnforcesTheByteCapAndLeavesNothingPartial" classname="ai.opencode.android.projects.ProjectIoTest" time="0.0"/>
-  <testcase name="sizeOfSumsAWholeTree" classname="ai.opencode.android.projects.ProjectIoTest" time="0.001"/>
+  <testcase name="renameRefusesToClobberAnExistingDirectory" classname="ai.opencode.android.projects.ProjectIoTest" time="0.0"/>
+  <testcase name="copyTreeEnforcesTheByteCapAndLeavesNothingPartial" classname="ai.opencode.android.projects.ProjectIoTest" time="0.001"/>
+  <testcase name="sizeOfSumsAWholeTree" classname="ai.opencode.android.projects.ProjectIoTest" time="0.0"/>
   <testcase name="renameMovesATreeAndKeepsContents" classname="ai.opencode.android.projects.ProjectIoTest" time="0.0"/>
   <testcase name="deleteTreeRemovesRecursively" classname="ai.opencode.android.projects.ProjectIoTest" time="0.0"/>
-  <testcase name="copyTreeSkipsSymlinks" classname="ai.opencode.android.projects.ProjectIoTest" time="0.001"/>
+  <testcase name="copyTreeSkipsSymlinks" classname="ai.opencode.android.projects.ProjectIoTest" time="0.0"/>
   <testcase name="zipTreeRoundTripsFiles" classname="ai.opencode.android.projects.ProjectIoTest" time="0.001"/>
   <testcase name="writeStreamRemovesThePartialFileWhenTheCapIsBreached" classname="ai.opencode.android.projects.ProjectIoTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
