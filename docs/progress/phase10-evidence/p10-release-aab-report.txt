@@ -1,4 +1,4 @@
-ARTIFACT app-release.aab kind=aab manifest=protobuf bytes=111640700
+ARTIFACT app-release.aab kind=aab manifest=protobuf bytes=111678753
 MANIFEST package=<app> versionCode=None versionName=0.0.1-beta minSdk=None targetSdk=None debuggable=None
 MANIFEST icon=None roundIcon=None allowBackup=None extractNativeLibs=None netsecConfig=None
 PERMISSIONS 
