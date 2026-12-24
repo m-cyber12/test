@@ -19,6 +19,7 @@ import ai.opencode.android.github.GitClone
 import ai.opencode.android.github.GitSync
 import ai.opencode.android.github.GithubBranches
 import ai.opencode.android.github.GithubPulls
+import ai.opencode.android.github.GithubWrite
 import ai.opencode.android.github.PullRequest
 import ai.opencode.android.github.RemoteDetail
 import ai.opencode.android.github.RemoteListing
@@ -387,6 +388,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     var remoteListing by remember { mutableStateOf<RemoteListing?>(null) }
     var remoteProblem by remember { mutableStateOf("") }
     var remoteRepo by remember { mutableStateOf("") }
+    // The Remote tab's writes to GitHub (2026-12-24, owner): one at a time, with a notice for the result.
+    var remoteBusy by remember { mutableStateOf(false) }
+    var remoteNotice by remember { mutableStateOf("") }
+    var remoteNoticeTone by remember { mutableStateOf(NoticeTone.INFO) }
     /** The branch whose details are open, or "" when none is. */
     var remoteOpen by remember { mutableStateOf("") }
     var remoteDetail by remember { mutableStateOf<RemoteDetail?>(null) }
@@ -455,6 +460,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         remoteOpen = branch
         remoteDetail = null
         remoteDetailProblem = ""
+        remoteNotice = ""
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -603,6 +609,62 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             worktreeRefreshing = false
         }
     }
+    /** Opens a pull request from the open remote branch into the default branch. The commit message is its title. */
+    fun createRemotePull() {
+        val token = githubToken() ?: return
+        val repo = remoteRepo
+        val branch = remoteOpen
+        val base = remoteListing?.defaultBranch.orEmpty()
+        if (remoteBusy || repo.isEmpty() || base.isEmpty() || branch.isEmpty()) return
+        val title = remoteDetail?.lastCommit?.message?.takeIf { it.isNotBlank() } ?: branch
+        remoteBusy = true
+        remoteNotice = context.getString(R.string.remote_pull_creating)
+        remoteNoticeTone = NoticeTone.PROGRESS
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    GithubWrite.createPull(context.getString(R.string.github_api_url), repo, token, title, branch, base)
+                }
+            }
+            remoteBusy = false
+            result.onSuccess { pull ->
+                remoteNotice = context.getString(R.string.remote_pull_created, pull.number)
+                remoteNoticeTone = NoticeTone.SUCCESS
+                loadWorktrees(worktreeFor, refresh = true, keepNotice = true)
+            }.onFailure {
+                remoteNotice = context.getString(R.string.remote_write_failed, it.message ?: it.javaClass.simpleName)
+                remoteNoticeTone = NoticeTone.ERROR
+            }
+        }
+    }
+
+    /** Cuts a new branch on GitHub from the commit of the open remote branch. */
+    fun createRemoteBranch(newName: String) {
+        val token = githubToken() ?: return
+        val repo = remoteRepo
+        val sha = remoteListing?.branches?.firstOrNull { it.name == remoteOpen }?.sha.orEmpty()
+        if (remoteBusy || repo.isEmpty() || sha.isEmpty() || newName.isBlank()) return
+        remoteBusy = true
+        remoteNotice = context.getString(R.string.remote_branch_creating)
+        remoteNoticeTone = NoticeTone.PROGRESS
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    GithubWrite.createBranch(context.getString(R.string.github_api_url), repo, token, newName, sha)
+                }
+            }
+            remoteBusy = false
+            result.onSuccess {
+                remoteNotice = context.getString(R.string.remote_branch_created, newName)
+                remoteNoticeTone = NoticeTone.SUCCESS
+                loadWorktrees(worktreeFor, refresh = true, keepNotice = true)
+            }.onFailure {
+                remoteNotice = context.getString(R.string.remote_write_failed, it.message ?: it.javaClass.simpleName)
+                remoteNoticeTone = NoticeTone.ERROR
+            }
+        }
+    }
+
     fun createWorktreeFor(branch: String) {
         val id = worktreeProjectID
         if (id.isEmpty()) return
@@ -2985,6 +3047,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         detail = remoteDetail,
                         problem = remoteDetailProblem,
                         pullCount = worktreePulls?.count { it.head == remoteOpen } ?: 0,
+                        busy = remoteBusy,
+                        notice = remoteNotice,
+                        noticeTone = remoteNoticeTone,
+                        onCreatePull = { createRemotePull() },
+                        onCreateBranch = { newName -> createRemoteBranch(newName) },
                         // The dialog asks for this only after it has slid away, so the removal is seen.
                         onDismiss = { remoteOpen = "" },
                     )

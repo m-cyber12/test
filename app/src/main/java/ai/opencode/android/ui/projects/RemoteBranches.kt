@@ -11,6 +11,8 @@ import ai.opencode.android.ui.common.SheetScrim
 import ai.opencode.android.ui.notice.SheetNotice
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
@@ -46,6 +48,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -266,6 +270,11 @@ internal fun RemoteBranchDialog(
     detail: RemoteDetail?,
     problem: String,
     pullCount: Int,
+    busy: Boolean,
+    notice: String,
+    noticeTone: NoticeTone,
+    onCreatePull: () -> Unit,
+    onCreateBranch: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val shown = remember { MutableTransitionState(false) }
@@ -294,6 +303,11 @@ internal fun RemoteBranchDialog(
                     detail = detail,
                     problem = problem,
                     pullCount = pullCount,
+                    busy = busy,
+                    notice = notice,
+                    noticeTone = noticeTone,
+                    onCreatePull = onCreatePull,
+                    onCreateBranch = onCreateBranch,
                     onClose = { close() },
                 )
             }
@@ -308,6 +322,11 @@ private fun RemoteDetailSheet(
     detail: RemoteDetail?,
     problem: String,
     pullCount: Int,
+    busy: Boolean,
+    notice: String,
+    noticeTone: NoticeTone,
+    onCreatePull: () -> Unit,
+    onCreateBranch: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -398,6 +417,45 @@ private fun RemoteDetailSheet(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            // Writes to GitHub (2026-12-24, owner): a pull request from this branch into the default branch, and a new
+            // branch cut from this branch's commit. Every write waits while another one runs.
+            var newOpen by remember { mutableStateOf(false) }
+            var newName by remember { mutableStateOf("") }
+            val nameOk = newName.isNotBlank() && newName.none { it.isWhitespace() }
+            OutlinedButton(
+                onClick = onCreatePull,
+                enabled = !busy && defaultBranch.isNotEmpty() && name != defaultBranch,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.remote_pull_create, defaultBranch)) }
+            OutlinedButton(
+                onClick = { newOpen = !newOpen },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.remote_branch_new)) }
+            AnimatedVisibility(
+                visible = newOpen,
+                enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
+                exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        singleLine = true,
+                        enabled = !busy,
+                        label = { Text(stringResource(R.string.remote_branch_name)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = { onCreateBranch(newName) },
+                        enabled = !busy && nameOk,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.remote_branch_create)) }
+                }
+            }
+            if (notice.isNotEmpty()) {
+                SheetNotice(notice, noticeTone, tag = "remote_write_notice")
             }
             if (failed) {
                 SheetNotice(stringResource(R.string.worktree_remote_detail_problem, problem), NoticeTone.ERROR, tag = "remote_detail_problem")

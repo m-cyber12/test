@@ -1194,4 +1194,13 @@
         <item quantity="one">%d PR</item>
         <item quantity="other">%d PRs</item>
     </plurals>
+    <string name="remote_pull_create">Create pull request into %1$s</string>
+    <string name="remote_pull_creating">Creating pull request…</string>
+    <string name="remote_pull_created">Pull request #%1$d is open on GitHub.</string>
+    <string name="remote_branch_new">New branch from this one</string>
+    <string name="remote_branch_name">Branch name</string>
+    <string name="remote_branch_create">Create branch</string>
+    <string name="remote_branch_creating">Creating branch…</string>
+    <string name="remote_branch_created">Branch %1$s is on GitHub.</string>
+    <string name="remote_write_failed">GitHub did not create it. %1$s</string>
 </resources>
