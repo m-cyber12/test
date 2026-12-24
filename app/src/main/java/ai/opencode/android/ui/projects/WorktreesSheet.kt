@@ -30,7 +30,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.asState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.Switch
@@ -76,7 +75,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.State
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -289,7 +287,7 @@ internal fun WorktreesSheet(
                 label = stringResource(R.string.worktree_refresh),
                 enabled = !busy,
                 tag = "worktree_refresh",
-                liveRotation = refreshAngle.asState(),
+                liveRotation = { refreshAngle.value },
                 onClick = onRefresh,
             )
             SheetCircleButton(Icons.Filled.Close, stringResource(R.string.worktree_close), true, "worktree_close", onClick = onClose)
@@ -824,7 +822,7 @@ internal fun SheetCircleButton(
     rotation: Float = 0f,
     spinMillis: Int = 220,
     iconSize: Dp = 24.dp,
-    liveRotation: State<Float>? = null,
+    liveRotation: (() -> Float)? = null,
     onClick: () -> Unit,
 ) = SheetCircleButton(
     icon = rememberVectorPainter(icon),
@@ -851,7 +849,7 @@ internal fun SheetCircleButton(
     tint: Color? = null,
     background: Color? = null,
     /** A rotation driven elsewhere (the refresh spin); when set it replaces the tween on [rotation]. */
-    liveRotation: State<Float>? = null,
+    liveRotation: (() -> Float)? = null,
     onClick: () -> Unit,
 ) {
     // The Add button turns into a cross while its section is open; Refresh spins once per tap. Finite turns, not loops.
@@ -873,7 +871,7 @@ internal fun SheetCircleButton(
             icon,
             contentDescription = null,
             tint = tint ?: ChatTheme.chat.onToolContainer,
-            modifier = Modifier.size(iconSize).graphicsLayer { rotationZ = liveRotation?.value ?: angle }.clearAndSetSemantics { },
+            modifier = Modifier.size(iconSize).graphicsLayer { rotationZ = liveRotation?.invoke() ?: angle }.clearAndSetSemantics { },
         )
     }
 }
