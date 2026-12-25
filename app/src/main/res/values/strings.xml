@@ -374,6 +374,10 @@
     <string name="connector_github_title">GitHub</string>
     <string name="github_connector_explain">GitHub, via a personal access token. Tap the button below: the token page opens with the required scopes already ticked (if GitHub shows the scope list, select repo and workflow - together they cover clone, pull, push, pull requests, Actions and workflow files). Paste the token here; the agent reads it only as the environment value key, and only inside GitHub projects.</string>
     <string name="github_create_token">Create token on GitHub</string>
+    <!-- 2026-12-24 (owner): the fine-grained page takes its permissions from the link (pull_requests, contents, workflows). -->
+    <string name="github_token_url_fine" translatable="false">https://github.com/settings/personal-access-tokens/new?name=OpenCode+Android&amp;description=OpenCode+Android&amp;contents=write&amp;pull_requests=write&amp;workflows=write</string>
+    <string name="github_create_token_fine">Create fine-grained token on GitHub</string>
+    <string name="github_permissions_explain">Creating branches and pull requests needs write access. The classic link ticks repo, which covers both. The fine-grained link ticks Contents, Pull requests and Workflows, and you choose the repositories. A token you already have keeps its permissions, so create a new one and replace it.</string>
     <string name="github_token_hint">Paste the token</string>
     <string name="github_token_save">Connect GitHub</string>
     <string name="github_token_remove">Disconnect GitHub</string>
@@ -1087,6 +1091,7 @@
     <string name="worktree_pulls">Pull requests</string>
     <string name="worktree_pulls_none">No pull requests on GitHub for this repository.</string>
     <string name="worktree_pulls_problem">GitHub: %1$s</string>
+    <string name="worktree_pulls_not_connected">GitHub is not connected. Connect it in Settings to see its pull requests and branches.</string>
     <string name="worktree_pulls_no_token">GitHub is connected, but its token could not be read. Reconnect GitHub in Settings.</string>
     <string name="worktree_pulls_no_remote">This project has no GitHub remote, so there are no pull requests to show.</string>
     <string name="worktree_pr_line">#%1$d  %2$s</string>
@@ -1103,7 +1108,7 @@
     <string name="pulls_new_title">New pull request</string>
     <string name="pulls_none">No pull requests yet.</string>
     <string name="pulls_github_section">On GitHub</string>
-    <string name="pulls_github_only">This is a GitHub project. Its pull requests are read from GitHub, and new ones are not made here yet.</string>
+    <string name="pulls_github_only">This is a GitHub project. Its pull requests are read from GitHub. Create one from a branch in the Remote tab.</string>
     <string name="pulls_base">Base branch</string>
     <string name="pulls_compare">Compare branch</string>
     <string name="pulls_title_field">Title</string>
@@ -1194,7 +1199,9 @@
         <item quantity="one">%d PR</item>
         <item quantity="other">%d PRs</item>
     </plurals>
-    <string name="remote_pull_create">Create pull request into %1$s</string>
+    <string name="remote_pull_new">New pull request into %1$s</string>
+    <string name="remote_pull_title">Title</string>
+    <string name="remote_pull_create">Create pull request</string>
     <string name="remote_pull_creating">Creating pull request…</string>
     <string name="remote_pull_created">Pull request #%1$d is open on GitHub.</string>
     <string name="remote_branch_new">New branch from this one</string>

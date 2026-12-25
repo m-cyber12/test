@@ -75,12 +75,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -177,18 +180,20 @@ internal fun WorktreesSheet(
     var newOpen by remember(projectName) { mutableStateOf(false) }
     // A created worktree closes the New section with its usual exit animation (owner, 2026-12-24).
     LaunchedEffect(createdCount) { if (createdCount > 0) newOpen = false }
-    // Refresh: turn a full turn plus a little more, return to the start, pause a second, and repeat while the list is read.
-    // Finite animations only: the UI layer may not hold an infinite one (phase10 gate). It settles on the nearest full turn.
+    // Refresh (owner, 2026-12-24): while the list is read again the icon turns a full turn plus a little more, comes back
+    // to the start, pauses a second, and repeats. Each cycle runs to its end, so the icon never stops part way through.
+    // Finite animations only: the UI layer may not hold an infinite one (phase10 gate).
     val refreshAngle = remember { Animatable(0f) }
-    LaunchedEffect(refreshing) {
-        if (refreshing) {
-            while (true) {
+    val refreshingNow by rememberUpdatedState(refreshing)
+    LaunchedEffect(Unit) {
+        while (true) {
+            snapshotFlow { refreshingNow }.first { it }
+            refreshAngle.snapTo(0f)
+            do {
                 refreshAngle.animateTo(REFRESH_TURN + REFRESH_EXTRA, tween(700))
                 refreshAngle.animateTo(REFRESH_TURN, tween(220))
                 delay(1000)
-            }
-        } else {
-            refreshAngle.animateTo((refreshAngle.value / REFRESH_TURN).roundToInt() * REFRESH_TURN, tween(300))
+            } while (refreshingNow)
         }
     }
     /** The tab shown: false is Local, true is Remote (2026-12-24, owner). A local project has only Local. */
@@ -329,7 +334,13 @@ internal fun WorktreesSheet(
                     exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
                 ) {
                     Column(
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+                        modifier = Modifier
+                            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp)
+                            .shadow(6.dp, CardShape)
+                            .clip(CardShape)
+                            .background(ChatTheme.chat.toolContainer)
+                            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SheetSectionLabel(stringResource(R.string.worktree_new))
@@ -852,7 +863,7 @@ internal fun SheetCircleButton(
     liveRotation: (() -> Float)? = null,
     onClick: () -> Unit,
 ) {
-    // The Add button turns into a cross while its section is open; Refresh spins once per tap. Finite turns, not loops.
+    // The Add button turns into a cross while its section is open; Refresh spins while the list is read.
     val angle by animateFloatAsState(rotation, animationSpec = tween(spinMillis), label = "iconRotate")
     Box(
         modifier = Modifier

@@ -273,7 +273,7 @@ internal fun RemoteBranchDialog(
     busy: Boolean,
     notice: String,
     noticeTone: NoticeTone,
-    onCreatePull: () -> Unit,
+    onCreatePull: (String) -> Unit,
     onCreateBranch: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -325,7 +325,7 @@ private fun RemoteDetailSheet(
     busy: Boolean,
     notice: String,
     noticeTone: NoticeTone,
-    onCreatePull: () -> Unit,
+    onCreatePull: (String) -> Unit,
     onCreateBranch: (String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -418,48 +418,76 @@ private fun RemoteDetailSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Writes to GitHub (2026-12-24, owner): a pull request from this branch into the default branch, and a new
-            // branch cut from this branch's commit. Every write waits while another one runs.
-            var newOpen by remember { mutableStateOf(false) }
-            var newName by remember { mutableStateOf("") }
-            val nameOk = newName.isNotBlank() && newName.none { it.isWhitespace() }
-            OutlinedButton(
-                onClick = onCreatePull,
+            // Writes to GitHub (2026-12-24, owner): a pull request from this branch into the default branch, with a title the
+            // owner can change (it starts as the branch name), and a new branch cut from this branch's commit.
+            RemoteWriteSection(
+                toggleText = stringResource(R.string.remote_pull_new, defaultBranch),
+                fieldLabel = stringResource(R.string.remote_pull_title),
+                submitText = stringResource(R.string.remote_pull_create),
+                initial = name,
                 enabled = !busy && defaultBranch.isNotEmpty() && name != defaultBranch,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.remote_pull_create, defaultBranch)) }
-            OutlinedButton(
-                onClick = { newOpen = !newOpen },
+                valid = { it.isNotBlank() },
+                onSubmit = onCreatePull,
+            )
+            RemoteWriteSection(
+                toggleText = stringResource(R.string.remote_branch_new),
+                fieldLabel = stringResource(R.string.remote_branch_name),
+                submitText = stringResource(R.string.remote_branch_create),
+                initial = "",
                 enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.remote_branch_new)) }
-            AnimatedVisibility(
-                visible = newOpen,
-                enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
-                exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        singleLine = true,
-                        enabled = !busy,
-                        label = { Text(stringResource(R.string.remote_branch_name)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedButton(
-                        onClick = { onCreateBranch(newName) },
-                        enabled = !busy && nameOk,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.remote_branch_create)) }
-                }
-            }
+                valid = { it.isNotBlank() && it.none { c -> c.isWhitespace() } },
+                onSubmit = onCreateBranch,
+            )
             if (notice.isNotEmpty()) {
                 SheetNotice(notice, noticeTone, tag = "remote_write_notice")
             }
             if (failed) {
                 SheetNotice(stringResource(R.string.worktree_remote_detail_problem, problem), NoticeTone.ERROR, tag = "remote_detail_problem")
             }
+        }
+    }
+}
+
+/**
+ * A write on the Remote tab (2026-12-24, owner): a button that opens a small form with a field and a submit button.
+ * The field starts with [initial]; submitting needs [enabled] and text that [valid] accepts.
+ */
+@Composable
+private fun RemoteWriteSection(
+    toggleText: String,
+    fieldLabel: String,
+    submitText: String,
+    initial: String,
+    enabled: Boolean,
+    valid: (String) -> Boolean,
+    onSubmit: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var value by remember(initial) { mutableStateOf(initial) }
+    OutlinedButton(
+        onClick = { expanded = !expanded },
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(toggleText) }
+    AnimatedVisibility(
+        visible = expanded,
+        enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                singleLine = true,
+                enabled = enabled,
+                label = { Text(fieldLabel) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(
+                onClick = { onSubmit(value) },
+                enabled = enabled && valid(value),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(submitText) }
         }
     }
 }

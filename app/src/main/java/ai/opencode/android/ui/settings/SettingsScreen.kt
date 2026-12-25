@@ -1831,6 +1831,19 @@ private fun ConnectorsSection(
                     Text(stringResource(R.string.github_create_token), textAlign = TextAlign.Center)
                 }
                 Spacer(Modifier.height(8.dp))
+                val tokenUrlFine = stringResource(R.string.github_token_url_fine)
+                OutlinedButton(
+                    onClick = { onOpenUrl(tokenUrlFine) },
+                    modifier = Modifier.fillMaxWidth().semantics { testTag = "github_create_token_fine" },
+                ) {
+                    Text(stringResource(R.string.github_create_token_fine), textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.github_permissions_explain),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
             }
             if (githubConnected && !replacing) {
                 Text(

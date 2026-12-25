@@ -537,7 +537,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         GitSync.isGithubProject(project.dir)
                     val pullsWhy = when {
                         !isGithubProject -> ""
-                        token == null -> context.getString(R.string.worktree_pulls_no_token)
+                        // Disconnected is not the same as connected with an unreadable token (owner, 2026-12-24).
+                        token == null -> context.getString(
+                            if (githubConnected) R.string.worktree_pulls_no_token else R.string.worktree_pulls_not_connected,
+                        )
                         repoName.isEmpty() -> context.getString(R.string.worktree_pulls_no_remote)
                         else -> ""
                     }
@@ -609,21 +612,20 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
             worktreeRefreshing = false
         }
     }
-    /** Opens a pull request from the open remote branch into the default branch. The commit message is its title. */
-    fun createRemotePull() {
+    /** Opens a pull request from the open remote branch into the default branch, with the title the owner typed. */
+    fun createRemotePull(title: String) {
         val token = githubToken() ?: return
         val repo = remoteRepo
         val branch = remoteOpen
         val base = remoteListing?.defaultBranch.orEmpty()
-        if (remoteBusy || repo.isEmpty() || base.isEmpty() || branch.isEmpty()) return
-        val title = remoteDetail?.lastCommit?.message?.takeIf { it.isNotBlank() } ?: branch
+        if (remoteBusy || repo.isEmpty() || base.isEmpty() || branch.isEmpty() || title.isBlank()) return
         remoteBusy = true
         remoteNotice = context.getString(R.string.remote_pull_creating)
         remoteNoticeTone = NoticeTone.PROGRESS
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    GithubWrite.createPull(context.getString(R.string.github_api_url), repo, token, title, branch, base)
+                    GithubWrite.createPull(context.getString(R.string.github_api_url), repo, token, title.trim(), branch, base)
                 }
             }
             remoteBusy = false
@@ -3050,7 +3052,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         busy = remoteBusy,
                         notice = remoteNotice,
                         noticeTone = remoteNoticeTone,
-                        onCreatePull = { createRemotePull() },
+                        onCreatePull = { title -> createRemotePull(title) },
                         onCreateBranch = { newName -> createRemoteBranch(newName) },
                         // The dialog asks for this only after it has slid away, so the removal is seen.
                         onDismiss = { remoteOpen = "" },
