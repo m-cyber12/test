@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.CustomModesTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-24T21:19:51" hostname="ip-10-0-130-149" time="0.263">
+<testsuite name="ai.opencode.android.client.CustomModesTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-25T04:12:46" hostname="runnervmdxvd2" time="0.432">
   <properties/>
-  <testcase name="clearingTheStepLimitRemovesTheKeyAndSeniorEngineerCanBeSet" classname="ai.opencode.android.client.CustomModesTest" time="0.015"/>
-  <testcase name="deleteRemovesOnlyThatMode" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="clearingTheStepLimitRemovesTheKeyAndSeniorEngineerCanBeSet" classname="ai.opencode.android.client.CustomModesTest" time="0.028"/>
+  <testcase name="deleteRemovesOnlyThatMode" classname="ai.opencode.android.client.CustomModesTest" time="0.002"/>
   <testcase name="chatAndWorkflowCannotBeClonedYet" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
   <testcase name="renameKeepsItsOwnNameAndIdButRefusesAnotherModesName" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
-  <testcase name="idsAreUniqueAcrossManyClones" classname="ai.opencode.android.client.CustomModesTest" time="0.237"/>
+  <testcase name="idsAreUniqueAcrossManyClones" classname="ai.opencode.android.client.CustomModesTest" time="0.392"/>
   <testcase name="stepRangeIsOneToTwoHundredInclusiveAndEmptyMeansDefault" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
   <testcase name="unknownKeysOfTheNewFieldsAreKeptWhenTheModeIsEdited" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
   <testcase name="aStoredStepLimitOutsideTheRangeReadsAsTheDefault" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
-  <testcase name="instructionsAboveTheLimitAreRefused" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
-  <testcase name="roundTripKeepsEveryField" classname="ai.opencode.android.client.CustomModesTest" time="0.002"/>
-  <testcase name="stepsAndSeniorEngineerRoundTripThroughTheDocument" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
+  <testcase name="instructionsAboveTheLimitAreRefused" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="roundTripKeepsEveryField" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
+  <testcase name="stepsAndSeniorEngineerRoundTripThroughTheDocument" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
   <testcase name="sessionStoreRemembersWhichModeEachChatRunsAs" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
   <testcase name="entriesFromANewerBuildAreWrittenBackUnchanged" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
-  <testcase name="corruptStoreIsSetAsideNotDeleted" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
-  <testcase name="aCloneIdThatNeverFreesUpIsRefusedNotLooped" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
-  <testcase name="createAndEditRefuseAStepLimitOutsideTheRange" classname="ai.opencode.android.client.CustomModesTest" time="0.002"/>
+  <testcase name="corruptStoreIsSetAsideNotDeleted" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
+  <testcase name="aCloneIdThatNeverFreesUpIsRefusedNotLooped" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
+  <testcase name="createAndEditRefuseAStepLimitOutsideTheRange" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
   <testcase name="nameRulesRefuseEmptyLongReservedAndDuplicateNames" classname="ai.opencode.android.client.CustomModesTest" time="0.001"/>
   <testcase name="blankStoreReadsAsNoModesAndIsNotUnreadable" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
   <testcase name="unknownKeysOfAModeSurviveASaveFromThisBuild" classname="ai.opencode.android.client.CustomModesTest" time="0.0"/>
