@@ -151,10 +151,20 @@ jobs:
               contents: [{role: "user", parts: [{text: $user}]}],
               generationConfig: {temperature: 0.2, maxOutputTokens: 32768}}' \
             > request.json
-          IFS=',' read -r -a keys <<< "$(printf '%s' "$AI_STUDIO_KEY" | tr -d '[:space:]')"
+          # Accept commas (also the Persian one), semicolons or new lines between keys, then drop quotes,
+          # spaces and invisible characters that come along when pasting.
+          raw="${AI_STUDIO_KEY//،/,}"
+          clean=$(printf '%s' "$raw" | tr ';\n\r' ',,,' | LC_ALL=C tr -cd 'A-Za-z0-9._,-')
+          IFS=',' read -r -a keys <<< "$clean"
           # GitHub only masks the whole secret, so mask each key too.
           for key in "${keys[@]}"; do
             if [ -n "$key" ]; then echo "::add-mask::$key"; fi
+          done
+          n=0
+          for key in "${keys[@]}"; do
+            [ -n "$key" ] || continue
+            n=$((n + 1))
+            echo "key $n: ${#key} characters"
           done
 
           : > ai-review.md
