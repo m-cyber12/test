@@ -27,6 +27,7 @@ import shlex
 import subprocess
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -597,7 +598,14 @@ def main(argv=None) -> int:
         return 2
     agent = Agent(Adb(args.serial, args.package), Gemini(key), Path(args.out), args.max_steps,
                   secret=os.environ.get(args.token_env, "") or None, goal=args.goal)
-    print(json.dumps(agent.run()))
+    try:
+        result = agent.run()
+    except Exception:
+        # Also shown as run annotations (readable through the GitHub API), with secrets redacted.
+        for line in traceback.format_exc().strip().splitlines()[-8:]:
+            print("::error title=agent::" + redact(line).replace("\r", " "))
+        raise
+    print(json.dumps(result))
     return 0
 
 

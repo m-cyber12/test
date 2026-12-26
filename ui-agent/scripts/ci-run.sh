@@ -91,8 +91,8 @@ else
   GOAL="Explore the app from its first screen: every tab, sheet, form and list you can reach. \
 Skip GitHub connection steps if no token is needed to reach a screen."
 fi
-python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --goal "$GOAL"
-AGENT_RC=$?
+python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --goal "$GOAL" 2>&1 | tee "$OUT/agent-run.log"
+AGENT_RC=${PIPESTATUS[0]}
 
 say "6/6 done (agent exit $AGENT_RC)"
 ls -la "$OUT" || true
