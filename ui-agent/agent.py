@@ -363,10 +363,14 @@ class Gemini:
                     payload = json.loads(response.read())
                 break
             except urllib.error.HTTPError as err:
+                detail = err.read().decode("utf-8", "replace")[:300]
+                if err.code == 429 and "quota" in detail.lower():
+                    # A used-up quota does not clear in a minute: stop now and keep the report.
+                    raise RuntimeError("the Gemini quota for this key is used up; wait for it to reset or "
+                                       "enable billing in Google AI Studio") from None
                 if err.code in (429, 500, 503) and attempt < 4:
                     self.sleep(15 * (attempt + 1))
                     continue
-                detail = err.read().decode("utf-8", "replace")[:300]
                 raise RuntimeError(f"model call failed with HTTP {err.code}: {redact(detail)}") from None
         candidates = payload.get("candidates") or []
         if not candidates:
@@ -552,6 +556,11 @@ class Agent:
         return {"result": f"Unknown tool '{name}'."}
 
     def _write(self, findings, transcript, summary):
+        # Run annotations (readable through the GitHub API), so a result is visible without the artifact.
+        print(f"::notice title=ui-agent::{len(transcript)} actions, {len(findings)} bugs recorded"
+              + ("" if summary is not None else " (did not finish)"))
+        for f in findings:
+            print(redact(f"::notice title=bug ({f.severity}, {f.layer})::{f.title} - {f.screen}").replace("\n", " "))
         self.out_dir.mkdir(parents=True, exist_ok=True)
         (self.out_dir / "ui-agent-report.md").write_text(build_report(findings, transcript, summary, self.model.model))
         (self.out_dir / "ui-agent-transcript.json").write_text(

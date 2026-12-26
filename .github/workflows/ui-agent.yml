@@ -12,10 +12,6 @@
 name: ui-agent
 
 on:
-  # TEMPORARY (remove after the first real run): run on pushes that change this file, on this branch only.
-  push:
-    branches: [arena/01a0b9d5-opencode-app]
-    paths: [".github/workflows/ui-agent.yml", "ui-agent/**"]
   workflow_dispatch:
     inputs:
       test_repo:
@@ -40,8 +36,8 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
-      TEST_REPO: ${{ inputs.test_repo || vars.UI_AGENT_TEST_REPO }}
-      MAX_STEPS: ${{ inputs.max_steps || '150' }}
+      TEST_REPO: ${{ inputs.test_repo }}
+      MAX_STEPS: ${{ inputs.max_steps }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
