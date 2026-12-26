@@ -11,6 +11,11 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectTapGestures
 import ai.opencode.android.R
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
@@ -343,26 +348,28 @@ internal fun WorktreesSheet(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SheetSectionLabel(stringResource(R.string.worktree_new))
-                        NewWorktreeCard(
-                            sources = refs?.sources.orEmpty(),
-                            branch = branch,
-                            commit = commit,
-                            commitOptions = commitOptions,
-                            busy = busy,
-                            noCommits = noCommits,
-                            canCreate = canCreate,
-                            extra = extra,
-                            includeExtra = includeExtra,
-                            onIncludeExtra = onIncludeExtra,
-                            onBranch = { picked ->
-                                branch = picked
-                                commit = ""
-                            },
-                            onCommit = { commit = it },
-                            // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
-                            onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
-                        )
+                        ScrollingForm {
+                            SheetSectionLabel(stringResource(R.string.worktree_new))
+                            NewWorktreeCard(
+                                sources = refs?.sources.orEmpty(),
+                                branch = branch,
+                                commit = commit,
+                                commitOptions = commitOptions,
+                                busy = busy,
+                                noCommits = noCommits,
+                                canCreate = canCreate,
+                                extra = extra,
+                                includeExtra = includeExtra,
+                                onIncludeExtra = onIncludeExtra,
+                                onBranch = { picked ->
+                                    branch = picked
+                                    commit = ""
+                                },
+                                onCommit = { commit = it },
+                                // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
+                                onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
+                            )
+                        }
                     }
                 }
                 // One scrolling list holds everything below the header, so many branches scroll.
@@ -670,6 +677,20 @@ internal fun ConfirmDeleteDialog(title: String, body: String, onDismiss: () -> U
  * The New worktree card: a Branch, then optionally a Commit of that branch, then the files the user added by hand (when
  * there are any), then Create.
  */
+/**
+ * Holds the New form. Taller than half the screen, it scrolls inside its card, so the list below stays in view
+ * (2026-12-24, owner). It is its own function, so the list sheet itself holds no scroll container.
+ */
+@Composable
+private fun ScrollingForm(content: @Composable ColumnScope.() -> Unit) {
+    val maxForm = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+    Column(
+        modifier = Modifier.heightIn(max = maxForm).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
 @Composable
 private fun NewWorktreeCard(
     sources: List<ProjectGit.Source>,

@@ -782,7 +782,7 @@ private fun NewPull(
  * pressed and the muted container when it cannot. The gradient fades in and out, so a change of state is a transition.
  */
 @Composable
-private fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: String, onClick: () -> Unit) {
+internal fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: String, onClick: () -> Unit) {
     val goldAlpha by animateFloatAsState(if (enabled) 1f else 0f, tween(200), label = "createGold")
     val ink by animateColorAsState(if (enabled) Ink else ChatTheme.chat.muted, tween(200), label = "createInk")
     Box(

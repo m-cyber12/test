@@ -11,8 +11,6 @@ import ai.opencode.android.ui.common.SheetScrim
 import ai.opencode.android.ui.notice.SheetNotice
 import ai.opencode.android.ui.theme.ChatTheme
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
@@ -48,8 +46,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +55,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -418,25 +420,14 @@ private fun RemoteDetailSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Writes to GitHub (2026-12-24, owner): a pull request from this branch into the default branch, with a title the
-            // owner can change (it starts as the branch name), and a new branch cut from this branch's commit.
-            RemoteWriteSection(
-                toggleText = stringResource(R.string.remote_pull_new, defaultBranch),
-                fieldLabel = stringResource(R.string.remote_pull_title),
-                submitText = stringResource(R.string.remote_pull_create),
-                initial = name,
-                enabled = !busy && defaultBranch.isNotEmpty() && name != defaultBranch,
-                valid = { it.isNotBlank() },
-                onSubmit = onCreatePull,
-            )
-            RemoteWriteSection(
-                toggleText = stringResource(R.string.remote_branch_new),
-                fieldLabel = stringResource(R.string.remote_branch_name),
-                submitText = stringResource(R.string.remote_branch_create),
-                initial = "",
-                enabled = !busy,
-                valid = { it.isNotBlank() && it.none { c -> c.isWhitespace() } },
-                onSubmit = onCreateBranch,
+            // Writes to GitHub (2026-12-24, owner): a pull request from this branch into the default branch, and a new
+            // branch cut from this branch's commit.
+            RemoteWriteCard(
+                name = name,
+                defaultBranch = defaultBranch,
+                busy = busy,
+                onCreatePull = onCreatePull,
+                onCreateBranch = onCreateBranch,
             )
             if (notice.isNotEmpty()) {
                 SheetNotice(notice, noticeTone, tag = "remote_write_notice")
@@ -449,45 +440,79 @@ private fun RemoteDetailSheet(
 }
 
 /**
- * A write on the Remote tab (2026-12-24, owner): a button that opens a small form with a field and a submit button.
- * The field starts with [initial]; submitting needs [enabled] and text that [valid] accepts.
+ * The Remote tab's write forms (2026-12-24, owner): one floating card, like the local New section, with a pull request
+ * form and a branch form. Each field is the 52 dp box of the local forms with its label above, and each action is the
+ * 52 dp gold capsule. A form that cannot run stays visible with its capsule muted, so it never looks broken.
+ * The pull request starts from this branch, with a title that starts as the branch name and can be changed.
  */
 @Composable
-private fun RemoteWriteSection(
-    toggleText: String,
-    fieldLabel: String,
-    submitText: String,
-    initial: String,
-    enabled: Boolean,
-    valid: (String) -> Boolean,
-    onSubmit: (String) -> Unit,
+private fun RemoteWriteCard(
+    name: String,
+    defaultBranch: String,
+    busy: Boolean,
+    onCreatePull: (String) -> Unit,
+    onCreateBranch: (String) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var value by remember(initial) { mutableStateOf(initial) }
-    OutlinedButton(
-        onClick = { expanded = !expanded },
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text(toggleText) }
-    AnimatedVisibility(
-        visible = expanded,
-        enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
-        exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+    var title by remember(name) { mutableStateOf(name) }
+    var branch by remember { mutableStateOf("") }
+    val pullAllowed = !busy && defaultBranch.isNotEmpty() && name != defaultBranch
+    val branchValid = branch.isNotBlank() && branch.none { it.isWhitespace() }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(6.dp, CardShape)
+            .clip(CardShape)
+            .background(ChatTheme.chat.toolContainer)
+            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                enabled = enabled,
-                label = { Text(fieldLabel) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedButton(
-                onClick = { onSubmit(value) },
-                enabled = enabled && valid(value),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(submitText) }
-        }
+        SheetSectionLabel(stringResource(R.string.remote_pull_new, defaultBranch))
+        SheetFieldLabel(stringResource(R.string.remote_pull_title))
+        WriteField(value = title, onValueChange = { title = it }, enabled = pullAllowed, tag = "remote_pull_title")
+        CreateButton(
+            text = stringResource(R.string.remote_pull_create),
+            icon = painterResource(R.drawable.ic_pull_request),
+            enabled = pullAllowed && title.isNotBlank(),
+            tag = "remote_pull_create",
+            onClick = { onCreatePull(title) },
+        )
+        Divider()
+        SheetSectionLabel(stringResource(R.string.remote_branch_new))
+        SheetFieldLabel(stringResource(R.string.remote_branch_name))
+        WriteField(value = branch, onValueChange = { branch = it }, enabled = !busy, tag = "remote_branch_name")
+        CreateButton(
+            text = stringResource(R.string.remote_branch_create),
+            icon = painterResource(R.drawable.ic_worktree_branch),
+            enabled = !busy && branchValid,
+            tag = "remote_branch_create",
+            onClick = { onCreateBranch(branch) },
+        )
+    }
+}
+
+/** A single-line field in the 52 dp box of the local forms; it dims while it cannot be edited. */
+@Composable
+private fun WriteField(value: String, onValueChange: (String) -> Unit, enabled: Boolean, tag: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(PickShape)
+            .background(ChatTheme.chat.toolContainer)
+            .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = { onValueChange(it.replace('\n', ' ')) },
+            singleLine = true,
+            enabled = enabled,
+            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
+            cursorBrush = SolidColor(ChatTheme.chat.goldBright),
+            modifier = Modifier.fillMaxWidth().semantics { testTag = tag },
+        )
     }
 }
