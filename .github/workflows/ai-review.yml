@@ -1,9 +1,11 @@
 # AI REVIEW - a model reads a code change and reports the bugs it can point to.
 #
-# Separate from every other workflow on purpose. It runs on a push to this branch (only the changes that are not
-# evidence commits) and by hand (Actions -> ai-review -> Run workflow). It does not change code, commit, or push.
+# Separate from every other workflow on purpose. It runs only when started by hand (Actions -> ai-review -> Run
+# workflow). It does not change code, commit, or push.
 #
-# Model: DeepSeek V4 Pro (model id deepseek-ai/deepseek-v4-pro) through NVIDIA NIM's OpenAI-compatible chat endpoint.
+# Model: Kimi K3.1 Pro (model id moonshotai/kimi-k3.1-pro) through NVIDIA NIM's OpenAI-compatible chat endpoint. Chosen
+# from NIM's live model list: the strongest large chat model there that is aimed at agentic coding, with a 1M context.
+# NVIDIA's free API is for testing and evaluation only, not production, and is rate-limited.
 # Credential: a repository secret named NVIDIA_NIM_API_KEY (Settings -> Secrets and variables -> Actions). Without it the
 # run stops at once with a plain message; nothing is sent.
 #
@@ -11,11 +13,6 @@
 name: ai-review
 
 on:
-  push:
-    branches: [arena/01a0b9d5-opencode-app]
-    # Evidence commits written by the other pipelines change only docs/progress; they are not reviewed.
-    paths-ignore:
-      - 'docs/progress/**'
   workflow_dispatch:
     inputs:
       base:
@@ -27,11 +24,6 @@ on:
 permissions:
   contents: read
 
-# One review at a time per branch: a newer push replaces the one still running, so pushes do not queue up model calls.
-concurrency:
-  group: ai-review-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   review:
     runs-on: ubuntu-latest
@@ -39,10 +31,8 @@ jobs:
     env:
       NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
       NIM_URL: https://integrate.api.nvidia.com/v1/chat/completions
-      NIM_MODEL: deepseek-ai/deepseek-v4-pro
-      # A push reviews the commits it added (before..HEAD); a manual run uses its input, HEAD~1 by default.
+      NIM_MODEL: moonshotai/kimi-k3.1-pro
       BASE_INPUT: ${{ inputs.base }}
-      PUSH_BEFORE: ${{ github.event.before }}
     steps:
       - name: Check the key is set
         run: |
@@ -59,15 +49,7 @@ jobs:
       - name: Read the change
         run: |
           set -euo pipefail
-          base="${BASE_INPUT:-}"
-          if [ -z "$base" ]; then
-            # A new branch has no "before" commit (all zeros); then the newest commit is the change.
-            if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
-              base="$PUSH_BEFORE"
-            else
-              base="HEAD~1"
-            fi
-          fi
+          base="${BASE_INPUT:-HEAD~1}"
           git rev-parse --verify "$base^{commit}" >/dev/null
           echo "$base" > base.txt
           git log --oneline "$base..HEAD" > change-log.txt
