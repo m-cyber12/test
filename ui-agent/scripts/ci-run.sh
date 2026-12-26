@@ -2,7 +2,8 @@
 # UI agent on CI: build the debug app with its embedded payload, boot a fresh emulator, install the app,
 # and let the agent test it. Runs from .github/workflows/ui-agent.yml (manual only).
 #
-# Needs in the environment: TEST_REPO (owner/name). Optional: MAX_STEPS, AI_STUDIO_API_KEY, GH_TOKEN.
+# Environment: AI_STUDIO_API_KEY (required by agent.py), GH_TOKEN (optional), TEST_REPO (owner/name, optional),
+# MAX_STEPS (optional). Without TEST_REPO the agent skips the add-project step.
 # Steps mirror phase6/scripts/00-run-phase6.sh (same SDK, image choice, emulator and payload scripts).
 set -uo pipefail
 
@@ -10,7 +11,6 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${UI_AGENT_OUT:-$ROOT/ui-agent-out}"
 PKG="io.github.NoxiferaDev.opencode.debug"
 MAX_STEPS="${MAX_STEPS:-150}"
-: "${TEST_REPO:?TEST_REPO (owner/name) is required}"
 mkdir -p "$OUT"
 
 SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -46,7 +46,9 @@ API="${IMAGE_DIR%%/*}"; REST="${IMAGE_DIR#*/}"; TAG="${REST%%/*}"; ABI="${REST#*
 AVDM="$(find "$SDK" -name avdmanager -type f | head -1)"
 [ -n "$AVDM" ] || fail "avdmanager not found"
 echo "system image: $API/$TAG/$ABI"
-echo no | "$AVDM" create avd -n gates -k "system-images;$API;$TAG;$ABI" --force 2>&1 | tail -3
+if ! echo no | "$AVDM" create avd -n gates -k "system-images;$API;$TAG;$ABI" --force > "$OUT/avd-create.log" 2>&1; then
+  cat "$OUT/avd-create.log"; fail "could not create the emulator (avdmanager)"
+fi
 # The boot script starts AVD "gates" headless and waits for boot. Unmodified copy from phase 4.
 bash "$ROOT/phase4/scripts/02-boot-emulator.sh" || fail "emulator did not boot"
 adb shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
@@ -71,9 +73,14 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 15
 
 say "5/6 UI agent"
-GOAL="First connect GitHub: open the GitHub settings and use type_saved_token on the token field, then save. \
+if [ -n "${TEST_REPO:-}" ]; then
+  GOAL="First connect GitHub: open the GitHub settings and use type_saved_token on the token field, then save. \
 Then add the GitHub project $TEST_REPO and open its branch, worktree and pull-request screens. \
 After that explore every other screen you can reach."
+else
+  GOAL="Explore the app from its first screen: every tab, sheet, form and list you can reach. \
+Skip GitHub connection steps if no token is needed to reach a screen."
+fi
 python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --goal "$GOAL"
 AGENT_RC=$?
 

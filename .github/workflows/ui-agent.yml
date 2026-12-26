@@ -1,15 +1,21 @@
-# UI AGENT - a model taps through the debug app on a CI emulator, reads the app's log after each tap,
+# UI AGENT - a model taps through the debug app on a CI emulator, reads the app's own log after every tap,
 # and writes a bug report (frontend and backend). Developer-only.
 #
-# Manual only: Actions -> ui-agent -> Run workflow. It does not commit, push, or change code.
+# Build inputs (Node 26, v2 bundle, node-pty, parcel-watcher, payload) are copied from phase10-release.yml, which
+# produces the release payload and is cached by spike file hashes. The first run after a spike change takes hours.
+#
 # Secrets (repository settings -> Secrets and variables -> Actions):
 #   AI_STUDIO_API_KEY  Google AI Studio key for Gemini Helium (required; the run stops without it)
-#   GH_TOKEN           test GitHub token, used only by the agent's type_saved_token tool (optional)
+#   GH_TOKEN           test GitHub token, typed only by the agent's type_saved_token tool (optional)
 # Output: artifact "ui-agent-report" with ui-agent-report.md and ui-agent-transcript.json.
 # The agent refuses merge, close, delete, remove, disconnect, sign-out, and reset controls.
 name: ui-agent
 
 on:
+  # TEMPORARY (remove after the first real run): run on pushes that change this file, on this branch only.
+  push:
+    branches: [arena/01a0b9d5-opencode-app]
+    paths: [".github/workflows/ui-agent.yml"]
   workflow_dispatch:
     inputs:
       test_repo:
@@ -27,18 +33,33 @@ permissions:
 
 jobs:
   ui-agent:
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
-      TEST_REPO: ${{ inputs.test_repo }}
-      MAX_STEPS: ${{ inputs.max_steps }}
+      TEST_REPO: ${{ inputs.test_repo || vars.UI_AGENT_TEST_REPO }}
+      MAX_STEPS: ${{ inputs.max_steps || '150' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: "Fix /dev/kvm permissions (never assume KVM just works)"
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+            ls -la /dev/kvm
+          else
+            echo "KVM_MISSING (the emulator will be unusable)"
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
       - name: Check the inputs and secrets
         run: |
@@ -51,15 +72,86 @@ jobs:
           fi
           case "$MAX_STEPS" in ''|*[!0-9]*) echo "max_steps must be a number." >&2; exit 1 ;; esac
           if [ "$MAX_STEPS" -lt 1 ] || [ "$MAX_STEPS" -gt 300 ]; then echo "max_steps must be 1-300." >&2; exit 1; fi
-          case "$TEST_REPO" in */*) ;; *) echo "test_repo must be owner/name." >&2; exit 1 ;; esac
+          case "$TEST_REPO" in ''|*/*) ;; *) echo "test_repo must be owner/name." >&2; exit 1 ;; esac
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: "Node 26: restore the Android Node 26 build from cache (key = spike/node26 files)"
+        id: node26cache
+        uses: actions/cache@v4
         with:
-          distribution: temurin
-          java-version: "17"
+          path: /tmp/node26-out/node26-arm64
+          key: node26-arm64-${{ hashFiles('spike/node26/**') }}
+
+      - name: "Node 26: build Node 26.4.0 for Android arm64 (about 2-3 h, cache miss only)"
+        if: steps.node26cache.outputs.cache-hit != 'true'
+        env:
+          NODE26_OUT: /tmp/node26-out
+        run: bash spike/node26/build-node26-android.sh
+        shell: bash
+
+      # ---- OpenCode v2 bundle, release mode (spike/opencode-v2, V2_RELEASE=1).
+      - name: "Node 26 v2 (release): set up Bun 1.4.4 (the v2 repo pin)"
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: "Node 26 v2 (release): set up Node 22 (runs the v2 patch host tests)"
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # ---- Native inputs for the v2 bundle (release): the Bionic node-pty package and the
+      # Bionic @parcel/watcher binding (the Phase 3 spikes). No continue-on-error: a missing
+      # native fails the run, because the release bundle cannot ship without them.
+      - name: "Node 26 v2 (release): pinned NDK 28.2.13676358 (install only if missing)"
+        shell: bash
+        run: |
+          if [ -x "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++" ]; then
+            echo "pinned NDK present"; exit 0
+          fi
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | head -1)"
+          [ -x "$SDKMANAGER" ] || { echo "::error title=v2-native::sdkmanager not found"; exit 1; }
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "ndk;28.2.13676358" > "$RUNNER_TEMP/ndk-install.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/ndk-install.log"; exit 1; }
+
+      - name: "Node 26 v2 (release): node-pty for Android arm64 (spike/node-pty-android)"
+        env:
+          NODE_PTY_OUT: /tmp/node-pty-android-out
+        run: bash spike/node-pty-android/build-node-pty-android.sh
+        shell: bash
+
+      - name: "Node 26 v2 (release): @parcel/watcher for Android arm64 (spike/parcel-watcher-android)"
+        env:
+          PARCEL_OUT: /tmp/parcel-watcher-android-out
+        run: bash spike/parcel-watcher-android/build-parcel-watcher-android.sh
+        shell: bash
+
+      # Run 46047117195 failed here with ENOSPC: build-node.ts runs `bun install --os=* --cpu=*`,
+      # which downloads the native packages for every platform (Windows and macOS too), and the
+      # hosted runner ran out of disk. Free the large preinstalled toolchains this job never uses
+      # (not the Android SDK, not the Node or Java tool cache) before that install.
+      - name: "Node 26 v2 (release): free runner disk before the all-platform bun install"
+        shell: bash
+        run: |
+          echo "disk before:"; df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/share/powershell /usr/share/swift /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          echo "disk after:"; df -h / | tail -1
+
+      - name: "Node 26 v2 (release): build the OpenCode v2.4.5 Node bundle (linux-arm64 assets)"
+        env:
+          V2_OUT: /tmp/v2-out
+          V2_RELEASE: "1"
+          NODE_PTY_TGZ: /tmp/node-pty-android-out/node-pty-linux-arm64-android.tgz
+          PARCEL_WATCHER_NODE: /tmp/parcel-watcher-android-out/watcher.node
+        run: bash spike/opencode-v2/build-v2-bundle.sh
+        shell: bash
 
       - name: "Run the UI agent (SDK -> fresh emulator -> payload -> debug APK -> agent)"
+        env:
+          # Release-mode inputs from the steps above, as phase10-release.yml passes them to the payload script.
+          NODE26_BIN: /tmp/node26-out/node26-arm64/bin/node
+          NODE26_LIBCXX: /tmp/node26-out/node26-arm64/bin/libc++_shared.so
+          V2_ZIP: /tmp/v2-out/node26-v2.zip
         run: bash ui-agent/scripts/ci-run.sh
         shell: bash
 

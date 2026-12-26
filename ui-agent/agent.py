@@ -281,11 +281,24 @@ class Adb:
         return int(match.group(1)), int(match.group(2))
 
     def screenshot(self) -> bytes:
-        return self.run("exec-out", "screencap", "-p", timeout=30)
+        for attempt in range(3):
+            png = self.run("exec-out", "screencap", "-p", timeout=30)
+            if png.startswith(b"\x89PNG"):
+                return png
+            time.sleep(1 + attempt)   # the screen can be busy for a moment
+        raise RuntimeError("screencap returned no image three times")
 
     def ui_xml(self) -> str:
-        self.shell("uiautomator dump /sdcard/ui-agent.xml")
-        return self.run("exec-out", "cat", "/sdcard/ui-agent.xml").decode("utf-8", "replace")
+        """The UI hierarchy. A dump taken mid-animation can fail; retry, then return an empty screen."""
+        for attempt in range(3):
+            self.shell("uiautomator dump /sdcard/ui-agent.xml")
+            text = self.run("exec-out", "cat", "/sdcard/ui-agent.xml").decode("utf-8", "replace")
+            try:
+                ET.fromstring(text)
+                return text
+            except ET.ParseError:
+                time.sleep(1 + attempt)
+        return "<hierarchy/>"
 
     def tap(self, x: int, y: int):
         self.shell(f"input tap {x} {y}")
