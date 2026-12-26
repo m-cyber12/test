@@ -60,7 +60,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -85,7 +84,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -136,6 +134,16 @@ fun PullRequestsDialog(
     showGithub: Boolean,
     /** The Remote tab of a GitHub project: the GitHub pull requests only (2026-12-24, owner). */
     remoteTab: Boolean = false,
+    /** The repository's default branch: the base of a pull request made on the Remote tab. */
+    defaultBranch: String = "",
+    /** The repository's other branches: the compare choices of a pull request made on the Remote tab. */
+    remoteBranches: List<String> = emptyList(),
+    /** True while a write to GitHub runs; the New pull request page waits. */
+    remoteBusy: Boolean = false,
+    /** Counts successful GitHub pull request creates; the New page returns to the list when it changes. */
+    remotePulled: Int = 0,
+    /** Creates a pull request on GitHub: the compare branch, then the title. */
+    onCreateRemote: (compare: String, title: String) -> Unit = { _, _ -> },
     busy: Boolean,
     /** The pull requests are being read: the list shows a loading state until they are (2026-12-22, owner). */
     loading: Boolean,
@@ -182,6 +190,11 @@ fun PullRequestsDialog(
                     projectName = projectName,
                     localProject = localProject,
                     remoteTab = remoteTab,
+                    defaultBranch = defaultBranch,
+                    remoteBranches = remoteBranches,
+                    remoteBusy = remoteBusy,
+                    remotePulled = remotePulled,
+                    onCreateRemote = onCreateRemote,
                     pulls = pulls,
                     branches = branches,
                     compareOptions = compareOptions,
@@ -226,6 +239,11 @@ private fun PullRequestsSheet(
     showGithub: Boolean,
     remoteTab: Boolean,
     busy: Boolean,
+    defaultBranch: String = "",
+    remoteBranches: List<String> = emptyList(),
+    remoteBusy: Boolean = false,
+    remotePulled: Int = 0,
+    onCreateRemote: (compare: String, title: String) -> Unit = { _, _ -> },
     loading: Boolean,
     detail: PullDetail?,
     diff: PullDiff?,
@@ -258,6 +276,8 @@ private fun PullRequestsSheet(
         detailState = LazyListState()
         page = PullsPage.DETAIL
     }
+    // A pull request made on the Remote tab closes its New page, as the New section closes (2026-12-24, owner).
+    LaunchedEffect(remotePulled) { if (remotePulled > 0 && page == PullsPage.NEW) page = PullsPage.LIST }
     // A new pull request opens on its own detail page, once it exists.
     LaunchedEffect(detail?.pull?.number) {
         val made = detail
@@ -316,7 +336,7 @@ private fun PullRequestsSheet(
                     SheetCircleButton(
                         icon = Icons.Filled.Add,
                         label = stringResource(R.string.pulls_new),
-                        enabled = localProject && !busy && compareOptions.isNotEmpty(),
+                        enabled = if (remoteTab) !remoteBusy && remoteBranches.isNotEmpty() else localProject && !busy && compareOptions.isNotEmpty(),
                         tag = "pulls_new",
                         onClick = { page = PullsPage.NEW },
                     )
@@ -379,7 +399,12 @@ private fun PullRequestsSheet(
                     },
                     onOpenGithub = onOpenGithub,
                 )
-                PullsPage.NEW -> NewPull(
+                PullsPage.NEW -> if (remoteTab) NewGithubPull(
+                    defaultBranch = defaultBranch,
+                    branches = remoteBranches,
+                    busy = remoteBusy,
+                    onCreate = onCreateRemote,
+                ) else NewPull(
                     branches = branches,
                     compareOptions = compareOptions,
                     busy = busy,
@@ -731,35 +756,13 @@ private fun NewPull(
 
         item(key = "title-label") { SheetFieldLabel(stringResource(R.string.pulls_title_field)) }
         item(key = "title") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(PickShape)
-                    .background(ChatTheme.chat.toolContainer)
-                    .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (title.isEmpty()) {
-                    Text(
-                        compare?.label.orEmpty(),
-                        color = ChatTheme.chat.muted,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = title,
-                    onValueChange = { title = it.replace('\n', ' ') },
-                    singleLine = true,
-                    enabled = !busy,
-                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
-                    cursorBrush = SolidColor(ChatTheme.chat.goldBright),
-                    modifier = Modifier.fillMaxWidth().semantics { testTag = "pulls_title_field" },
-                )
-            }
+            SheetTextField(
+                value = title,
+                onValueChange = { title = it },
+                enabled = !busy,
+                tag = "pulls_title_field",
+                placeholder = compare?.label.orEmpty(),
+            )
         }
         item(key = "create") {
             // While the merge check runs, the label says so: the button is off for that time, and must not look broken.
@@ -772,6 +775,67 @@ private fun NewPull(
                     val chosen = compare
                     if (chosen != null) onCreate(base, chosen.id, title.trim().ifEmpty { chosen.label })
                 },
+            )
+        }
+    }
+}
+
+/**
+ * The New pull request page of the GitHub Remote tab (2026-12-24, owner): the base is the repository's default branch,
+ * the compare is one of its other branches, and the title starts as that branch's name. Create sends it to GitHub.
+ */
+@Composable
+private fun NewGithubPull(
+    defaultBranch: String,
+    branches: List<String>,
+    busy: Boolean,
+    onCreate: (compare: String, title: String) -> Unit,
+) {
+    var compare by remember { mutableStateOf<String?>(null) }
+    var title by remember { mutableStateOf("") }
+    val chosen = compare?.takeIf { it in branches }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "base-label") { SheetFieldLabel(stringResource(R.string.pulls_base)) }
+        item(key = "base") {
+            // Fixed: a pull request made here always merges into the default branch, so the field only shows it.
+            SheetTextField(value = defaultBranch, onValueChange = {}, enabled = false, tag = "remote_pull_base")
+        }
+        item(key = "compare-label") { SheetFieldLabel(stringResource(R.string.pulls_compare)) }
+        item(key = "compare") {
+            DropdownField(
+                iconPainter = painterResource(R.drawable.ic_worktree_branch),
+                text = chosen ?: stringResource(R.string.pulls_pick_compare),
+                filled = chosen != null,
+                enabled = branches.isNotEmpty() && !busy,
+                tag = "remote_pull_compare_pick",
+                options = branches.map { PickOption(it, it) },
+                onPick = { picked ->
+                    compare = picked
+                    title = picked
+                },
+            )
+        }
+        item(key = "title-label") { SheetFieldLabel(stringResource(R.string.pulls_title_field)) }
+        item(key = "title") {
+            SheetTextField(
+                value = title,
+                onValueChange = { title = it },
+                enabled = !busy && chosen != null,
+                tag = "pulls_title_field",
+                placeholder = chosen.orEmpty(),
+            )
+        }
+        item(key = "create") {
+            CreateButton(
+                text = stringResource(R.string.pulls_create),
+                icon = painterResource(R.drawable.ic_pull_request),
+                enabled = !busy && chosen != null && title.isNotBlank(),
+                tag = "pulls_create",
+                onClick = { chosen?.let { onCreate(it, title.trim()) } },
             )
         }
     }

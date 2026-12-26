@@ -11,6 +11,8 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectTapGestures
 import ai.opencode.android.R
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -178,6 +180,12 @@ internal fun WorktreesSheet(
     onRemoteDetails: (String) -> Unit = {},
     /** Opens a pull request on GitHub. */
     onOpenGithub: (String) -> Unit = {},
+    /** Cuts a branch on GitHub from a chosen branch: the name, then the source (2026-12-24, owner: the + on the Remote tab). */
+    onCreateBranch: (name: String, source: String) -> Unit = { _, _ -> },
+    /** True while a write to GitHub runs; the Remote New section waits. */
+    remoteBusy: Boolean = false,
+    /** Counts successful GitHub branch creates; the Remote New section closes when it changes. */
+    remoteCreated: Int = 0,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -185,6 +193,9 @@ internal fun WorktreesSheet(
     var newOpen by remember(projectName) { mutableStateOf(false) }
     // A created worktree closes the New section with its usual exit animation (owner, 2026-12-24).
     LaunchedEffect(createdCount) { if (createdCount > 0) newOpen = false }
+    /** Whether the New section of the Remote tab is open: its branch form, opened by the + in the header. */
+    var remoteNewOpen by remember(projectName) { mutableStateOf(false) }
+    LaunchedEffect(remoteCreated) { if (remoteCreated > 0) remoteNewOpen = false }
     // Refresh (owner, 2026-12-24): while the list is read again the icon turns a full turn plus a little more, comes back
     // to the start, pauses a second, and repeats. Each cycle runs to its end, so the icon never stops part way through.
     // Finite animations only: the UI layer may not hold an infinite one (phase10 gate).
@@ -229,6 +240,7 @@ internal fun WorktreesSheet(
     val activeFolder = remember(rows, activeDirectory) {
         rows?.firstOrNull { sameFolder(it.directory, activeDirectory) }?.directory.orEmpty()
     }
+    val branchNames = remember(remote) { remote?.branches?.map { it.name }.orEmpty() }
     val canCreate = branch != null && !busy && !noCommits
     // The start points that exist now (2026-12-19, owner: the menu matches the existing branches). The source of this
     // project, its commits, and the picks are all read from the list the app built.
@@ -271,17 +283,16 @@ internal fun WorktreesSheet(
                 )
                 Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono)
             }
-            // Creating a worktree is a Local action, so the Remote tab has no Add button.
-            if (!onRemote) {
-                SheetCircleButton(
-                    icon = Icons.Filled.Add,
-                    label = stringResource(R.string.worktree_new),
-                    enabled = true,
-                    tag = "worktree_add",
-                    rotation = if (newOpen) 45f else 0f,
-                    onClick = { newOpen = !newOpen },
-                )
-            }
+            // The + opens the New section of the tab shown: a local worktree, or a branch on GitHub (owner, 2026-12-24).
+            val addOpen = if (onRemote) remoteNewOpen else newOpen
+            SheetCircleButton(
+                icon = Icons.Filled.Add,
+                label = stringResource(if (onRemote) R.string.remote_branch_new else R.string.worktree_new),
+                enabled = !onRemote || remote != null,
+                tag = "worktree_add",
+                rotation = if (addOpen) 45f else 0f,
+                onClick = { if (onRemote) remoteNewOpen = !remoteNewOpen else newOpen = !newOpen },
+            )
             // 2026-12-18 (owner): the pull request button sits beside the new-branch (+) button.
             SheetCircleButton(
                 icon = painterResource(R.drawable.ic_pull_request),
@@ -320,57 +331,50 @@ internal fun WorktreesSheet(
             label = "worktreeTab",
         ) { remoteNow ->
             if (remoteNow) {
-                RemoteBranchList(
-                    state = remoteList,
-                    listing = remote,
-                    problem = remoteProblem,
-                    pulls = pulls,
-                    pullsProblem = pullsProblem,
-                    onDetails = onRemoteDetails,
-                    onOpenPull = onOpenGithub,
-                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    NewSection(open = remoteNewOpen, label = stringResource(R.string.remote_branch_new)) {
+                        NewRemoteBranchCard(
+                            branches = branchNames,
+                            defaultBranch = remote?.defaultBranch.orEmpty(),
+                            busy = remoteBusy,
+                            onCreate = onCreateBranch,
+                        )
+                    }
+                    RemoteBranchList(
+                        state = remoteList,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        listing = remote,
+                        problem = remoteProblem,
+                        pulls = pulls,
+                        pullsProblem = pullsProblem,
+                        onDetails = onRemoteDetails,
+                        onOpenPull = onOpenGithub,
+                    )
+                }
             } else {
             // The New section is a plain column above the list, not a lazy item: a lazy item does not re-measure while its
             // content animates, so the rows below did not move down as the source and commit menus opened.
             Column(modifier = Modifier.fillMaxSize()) {
-                AnimatedVisibility(
-                    visible = newOpen,
-                    enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
-                    exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp)
-                            .shadow(6.dp, CardShape)
-                            .clip(CardShape)
-                            .background(ChatTheme.chat.toolContainer)
-                            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ScrollingForm {
-                            SheetSectionLabel(stringResource(R.string.worktree_new))
-                            NewWorktreeCard(
-                                sources = refs?.sources.orEmpty(),
-                                branch = branch,
-                                commit = commit,
-                                commitOptions = commitOptions,
-                                busy = busy,
-                                noCommits = noCommits,
-                                canCreate = canCreate,
-                                extra = extra,
-                                includeExtra = includeExtra,
-                                onIncludeExtra = onIncludeExtra,
-                                onBranch = { picked ->
-                                    branch = picked
-                                    commit = ""
-                                },
-                                onCommit = { commit = it },
-                                // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
-                                onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
-                            )
-                        }
-                    }
+                NewSection(open = newOpen, label = stringResource(R.string.worktree_new)) {
+                    NewWorktreeCard(
+                        sources = refs?.sources.orEmpty(),
+                        branch = branch,
+                        commit = commit,
+                        commitOptions = commitOptions,
+                        busy = busy,
+                        noCommits = noCommits,
+                        canCreate = canCreate,
+                        extra = extra,
+                        includeExtra = includeExtra,
+                        onIncludeExtra = onIncludeExtra,
+                        onBranch = { picked ->
+                            branch = picked
+                            commit = ""
+                        },
+                        onCommit = { commit = it },
+                        // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
+                        onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
+                    )
                 }
                 // One scrolling list holds everything below the header, so many branches scroll.
                 LazyColumn(
@@ -1007,6 +1011,76 @@ internal fun SheetPill(text: String, color: Color) {
     ) {
         Box(Modifier.size(5.dp).clip(CircleShape).background(color))
         Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/**
+ * A New section (2026-12-24, owner): a card that slides open above a list, with its label and its form. The form scrolls
+ * when it is taller than half the screen. The local New worktree form and the GitHub New branch form both use it, so
+ * they look and move the same way.
+ */
+@Composable
+internal fun NewSection(open: Boolean, label: String, content: @Composable ColumnScope.() -> Unit) {
+    AnimatedVisibility(
+        visible = open,
+        enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp)
+                .shadow(6.dp, CardShape)
+                .clip(CardShape)
+                .background(ChatTheme.chat.toolContainer)
+                .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
+                .padding(14.dp),
+        ) {
+            ScrollingForm {
+                SheetSectionLabel(label)
+                content()
+            }
+        }
+    }
+}
+
+/** A single-line text field in the 52 dp box of the forms; it dims while it cannot be edited. */
+@Composable
+internal fun SheetTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    tag: String,
+    placeholder: String = "",
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(PickShape)
+            .background(ChatTheme.chat.toolContainer)
+            .border(1.dp, ChatTheme.chat.toolBorder, PickShape)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty() && placeholder.isNotEmpty()) {
+            Text(
+                placeholder,
+                color = ChatTheme.chat.muted,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = { onValueChange(it.replace('\n', ' ')) },
+            singleLine = true,
+            enabled = enabled,
+            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
+            cursorBrush = SolidColor(ChatTheme.chat.goldBright),
+            modifier = Modifier.fillMaxWidth().semantics { testTag = tag },
+        )
     }
 }
 

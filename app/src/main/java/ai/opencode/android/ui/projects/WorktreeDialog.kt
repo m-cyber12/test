@@ -121,6 +121,9 @@ fun WorktreeDialog(
     onRemoteDetails: (String) -> Unit = {},
     /** Opens a pull request on GitHub. */
     onOpenGithub: (String) -> Unit = {},
+    remoteBusy: Boolean = false,
+    remoteCreated: Int = 0,
+    onCreateBranch: (name: String, source: String) -> Unit = { _, _ -> },
 ) {
     // 2026-12-15 (owner): the sheet slides up and fades in. Closing slides it down first, and only then does the
     // caller's action run (a chat opening, or the dialog going away).
@@ -173,6 +176,9 @@ fun WorktreeDialog(
                     pullsProblem = pullsProblem,
                     onRemoteDetails = onRemoteDetails,
                     onOpenGithub = onOpenGithub,
+                    remoteBusy = remoteBusy,
+                    remoteCreated = remoteCreated,
+                    onCreateBranch = onCreateBranch,
                     onRefresh = onRefresh,
                     onClose = { close(onDismiss) },
                 )
