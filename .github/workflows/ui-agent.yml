@@ -15,7 +15,7 @@ on:
   # TEMPORARY (remove after the first real run): run on pushes that change this file, on this branch only.
   push:
     branches: [arena/01a0b9d5-opencode-app]
-    paths: [".github/workflows/ui-agent.yml"]
+    paths: [".github/workflows/ui-agent.yml", "ui-agent/**"]
   workflow_dispatch:
     inputs:
       test_repo:
