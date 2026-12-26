@@ -1,0 +1,112 @@
+# AI REVIEW - a model reads a code change and reports the bugs it can point to.
+#
+# Separate from every other workflow on purpose. It runs only when started by hand (Actions -> ai-review -> Run
+# workflow), so the model is not billed on every push. It does not change code, commit, or push.
+#
+# Model: DeepSeek V4.1 Flash (model id deepseek-v4.1-flash) through OpenCode Zen's OpenAI-compatible chat endpoint.
+# Credential: a repository secret named OPENCODE_ZEN_API_KEY (Settings -> Secrets and variables -> Actions). Without it
+# the run fails at once with a plain message; nothing is sent.
+#
+# Output: a report, ai-review.md, uploaded as the run's artifact and shown on the run's summary page.
+name: ai-review
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "The commit to compare against (the change is base..HEAD of the checked-out branch)"
+        required: false
+        default: "HEAD~1"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
+      ZEN_URL: https://opencode.ai/inference/openai/v1/chat/completions
+      ZEN_MODEL: deepseek-v4.1-flash
+      BASE: ${{ inputs.base }}
+    steps:
+      - name: Check the key is set
+        run: |
+          if [ -z "$ZEN_API_KEY" ]; then
+            echo "The repository secret OPENCODE_ZEN_API_KEY is not set. Add it in Settings, then run again." >&2
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read the change
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "$BASE^{commit}" >/dev/null
+          git log --oneline "$BASE..HEAD" > change-log.txt
+          git diff --stat "$BASE" HEAD > change-stat.txt
+          # The lock files and the evidence commits are noise for a review; the source is what gets read.
+          git diff "$BASE" HEAD -- . ':(exclude)docs/progress' ':(exclude)*.lock' > change.diff
+          # Keep the request well inside the model's input limit.
+          head -c 120000 change.diff > change-capped.diff
+          echo "diff bytes: $(wc -c < change.diff), sent: $(wc -c < change-capped.diff)"
+
+      - name: Ask the model
+        run: |
+          set -euo pipefail
+          cat > instructions.txt <<'TXT'
+          You review one change to an Android app written in Kotlin with Jetpack Compose, plus its Gradle build and
+          its GitHub and git helpers. Report only bugs that the diff itself shows. For each bug give: the file and
+          line, what goes wrong and when, and the steps that reproduce it. Put frontend bugs (Compose state, layout,
+          navigation, animation, text) and backend or logic bugs (git commands, GitHub API calls, error handling)
+          under separate headings. If you find none, write "No bugs found in this change." Do not guess about code
+          you cannot see. Do not suggest style changes. Write plain English.
+          TXT
+          {
+            echo "Commits:"; cat change-log.txt; echo
+            echo "Files changed:"; cat change-stat.txt; echo
+            echo "Diff:"; cat change-capped.diff
+          } > user-message.txt
+          jq -n --arg model "$ZEN_MODEL" \
+            --rawfile system instructions.txt --rawfile user user-message.txt \
+            '{model: $model, temperature: 0.2, messages: [{role: "system", content: $system}, {role: "user", content: $user}]}' \
+            > request.json
+          code=$(curl -sS -o response.json -w '%{http_code}' --max-time 600 \
+            -H "Authorization: Bearer $ZEN_API_KEY" \
+            -H "Content-Type: application/json" \
+            --data @request.json "$ZEN_URL")
+          if [ "$code" != "200" ]; then
+            echo "The model call failed with HTTP $code." >&2
+            jq -r '.error.message? // .error? // "no error text"' response.json | head -c 500 >&2 || true
+            exit 1
+          fi
+          jq -r '.choices[0].message.content // empty' response.json > ai-review.md
+          if [ ! -s ai-review.md ]; then
+            echo "The model answered without text." >&2
+            exit 1
+          fi
+
+      - name: Summary
+        run: |
+          {
+            echo "## AI review"
+            echo
+            echo "Model: \`$ZEN_MODEL\`, change: \`$BASE..HEAD\`"
+            echo
+            cat ai-review.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-review
+          path: |
+            ai-review.md
+            change-log.txt
+            change-stat.txt
+          if-no-files-found: error
