@@ -51,7 +51,7 @@ KEY_PATTERNS = [
         r"sk-[A-Za-z0-9_\-]{20,}",
     )
 ]
-DEVICE_ACTIONS = {"tap", "type_text", "press_back", "scroll", "wait"}
+DEVICE_ACTIONS = {"tap", "type_text", "type_saved_token", "press_back", "scroll", "wait"}
 LOG_LINES = 40
 LOG_CHARS = 4000
 SETTLE_SECONDS = 0.8
@@ -67,6 +67,8 @@ Record a bug with report_bug only when you can see it on screen or in the log. L
 - Frontend: overlapping or cut-off text, misaligned elements, wrong or unclear wording, dead buttons, \
 loading that never ends, blank screens, wrong state after an action, unreadable contrast.
 - Backend: errors, exceptions, failed requests, or unexpected results in the log lines after an action.
+
+For a GitHub token field, use type_saved_token: you never see the token and must not type one yourself.
 
 Give each bug exact steps from the app's start, what you expected, and what happened. Report each bug once.
 Never tap controls that merge, close, delete, remove, disconnect, sign out, or reset anything; the app refuses \
@@ -88,6 +90,11 @@ TOOLS = [
                     "properties": {"index": {"type": "INTEGER"}, "text": {"type": "STRING"}},
                     "required": ["index", "text"],
                 },
+            },
+            {
+                "name": "type_saved_token",
+                "description": "Type the saved GitHub test token into a text field by its number. You never see the value.",
+                "parameters": {"type": "OBJECT", "properties": {"index": {"type": "INTEGER"}}, "required": ["index"]},
             },
             {
                 "name": "scroll",
@@ -132,7 +139,17 @@ TOOLS = [
 ]
 
 
+_secret_values: list = []
+
+
+def set_secrets(values) -> None:
+    """Exact values (the saved GitHub token) that must never leave this process."""
+    _secret_values[:] = [v for v in values if v]
+
+
 def redact(text: str) -> str:
+    for value in _secret_values:
+        text = text.replace(value, "[redacted]")
     for pattern in KEY_PATTERNS:
         text = pattern.sub("[redacted]", text)
     return text
@@ -361,7 +378,9 @@ class Finding:
 
 class Agent:
     def __init__(self, device, model, out_dir: Path, max_steps=150, settle=SETTLE_SECONDS, sleep=time.sleep,
-                 to_image=to_small_jpeg):
+                 to_image=to_small_jpeg, secret=None):
+        set_secrets([secret] if secret else [])
+        self.secret = secret or ""
         self.device = device
         self.model = model
         self.out_dir = out_dir
@@ -456,6 +475,18 @@ class Agent:
             self.sleep(0.3)
             self.device.type_text(text)
             return {"result": f"Typed into {el.index} '{el.label}'."}
+        if name == "type_saved_token":
+            el = self._element(args.get("index"), elements)
+            if el is None:
+                return {"result": f"There is no control number {args.get('index')}. Use a number from the list."}
+            if not self.secret:
+                return {"result": "No saved token is set on this computer (GH_TOKEN is empty)."}
+            if not el.editable:
+                return {"result": f"Control {el.index} is not a text field."}
+            self.device.tap(*el.center)
+            self.sleep(0.3)
+            self.device.type_text(self.secret)
+            return {"result": f"Typed the saved token into {el.index} '{el.label}'."}
         if name == "press_back":
             self.device.key_back()
             return {"result": "Pressed back."}
@@ -539,6 +570,7 @@ def main(argv=None) -> int:
     parser.add_argument("--serial", help="adb serial of the emulator or phone")
     parser.add_argument("--package", default=DEBUG_PACKAGE)
     parser.add_argument("--api-key-env", default="AI_STUDIO_API_KEY")
+    parser.add_argument("--token-env", default="GH_TOKEN", help="env var holding the test GitHub token (optional)")
     args = parser.parse_args(argv)
     key = os.environ.get(args.api_key_env, "")
     if not key:
@@ -547,7 +579,8 @@ def main(argv=None) -> int:
     if not 1 <= args.max_steps <= 300:
         print("--max-steps must be between 1 and 300.", file=sys.stderr)
         return 2
-    agent = Agent(Adb(args.serial, args.package), Gemini(key), Path(args.out), args.max_steps)
+    agent = Agent(Adb(args.serial, args.package), Gemini(key), Path(args.out), args.max_steps,
+                  secret=os.environ.get(args.token_env, "") or None)
     print(json.dumps(agent.run()))
     return 0
 

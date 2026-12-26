@@ -65,9 +65,11 @@ class ScriptedModel:
         self.model = "fake-model"
         self.turns = list(turns)
         self.image_counts = []
+        self.sent = []
 
     def turn(self, contents, system, tools):
         self.image_counts.append(sum(1 for c in contents for p in c.get("parts", []) if "inlineData" in p))
+        self.sent.append(json.dumps(contents))
         return self.turns.pop(0)
 
 
@@ -152,6 +154,39 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(device.actions.count(("tap", 970, 150)), 1)
         transcript = json.loads((out / "ui-agent-transcript.json").read_text())
         self.assertIn("Unknown tool", transcript[1]["result"]["result"])
+
+    def test_saved_token_is_typed_but_never_shown_to_the_model(self):
+        token = "github_pat_TESTTOKEN0123456789abcdef"
+        turns = [call("type_saved_token", index=1), call("finish", summary="ok")]
+        out = Path(tempfile.mkdtemp())
+        device = FakeDevice([])
+        model = ScriptedModel(turns)
+        agent.Agent(device, model, out, max_steps=5, sleep=lambda _s: None,
+                    to_image=lambda png: ("image/png", png), secret=token).run()
+        self.assertIn(("type", token), device.actions)
+        for sent in model.sent:
+            self.assertNotIn(token, sent)
+        for name in ("ui-agent-report.md", "ui-agent-transcript.json"):
+            self.assertNotIn(token, (out / name).read_text())
+        agent.set_secrets([])
+
+    def test_saved_token_refuses_when_unset_or_not_a_field(self):
+        turns = [call("type_saved_token", index=1), call("type_saved_token", index=0), call("finish", summary="ok")]
+        _result, device, _model, out = self.run_agent(turns, [])
+        transcript = json.loads((out / "ui-agent-transcript.json").read_text())
+        self.assertIn("No saved token", transcript[0]["result"]["result"])
+        self.assertIn("No saved token", transcript[1]["result"]["result"])
+        self.assertFalse(any(a and a[0] == "type" for a in device.actions))
+
+        turns = [call("type_saved_token", index=0), call("finish", summary="ok")]
+        out = Path(tempfile.mkdtemp())
+        device = FakeDevice([])
+        agent.Agent(device, ScriptedModel(turns), out, max_steps=5, sleep=lambda _s: None,
+                    to_image=lambda png: ("image/png", png), secret="github_pat_TESTTOKEN0123456789abcdef").run()
+        transcript = json.loads((out / "ui-agent-transcript.json").read_text())
+        self.assertIn("not a text field", transcript[0]["result"]["result"])
+        self.assertFalse(any(a and a[0] == "type" for a in device.actions))
+        agent.set_secrets([])
 
     def test_step_limit_without_finish(self):
         result, _device, _model, out = self.run_agent([call("press_back")] * 2, [], max_steps=2)
