@@ -1,0 +1,556 @@
+#!/usr/bin/env python3
+"""UI bug agent for the OpenCode Android app (developer-only, not shipped).
+
+The agent looks at the running debug app (a screenshot plus the list of
+on-screen controls), taps or types through it with adb, and reads the app's
+own runtime log and app-related logcat warnings after every action. A Gemini
+model (AI Studio key) chooses each action and records the bugs it can point
+to, with the steps that reproduce them.
+
+Safety:
+- Controls whose label or id matches a destructive word (merge, close,
+  delete, remove, disconnect, sign out, reset, ...) are refused before any tap.
+- Typed text is limited to 200 printable characters and only goes into text fields.
+- API keys and token-looking strings are redacted before anything is sent to
+  the model or written to the report.
+
+Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from pathlib import Path
+
+MODEL = "gemini-helium"
+ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+DEBUG_PACKAGE = "io.github.NoxiferaDev.opencode.debug"
+RUNTIME_LOG = "files/log/runtime.log"        # RuntimePaths.runtimeLog, relative to the app's data dir
+BLOCKED = re.compile(
+    r"\b(merge|close|delete|remove|disconnect|sign ?out|log ?out|revoke|reset|discard|forget|clear|wipe|uninstall|force)\b",
+    re.I,
+)
+BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
+KEY_PATTERNS = [
+    re.compile(p)
+    for p in (
+        r"AIza[0-9A-Za-z_\-]{20,}",
+        r"gh[pousr]_[A-Za-z0-9]{20,}",
+        r"github_pat_[A-Za-z0-9_]{20,}",
+        r"sk-[A-Za-z0-9_\-]{20,}",
+    )
+]
+DEVICE_ACTIONS = {"tap", "type_text", "press_back", "scroll", "wait"}
+LOG_LINES = 40
+LOG_CHARS = 4000
+SETTLE_SECONDS = 0.8
+
+SYSTEM = """You test an Android app by using it. Each turn you get a screenshot, a numbered list of the \
+controls on screen, the text on screen, and the result of your last action with the app's log lines that \
+appeared after it.
+
+Call exactly one tool per turn. Explore every screen you can reach: open tabs, sheets, forms, and lists; \
+scroll long lists; read the states (loading, empty, error, connected or not).
+
+Record a bug with report_bug only when you can see it on screen or in the log. Look for:
+- Frontend: overlapping or cut-off text, misaligned elements, wrong or unclear wording, dead buttons, \
+loading that never ends, blank screens, wrong state after an action, unreadable contrast.
+- Backend: errors, exceptions, failed requests, or unexpected results in the log lines after an action.
+
+Give each bug exact steps from the app's start, what you expected, and what happened. Report each bug once.
+Never tap controls that merge, close, delete, remove, disconnect, sign out, or reset anything; the app refuses \
+them anyway. Call finish when the app has been explored or no useful action is left."""
+
+TOOLS = [
+    {
+        "functionDeclarations": [
+            {
+                "name": "tap",
+                "description": "Tap an on-screen control by its number.",
+                "parameters": {"type": "OBJECT", "properties": {"index": {"type": "INTEGER"}}, "required": ["index"]},
+            },
+            {
+                "name": "type_text",
+                "description": "Type short test text into a text field by its number. Use plain test values only.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {"index": {"type": "INTEGER"}, "text": {"type": "STRING"}},
+                    "required": ["index", "text"],
+                },
+            },
+            {
+                "name": "scroll",
+                "description": "Scroll the current screen up or down.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {"direction": {"type": "STRING", "enum": ["up", "down"]}},
+                    "required": ["direction"],
+                },
+            },
+            {"name": "press_back", "description": "Press the Android back button.", "parameters": {"type": "OBJECT", "properties": {}}},
+            {
+                "name": "wait",
+                "description": "Wait for a loading state to finish, from 1 to 10 seconds.",
+                "parameters": {"type": "OBJECT", "properties": {"seconds": {"type": "INTEGER"}}, "required": ["seconds"]},
+            },
+            {
+                "name": "report_bug",
+                "description": "Record one bug you can see. Record each bug once.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "title": {"type": "STRING"},
+                        "layer": {"type": "STRING", "enum": ["frontend", "backend", "both"]},
+                        "severity": {"type": "STRING", "enum": ["high", "medium", "low"]},
+                        "screen": {"type": "STRING"},
+                        "steps": {"type": "STRING", "description": "Numbered steps from the app's start."},
+                        "expected": {"type": "STRING"},
+                        "actual": {"type": "STRING"},
+                        "evidence": {"type": "STRING", "description": "Exact log lines or on-screen text."},
+                    },
+                    "required": ["title", "layer", "severity", "screen", "steps", "expected", "actual"],
+                },
+            },
+            {
+                "name": "finish",
+                "description": "Stop: the app has been explored or no useful action is left.",
+                "parameters": {"type": "OBJECT", "properties": {"summary": {"type": "STRING"}}, "required": ["summary"]},
+            },
+        ]
+    }
+]
+
+
+def redact(text: str) -> str:
+    for pattern in KEY_PATTERNS:
+        text = pattern.sub("[redacted]", text)
+    return text
+
+
+# ---------------------------------------------------------------- screen model
+
+@dataclass
+class Element:
+    index: int
+    label: str
+    resource_id: str
+    cls: str
+    bounds: tuple
+    editable: bool
+
+    @property
+    def center(self):
+        x1, y1, x2, y2 = self.bounds
+        return (x1 + x2) // 2, (y1 + y2) // 2
+
+    @property
+    def blocked(self) -> bool:
+        short_id = self.resource_id.rsplit("/", 1)[-1].replace("_", " ")
+        return bool(BLOCKED.search(self.label) or BLOCKED.search(short_id))
+
+
+def _bounds(text):
+    match = BOUNDS.match(text or "")
+    return tuple(int(v) for v in match.groups()) if match else None
+
+
+def _descendant_texts(node):
+    found = []
+    for child in node.iter("node"):
+        if child is node:
+            continue
+        for value in (child.get("text") or "", child.get("content-desc") or ""):
+            if value.strip():
+                found.append(value.strip())
+    return found
+
+
+def parse_elements(xml_text: str, width: int, height: int) -> list:
+    """Clickable or editable, enabled, on-screen controls, numbered in order."""
+    root = ET.fromstring(xml_text)
+    elements = []
+    for node in root.iter("node"):
+        if node.get("enabled") != "true":
+            continue
+        bounds = _bounds(node.get("bounds"))
+        if not bounds:
+            continue
+        x1, y1, x2, y2 = bounds
+        if x2 <= x1 or y2 <= y1 or x2 <= 0 or y2 <= 0 or x1 >= width or y1 >= height:
+            continue
+        editable = "EditText" in (node.get("class") or "")
+        if not (node.get("clickable") == "true" or editable):
+            continue
+        label = (node.get("text") or "").strip() or (node.get("content-desc") or "").strip()
+        if not label:
+            label = " ".join(_descendant_texts(node))[:120]
+        elements.append(
+            Element(len(elements), label, node.get("resource-id") or "", node.get("class") or "", bounds, editable)
+        )
+    return elements
+
+
+def visible_text(xml_text: str, width: int, height: int, limit: int = 60) -> list:
+    """Text of nodes that are at least partly on screen."""
+    root = ET.fromstring(xml_text)
+    texts = []
+    for node in root.iter("node"):
+        bounds = _bounds(node.get("bounds"))
+        text = (node.get("text") or "").strip()
+        if not text or not bounds:
+            continue
+        x1, y1, x2, y2 = bounds
+        if x2 <= 0 or y2 <= 0 or x1 >= width or y1 >= height:
+            continue
+        texts.append(text)
+    return texts[:limit]
+
+
+def describe(elements, texts, step, max_steps, last) -> str:
+    lines = [f"Step {step} of {max_steps}. Last action: {last}", "", "Controls on screen (use the number):"]
+    if not elements:
+        lines.append("(none)")
+    for e in elements:
+        kind = e.cls.rsplit(".", 1)[-1]
+        suffix = " (text field)" if e.editable else ""
+        lines.append(f"[{e.index}] {kind} '{e.label[:120]}'{suffix}")
+    lines += ["", "Text on screen: " + " | ".join(texts)]
+    return redact("\n".join(lines))
+
+
+# ---------------------------------------------------------------- devices
+
+def to_small_jpeg(png: bytes):
+    """Smaller image for the model. Falls back to the PNG when ImageMagick is missing."""
+    try:
+        proc = subprocess.run(
+            ["convert", "png:-", "-resize", "720x720>", "-quality", "70", "jpeg:-"],
+            input=png, capture_output=True, timeout=60,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            return "image/jpeg", proc.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "image/png", png
+
+
+class Adb:
+    def __init__(self, serial=None, package=DEBUG_PACKAGE, adb="adb"):
+        self.base = [adb] + (["-s", serial] if serial else [])
+        self.package = package
+        self._log_offset = 0
+
+    def run(self, *args, timeout=60) -> bytes:
+        return subprocess.run(self.base + list(args), capture_output=True, timeout=timeout).stdout
+
+    def shell(self, command: str, timeout=60) -> str:
+        return self.run("shell", command, timeout=timeout).decode("utf-8", "replace").replace("\r", "")
+
+    def screen_size(self):
+        match = re.search(r"(\d+)x(\d+)", self.shell("wm size"))
+        if not match:
+            raise RuntimeError("could not read the screen size (is a device connected?)")
+        return int(match.group(1)), int(match.group(2))
+
+    def screenshot(self) -> bytes:
+        return self.run("exec-out", "screencap", "-p", timeout=30)
+
+    def ui_xml(self) -> str:
+        self.shell("uiautomator dump /sdcard/ui-agent.xml")
+        return self.run("exec-out", "cat", "/sdcard/ui-agent.xml").decode("utf-8", "replace")
+
+    def tap(self, x: int, y: int):
+        self.shell(f"input tap {x} {y}")
+
+    def swipe(self, x1, y1, x2, y2, ms=300):
+        self.shell(f"input swipe {x1} {y1} {x2} {y2} {ms}")
+
+    def key_back(self):
+        self.shell("input keyevent 4")
+
+    def type_text(self, text: str):
+        self.shell(f"input text {shlex.quote(text.replace(' ', '%s'))}")
+
+    def _log_size(self) -> int:
+        out = self.shell(f"run-as {self.package} stat -c %s {RUNTIME_LOG} 2>/dev/null || echo 0").strip()
+        return int(out) if out.isdigit() else 0
+
+    def reset_log_offset(self):
+        self._log_offset = self._log_size()
+
+    def app_log_delta(self) -> str:
+        """New runtime.log text since the last call. The file rotates at 2 MiB."""
+        size = self._log_size()
+        if size < self._log_offset:
+            self._log_offset = 0
+        if size == self._log_offset:
+            return ""
+        text = self.shell(f"run-as {self.package} tail -c +{self._log_offset + 1} {RUNTIME_LOG}")
+        self._log_offset = size
+        return text
+
+    def logcat_delta(self) -> str:
+        out = self.shell("logcat -d -v brief *:W")
+        self.shell("logcat -c")
+        return "\n".join(l for l in out.splitlines() if re.search(r"opencode|AndroidRuntime", l, re.I))
+
+
+class Gemini:
+    def __init__(self, api_key: str, model: str = MODEL, sleep=time.sleep):
+        self.api_key = api_key
+        self.model = model
+        self.sleep = sleep
+
+    def turn(self, contents, system, tools) -> dict:
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": contents,
+            "tools": tools,
+            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 16384},
+        }
+        data = json.dumps(body).encode()
+        payload = None
+        for attempt in range(5):
+            request = urllib.request.Request(
+                ENDPOINT.format(model=self.model),
+                data=data,
+                headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=300) as response:
+                    payload = json.loads(response.read())
+                break
+            except urllib.error.HTTPError as err:
+                if err.code in (429, 500, 503) and attempt < 4:
+                    self.sleep(15 * (attempt + 1))
+                    continue
+                detail = err.read().decode("utf-8", "replace")[:300]
+                raise RuntimeError(f"model call failed with HTTP {err.code}: {redact(detail)}") from None
+        candidates = payload.get("candidates") or []
+        if not candidates:
+            feedback = json.dumps(payload.get("promptFeedback", {}))[:300]
+            raise RuntimeError(f"model returned no candidates: {redact(feedback)}")
+        return candidates[0].get("content") or {"role": "model", "parts": []}
+
+
+# ---------------------------------------------------------------- agent
+
+@dataclass
+class Finding:
+    title: str
+    layer: str
+    severity: str
+    screen: str
+    steps: str
+    expected: str
+    actual: str
+    evidence: str
+    step: int
+
+
+class Agent:
+    def __init__(self, device, model, out_dir: Path, max_steps=150, settle=SETTLE_SECONDS, sleep=time.sleep,
+                 to_image=to_small_jpeg):
+        self.device = device
+        self.model = model
+        self.out_dir = out_dir
+        self.max_steps = max_steps
+        self.settle = settle
+        self.sleep = sleep
+        self.to_image = to_image
+        self.size = (0, 0)
+
+    def run(self) -> dict:
+        findings, transcript, contents = [], [], []
+        summary = None
+        self.size = self.device.screen_size()
+        self.device.reset_log_offset()
+        last = "none yet: the app is open on its first screen."
+        try:
+            for step in range(1, self.max_steps + 1):
+                png = self.device.screenshot()
+                mime, image = self.to_image(png)
+                xml = self.device.ui_xml()
+                elements = parse_elements(xml, *self.size)
+                self._drop_old_images(contents)
+                prompt = describe(elements, visible_text(xml, *self.size), step, self.max_steps, last)
+                contents.append({"role": "user", "parts": [
+                    {"inlineData": {"mimeType": mime, "data": base64.b64encode(image).decode()}},
+                    {"text": prompt},
+                ]})
+                turn = self.model.turn(contents, SYSTEM, TOOLS)
+                contents.append(turn)
+                calls = [p["functionCall"] for p in turn.get("parts", []) if "functionCall" in p]
+                if not calls:
+                    contents.append({"role": "user", "parts": [{"text": "No tool was called. Call exactly one tool."}]})
+                    last = "the model did not call a tool; asked again."
+                    continue
+                name = calls[0].get("name", "")
+                args = calls[0].get("args") or {}
+                result = self._act(name, args, elements, findings, step)
+                if name in DEVICE_ACTIONS:
+                    self.sleep(self.settle)
+                    result["log"] = self._logs()
+                responses = [{"functionResponse": {"name": name, "response": result}}]
+                for extra in calls[1:]:
+                    responses.append({"functionResponse": {
+                        "name": extra.get("name", ""),
+                        "response": {"result": "Skipped: only one action per step."},
+                    }})
+                contents.append({"role": "user", "parts": responses})
+                transcript.append({"step": step, "action": name, "args": args, "result": result})
+                last = f"{name} {json.dumps(args)} -> {result.get('result', '')}"
+                if name == "finish":
+                    summary = str(args.get("summary", ""))
+                    break
+        finally:
+            self._write(findings, transcript, summary)
+        return {"actions": len(transcript), "bugs": len(findings), "finished": summary is not None}
+
+    def _logs(self) -> str:
+        lines = (self.device.app_log_delta() + "\n" + self.device.logcat_delta()).splitlines()
+        lines = [l for l in lines if l.strip()][-LOG_LINES:]
+        return redact("\n".join(lines))[-LOG_CHARS:]
+
+    @staticmethod
+    def _drop_old_images(contents):
+        for turn in contents:
+            for part in turn.get("parts", []):
+                part.pop("inlineData", None)
+
+    def _element(self, index, elements):
+        try:
+            i = int(index)
+        except (TypeError, ValueError):
+            return None
+        return elements[i] if 0 <= i < len(elements) else None
+
+    def _act(self, name, args, elements, findings, step) -> dict:
+        width, height = self.size
+        if name in ("tap", "type_text"):
+            el = self._element(args.get("index"), elements)
+            if el is None:
+                return {"result": f"There is no control number {args.get('index')}. Use a number from the list."}
+            if el.blocked:
+                return {"result": f"Refused: '{el.label or el.resource_id}' is a destructive control. Choose another."}
+            if name == "tap":
+                self.device.tap(*el.center)
+                return {"result": f"Tapped {el.index} '{el.label}'."}
+            if not el.editable:
+                return {"result": f"Control {el.index} is not a text field."}
+            text = str(args.get("text", ""))
+            if not text or len(text) > 200 or not text.isprintable():
+                return {"result": "Refused: text must be 1 to 200 printable characters."}
+            self.device.tap(*el.center)
+            self.sleep(0.3)
+            self.device.type_text(text)
+            return {"result": f"Typed into {el.index} '{el.label}'."}
+        if name == "press_back":
+            self.device.key_back()
+            return {"result": "Pressed back."}
+        if name == "scroll":
+            direction = args.get("direction")
+            if direction not in ("up", "down"):
+                return {"result": "Refused: direction must be up or down."}
+            x = width // 2
+            if direction == "down":
+                self.device.swipe(x, int(height * 0.75), x, int(height * 0.3))
+            else:
+                self.device.swipe(x, int(height * 0.3), x, int(height * 0.75))
+            return {"result": f"Scrolled {direction}."}
+        if name == "wait":
+            seconds = max(1, min(10, int(args.get("seconds", 2) or 2)))
+            self.sleep(seconds)
+            return {"result": f"Waited {seconds} s."}
+        if name == "report_bug":
+            title = str(args.get("title", "")).strip()
+            if not title:
+                return {"result": "Refused: a bug needs a title."}
+            if any(f.title.lower() == title.lower() for f in findings):
+                return {"result": "Already recorded."}
+            findings.append(Finding(
+                title=title,
+                layer=str(args.get("layer", "")),
+                severity=str(args.get("severity", "")),
+                screen=str(args.get("screen", "")),
+                steps=str(args.get("steps", "")),
+                expected=str(args.get("expected", "")),
+                actual=str(args.get("actual", "")),
+                evidence=str(args.get("evidence", "")),
+                step=step,
+            ))
+            return {"result": "Recorded."}
+        if name == "finish":
+            return {"result": "Finished."}
+        return {"result": f"Unknown tool '{name}'."}
+
+    def _write(self, findings, transcript, summary):
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        (self.out_dir / "ui-agent-report.md").write_text(build_report(findings, transcript, summary, self.model.model))
+        (self.out_dir / "ui-agent-transcript.json").write_text(
+            redact(json.dumps(transcript, indent=2, ensure_ascii=False)))
+
+
+def build_report(findings, transcript, summary, model_name) -> str:
+    lines = [
+        "# AI UI review",
+        "",
+        f"Model: `{model_name}`. Actions taken: {len(transcript)}. Bugs recorded: {len(findings)}.",
+        "",
+        f"Result: {summary or 'Stopped at the step limit before the agent finished.'}",
+        "",
+    ]
+    if not findings:
+        lines.append("No bugs recorded in this run.")
+    for number, f in enumerate(findings, 1):
+        lines += [
+            f"## {number}. {f.title}",
+            "",
+            f"Layer: {f.layer}. Severity: {f.severity}. Screen: {f.screen}. Found at step {f.step}.",
+            "",
+            "Steps to reproduce:",
+            f.steps,
+            "",
+            f"Expected: {f.expected}",
+            "",
+            f"Actual: {f.actual}",
+            "",
+        ]
+        if f.evidence:
+            lines += ["Evidence:", "```text", f.evidence.replace("```", "'''"), "```", ""]
+    return redact("\n".join(lines)) + "\n"
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Developer-only UI bug agent for the OpenCode Android app.")
+    parser.add_argument("--out", required=True, help="directory for the report and transcript")
+    parser.add_argument("--max-steps", type=int, default=150)
+    parser.add_argument("--serial", help="adb serial of the emulator or phone")
+    parser.add_argument("--package", default=DEBUG_PACKAGE)
+    parser.add_argument("--api-key-env", default="AI_STUDIO_API_KEY")
+    args = parser.parse_args(argv)
+    key = os.environ.get(args.api_key_env, "")
+    if not key:
+        print(f"{args.api_key_env} is not set.", file=sys.stderr)
+        return 2
+    if not 1 <= args.max_steps <= 300:
+        print("--max-steps must be between 1 and 300.", file=sys.stderr)
+        return 2
+    agent = Agent(Adb(args.serial, args.package), Gemini(key), Path(args.out), args.max_steps)
+    print(json.dumps(agent.run()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
