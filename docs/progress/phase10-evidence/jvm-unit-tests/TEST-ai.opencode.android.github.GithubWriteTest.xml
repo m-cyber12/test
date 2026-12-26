@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.github.GithubWriteTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-26T08:09:32" hostname="runnervmdxvd2" time="0.001">
+<testsuite name="ai.opencode.android.github.GithubWriteTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-26T12:02:16" hostname="ip-10-0-139-35" time="0.001">
   <properties/>
   <testcase name="aCreatedPullKeepsItsNumberAndPage" classname="ai.opencode.android.github.GithubWriteTest" time="0.001"/>
   <testcase name="aBranchBodyNamesTheFullRefAndItsCommit" classname="ai.opencode.android.github.GithubWriteTest" time="0.0"/>
