@@ -106,7 +106,7 @@ TOOLS = [
                     "required": ["direction"],
                 },
             },
-            {"name": "press_back", "description": "Press the Android back button.", "parameters": {"type": "OBJECT", "properties": {}}},
+            {"name": "press_back", "description": "Press the Android back button."},
             {
                 "name": "wait",
                 "description": "Wait for a loading state to finish, from 1 to 10 seconds.",
@@ -419,16 +419,16 @@ class Agent:
                 elements = parse_elements(xml, *self.size)
                 self._drop_old_images(contents)
                 prompt = describe(elements, visible_text(xml, *self.size), step, self.max_steps, last)
-                contents.append({"role": "user", "parts": [
+                self._add_user(contents, [
                     {"inlineData": {"mimeType": mime, "data": base64.b64encode(image).decode()}},
                     {"text": prompt},
-                ]})
+                ])
                 system = SYSTEM + (f"\n\nRun goal: {self.goal}" if self.goal else "")
                 turn = self.model.turn(contents, system, TOOLS)
                 contents.append(turn)
                 calls = [p["functionCall"] for p in turn.get("parts", []) if "functionCall" in p]
                 if not calls:
-                    contents.append({"role": "user", "parts": [{"text": "No tool was called. Call exactly one tool."}]})
+                    self._add_user(contents, [{"text": "No tool was called. Call exactly one tool."}])
                     last = "the model did not call a tool; asked again."
                     continue
                 name = calls[0].get("name", "")
@@ -443,7 +443,7 @@ class Agent:
                         "name": extra.get("name", ""),
                         "response": {"result": "Skipped: only one action per step."},
                     }})
-                contents.append({"role": "user", "parts": responses})
+                self._add_user(contents, responses)
                 transcript.append({"step": step, "action": name, "args": args, "result": result})
                 last = f"{name} {json.dumps(args)} -> {result.get('result', '')}"
                 if name == "finish":
@@ -459,10 +459,19 @@ class Agent:
         return redact("\n".join(lines))[-LOG_CHARS:]
 
     @staticmethod
+    def _add_user(contents, parts):
+        """Append to the last user turn when there is one, so turns alternate user/model as the API expects."""
+        if contents and contents[-1].get("role") == "user":
+            contents[-1]["parts"].extend(parts)
+        else:
+            contents.append({"role": "user", "parts": list(parts)})
+
+    @staticmethod
     def _drop_old_images(contents):
+        """Keep only the newest screenshot. Removing the part entirely: an empty part is rejected by the API."""
         for turn in contents:
-            for part in turn.get("parts", []):
-                part.pop("inlineData", None)
+            if "parts" in turn:
+                turn["parts"] = [p for p in turn["parts"] if "inlineData" not in p]
 
     def _element(self, index, elements):
         try:

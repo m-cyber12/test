@@ -68,6 +68,12 @@ class ScriptedModel:
         self.sent = []
 
     def turn(self, contents, system, tools):
+        # The API rejects a part with no field set (HTTP 400), so every part must carry exactly one field.
+        for turn in contents:
+            for part in turn.get("parts", []):
+                assert len(part) == 1, f"malformed part sent to the model: {part.keys()}"
+        roles = [c.get("role") for c in contents]
+        assert all(a != b for a, b in zip(roles, roles[1:])), f"turns do not alternate: {roles}"
         self.image_counts.append(sum(1 for c in contents for p in c.get("parts", []) if "inlineData" in p))
         self.sent.append(json.dumps(contents))
         return self.turns.pop(0)
