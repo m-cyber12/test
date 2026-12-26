@@ -378,8 +378,9 @@ class Finding:
 
 class Agent:
     def __init__(self, device, model, out_dir: Path, max_steps=150, settle=SETTLE_SECONDS, sleep=time.sleep,
-                 to_image=to_small_jpeg, secret=None):
+                 to_image=to_small_jpeg, secret=None, goal=""):
         set_secrets([secret] if secret else [])
+        self.goal = goal.strip()
         self.secret = secret or ""
         self.device = device
         self.model = model
@@ -408,7 +409,8 @@ class Agent:
                     {"inlineData": {"mimeType": mime, "data": base64.b64encode(image).decode()}},
                     {"text": prompt},
                 ]})
-                turn = self.model.turn(contents, SYSTEM, TOOLS)
+                system = SYSTEM + (f"\n\nRun goal: {self.goal}" if self.goal else "")
+                turn = self.model.turn(contents, system, TOOLS)
                 contents.append(turn)
                 calls = [p["functionCall"] for p in turn.get("parts", []) if "functionCall" in p]
                 if not calls:
@@ -571,6 +573,7 @@ def main(argv=None) -> int:
     parser.add_argument("--package", default=DEBUG_PACKAGE)
     parser.add_argument("--api-key-env", default="AI_STUDIO_API_KEY")
     parser.add_argument("--token-env", default="GH_TOKEN", help="env var holding the test GitHub token (optional)")
+    parser.add_argument("--goal", default="", help="what this run should do first, in plain words")
     args = parser.parse_args(argv)
     key = os.environ.get(args.api_key_env, "")
     if not key:
@@ -580,7 +583,7 @@ def main(argv=None) -> int:
         print("--max-steps must be between 1 and 300.", file=sys.stderr)
         return 2
     agent = Agent(Adb(args.serial, args.package), Gemini(key), Path(args.out), args.max_steps,
-                  secret=os.environ.get(args.token_env, "") or None)
+                  secret=os.environ.get(args.token_env, "") or None, goal=args.goal)
     print(json.dumps(agent.run()))
     return 0
 

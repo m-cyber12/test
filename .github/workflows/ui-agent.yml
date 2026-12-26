@@ -1,0 +1,72 @@
+# UI AGENT - a model taps through the debug app on a CI emulator, reads the app's log after each tap,
+# and writes a bug report (frontend and backend). Developer-only.
+#
+# Manual only: Actions -> ui-agent -> Run workflow. It does not commit, push, or change code.
+# Secrets (repository settings -> Secrets and variables -> Actions):
+#   AI_STUDIO_API_KEY  Google AI Studio key for Gemini Helium (required; the run stops without it)
+#   GH_TOKEN           test GitHub token, used only by the agent's type_saved_token tool (optional)
+# Output: artifact "ui-agent-report" with ui-agent-report.md and ui-agent-transcript.json.
+# The agent refuses merge, close, delete, remove, disconnect, sign-out, and reset controls.
+name: ui-agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_repo:
+        description: "Test repo the app should connect to, as owner/name (the agent adds it as a project)"
+        required: true
+        type: string
+      max_steps:
+        description: "Most actions the agent may take (1-300)"
+        required: false
+        default: "150"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ui-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      TEST_REPO: ${{ inputs.test_repo }}
+      MAX_STEPS: ${{ inputs.max_steps }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check the inputs and secrets
+        run: |
+          if [ -z "$AI_STUDIO_API_KEY" ]; then
+            echo "The repository secret AI_STUDIO_API_KEY is not set. Add it, then run again." >&2
+            exit 1
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "warning: GH_TOKEN is not set; GitHub token fields will be skipped." >&2
+          fi
+          case "$MAX_STEPS" in ''|*[!0-9]*) echo "max_steps must be a number." >&2; exit 1 ;; esac
+          if [ "$MAX_STEPS" -lt 1 ] || [ "$MAX_STEPS" -gt 300 ]; then echo "max_steps must be 1-300." >&2; exit 1; fi
+          case "$TEST_REPO" in */*) ;; *) echo "test_repo must be owner/name." >&2; exit 1 ;; esac
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: "Run the UI agent (SDK -> fresh emulator -> payload -> debug APK -> agent)"
+        run: bash ui-agent/scripts/ci-run.sh
+        shell: bash
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-agent-report
+          path: ui-agent-out/
+          if-no-files-found: warn
