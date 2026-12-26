@@ -3,11 +3,11 @@
 # Separate from every other workflow on purpose. It runs only when started by hand (Actions -> ai-review -> Run
 # workflow). It does not change code, commit, or push.
 #
-# Model: Kimi K3.1 Pro (model id moonshotai/kimi-k3.1-pro) through NVIDIA NIM's OpenAI-compatible chat endpoint. Chosen
-# from NIM's live model list: the strongest large chat model there that is aimed at agentic coding, with a 1M context.
-# NVIDIA's free API is for testing and evaluation only, not production, and is rate-limited.
-# Credential: a repository secret named NVIDIA_NIM_API_KEY (Settings -> Secrets and variables -> Actions). Without it the
+# Model: Gemini Helium (model id gemini-helium) through the Google AI Studio Gemini API (generateContent).
+# Credential: a repository secret named AI_STUDIO_API_KEY (Settings -> Secrets and variables -> Actions). Without it the
 # run stops at once with a plain message; nothing is sent.
+# Input today: the text of the change (commits, file stats, diff). No screenshots and no video. Video input would need
+# a running app, which this CI cannot start (no KVM).
 #
 # Output: a report, ai-review.md, shown on the run's summary page and uploaded as the run's artifact.
 name: ai-review
@@ -29,15 +29,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
-      NIM_URL: https://integrate.api.nvidia.com/v1/chat/completions
-      NIM_MODEL: moonshotai/kimi-k3.1-pro
+      AI_STUDIO_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
+      GEMINI_URL: https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent
+      GEMINI_MODEL: gemini-helium
       BASE_INPUT: ${{ inputs.base }}
     steps:
       - name: Check the key is set
         run: |
-          if [ -z "$NIM_API_KEY" ]; then
-            echo "The repository secret NVIDIA_NIM_API_KEY is not set. Add it in Settings, then run again." >&2
+          if [ -z "$AI_STUDIO_KEY" ]; then
+            echo "The repository secret AI_STUDIO_API_KEY is not set. Add it in Settings, then run again." >&2
             exit 1
           fi
 
@@ -76,21 +76,21 @@ jobs:
             echo "Files changed:"; cat change-stat.txt; echo
             echo "Diff:"; cat change-capped.diff
           } > user-message.txt
-          jq -n --arg model "$NIM_MODEL" \
-            --rawfile system instructions.txt --rawfile user user-message.txt \
-            '{model: $model, temperature: 0.2, max_tokens: 8192,
-              messages: [{role: "system", content: $system}, {role: "user", content: $user}]}' \
+          jq -n --rawfile system instructions.txt --rawfile user user-message.txt \
+            '{systemInstruction: {parts: [{text: $system}]},
+              contents: [{role: "user", parts: [{text: $user}]}],
+              generationConfig: {temperature: 0.2, maxOutputTokens: 32768}}' \
             > request.json
           code=$(curl -sS -o response.json -w '%{http_code}' --max-time 900 \
-            -H "Authorization: Bearer $NIM_API_KEY" \
+            -H "x-goog-api-key: $AI_STUDIO_KEY" \
             -H "Content-Type: application/json" \
-            --data @request.json "$NIM_URL")
+            --data @request.json "$GEMINI_URL")
           if [ "$code" != "200" ]; then
             echo "The model call failed with HTTP $code." >&2
-            jq -r '.error.message? // .detail? // "no error text"' response.json 2>/dev/null | head -c 500 >&2 || true
+            jq -r '.error.message? // "no error text"' response.json 2>/dev/null | head -c 500 >&2 || true
             exit 1
           fi
-          jq -r '.choices[0].message.content // empty' response.json > ai-review.md
+          jq -r '[.candidates[0].content.parts[]? | .text // empty] | join("")' response.json > ai-review.md
           if [ ! -s ai-review.md ]; then
             echo "The model answered without text." >&2
             exit 1
@@ -101,7 +101,7 @@ jobs:
           {
             echo "## AI review"
             echo
-            echo "Model: \`$NIM_MODEL\`, change: \`$(cat base.txt)..HEAD\`"
+            echo "Model: \`$GEMINI_MODEL\`, change: \`$(cat base.txt)..HEAD\`"
             echo
             cat ai-review.md
           } >> "$GITHUB_STEP_SUMMARY"
