@@ -6,8 +6,9 @@ package ai.opencode.android.security
  * Contract, exactly as the owner specified it:
  *  - the app gives the user a link that creates the token with the required
  *    scope already selected (GitHub's CLASSIC token page accepts `scopes` and
- *    `description` query parameters; the fine-grained page prefills nothing,
- *    which is why the classic flow is linked);
+ *    `description` query parameters, and the fine-grained page accepts one
+ *    parameter per permission, so Settings links both: the classic link for
+ *    `repo`, and the fine-grained link for Contents and Pull requests write);
  *  - the token is pasted into the app, stored in the Android Keystore
  *    ([SecretStore]), and handed to the model ONLY as the environment value
  *    `key` of the local server process - it never travels through chat,
