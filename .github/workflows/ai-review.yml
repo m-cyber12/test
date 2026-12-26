@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      AI_STUDIO_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
+      AI_STUDIO_KEY: ${{ IFS=',' read -r -a keys <<< "$AI_STUDIO_KEY" }}
       GEMINI_URL: https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent
       GEMINI_MODEL: gemini-helium
       BASE_INPUT: ${{ inputs.base }}
