@@ -12,9 +12,11 @@ It runs on your computer, against your phone, over USB. Nothing runs in GitHub A
 1. On the phone: enable Developer options and USB debugging. Plug it in and accept the prompt.
    Check: `adb devices` lists the phone.
 2. Install the debug build you already use (it must be debuggable, because the agent reads the app's log with `run-as`).
-3. Create a **private test repository** with a few files, and a fine-grained token that can access only that repo, with:
-   Contents: write, Pull requests: write, Workflows: write (the same scopes the app's token links ask for).
-   Do not use your real repo or a token for it.
+3. Use the test repo "a" in your other account. In the app, connect GitHub with a classic token that has the
+   `repo` and `workflow` scopes (the app's classic token link sets them). A classic token reaches every repo in
+   that account, so keep it only in `GH_TOKEN` on this computer and never paste it anywhere else. A fine-grained
+   token limited to repo "a" (Contents, Pull requests, Workflows: write) is safer if you can use it.
+   The agent does not need a repo name. The app uses repo "a" once you add it as a project on the phone.
 
 ## Run
 ```bash
