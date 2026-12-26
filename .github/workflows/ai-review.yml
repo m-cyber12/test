@@ -1,0 +1,117 @@
+# AI REVIEW - a model reads a code change and reports the bugs it can point to.
+#
+# Separate from every other workflow on purpose. It runs only when started by hand (Actions -> ai-review -> Run
+# workflow). It does not change code, commit, or push.
+#
+# Model: Gemini Helium (model id gemini-helium) through the Google AI Studio Gemini API (generateContent).
+# Credential: a repository secret named AI_STUDIO_API_KEY (Settings -> Secrets and variables -> Actions). Without it the
+# run stops at once with a plain message; nothing is sent.
+# Input today: the text of the change (commits, file stats, diff). No screenshots and no video. Video input would need
+# a running app, which this CI cannot start (no KVM).
+#
+# Output: a report, ai-review.md, shown on the run's summary page and uploaded as the run's artifact.
+name: ai-review
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "The commit to compare against (the change is base..HEAD of the checked-out branch)"
+        required: false
+        default: "HEAD~1"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AI_STUDIO_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
+      GEMINI_URL: https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent
+      GEMINI_MODEL: gemini-helium
+      BASE_INPUT: ${{ inputs.base }}
+    steps:
+      - name: Check the key is set
+        run: |
+          if [ -z "$AI_STUDIO_KEY" ]; then
+            echo "The repository secret AI_STUDIO_API_KEY is not set. Add it in Settings, then run again." >&2
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read the change
+        run: |
+          set -euo pipefail
+          base="${BASE_INPUT:-HEAD~1}"
+          git rev-parse --verify "$base^{commit}" >/dev/null
+          echo "$base" > base.txt
+          git log --oneline "$base..HEAD" > change-log.txt
+          git diff --stat "$base" HEAD > change-stat.txt
+          # Lock files and evidence are noise for a review; the source is what gets read.
+          git diff "$base" HEAD -- . ':(exclude)docs/progress' ':(exclude)*.lock' > change.diff
+          # Keep the request inside the model's input limit.
+          head -c 150000 change.diff > change-capped.diff
+          echo "base $base; diff bytes: $(wc -c < change.diff), sent: $(wc -c < change-capped.diff)"
+
+      - name: Ask the model
+        run: |
+          set -euo pipefail
+          cat > instructions.txt <<'TXT'
+          You review one change to an Android app written in Kotlin with Jetpack Compose, plus its Gradle build and
+          its GitHub and git helpers. Report only bugs that the diff itself shows. For each bug give: the file and
+          line, what goes wrong and when, and the steps that reproduce it. Put frontend bugs (Compose state, layout,
+          navigation, animation, text) and backend or logic bugs (git commands, GitHub API calls, error handling)
+          under separate headings. If you find none, write "No bugs found in this change." Do not guess about code
+          you cannot see. Do not suggest style changes. Write plain English.
+          TXT
+          {
+            echo "Commits:"; cat change-log.txt; echo
+            echo "Files changed:"; cat change-stat.txt; echo
+            echo "Diff:"; cat change-capped.diff
+          } > user-message.txt
+          jq -n --rawfile system instructions.txt --rawfile user user-message.txt \
+            '{systemInstruction: {parts: [{text: $system}]},
+              contents: [{role: "user", parts: [{text: $user}]}],
+              generationConfig: {temperature: 0.2, maxOutputTokens: 32768}}' \
+            > request.json
+          code=$(curl -sS -o response.json -w '%{http_code}' --max-time 900 \
+            -H "x-goog-api-key: $AI_STUDIO_KEY" \
+            -H "Content-Type: application/json" \
+            --data @request.json "$GEMINI_URL")
+          if [ "$code" != "200" ]; then
+            echo "The model call failed with HTTP $code." >&2
+            jq -r '.error.message? // "no error text"' response.json 2>/dev/null | head -c 500 >&2 || true
+            exit 1
+          fi
+          jq -r '[.candidates[0].content.parts[]? | .text // empty] | join("")' response.json > ai-review.md
+          if [ ! -s ai-review.md ]; then
+            echo "The model answered without text." >&2
+            exit 1
+          fi
+
+      - name: Summary
+        run: |
+          {
+            echo "## AI review"
+            echo
+            echo "Model: \`$GEMINI_MODEL\`, change: \`$(cat base.txt)..HEAD\`"
+            echo
+            cat ai-review.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-review
+          path: |
+            ai-review.md
+            change-log.txt
+            change-stat.txt
+          if-no-files-found: error
