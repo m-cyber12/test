@@ -24,7 +24,7 @@ say() { echo; echo "########## $* ##########"; }
 fail() {
   echo "FAILED: $*" >&2
   echo "::error title=ui-agent::$*"
-  for f in "$OUT/avd-create.log" "$ROOT/phase4/out/emulator.log"; do
+  for f in "$OUT/avd-create.log" "$OUT/boot-emulator.log" "$ROOT/phase4/out/emulator.log"; do
     [ -f "$f" ] || continue
     tail -n 12 "$f" | grep -v '^[[:space:]]*$' | tail -n 8 | while IFS= read -r line; do
       echo "::error title=$(basename "$f")::${line//$'\r'/}"
@@ -54,7 +54,13 @@ if ! echo no | "$AVDM" create avd -n gates -k "system-images;android-34;google_a
   fail "could not create the emulator (avdmanager)"
 fi
 echo "kvm: $(ls -la /dev/kvm 2>&1 | head -1)"
-bash "$ROOT/phase4/scripts/02-boot-emulator.sh" || fail "emulator did not boot (see the annotations for its log)"
+# The boot script writes its own log under phase4/out, which a fresh checkout does not have yet.
+mkdir -p "$ROOT/phase4/out"
+bash "$ROOT/phase4/scripts/02-boot-emulator.sh" > "$OUT/boot-emulator.log" 2>&1 || {
+  cat "$OUT/boot-emulator.log"
+  fail "emulator did not boot (see the annotations for its log)"
+}
+echo "emulator booted"
 adb shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
 adb shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
 adb shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
