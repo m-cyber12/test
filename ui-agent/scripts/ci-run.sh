@@ -20,37 +20,41 @@ export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PA
 mkdir -p "$ANDROID_AVD_HOME"
 
 say() { echo; echo "########## $* ##########"; }
-fail() { echo "FAILED: $*" >&2; exit 1; }
+# On failure: say why, and put the emulator and device facts on the run as annotations (readable via the API).
+fail() {
+  echo "FAILED: $*" >&2
+  echo "::error title=ui-agent::$*"
+  for f in "$OUT/avd-create.log" "$ROOT/phase4/out/emulator.log"; do
+    [ -f "$f" ] || continue
+    tail -n 12 "$f" | grep -v '^[[:space:]]*$' | tail -n 8 | while IFS= read -r line; do
+      echo "::error title=$(basename "$f")::${line//$'\r'/}"
+    done
+  done
+  echo "::error title=kvm::$(ls -la /dev/kvm 2>&1 | head -1)"
+  exit 1
+}
 
 if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm 2>/dev/null || true; fi
 
 say "1/6 Android SDK and emulator"
-if [ ! -x "$SDK/emulator/emulator" ] || [ ! -d "$SDK/system-images" ]; then
+# The one image this job uses: android-34 google_apis x86_64 (the image 50-install-sdk.sh installs).
+IMAGE_DIR="android-34/google_apis/x86_64"
+if [ ! -x "$SDK/emulator/emulator" ] || [ ! -d "$SDK/system-images/$IMAGE_DIR" ]; then
+  echo "installing emulator and $IMAGE_DIR via phase4/scripts/50-install-sdk.sh"
   bash "$ROOT/phase4/scripts/50-install-sdk.sh" || echo "warn: SDK installer reported failure; the checks below decide"
 fi
+echo "emulator: $(ls -la "$SDK/emulator/emulator" 2>&1 | head -1)"
+echo "image: $(ls -d "$SDK/system-images/$IMAGE_DIR" 2>&1)"
 
 say "2/6 fresh emulator"
-# Newest android 30-49 x86_64 image, preferring google_apis (same rule as phase 6).
-IMAGE_DIR=""; BEST=""
-for d in $(find "$SDK/system-images" -mindepth 3 -maxdepth 3 -type d 2>/dev/null | sort -r); do
-  rel="${d#"$SDK/system-images/"}"
-  api="${rel%%/*}"; rest="${rel#*/}"; tag="${rest%%/*}"; abi="${rest#*/}"
-  case "$api" in android-3[0-9]|android-4[0-9]) ;; *) continue ;; esac
-  [ "$abi" = "x86_64" ] || continue
-  s=0; case "$tag" in google_apis) s=3 ;; default) s=2 ;; *) s=1 ;; esac
-  key="$api-$s"
-  if [ -z "$BEST" ] || [ "$key" \> "$BEST" ]; then BEST="$key"; IMAGE_DIR="$rel"; fi
-done
-[ -n "$IMAGE_DIR" ] || fail "no x86_64 system image under $SDK/system-images"
-API="${IMAGE_DIR%%/*}"; REST="${IMAGE_DIR#*/}"; TAG="${REST%%/*}"; ABI="${REST#*/}"
+[ -d "$SDK/system-images/$IMAGE_DIR" ] || fail "system image $IMAGE_DIR is missing after the SDK step"
 AVDM="$(find "$SDK" -name avdmanager -type f | head -1)"
-[ -n "$AVDM" ] || fail "avdmanager not found"
-echo "system image: $API/$TAG/$ABI"
-if ! echo no | "$AVDM" create avd -n gates -k "system-images;$API;$TAG;$ABI" --force > "$OUT/avd-create.log" 2>&1; then
-  cat "$OUT/avd-create.log"; fail "could not create the emulator (avdmanager)"
+[ -n "$AVDM" ] || fail "avdmanager not found under $SDK"
+if ! echo no | "$AVDM" create avd -n gates -k "system-images;android-34;google_apis;x86_64" --force > "$OUT/avd-create.log" 2>&1; then
+  fail "could not create the emulator (avdmanager)"
 fi
-# The boot script starts AVD "gates" headless and waits for boot. Unmodified copy from phase 4.
-bash "$ROOT/phase4/scripts/02-boot-emulator.sh" || fail "emulator did not boot"
+echo "kvm: $(ls -la /dev/kvm 2>&1 | head -1)"
+bash "$ROOT/phase4/scripts/02-boot-emulator.sh" || fail "emulator did not boot (see the annotations for its log)"
 adb shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
 adb shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
 adb shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
