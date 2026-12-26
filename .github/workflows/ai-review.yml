@@ -1,16 +1,21 @@
 # AI REVIEW - a model reads a code change and reports the bugs it can point to.
 #
-# Separate from every other workflow on purpose. It runs only when started by hand (Actions -> ai-review -> Run
-# workflow), so the model is not billed on every push. It does not change code, commit, or push.
+# Separate from every other workflow on purpose. It runs on a push to this branch (only the changes that are not
+# evidence commits) and by hand (Actions -> ai-review -> Run workflow). It does not change code, commit, or push.
 #
-# Model: DeepSeek V4.1 Flash (model id deepseek-v4.1-flash) through OpenCode Zen's OpenAI-compatible chat endpoint.
-# Credential: a repository secret named OPENCODE_ZEN_API_KEY (Settings -> Secrets and variables -> Actions). Without it
-# the run fails at once with a plain message; nothing is sent.
+# Model: DeepSeek V4 Pro (model id deepseek-ai/deepseek-v4-pro) through NVIDIA NIM's OpenAI-compatible chat endpoint.
+# Credential: a repository secret named NVIDIA_NIM_API_KEY (Settings -> Secrets and variables -> Actions). Without it the
+# run stops at once with a plain message; nothing is sent.
 #
-# Output: a report, ai-review.md, uploaded as the run's artifact and shown on the run's summary page.
+# Output: a report, ai-review.md, shown on the run's summary page and uploaded as the run's artifact.
 name: ai-review
 
 on:
+  push:
+    branches: [arena/01a0b9d5-opencode-app]
+    # Evidence commits written by the other pipelines change only docs/progress; they are not reviewed.
+    paths-ignore:
+      - 'docs/progress/**'
   workflow_dispatch:
     inputs:
       base:
@@ -22,20 +27,27 @@ on:
 permissions:
   contents: read
 
+# One review at a time per branch: a newer push replaces the one still running, so pushes do not queue up model calls.
+concurrency:
+  group: ai-review-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
-      ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
-      ZEN_URL: https://opencode.ai/inference/openai/v1/chat/completions
-      ZEN_MODEL: deepseek-v4.1-flash
-      BASE: ${{ inputs.base }}
+      NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+      NIM_URL: https://integrate.api.nvidia.com/v1/chat/completions
+      NIM_MODEL: deepseek-ai/deepseek-v4-pro
+      # A push reviews the commits it added (before..HEAD); a manual run uses its input, HEAD~1 by default.
+      BASE_INPUT: ${{ inputs.base }}
+      PUSH_BEFORE: ${{ github.event.before }}
     steps:
       - name: Check the key is set
         run: |
-          if [ -z "$ZEN_API_KEY" ]; then
-            echo "The repository secret OPENCODE_ZEN_API_KEY is not set. Add it in Settings, then run again." >&2
+          if [ -z "$NIM_API_KEY" ]; then
+            echo "The repository secret NVIDIA_NIM_API_KEY is not set. Add it in Settings, then run again." >&2
             exit 1
           fi
 
@@ -47,14 +59,24 @@ jobs:
       - name: Read the change
         run: |
           set -euo pipefail
-          git rev-parse --verify "$BASE^{commit}" >/dev/null
-          git log --oneline "$BASE..HEAD" > change-log.txt
-          git diff --stat "$BASE" HEAD > change-stat.txt
-          # The lock files and the evidence commits are noise for a review; the source is what gets read.
-          git diff "$BASE" HEAD -- . ':(exclude)docs/progress' ':(exclude)*.lock' > change.diff
-          # Keep the request well inside the model's input limit.
-          head -c 120000 change.diff > change-capped.diff
-          echo "diff bytes: $(wc -c < change.diff), sent: $(wc -c < change-capped.diff)"
+          base="${BASE_INPUT:-}"
+          if [ -z "$base" ]; then
+            # A new branch has no "before" commit (all zeros); then the newest commit is the change.
+            if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+              base="$PUSH_BEFORE"
+            else
+              base="HEAD~1"
+            fi
+          fi
+          git rev-parse --verify "$base^{commit}" >/dev/null
+          echo "$base" > base.txt
+          git log --oneline "$base..HEAD" > change-log.txt
+          git diff --stat "$base" HEAD > change-stat.txt
+          # Lock files and evidence are noise for a review; the source is what gets read.
+          git diff "$base" HEAD -- . ':(exclude)docs/progress' ':(exclude)*.lock' > change.diff
+          # Keep the request inside the model's input limit.
+          head -c 150000 change.diff > change-capped.diff
+          echo "base $base; diff bytes: $(wc -c < change.diff), sent: $(wc -c < change-capped.diff)"
 
       - name: Ask the model
         run: |
@@ -72,17 +94,18 @@ jobs:
             echo "Files changed:"; cat change-stat.txt; echo
             echo "Diff:"; cat change-capped.diff
           } > user-message.txt
-          jq -n --arg model "$ZEN_MODEL" \
+          jq -n --arg model "$NIM_MODEL" \
             --rawfile system instructions.txt --rawfile user user-message.txt \
-            '{model: $model, temperature: 0.2, messages: [{role: "system", content: $system}, {role: "user", content: $user}]}' \
+            '{model: $model, temperature: 0.2, max_tokens: 8192,
+              messages: [{role: "system", content: $system}, {role: "user", content: $user}]}' \
             > request.json
-          code=$(curl -sS -o response.json -w '%{http_code}' --max-time 600 \
-            -H "Authorization: Bearer $ZEN_API_KEY" \
+          code=$(curl -sS -o response.json -w '%{http_code}' --max-time 900 \
+            -H "Authorization: Bearer $NIM_API_KEY" \
             -H "Content-Type: application/json" \
-            --data @request.json "$ZEN_URL")
+            --data @request.json "$NIM_URL")
           if [ "$code" != "200" ]; then
             echo "The model call failed with HTTP $code." >&2
-            jq -r '.error.message? // .error? // "no error text"' response.json | head -c 500 >&2 || true
+            jq -r '.error.message? // .detail? // "no error text"' response.json 2>/dev/null | head -c 500 >&2 || true
             exit 1
           fi
           jq -r '.choices[0].message.content // empty' response.json > ai-review.md
@@ -96,7 +119,7 @@ jobs:
           {
             echo "## AI review"
             echo
-            echo "Model: \`$ZEN_MODEL\`, change: \`$BASE..HEAD\`"
+            echo "Model: \`$NIM_MODEL\`, change: \`$(cat base.txt)..HEAD\`"
             echo
             cat ai-review.md
           } >> "$GITHUB_STEP_SUMMARY"
