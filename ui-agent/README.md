@@ -44,3 +44,9 @@ Output in `ui-agent-out/`:
 ```bash
 cd ui-agent && python3 -m unittest -v test_agent
 ```
+
+## CI runs
+
+- Push runs (branch `arena/01a0b9d5-opencode-app`) build the arm64 payload and APK, boot the x86_64 emulator, and check that the server reports `health check OK` in `runtime.log`. They stop there, with no model calls (`SKIP_AGENT=1`).
+- A push whose commit message contains `[ui-agent-run]` also runs the agent, against the test repo `mkl745/a`, after the health check passes.
+- Screen clips: the agent records about one minute of screen per clip, cut between actions. The clips and `clips.json` (which steps each clip covers) are the `ui-agent-video` artifact. `ai-review.yml` sends a spread of them to Gemini (`ui_run_id`, `max_clips`).
