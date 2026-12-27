@@ -171,21 +171,23 @@ jobs:
           for part in 1 2 3; do
             code=none
             for round in 1 2; do
-              for i in "${!keys[@]}"; do
-                key="${keys[$i]}"
-                [ -n "$key" ] || continue
-                start=$SECONDS
-                code=$(curl -sS -o response.json -w '%{http_code}' --max-time 300 \
-                  -H "x-goog-api-key: $key" \
-                  -H "Content-Type: application/json" \
-                  --data @request.json "$GEMINI_URL") || code=000
-                echo "part $part, round $round, key $((i + 1)): HTTP $code in $((SECONDS - start))s" | tee -a attempts.log
-                if [ "$code" = "200" ]; then break 2; fi
-                echo "Key $((i + 1)) of ${#keys[@]} failed with HTTP $code." >&2
-                jq -r '.error.message? // "no error text"' response.json 2>/dev/null | head -c 500 >&2 || true
-                echo >&2
-                # A bad request fails the same way with every key, unless the key itself is what is invalid.
-                if [ "$code" = "400" ] && ! grep -q 'API_KEY_INVALID' response.json; then break 2; fi
+              for model in gemini-helium gemini-hydrogen; do
+                for i in "${!keys[@]}"; do
+                  key="${keys[$i]}"
+                  [ -n "$key" ] || continue
+                  start=$SECONDS
+                  code=$(curl -sS -o response.json -w '%{http_code}' --max-time 300 \
+                    -H "x-goog-api-key: $key" \
+                    -H "Content-Type: application/json" \
+                    --data @request.json "${GEMINI_URL/gemini-helium/$model}") || code=000
+                  echo "part $part, round $round, $model, key $((i + 1)): HTTP $code in $((SECONDS - start))s" | tee -a attempts.log
+                  if [ "$code" = "200" ]; then break 3; fi
+                  echo "Key $((i + 1)) of ${#keys[@]} failed with HTTP $code." >&2
+                  jq -r '.error.message? // "no error text"' response.json 2>/dev/null | head -c 500 >&2 || true
+                  echo >&2
+                  # A bad request fails the same way with every key, unless the key itself is what is invalid.
+                  if [ "$code" = "400" ] && ! grep -q 'API_KEY_INVALID' response.json; then break 3; fi
+                done
               done
               if [ "$round" = "1" ]; then sleep 60; fi
             done
