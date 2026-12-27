@@ -46,7 +46,7 @@ jobs:
       AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
       TEST_REPO: ${{ inputs.test_repo }}
-      MAX_STEPS: ${{ inputs.max_steps }}
+      MAX_STEPS: ${{ inputs.max_steps || '150' }}
       # Push runs stop after the health check (no model calls). Manual runs follow the skip_agent input.
       SKIP_AGENT: ${{ github.event_name == 'push' && '1' || (inputs.skip_agent == true && '1' || '0') }}
     steps:
