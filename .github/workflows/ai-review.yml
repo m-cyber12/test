@@ -4,6 +4,8 @@
 # workflow). It does not change code, commit, or push.
 #
 # Model: Gemini Helium (model id gemini-helium) through the Google AI Studio Gemini API (generateContent).
+# If Helium fails for every key, the same request goes to gemini-4-hydrogen (also on the free tier). The summary
+# names the model that answered.
 # Credential: a repository secret named AI_STUDIO_API_KEY (Settings -> Secrets and variables -> Actions). It may hold one
 # key or several separated by commas. When a key hits its limit or is refused, the same request (system prompt, previous
 # report, commits and diff) is sent with the next key. Without the secret the run stops at once; nothing is sent.
@@ -38,11 +40,10 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       AI_STUDIO_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
       GEMINI_URL: https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent
-      GEMINI_MODEL: gemini-helium
       BASE_INPUT: ${{ inputs.base }}
       FOCUS_INPUT: ${{ inputs.focus }}
       LOG_RUN_INPUT: ${{ inputs.log_run_id }}
@@ -202,6 +203,7 @@ jobs:
               echo "The model answered without text (finishReason: $finish)." >&2
               exit 1
             fi
+            echo "$model" >> models-used.txt
             # jq -r adds a newline; drop it so a cut sentence joins up.
             printf '%s' "$(cat part.txt)" >> ai-review.md
             if [ "$finish" != "MAX_TOKENS" ]; then break; fi
@@ -222,7 +224,8 @@ jobs:
           {
             echo "## AI review"
             echo
-            echo "Model: \`$GEMINI_MODEL\`, change: \`$(cat base.txt)..HEAD\`"
+            models=$(sort -u models-used.txt 2>/dev/null | paste -sd, - || true)
+            echo "Model: \`${models:-none answered}\`, change: \`$(cat base.txt)..HEAD\`"
             echo
             cat ai-review.md
           } >> "$GITHUB_STEP_SUMMARY"
