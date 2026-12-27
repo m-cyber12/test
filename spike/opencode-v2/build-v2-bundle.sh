@@ -59,20 +59,13 @@ cd "$V2_WORK"
 # unless --skip-install is given, so leave that out.
 bun install --frozen-lockfile 2>&1 | tee -a "$LOG"
 
-# Asset set: arm64 (the phone, release) or x86_64 (the emulator test build). The npm
-# platform name and the ELF machine number follow the choice (AArch64 = 183, x86-64 = 62).
-case "${V2_ARCH:-arm64}" in
-  arm64)  V2_NPM_ARCH=arm64; V2_ELF_MACHINE=183 ;;
-  x86_64) V2_NPM_ARCH=x64;   V2_ELF_MACHINE=62 ;;
-  *) fatal "bad V2_ARCH=${V2_ARCH:-} (arm64 or x86_64)" ;;
-esac
 # --bundle-only skips the SEA binary (needs a Node 26 builder and nodejs.org).
 # OPENCODE_TARGET=linux-arm64 picks the arm64 asset set, matching the phone.
 cd packages/cli
 # Zen reads the User-Agent (opencode/<channel>/<version>/opencode) and rejects anything below 1.18.0.
 # Without these two variables the bundle reports "local"/"local" and gets HTTP 426 on free models
 # (device run 4, 2026-11-05). Use the release channel and the v2.4.5 release version (2026-12-07).
-OPENCODE_VERSION=2.4.5 OPENCODE_CHANNEL=latest OPENCODE_TARGET=linux-$V2_NPM_ARCH bun run script/build-node.ts --bundle-only 2>&1 | tee -a "$LOG"
+OPENCODE_VERSION=2.4.5 OPENCODE_CHANNEL=latest OPENCODE_TARGET=linux-arm64 bun run script/build-node.ts --bundle-only 2>&1 | tee -a "$LOG"
 
 [ -f dist-node/opencode.mjs ] || fatal "dist-node/opencode.mjs was not produced"
 [ -d dist-node/assets ] || fatal "dist-node/assets was not produced"
@@ -81,26 +74,26 @@ mkdir -p dist-node/assets/test-native
 # TEST ONLY, terminal. With NODE_PTY_TGZ (the Bionic package from spike/node-pty-android), the
 # real addon replaces the glibc prebuild, and the test launcher points OPENCODE_NODE_PTY_PATH at
 # it (marker file pty-real). Without it, the old stub stays: the server starts, terminals throw.
-NODE_PTY_PKG="dist-node/assets/@lydell/node-pty-linux-$V2_NPM_ARCH"
+NODE_PTY_PKG="dist-node/assets/@lydell/node-pty-linux-arm64"
 if [ -n "${NODE_PTY_TGZ:-}" ] && [ -f "$NODE_PTY_TGZ" ]; then
   rm -rf "$NODE_PTY_PKG"
   tar -xzf "$NODE_PTY_TGZ" -C dist-node/assets/@lydell 2>&1 | tee -a "$LOG"
-  [ -f "$NODE_PTY_PKG/prebuilds/linux-$V2_NPM_ARCH/pty.node" ] || fatal "Bionic pty.node missing after extracting $NODE_PTY_TGZ"
+  [ -f "$NODE_PTY_PKG/prebuilds/linux-arm64/pty.node" ] || fatal "Bionic pty.node missing after extracting $NODE_PTY_TGZ"
   [ -f "$NODE_PTY_PKG/lib/index.js" ] || fatal "node-pty lib/index.js missing after extracting $NODE_PTY_TGZ"
   # The loader (lib/utils.js) checks build/Release, build/Debug and prebuilds/<platform>-<arch>.
-  # On the phone process.platform is "android" (the device error names prebuilds/android-$V2_NPM_ARCH),
-  # so the addon must sit there. The package ships it under prebuilds/linux-$V2_NPM_ARCH, which the
+  # On the phone process.platform is "android" (the device error names prebuilds/android-arm64),
+  # so the addon must sit there. The package ships it under prebuilds/linux-arm64, which the
   # loader never checks: that was the device crash of 2026-11-14 (server exits, pty.node not found).
-  mkdir -p "$NODE_PTY_PKG/prebuilds/android-$V2_NPM_ARCH"
-  cp "$NODE_PTY_PKG/prebuilds/linux-$V2_NPM_ARCH/pty.node" "$NODE_PTY_PKG/prebuilds/android-$V2_NPM_ARCH/pty.node"
-  rm -f "$NODE_PTY_PKG/prebuilds/linux-$V2_NPM_ARCH/pty.node"
-  [ -f "$NODE_PTY_PKG/prebuilds/android-$V2_NPM_ARCH/pty.node" ] || fatal "pty.node not at prebuilds/android-$V2_NPM_ARCH (the loader's path)"
+  mkdir -p "$NODE_PTY_PKG/prebuilds/android-arm64"
+  cp "$NODE_PTY_PKG/prebuilds/linux-arm64/pty.node" "$NODE_PTY_PKG/prebuilds/android-arm64/pty.node"
+  rm -f "$NODE_PTY_PKG/prebuilds/linux-arm64/pty.node"
+  [ -f "$NODE_PTY_PKG/prebuilds/android-arm64/pty.node" ] || fatal "pty.node not at prebuilds/android-arm64 (the loader's path)"
   python3 -c 'import sys
 d = open(sys.argv[1], "rb").read(20)
 assert d[:4] == b"\x7fELF", "not an ELF file"
-assert int.from_bytes(d[18:20], "little") == int(sys.argv[2]), "e_machine is not the expected machine"' "$NODE_PTY_PKG/prebuilds/android-$V2_NPM_ARCH/pty.node" "$V2_ELF_MACHINE" 2>&1 | tee -a "$LOG" \
-    || fatal "pty.node at prebuilds/android-$V2_NPM_ARCH is not an AArch64 ELF"
-  echo "node-pty: pty.node placed at prebuilds/android-$V2_NPM_ARCH (AArch64 ELF checked)" | tee -a "$LOG"
+assert int.from_bytes(d[18:20], "little") == 183, "e_machine is not AArch64"' "$NODE_PTY_PKG/prebuilds/android-arm64/pty.node" 2>&1 | tee -a "$LOG" \
+    || fatal "pty.node at prebuilds/android-arm64 is not an AArch64 ELF"
+  echo "node-pty: pty.node placed at prebuilds/android-arm64 (AArch64 ELF checked)" | tee -a "$LOG"
   touch dist-node/assets/test-native/pty-real
   echo "node-pty: real Bionic addon from $NODE_PTY_TGZ" | tee -a "$LOG"
 else
@@ -146,7 +139,7 @@ fi
 ( cd "$V2_OUT/stage" && zip -q -r -6 "$V2_OUT/node26-v2.zip" . )
 if [ "$V2_RELEASE" = "1" ]; then
   unzip -l "$V2_OUT/node26-v2.zip" | grep -q 'assets/native/watcher.node' || fatal "release zip has no watcher.node"
-  unzip -l "$V2_OUT/node26-v2.zip" | grep -q "node-pty-linux-$V2_NPM_ARCH/prebuilds/android-$V2_NPM_ARCH/pty.node" || fatal "release zip has no pty.node"
+  unzip -l "$V2_OUT/node26-v2.zip" | grep -q 'node-pty-linux-arm64/prebuilds/android-arm64/pty.node' || fatal "release zip has no pty.node"
   unzip -l "$V2_OUT/node26-v2.zip" | grep -q 'test-stub' && fatal "release zip contains the test stub"
   echo "release bundle: natives present, no test stub" | tee -a "$LOG"
 fi

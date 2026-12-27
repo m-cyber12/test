@@ -23,12 +23,6 @@ PW_VERSION=2.5.1
 # Registry integrity of @parcel/watcher@2.5.1 (checked in the sandbox against the registry).
 PW_INTEGRITY="sha512-dfUnCxiN9H4ap84DvD2ubjw+3vUNpstxa0TneY/Paat8a3R4uQZDLSvWjmznAY/DoahqTHl9V46HF/Zs3F29pg=="
 API=29
-PW_ABI="${PW_ABI:-arm64}"   # arm64 (release) or x86_64 (emulator test payload)
-case "$PW_ABI" in
-  arm64)  TRIPLE="$TRIPLE"; NPM_ARCH="arm64"; ELF_MACHINE="AArch64" ;;
-  x86_64) TRIPLE="x86_64-linux-android";  NPM_ARCH="x64";   ELF_MACHINE="X86-64" ;;
-  *) echo "bad PW_ABI=$PW_ABI" >&2; exit 1 ;;
-esac
 
 OUT="${PARCEL_OUT:-/tmp/parcel-watcher-android-out}"
 WORK="$OUT/work"
@@ -36,7 +30,7 @@ ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
 PREBUILT="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
 TC="$PREBUILT/bin"
-LIBDIR="$PREBUILT/sysroot/usr/lib/$TRIPLE/$API"
+LIBDIR="$PREBUILT/sysroot/usr/lib/aarch64-linux-android/$API"
 REPORT="$OUT/report.txt"
 
 rm -rf "$OUT"
@@ -53,7 +47,7 @@ fail() {
 log "@parcel/watcher Android spike: $PW_VERSION, node $NODE_VERSION headers, NDK $NDK_VERSION, API $API"
 
 # 1. Toolchain
-[ -x "$TC/$TRIPLE${API}-clang++" ] || fail "NDK clang not found: $TC/$TRIPLE${API}-clang++"
+[ -x "$TC/aarch64-linux-android${API}-clang++" ] || fail "NDK clang not found: $TC/aarch64-linux-android${API}-clang++"
 [ -d "$LIBDIR" ] || fail "NDK API $API system libraries not found: $LIBDIR"
 log "toolchain: ok ($NDK)"
 
@@ -112,12 +106,12 @@ log "link: static libc++; memfd_create: weak fallback compiled in (API 29 has no
 npm install --no-save --ignore-scripts "node-addon-api@^7.0.0" > "$WORK/npm-addon.log" 2>&1 \
   || { tail -n 40 "$WORK/npm-addon.log"; fail "npm install node-addon-api failed"; }
 
-export CC="$TC/$TRIPLE${API}-clang"
-export CXX="$TC/$TRIPLE${API}-clang++"
+export CC="$TC/aarch64-linux-android${API}-clang"
+export CXX="$TC/aarch64-linux-android${API}-clang++"
 export AR="$TC/llvm-ar"
 export LINK="$CXX"
 
-npx --yes node-gyp@11 configure --nodedir="$WORK/node-v$NODE_VERSION" --arch=$NPM_ARCH > "$WORK/gyp-configure.log" 2>&1 \
+npx --yes node-gyp@11 configure --nodedir="$WORK/node-v$NODE_VERSION" --arch=arm64 > "$WORK/gyp-configure.log" 2>&1 \
   || { tail -n 60 "$WORK/gyp-configure.log"; fail "node-gyp configure failed"; }
 npx --yes node-gyp@11 build --nodedir="$WORK/node-v$NODE_VERSION" -j 4 > "$WORK/gyp-build.log" 2>&1 \
   || { tail -n 80 "$WORK/gyp-build.log"; fail "node-gyp build failed"; }
@@ -133,7 +127,7 @@ NM="$TC/llvm-nm"
 
 machine="$("$READELF" -h "$SO" | awk -F: '/Machine/{print $2}')"
 log "machine:$machine"
-case "$machine" in *$ELF_MACHINE*) ;; *) fail "machine is not $ELF_MACHINE:$machine";; esac
+case "$machine" in *AArch64*) ;; *) fail "machine is not AArch64:$machine";; esac
 
 ALLOWED_NEEDED="libc.so libm.so libdl.so liblog.so"
 needed="$("$READELF" -d "$SO" | awk '/NEEDED/{gsub(/[\[\]]/,"",$NF); print $NF}')"

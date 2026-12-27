@@ -51,7 +51,7 @@ android {
         // asserts that. Phase 5's P5-01 gate accepts this name (phase5 integration gates).
         versionName = "0.0.1-beta"
         ndk {
-            abiFilters += opencodeAbis()   // default arm64-v8a (release); -PopencodeAbis=x86_64 for the emulator test APK
+            abiFilters += listOf("arm64-v8a")   // arm64 only (owner decision 2026-11-16: x86_64 dropped)
         }
         // On-device integration tests run inside the app's own process: they use
         // the SAME client classes (OpenCodeApi/OpenCodeEventStream/SecretStore)
@@ -315,16 +315,6 @@ dependencies {
 // the merge tasks depend on a real Copy (so the files are always staged).
 fun engineRoot(): File = rootProject.file("phase4/out/engine")
 fun engineAssetsOut(): File = layout.buildDirectory.dir("generated/engine/assets").get().asFile
-// ABIs to package and stage. Default arm64-v8a (the release). The emulator test build passes
-// -PopencodeAbis=x86_64 and needs the x86_64 payload (10-build-payload.sh x86_64).
-fun opencodeAbis(): List<String> {
-    val raw = (findProperty("opencodeAbis") as String?) ?: "arm64-v8a"
-    val allowed = setOf("arm64-v8a", "x86_64")
-    val abis = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-    require(abis.isNotEmpty() && abis.all { it in allowed }) { "opencodeAbis must be arm64-v8a and/or x86_64, got '$raw'" }
-    return abis
-}
-
 fun engineJniOut(): File = layout.buildDirectory.dir("generated/engine/jniLibs").get().asFile
 
 val verifyAndStagePayload = tasks.register("verifyAndStagePayload") {
@@ -399,7 +389,7 @@ val verifyAndStagePayload = tasks.register("verifyAndStagePayload") {
         // Switch-over (owner 2026-11-16): Node 26 (libnode26.so) is the only server runtime;
         // libbun.so and the x86_64 ABI are gone from the release set.
         val libs = listOf("libnode26.so", "libgit.so", "librg.so", "libgitremotehttp.so", "libseccompshim.so", "libexecshim.so", "libchildshim.so")
-        val abis = opencodeAbis()
+        val abis = listOf("arm64-v8a")
         var completeAbis = 0
         for (abi in abis) {
             val abiDir = File(srcJni, abi)

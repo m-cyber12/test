@@ -12,7 +12,8 @@
 name: ui-agent
 
 on:
-  # TEMPORARY: branch push runs (workflow_dispatch needs the file on main). Remove once it is on main.
+  # Branch push runs: the file is not on main yet, so workflow_dispatch cannot start it (remove this when merged).
+  # A push runs build, boot and health only, unless the commit message contains [ui-agent-run].
   push:
     branches: [arena/01a0b9d5-opencode-app]
     paths: ['.github/workflows/ui-agent.yml', 'ui-agent/**']
@@ -45,10 +46,9 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
-      TEST_REPO: ${{ inputs.test_repo }}
+      TEST_REPO: ${{ inputs.test_repo || 'mkl745/a' }}
       MAX_STEPS: ${{ inputs.max_steps || '150' }}
-      # Push runs stop after the health check (no model calls). Manual runs follow the skip_agent input.
-      SKIP_AGENT: ${{ github.event_name == 'push' && '1' || (inputs.skip_agent == true && '1' || '0') }}
+      SKIP_AGENT: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[ui-agent-run]')) && '1' || (inputs.skip_agent == true && '1' || '0') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -82,18 +82,17 @@ jobs:
           if [ "$MAX_STEPS" -lt 1 ] || [ "$MAX_STEPS" -gt 300 ]; then echo "max_steps must be 1-300." >&2; exit 1; fi
           case "$TEST_REPO" in ''|*/*) ;; *) echo "test_repo must be owner/name." >&2; exit 1 ;; esac
 
-      - name: "Node 26: restore the Android x86_64 Node 26 build from cache (key = spike/node26 files)"
+      - name: "Node 26: restore the Android Node 26 build from cache (key = spike/node26 files)"
         id: node26cache
         uses: actions/cache@v4
         with:
-          path: /tmp/node26-out/node26-x86_64
-          key: node26-x86_64-${{ hashFiles('spike/node26/**') }}
+          path: /tmp/node26-out/node26-arm64
+          key: node26-arm64-${{ hashFiles('spike/node26/**') }}
 
-      - name: "Node 26: build Node 26.4.0 for Android x86_64 (about 2-3 h, cache miss only)"
+      - name: "Node 26: build Node 26.4.0 for Android arm64 (about 2-3 h, cache miss only)"
         if: steps.node26cache.outputs.cache-hit != 'true'
         env:
           NODE26_OUT: /tmp/node26-out
-          NODE26_ABI: x86_64
         run: bash spike/node26/build-node26-android.sh
         shell: bash
 
@@ -122,17 +121,15 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" --install "ndk;28.2.13676358" > "$RUNNER_TEMP/ndk-install.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/ndk-install.log"; exit 1; }
 
-      - name: "Node 26 v2 (release): node-pty for Android x86_64 (spike/node-pty-android)"
+      - name: "Node 26 v2 (release): node-pty for Android arm64 (spike/node-pty-android)"
         env:
           NODE_PTY_OUT: /tmp/node-pty-android-out
-          NODE_PTY_ABI: x86_64
         run: bash spike/node-pty-android/build-node-pty-android.sh
         shell: bash
 
-      - name: "Node 26 v2 (release): @parcel/watcher for Android x86_64 (spike/parcel-watcher-android)"
+      - name: "Node 26 v2 (release): @parcel/watcher for Android arm64 (spike/parcel-watcher-android)"
         env:
           PARCEL_OUT: /tmp/parcel-watcher-android-out
-          PW_ABI: x86_64
         run: bash spike/parcel-watcher-android/build-parcel-watcher-android.sh
         shell: bash
 
@@ -148,20 +145,20 @@ jobs:
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           echo "disk after:"; df -h / | tail -1
 
-      - name: "Node 26 v2 (release): build the OpenCode v2.4.5 Node bundle (linux-x64 assets)"
+      - name: "Node 26 v2 (release): build the OpenCode v2.4.5 Node bundle (linux-arm64 assets)"
         env:
           V2_OUT: /tmp/v2-out
           V2_RELEASE: "1"
-          V2_ARCH: x86_64
-          NODE_PTY_TGZ: /tmp/node-pty-android-out/node-pty-linux-x64-android.tgz
+          NODE_PTY_TGZ: /tmp/node-pty-android-out/node-pty-linux-arm64-android.tgz
           PARCEL_WATCHER_NODE: /tmp/parcel-watcher-android-out/watcher.node
         run: bash spike/opencode-v2/build-v2-bundle.sh
         shell: bash
 
       - name: "Run the UI agent (SDK -> fresh emulator -> payload -> debug APK -> agent)"
         env:
-          # Inputs from the steps above. x86_64 payload only (the emulator is x86_64).
-          NODE26_BIN_x86_64: /tmp/node26-out/node26-x86_64/bin/node
+          # Release-mode inputs from the steps above, as phase10-release.yml passes them to the payload script.
+          NODE26_BIN: /tmp/node26-out/node26-arm64/bin/node
+          NODE26_LIBCXX: /tmp/node26-out/node26-arm64/bin/libc++_shared.so
           V2_ZIP: /tmp/v2-out/node26-v2.zip
         run: bash ui-agent/scripts/ci-run.sh
         shell: bash
