@@ -3,7 +3,11 @@ import base64, json, os, re, shlex, subprocess, time, urllib.error, urllib.reque
 
 URL = os.environ["GEMINI_URL"]
 KEYS = [k for k in re.sub(r"[^A-Za-z0-9._,-]", "", re.sub(r"[;\n\r،]", ",", os.environ["AI_STUDIO_KEY"])).split(",") if k]
-MAX_STEPS = int(os.environ.get("MAX_STEPS") or 80)
+MODELS = ["gemini-helium", "gemini-hydrogen"]  # the next one is used when every key fails on this one
+model_index = 0
+MAX_STEPS = int(os.environ.get("MAX_STEPS") or 40)
+TOKEN_BUDGET = int(os.environ.get("TOKEN_BUDGET") or 2_000_000)
+spent = 0
 OUT = "agent-out"
 key_index = 0
 
@@ -54,7 +58,7 @@ def ui_tree():
         if (label or flags) and len(b) == 4:
             x1, y1, x2, y2 = map(int, b)
             lines.append(f'{a.get("class", "").split(".")[-1]} "{label}" {",".join(flags)} @({(x1+x2)//2},{(y1+y2)//2})')
-    return "\n".join(lines[:150]) or "(no UI tree; use the screenshot)"
+    return "\n".join(lines[:80]) or "(no UI tree; use the screenshot)"
 
 def new_logs():
     log = adb("logcat", "-d", "-v", "brief")
@@ -64,7 +68,7 @@ def new_logs():
     pid = adb("shell", "pidof", os.environ["APP_ID"]).strip()
     keep = [l for l in log.splitlines()
             if re.search(r"AndroidRuntime|FATAL|ANR in|Exception", l) or (pid and re.search(rf"\(\s*{pid}\)", l))]
-    return ("" if pid else "THE APP PROCESS IS NOT RUNNING.\n") + "\n".join(keep[-80:])
+    return ("" if pid else "THE APP PROCESS IS NOT RUNNING.\n") + "\n".join(keep[-30:])
 
 def observe(step):
     time.sleep(2)
@@ -76,26 +80,55 @@ def observe(step):
         parts.append({"inlineData": {"mimeType": "image/png", "data": base64.b64encode(png).decode()}})
     return parts
 
+def compact(history):
+    """Cut old screen states, logs, screenshots and long file contents, so a step stays about the same size."""
+    users = [m for m in history if m["role"] == "user"]
+    for age, m in enumerate(reversed(users)):
+        parts = []
+        for p in m["parts"]:
+            if "inlineData" in p and age > 0:
+                continue
+            if age >= 3:
+                if p.get("text", "").startswith("Step "):
+                    p = {"text": "(old screen state removed)"}
+                elif "functionResponse" in p:
+                    r = p["functionResponse"]["response"]
+                    r["result"] = r["result"][:300]
+            parts.append(p)
+        m["parts"] = parts
+
 def ask(history):
     """The whole history goes with every call, so a new key continues where the last one stopped."""
-    global key_index
-    body = json.dumps({"systemInstruction": {"parts": [{"text": SYSTEM}]}, "tools": TOOLS,
-                       "toolConfig": {"functionCallingConfig": {"mode": "ANY"}}, "contents": history}).encode()
-    for attempt in range(len(KEYS) * 3):
-        req = urllib.request.Request(URL, body, {"Content-Type": "application/json", "x-goog-api-key": KEYS[key_index]})
+    global key_index, model_index, spent
+    for attempt in range(len(KEYS) * len(MODELS) * 2):
+        body = json.dumps({"systemInstruction": {"parts": [{"text": SYSTEM}]}, "tools": TOOLS,
+                           "toolConfig": {"functionCallingConfig": {"mode": "ANY"}}, "contents": history}).encode()
+        req = urllib.request.Request(URL.replace("gemini-helium", MODELS[model_index]), body, {"Content-Type": "application/json", "x-goog-api-key": KEYS[key_index]})
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
-                return json.load(r)["candidates"][0]["content"]
+                data = json.load(r)
+                used = data.get("usageMetadata", {})
+                spent += used.get("totalTokenCount", 0)
+                print(f"tokens: in {used.get('promptTokenCount')}, total so far {spent}", flush=True)
+                return data["candidates"][0]["content"]
         except urllib.error.HTTPError as e:
             text = e.read().decode("utf-8", "replace")
-            print(f"key {key_index + 1}: HTTP {e.code} {text[:300]}", flush=True)
+            print(f"{MODELS[model_index]} key {key_index + 1}: HTTP {e.code} {text[:300]}", flush=True)
             if e.code == 400 and "API_KEY_INVALID" not in text:
                 raise
         except (OSError, KeyError, IndexError, ValueError) as e:
             print(f"key {key_index + 1}: {type(e).__name__}", flush=True)
         key_index = (key_index + 1) % len(KEYS)
-        if (attempt + 1) % len(KEYS) == 0:
-            time.sleep(60)
+        if key_index == 0:
+            model_index = (model_index + 1) % len(MODELS)
+            # Thought signatures belong to the model that made them; this value tells the API to skip the check.
+            for m in history:
+                for p in m["parts"]:
+                    if "thoughtSignature" in p:
+                        p["thoughtSignature"] = "skip_thought_signature_validator"
+            print(f"switching to {MODELS[model_index]}", flush=True)
+            if model_index == 0:
+                time.sleep(60)
     raise RuntimeError("All keys failed")
 
 def start_app():
@@ -136,18 +169,32 @@ def read(path, limit):
     with open(path, errors="replace") as f:
         return f.read(limit)
 
+def earlier_review():
+    """Only the serious findings go in up front; the model reads the whole file when it wants to."""
+    text = read("previous/ai-review.md", 100000)
+    if not text:
+        return "No earlier code review."
+    found = [l for l in text.splitlines() if re.search(r"critical|major", l, re.I)]
+    return ("An earlier code review is at previous/ai-review.md; open it with read_file when you need details.\n"
+            + "\n".join(found)[:2000])
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     report = f"{OUT}/report.md"
     open(report, "w").write("# AI test report\n")
     files = subprocess.run(["git", "ls-files", "*.kt", "*.xml", "*.kts"], capture_output=True, text=True).stdout
-    intro = (f"Focus: {os.environ.get('FOCUS_INPUT') or 'whole app'}\nSource files:\n{files[:20000]}\n"
-             f"Earlier code review:\n{read('previous/ai-review.md', 30000)}")
+    intro = (f"Focus: {os.environ.get('FOCUS_INPUT') or 'whole app'}\nSource files:\n{files[:8000]}\n"
+             f"{earlier_review()}")
     adb("logcat", "-c")
     start_app()
     history = [{"role": "user", "parts": [{"text": intro}] + observe(0)}]
     state = {"landscape": False}
     for step in range(1, MAX_STEPS + 1):
+        if spent >= TOKEN_BUDGET:
+            with open(report, "a") as f:
+                f.write(f"\nStopped at the token budget ({spent} tokens); testing is incomplete.\n")
+            return
+        compact(history)
         reply = ask(history)
         history.append(reply)
         calls = [p["functionCall"] for p in reply.get("parts", []) if "functionCall" in p]
@@ -181,10 +228,6 @@ def main():
             responses.append({"functionResponse": response})
         if done:
             return
-        # Keep requests small: only the last two screenshots stay in the history.
-        shots = [m for m in history if any("inlineData" in p for p in m["parts"])]
-        for m in shots[:-1]:
-            m["parts"] = [p for p in m["parts"] if "inlineData" not in p]
         history.append({"role": "user", "parts": responses + observe(step)})
     with open(report, "a") as f:
         f.write(f"\nStopped at the limit of {MAX_STEPS} steps; testing may be incomplete.\n")
