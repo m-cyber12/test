@@ -11,10 +11,10 @@ on:
         description: "Optional: what to test first"
         required: false
         type: string
-      max_steps:
-        description: "Most actions the agent may take"
+      hours:
+        description: "How long to test (up to 5)"
         required: false
-        default: "80"
+        default: "3"
         type: string
 
 permissions:
@@ -24,12 +24,13 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 355
     env:
       AI_STUDIO_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
       GEMINI_URL: https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent
       FOCUS_INPUT: ${{ inputs.focus }}
-      MAX_STEPS: ${{ inputs.max_steps }}
+      HOURS: ${{ inputs.hours }}
+      TOKEN_BUDGET: "10000000"
     steps:
       - uses: actions/checkout@v4
       - name: Download the APK
