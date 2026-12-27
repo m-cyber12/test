@@ -171,7 +171,7 @@ jobs:
           for part in 1 2 3; do
             code=none
             for round in 1 2; do
-              for model in gemini-helium gemini-hydrogen; do
+              for model in gemini-helium gemini-4-hydrogen; do
                 for i in "${!keys[@]}"; do
                   key="${keys[$i]}"
                   [ -n "$key" ] || continue
