@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# UI agent on CI: build the debug app with its embedded payload, boot a fresh emulator, install the app,
-# and let the agent test it. Runs from .github/workflows/ui-agent.yml (manual only).
+# UI agent on CI: build the x86_64 debug app with its embedded payload, boot a fresh x86_64 emulator, install the
+# app, check that the server reports healthy, then let the agent test it. Runs from .github/workflows/ui-agent.yml.
+# SKIP_AGENT=1 stops after the health check (no model calls).
 #
 # Environment: AI_STUDIO_API_KEY (required by agent.py), GH_TOKEN (optional), TEST_REPO (owner/name, optional),
 # MAX_STEPS (optional). Without TEST_REPO the agent skips the add-project step.
@@ -68,19 +69,32 @@ adb shell svc power stayon true >/dev/null 2>&1 || true
 
 say "3/6 embedded runtime payload"
 if [ ! -f "$ROOT/phase4/out/engine/assets/runtime-manifest.json" ]; then
-  bash "$ROOT/phase4/scripts/10-build-payload.sh" || fail "payload build failed"
+  bash "$ROOT/phase4/scripts/10-build-payload.sh" x86_64 || fail "payload build failed"
 else
   echo "reusing phase4/out/engine payload"
 fi
 
 say "4/6 debug APK, fresh install"
-"$ROOT/gradlew" -p "$ROOT" :app:assembleDebug --no-daemon --stacktrace || fail "gradle assembleDebug failed"
+"$ROOT/gradlew" -p "$ROOT" :app:assembleDebug -PopencodeAbis=x86_64 --no-daemon --stacktrace || fail "gradle assembleDebug failed"
 APK="$(ls "$ROOT"/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)"
 [ -f "$APK" ] || fail "no debug APK produced"
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install -r -g "$APK" || fail "adb install failed"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || fail "could not launch the app"
-sleep 15
+say "5/6 server health (x86_64)"
+HEALTH=none
+for i in $(seq 1 60); do   # up to ~10 min
+  LOG="$(adb shell run-as "$PKG" cat files/log/runtime.log 2>/dev/null | tr -d '\r' || true)"
+  if printf '%s\n' "$LOG" | grep -q 'health check OK'; then HEALTH=ok; break; fi
+  sleep 10
+done
+printf '%s\n' "$LOG" | tail -n 200 > "$OUT/runtime.log.tail"
+adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
+echo "health: $HEALTH (runtime.log tail in the artifact)"
+if [ "$HEALTH" != ok ]; then
+  fail "server did not report 'health check OK' on x86_64 within ~10 min (see runtime.log.tail)"
+fi
+if [ "${SKIP_AGENT:-0}" = 1 ]; then say "done: build, boot and health only (SKIP_AGENT=1)"; exit 0; fi
 
 say "5/6 UI agent"
 if [ -n "${TEST_REPO:-}" ]; then
