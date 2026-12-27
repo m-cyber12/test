@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spike: Node 26 as a REAL Android/Bionic arm64 executable.
+# Spike: Node 26 as a REAL Android/Bionic executable (arm64 by default; x86_64 with NODE26_ABI=x86_64).
 #
 # This is a separate spike. It does NOT change the shipping Node 24.22.1 pin in
 # phase4/scripts/10-build-payload.sh (owner rule, 2026-10-30). Outputs go to
@@ -18,7 +18,13 @@ NODE_VERSION="26.4.0"
 TERMUX_PIN="2d6b9d566c2e933c50e675198a0d7847a96deb61"   # same pin as the Node 24 recipe
 ZLIB_PIN="v1.3.1"                                       # same pin as the Node 24 recipe
 NDK_PIN="28.2.13676358"                                 # same pin as the Node 24 recipe
-TRIPLE="aarch64-linux-android"
+# Target ABI. arm64 is the shipping target; x86_64 builds the emulator test payload (ui-agent CI).
+NODE26_ABI="${NODE26_ABI:-arm64}"
+case "$NODE26_ABI" in
+  arm64)  TRIPLE="aarch64-linux-android"; GYP_ARCH="arm64"; NODE_CPU="arm64"; ELF_MACHINE="AArch64" ;;
+  x86_64) TRIPLE="x86_64-linux-android";  GYP_ARCH="x64";   NODE_CPU="x64";   ELF_MACHINE="X86-64" ;;
+  *) echo "bad NODE26_ABI=$NODE26_ABI (arm64 or x86_64)" >&2; exit 1 ;;
+esac
 # ICU mode: full-icu (all locales, the shipped default) or small-icu (root + en only).
 NODE26_ICU="${NODE26_ICU:-full-icu}"
 [ "$NODE26_ICU" = "full-icu" ] || [ "$NODE26_ICU" = "small-icu" ] || { echo "bad NODE26_ICU=$NODE26_ICU" >&2; exit 1; }
@@ -158,12 +164,12 @@ export CC="$NDK_BIN/${TRIPLE}29-clang" CXX="$NDK_BIN/${TRIPLE}29-clang++" LINK="
 export CC_host="$(command -v gcc)" CXX_host="$(command -v g++)" LINK_host="$(command -v g++)"
 export CFLAGS="-O2 -fPIE -D__TERMUX__" CXXFLAGS="-O2 -fPIE -D__TERMUX__"
 export LDFLAGS="-pie -Wl,-z,max-page-size=16384"
-export GYP_DEFINES="target_arch=arm64 v8_target_arch=arm64 android_target_arch=arm64 host_os=linux OS=android android_ndk_path=$NDKHOME_ABS"
+export GYP_DEFINES="target_arch=$GYP_ARCH v8_target_arch=$GYP_ARCH android_target_arch=$GYP_ARCH host_os=linux OS=android android_ndk_path=$NDKHOME_ABS"
 cd "$WORK/node-src"
 # Inspector stays ON: the OpenCode v2 bundle imports node:inspector at load time.
 # --without-inspector (copied from the Node 24 recipe) fails with ERR_INSPECTOR_NOT_AVAILABLE.
 /usr/bin/python3 configure.py \
-  --dest-cpu=arm64 --dest-os=android --cross-compiling \
+  --dest-cpu=$NODE_CPU --dest-os=android --cross-compiling \
   --openssl-no-asm --with-intl=$NODE26_ICU \
   --without-node-snapshot --without-node-code-cache \
   --shared-zlib --shared-zlib-includes="$ZPREFIX/include" --shared-zlib-libpath="$ZPREFIX/lib" \
@@ -210,7 +216,7 @@ note "ICU data symbol: present (icu mode: $NODE26_ICU)"
 note "unstripped size: $(stat -c%s "$BUILT") bytes"
 python3 "$ROOT/size-breakdown.py" "$WORK/nm-size.txt" "$NODE26_ICU" | tee -a "$REPORT"
 
-DEST="$OUT/node26-arm64"
+DEST="$OUT/node26-$NODE26_ABI"
 mkdir -p "$DEST/bin"
 cp "$BUILT" "$DEST/bin/node"
 "$NDK_BIN/llvm-strip" "$DEST/bin/node"
@@ -224,14 +230,14 @@ chmod 755 "$DEST/bin/node"
 # ELF-CHECK-BEGIN
 # Assertions on the output. The report cannot be read from the sandbox (artifact
 # download is blocked), so a wrong interpreter or alignment must fail the job itself.
-# Expect: AArch64 ELF, Bionic linker, every LOAD segment aligned to 16 KiB (0x4000).
+# Expect: $ELF_MACHINE ELF, Bionic linker, every LOAD segment aligned to 16 KiB (0x4000).
 ELF_WANT_INTERP="/system/bin/linker64"
 ELF_BIN="${ELF_BIN:-$DEST/bin/node}"
 ELF_RE="${ELF_RE:-$NDK_BIN/llvm-readelf}"
 lout="$("$ELF_RE" -l "$ELF_BIN" || true)"
 interp="$(printf '%s\n' "$lout" | sed -n 's/.*Requesting program interpreter: \([^]]*\)\].*/\1/p' | head -n 1)"
 hdr="$("$ELF_RE" -h "$ELF_BIN" || true)"
-case "$hdr" in *AArch64*) machine_ok=yes ;; *) machine_ok=no ;; esac
+case "$hdr" in *"$ELF_MACHINE"*) machine_ok=yes ;; *) machine_ok=no ;; esac
 lw="$("$ELF_RE" -lW "$ELF_BIN" || true)"
 load_total=0; load_small=0
 while read -r a; do
@@ -242,7 +248,7 @@ done <<< "$(printf '%s\n' "$lw" | awk '$1 == "LOAD" {print $NF}')"
 note "elf: interpreter=${interp:-none} aarch64=$machine_ok load_segments=$load_total below_16k=$load_small"
 echo "::notice title=node26-elf::interpreter=${interp:-none} aarch64=$machine_ok LOAD=$load_total below16k=$load_small"
 [ "$interp" = "$ELF_WANT_INTERP" ] || fatal "interpreter '${interp:-none}', expected $ELF_WANT_INTERP"
-[ "$machine_ok" = yes ] || fatal "binary is not an AArch64 ELF"
+[ "$machine_ok" = yes ] || fatal "binary is not an $ELF_MACHINE ELF ($NODE26_ABI)"
 [ "$load_total" -gt 0 ] && [ "$load_small" -eq 0 ] || fatal "$load_small of $load_total LOAD segment(s) below 16 KiB"
 # ELF-CHECK-END
 if "$NDK_BIN/llvm-readelf" -d "$DEST/bin/node" | grep -q 'libc++_shared.so'; then
@@ -252,4 +258,4 @@ fi
 sha256sum "$DEST/bin/node" | tee -a "$REPORT"
 ls -la "$DEST/bin/node" | tee -a "$REPORT"
 echo "::notice title=node26-size::icu=$NODE26_ICU stripped=$(stat -c%s "$DEST/bin/node") bytes (libc++ $(stat -c%s "$DEST/bin/libc++_shared.so" 2>/dev/null || echo none))"
-note "done: $DEST/bin/node (not run here: this host is x86_64 Linux, the binary targets Android)"
+note "done: $DEST/bin/node ($NODE26_ABI; not run here: this host is x86_64 Linux, the binary targets Android)"

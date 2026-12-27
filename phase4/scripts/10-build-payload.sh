@@ -25,9 +25,10 @@
 #   * OpenCode bundle: bun build of upstream packages/opencode/src/node.ts
 #     at the PINNED commit (fail loudly if the commit can't be checked out)
 #
-# Usage:  NODE26_BIN=<node26 bin/node> V2_ZIP=<node26-v2.zip> bash phase4/scripts/10-build-payload.sh [arm64-v8a]
+# Usage:  NODE26_BIN=<node26 bin/node> V2_ZIP=<node26-v2.zip> bash phase4/scripts/10-build-payload.sh [arm64-v8a|x86_64]
+#   x86_64 (emulator test payload only) needs NODE26_BIN_x86_64 (spike/node26, NODE26_ABI=x86_64).
 #   NODE26_BIN comes from spike/node26/build-node26-android.sh; V2_ZIP from spike/opencode-v2/build-v2-bundle.sh (release mode).
-# Default ABI: arm64-v8a only (owner decision 2026-11-16: x86_64 dropped).
+# Default ABI: arm64-v8a (the release). x86_64 is built only when asked for, for the emulator test payload.
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ENGINE="$DIR/out/engine"
@@ -35,20 +36,21 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 if [ "$#" -gt 0 ]; then ABIS=("$@"); else ABIS=(arm64-v8a); fi
-# Owner decision (2026-11-16): arm64-v8a is the only ABI. Anything else stops here.
+# Only these ABIs exist in the build. Anything else stops here.
 for _abi in "${ABIS[@]}"; do
-  [ "$_abi" = "arm64-v8a" ] || { echo "FATAL: unsupported ABI '$_abi' (arm64-v8a only)"; exit 1; }
+  case "$_abi" in arm64-v8a|x86_64) ;; *) echo "FATAL: unsupported ABI '$_abi' (arm64-v8a or x86_64)"; exit 1 ;; esac
 done
 for abi in "${ABIS[@]}"; do
   case "$abi" in
-    arm64-v8a) ;;
-    *) echo "FATAL: unsupported build ABI '$abi' (expected arm64-v8a)" >&2; exit 2 ;;
+    arm64-v8a|x86_64) ;;
+    *) echo "FATAL: unsupported build ABI '$abi' (expected arm64-v8a or x86_64)" >&2; exit 2 ;;
   esac
 done
 # Never let a partial or previous invocation silently supply an ABI artifact
 # that this invocation did not build.
 rm -rf "$ENGINE"
-mkdir -p "$ENGINE/jniLibs/arm64-v8a" "$ENGINE/assets"
+for _abi in "${ABIS[@]}"; do mkdir -p "$ENGINE/jniLibs/$_abi"; done
+mkdir -p "$ENGINE/assets"
 
 
 PINNED_COMMIT="05ea5073be967c779d326929b2de6228dda4159d"
@@ -195,6 +197,7 @@ build_native() {  # $1=abi  $2=target-triple
 for abi in "${ABIS[@]}"; do
   case "$abi" in
     arm64-v8a) build_native "arm64-v8a" "aarch64-linux-android" ;;
+    x86_64) build_native "x86_64" "x86_64-linux-android" ;;
   esac
 done
 
@@ -560,6 +563,7 @@ build_git_android() {  # $1=abi $2=target triple $3=lib dir
 for abi in "${ABIS[@]}"; do
   case "$abi" in
     arm64-v8a) build_git_android "arm64-v8a" "aarch64-linux-android" "$ENGINE/jniLibs/arm64-v8a" ;;
+    x86_64) build_git_android "x86_64" "x86_64-linux-android" "$ENGINE/jniLibs/x86_64" ;;
   esac
 done
 
@@ -613,6 +617,7 @@ build_rg_android() {  # $1=abi $2=rust target $3=ndk triple
 for abi in "${ABIS[@]}"; do
   case "$abi" in
     arm64-v8a) build_rg_android "arm64-v8a" "aarch64-linux-android" "aarch64-linux-android" ;;
+    x86_64) build_rg_android "x86_64" "x86_64-linux-android" "x86_64-linux-android" ;;
   esac
 done
 
@@ -801,6 +806,7 @@ build_jq() {  # $1=abi $2=triple
 for abi in "${ABIS[@]}"; do
   case "$abi" in
     arm64-v8a) build_mksh "$abi" "aarch64-linux-android"; build_toybox "$abi" "aarch64-linux-android" ;;
+    x86_64) build_mksh "$abi" "x86_64-linux-android"; build_toybox "$abi" "x86_64-linux-android" ;;
   esac
 done
 
@@ -968,6 +974,10 @@ my %targets = (
         inherit_from => [ "android-arm64" ],
         shared_extension => ".so",
     },
+    "android-opencode-x86_64" => {
+        inherit_from => [ "android-x86_64" ],
+        shared_extension => ".so",
+    },
 );
 EOF
   ( cd "$osrc"
@@ -1071,6 +1081,7 @@ build_node_npm_data() {
 for abi in "${ABIS[@]}"; do
   case "$abi" in
     arm64-v8a) build_oniguruma "$abi" "aarch64-linux-android"; build_jq "$abi" "aarch64-linux-android" ;;
+    x86_64) build_oniguruma "$abi" "x86_64-linux-android"; build_jq "$abi" "x86_64-linux-android" ;;
   esac
 done
 
@@ -1081,6 +1092,7 @@ build_host_python || exit 1
 for abi in "${ABIS[@]}"; do
   case "$abi" in
     arm64-v8a) build_python "$abi" "aarch64-linux-android" ;;
+    x86_64) build_python "$abi" "x86_64-linux-android" ;;
   esac
 done
 build_python_stdlib || exit 1
@@ -1090,10 +1102,17 @@ build_python_stdlib || exit 1
 # Node 26 (switch-over, owner 2026-11-16: Node 24 removed). The binary is the
 # spike/node26 build, handed over in NODE26_BIN (CI restores it from cache).
 # npm/npx are data run through libnpmcli.so, which execs libnode26.so.
-stage_node26() {
-  local out="$ENGINE/jniLibs/arm64-v8a" cc="$NDK_BIN/aarch64-linux-android29-clang"
-  [ -n "${NODE26_BIN:-}" ] && [ -f "$NODE26_BIN" ] \
-    || { note "FATAL: NODE26_BIN is not set to a Node 26 Android binary (see spike/node26/build-node26-android.sh)"; return 1; }
+stage_node26() {  # $1=abi
+  local abi="$1" triple="" bin=""
+  case "$abi" in
+    arm64-v8a) triple="aarch64-linux-android"; bin="${NODE26_BIN:-}" ;;
+    x86_64)    triple="x86_64-linux-android";  bin="${NODE26_BIN_x86_64:-}" ;;
+    *) note "FATAL: stage_node26: unknown ABI $abi"; return 1 ;;
+  esac
+  local out="$ENGINE/jniLibs/$abi" cc="$NDK_BIN/${triple}29-clang"
+  [ -n "$bin" ] && [ -f "$bin" ] \
+    || { note "FATAL: no Node 26 Android binary for $abi (NODE26_BIN / NODE26_BIN_x86_64; see spike/node26/build-node26-android.sh)"; return 1; }
+  NODE26_BIN="$bin"
   mkdir -p "$out"
   cp "$NODE26_BIN" "$out/libnode26.so"
   chmod 755 "$out/libnode26.so"
@@ -1110,7 +1129,7 @@ stage_node26() {
   chmod 755 "$out/libnpmcli.so"
   note "npm shim: $(stat -c%s "$out/libnpmcli.so") bytes (execs libnode26.so)"
 }
-stage_node26 || exit 1
+for abi in "${ABIS[@]}"; do stage_node26 "$abi" || exit 1; done
 build_node_npm_data || exit 1
 
 # OpenSSH is the last core-tier tool. Its client suite is source-built after
@@ -1118,6 +1137,7 @@ build_node_npm_data || exit 1
 for abi in "${ABIS[@]}"; do
   case "$abi" in
     arm64-v8a) build_openssh_clients "$abi" "aarch64-linux-android" "android-opencode-arm64" ;;
+    x86_64) build_openssh_clients "$abi" "x86_64-linux-android" "android-opencode-x86_64" ;;
   esac
 done
 

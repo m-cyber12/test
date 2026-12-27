@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # TEST ONLY. Phase 3 spike (terminal): builds the native addon of @lydell/node-pty for
 # Android arm64 (Bionic) with the pinned NDK, so the OpenCode v2 terminal can run on the
-# phone. The glibc prebuild in @lydell/node-pty-linux-arm64 cannot load on Android.
+# phone. The glibc prebuild in @lydell/node-pty-linux-$NPM_ARCH cannot load on Android.
 #
 # Output (under $NODE_PTY_OUT, default /tmp/node-pty-android-out):
 #   report.txt                            every check and its result
 #   pty.node                              the Bionic build
-#   node-pty-linux-arm64-android.tgz      the platform package layout with the Bionic pty.node
+#   node-pty-linux-$NPM_ARCH-android.tgz      the platform package layout with the Bionic pty.node
 #
 # Checks (any failure stops the build with exit 1):
 #   - sources and headers match the pinned sha512 / sha256
@@ -21,10 +21,17 @@ NDK_VERSION=28.2.13676358
 NODE_VERSION=26.4.0
 NODE_PTY_VERSION=1.2.0-beta.12
 # Registry integrity of node-pty@1.2.0-beta.12 (the native source) and of
-# @lydell/node-pty-linux-arm64@1.2.0-beta.12 (the glibc platform package this reuses for lib/).
+# @lydell/node-pty-linux-$NPM_ARCH@1.2.0-beta.12 (the glibc platform package this reuses for lib/).
 NODE_PTY_INTEGRITY="sha512-uExTCG/4VmSJa4+TjxFwPXv8BfacmfFEBL6JpxCMDghcwqzvD0yTcGmZ1fKOK6HY33tp0CelLblqTECJizc+Yw=="
 PLATFORM_INTEGRITY="sha512-Sx+A71x5BDGHt9ansfrtGxwq2VFVDWvJUAdlUL0Hv0qeiJUfts+hgopx+CgT4PSwahKjdEgtu0+FAfY9rICKRw=="
 API=29
+NODE_PTY_ABI="${NODE_PTY_ABI:-arm64}"   # arm64 (release) or x86_64 (emulator test payload)
+case "$NODE_PTY_ABI" in
+  arm64)  TRIPLE="aarch64-linux-android"; NPM_ARCH="arm64"; ELF_MACHINE="AArch64" ;;
+  x86_64) TRIPLE="x86_64-linux-android";  NPM_ARCH="x64";   ELF_MACHINE="X86-64"
+          PLATFORM_INTEGRITY="sha512-bJzs94njofYhGg/UDqW1nj0dtvvu+2OvxMY+RlLS1T17VgcktKoIR6PuenTwE5HJ/D6StCPADmXcT0nNsCKmIQ==" ;;
+  *) echo "bad NODE_PTY_ABI=$NODE_PTY_ABI" >&2; exit 1 ;;
+esac
 
 OUT="${NODE_PTY_OUT:-/tmp/node-pty-android-out}"
 WORK="$OUT/work"
@@ -33,7 +40,7 @@ NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
 PREBUILT="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
 TC="$PREBUILT/bin"
 SYSROOT="$PREBUILT/sysroot"
-LIBDIR="$SYSROOT/usr/lib/aarch64-linux-android/$API"
+LIBDIR="$SYSROOT/usr/lib/$TRIPLE/$API"
 REPORT="$OUT/report.txt"
 
 rm -rf "$OUT"
@@ -50,7 +57,7 @@ fail() {
 log "node-pty Android spike: node-pty $NODE_PTY_VERSION, node $NODE_VERSION headers, NDK $NDK_VERSION, API $API"
 
 # 1. Toolchain
-[ -x "$TC/aarch64-linux-android${API}-clang++" ] || fail "NDK clang not found: $TC/aarch64-linux-android${API}-clang++"
+[ -x "$TC/${TRIPLE}${API}-clang++" ] || fail "NDK clang not found: $TC/${TRIPLE}${API}-clang++"
 [ -d "$LIBDIR" ] || fail "NDK API $API system libraries not found: $LIBDIR"
 log "toolchain: ok ($NDK)"
 
@@ -61,7 +68,7 @@ got="sha512-$(openssl dgst -sha512 -binary "$WORK/node-pty.tgz" | base64 -w0)"
 tar -xzf "$WORK/node-pty.tgz" -C "$WORK"
 log "node-pty source: integrity ok"
 
-curl -fsSL -o "$WORK/platform.tgz" "https://registry.npmjs.org/@lydell/node-pty-linux-arm64/-/node-pty-linux-arm64-$NODE_PTY_VERSION.tgz"
+curl -fsSL -o "$WORK/platform.tgz" "https://registry.npmjs.org/@lydell/node-pty-linux-$NPM_ARCH/-/node-pty-linux-$NPM_ARCH-$NODE_PTY_VERSION.tgz"
 got="sha512-$(openssl dgst -sha512 -binary "$WORK/platform.tgz" | base64 -w0)"
 [ "$got" = "$PLATFORM_INTEGRITY" ] || fail "platform package integrity mismatch (got $got)"
 mkdir -p "$WORK/platform"
@@ -128,12 +135,12 @@ cd "$PKG"
 npm install --no-save --ignore-scripts "node-addon-api@^7.1.0" > "$WORK/npm-addon.log" 2>&1 \
   || { tail -n 40 "$WORK/npm-addon.log"; fail "npm install node-addon-api failed"; }
 
-export CC="$TC/aarch64-linux-android${API}-clang"
-export CXX="$TC/aarch64-linux-android${API}-clang++"
+export CC="$TC/${TRIPLE}${API}-clang"
+export CXX="$TC/${TRIPLE}${API}-clang++"
 export AR="$TC/llvm-ar"
 export LINK="$CXX"
 
-npx --yes node-gyp@11 configure --nodedir="$WORK/node-v$NODE_VERSION" --arch=arm64 > "$WORK/gyp-configure.log" 2>&1 \
+npx --yes node-gyp@11 configure --nodedir="$WORK/node-v$NODE_VERSION" --arch=$NPM_ARCH > "$WORK/gyp-configure.log" 2>&1 \
   || { tail -n 60 "$WORK/gyp-configure.log"; fail "node-gyp configure failed"; }
 npx --yes node-gyp@11 build --nodedir="$WORK/node-v$NODE_VERSION" -j 4 > "$WORK/gyp-build.log" 2>&1 \
   || { tail -n 80 "$WORK/gyp-build.log"; fail "node-gyp build failed"; }
@@ -149,7 +156,7 @@ NM="$TC/llvm-nm"
 
 machine="$("$READELF" -h "$SO" | awk -F: '/Machine/{print $2}')"
 log "machine:$machine"
-case "$machine" in *AArch64*) ;; *) fail "machine is not AArch64:$machine";; esac
+case "$machine" in *$ELF_MACHINE*) ;; *) fail "machine is not $ELF_MACHINE:$machine";; esac
 
 ALLOWED_NEEDED="libc.so libm.so libdl.so liblog.so libutil.so"
 needed="$("$READELF" -d "$SO" | awk '/NEEDED/{gsub(/[\[\]]/,"",$NF); print $NF}')"
@@ -201,11 +208,11 @@ fi
 log "undefined symbols: all provided (Node-API from the host node process, the rest by NEEDED libraries)"
 
 # 7. Package in the platform layout (lib/ from the registry, the Bionic pty.node replaces the glibc one)
-DEST="$OUT/node_modules/@lydell/node-pty-linux-arm64"
-mkdir -p "$DEST" "$DEST/prebuilds/linux-arm64"
+DEST="$OUT/node_modules/@lydell/node-pty-linux-$NPM_ARCH"
+mkdir -p "$DEST" "$DEST/prebuilds/linux-$NPM_ARCH"
 cp -r "$WORK/platform/package/lib" "$WORK/platform/package/package.json" "$DEST/"
-cp "$SO" "$DEST/prebuilds/linux-arm64/pty.node"
-tar -czf "$OUT/node-pty-linux-arm64-android.tgz" -C "$OUT/node_modules/@lydell" node-pty-linux-arm64
-log "package: $OUT/node-pty-linux-arm64-android.tgz"
+cp "$SO" "$DEST/prebuilds/linux-$NPM_ARCH/pty.node"
+tar -czf "$OUT/node-pty-linux-$NPM_ARCH-android.tgz" -C "$OUT/node_modules/@lydell" node-pty-linux-$NPM_ARCH
+log "package: $OUT/node-pty-linux-$NPM_ARCH-android.tgz"
 log "sha256 pty.node: $(sha256sum "$SO" | cut -d' ' -f1)"
 log "result: BUILT (not yet loaded on a device)"
