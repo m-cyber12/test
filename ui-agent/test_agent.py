@@ -208,5 +208,83 @@ class LoopTests(unittest.TestCase):
         self.assertFalse(any(a and a[0] == "type" for a in device.actions))
 
 
+class RecordingDevice(FakeDevice):
+    """Fake device with the four screen-recording calls ScreenClips uses."""
+    def __init__(self, log_chunks=(), fail_start=False, empty=False):
+        super().__init__(log_chunks)
+        self.starts = []
+        self.stops = 0
+        self.pulled = []
+        self.removed = []
+        self.fail_start = fail_start
+        self.empty = empty
+
+    def record_start(self, seconds, size):
+        if self.fail_start:
+            raise RuntimeError("no screenrecord")
+        self.starts.append((seconds, size))
+        return object()
+
+    def record_stop(self, handle):
+        self.stops += 1
+
+    def pull(self, remote, local):
+        self.pulled.append(remote)
+        local.write_bytes(b"" if self.empty else b"mp4-bytes")
+
+    def rm(self, remote):
+        self.removed.append(remote)
+
+
+class ClipTests(unittest.TestCase):
+    def clock(self):
+        now = [0.0]
+        return now, (lambda: now[0])
+
+    def test_clips_are_cut_between_actions_and_cover_their_steps(self):
+        out = Path(tempfile.mkdtemp())
+        device = RecordingDevice()
+        now, clock = self.clock()
+        clips = agent.ScreenClips(device, out, (1080, 2400), clip_seconds=60, clock=clock)
+        now[0] = 0; clips.start(1)
+        now[0] = 30; clips.roll(1)          # 30 s old: no cut yet
+        now[0] = 61; clips.roll(2)          # 61 s old: cut, steps 1-2
+        now[0] = 100; clips.stop(3)         # second clip, steps 3-3
+        self.assertEqual(device.starts, [(60, (540, 1200)), (60, (540, 1200))])
+        index = json.loads((out / "clips.json").read_text())
+        self.assertEqual([(c["first_step"], c["last_step"]) for c in index["clips"]], [(1, 2), (3, 3)])
+        self.assertTrue((out / "clips" / "clip-001.mp4").is_file())
+        self.assertTrue((out / "clips" / "clip-002.mp4").is_file())
+        self.assertEqual(device.stops, 2)
+        self.assertEqual(device.removed, [agent.CLIP_REMOTE, agent.CLIP_REMOTE])
+
+    def test_empty_clip_is_noted_not_listed(self):
+        out = Path(tempfile.mkdtemp())
+        device = RecordingDevice(empty=True)
+        now, clock = self.clock()
+        clips = agent.ScreenClips(device, out, (1080, 2400), clock=clock)
+        clips.start(1); now[0] = 5; clips.stop(1)
+        index = json.loads((out / "clips.json").read_text())
+        self.assertEqual(index["clips"], [])
+        self.assertTrue(any("empty" in n for n in index["notes"]))
+
+    def test_recording_that_cannot_start_does_not_stop_the_run(self):
+        out = Path(tempfile.mkdtemp())
+        device = RecordingDevice(log_chunks=[""], fail_start=True)
+        model = ScriptedModel([call("finish", summary="ok")])
+        clips = agent.ScreenClips(device, out, (1080, 2400))
+        result = agent.Agent(device, model, out, max_steps=5, sleep=lambda _s: None,
+                             to_image=lambda png: ("image/png", png), clips=clips).run()
+        self.assertTrue(result["finished"])
+        index = json.loads((out / "clips.json").read_text())
+        self.assertEqual(index["clips"], [])
+        self.assertTrue(any("could not start" in n for n in index["notes"]))
+
+    def test_agent_without_a_recorder_writes_no_clips(self):
+        result, _device, _model, out = LoopTests().run_agent([call("finish", summary="ok")], [""])
+        self.assertTrue(result["finished"])
+        self.assertFalse((out / "clips.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -56,6 +56,10 @@ DEVICE_ACTIONS = {"tap", "type_text", "type_saved_token", "press_back", "scroll"
 LOG_LINES = 40
 LOG_CHARS = 4000
 SETTLE_SECONDS = 0.8
+# Screen clips: one clip per minute of run. Short clips keep each video small enough for the model's
+# free-tier token limits; the review sends a spread of them (see ai-review.yml max_clips).
+CLIP_SECONDS = 60
+CLIP_REMOTE = "/sdcard/ui-agent-clip.mp4"
 
 SYSTEM = """You test an Android app by using it. Each turn you get a screenshot, a numbered list of the \
 controls on screen, the text on screen, and the result of your last action with the app's log lines that \
@@ -281,6 +285,26 @@ class Adb:
             raise RuntimeError("could not read the screen size (is a device connected?)")
         return int(match.group(1)), int(match.group(2))
 
+    def record_start(self, seconds: int, size):
+        w, h = size
+        cmd = self.base + ["shell", "screenrecord", "--time-limit", str(seconds), "--bit-rate", "1000000",
+                           "--size", f"{w}x{h}", CLIP_REMOTE]
+        return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def record_stop(self, handle):
+        # SIGINT lets screenrecord finish the file. If the time limit already ended it, this does nothing.
+        self.shell("pkill -INT screenrecord || killall -INT screenrecord || true", timeout=20)
+        try:
+            handle.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            handle.kill()
+
+    def pull(self, remote: str, local: Path):
+        self.run("pull", remote, str(local), timeout=300)
+
+    def rm(self, remote: str):
+        self.shell(f"rm -f {remote}")
+
     def screenshot(self) -> bytes:
         for attempt in range(3):
             png = self.run("exec-out", "screencap", "-p", timeout=30)
@@ -335,6 +359,76 @@ class Adb:
         out = self.shell("logcat -d -v brief *:W")
         self.shell("logcat -c")
         return "\n".join(l for l in out.splitlines() if re.search(r"opencode|AndroidRuntime", l, re.I))
+
+
+class ScreenClips:
+    """Records the screen in clips of about a minute while the agent works.
+
+    A clip is cut only between actions, so each clip records the steps first_step..last_step.
+    clips.json lists them; the review uses it to match a clip to the transcript.
+    """
+
+    def __init__(self, device, out_dir: Path, size, clip_seconds=CLIP_SECONDS, clock=time.monotonic):
+        self.device = device
+        self.dir = out_dir / "clips"
+        w, h = size
+        self.size = (max(2, (w // 2) - (w // 2) % 2), max(2, (h // 2) - (h // 2) % 2))
+        self.clip_seconds = clip_seconds
+        self.clock = clock
+        self.clips = []
+        self.notes = []
+        self.handle = None
+        self.t0 = 0.0
+        self.first_step = 1
+
+    def start(self, step: int):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._open(step)
+
+    def roll(self, step: int):
+        """Call after each action: cut the clip once it is old enough."""
+        if self.handle is not None and self.clock() - self.t0 >= self.clip_seconds:
+            self._close(step)
+            self._open(step + 1)
+
+    def stop(self, step: int):
+        if self.handle is not None:
+            self._close(step)
+        self._write()
+
+    def _open(self, step: int):
+        self.first_step = step
+        self.t0 = self.clock()
+        self.started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        try:
+            self.handle = self.device.record_start(self.clip_seconds, self.size)
+        except Exception as exc:  # recording is optional: the run goes on without video
+            self.handle = None
+            self.notes.append(f"step {step}: could not start recording: {exc}")
+
+    def _close(self, last_step: int):
+        handle, self.handle = self.handle, None
+        seconds = round(self.clock() - self.t0)
+        try:
+            self.device.record_stop(handle)
+            name = f"clip-{len(self.clips) + 1:03d}.mp4"
+            local = self.dir / name
+            self.device.pull(CLIP_REMOTE, local)
+            self.device.rm(CLIP_REMOTE)
+            if local.is_file() and local.stat().st_size > 0:
+                self.clips.append({"file": f"clips/{name}", "index": len(self.clips) + 1,
+                                   "first_step": self.first_step, "last_step": last_step,
+                                   "started_utc": self.started, "seconds": seconds})
+            else:
+                self.notes.append(f"steps {self.first_step}-{last_step}: the clip is empty")
+        except Exception as exc:
+            self.notes.append(f"steps {self.first_step}-{last_step}: no clip ({exc})")
+
+    def _write(self):
+        self.dir.parent.mkdir(parents=True, exist_ok=True)
+        (self.dir.parent / "clips.json").write_text(json.dumps(
+            {"clip_seconds": self.clip_seconds, "size": list(self.size), "clips": self.clips,
+             "notes": self.notes}, indent=2))
 
 
 class Gemini:
@@ -396,7 +490,7 @@ class Finding:
 
 class Agent:
     def __init__(self, device, model, out_dir: Path, max_steps=150, settle=SETTLE_SECONDS, sleep=time.sleep,
-                 to_image=to_small_jpeg, secret=None, goal=""):
+                 to_image=to_small_jpeg, secret=None, goal="", clips=None):
         set_secrets([secret] if secret else [])
         self.goal = goal.strip()
         self.secret = secret or ""
@@ -408,6 +502,7 @@ class Agent:
         self.sleep = sleep
         self.to_image = to_image
         self.size = (0, 0)
+        self.clips = clips
 
     def run(self) -> dict:
         findings, transcript, contents = [], [], []
@@ -415,8 +510,12 @@ class Agent:
         self.size = self.device.screen_size()
         self.device.reset_log_offset()
         last = "none yet: the app is open on its first screen."
+        last_step = 0
+        if self.clips is not None:
+            self.clips.start(1)
         try:
             for step in range(1, self.max_steps + 1):
+                last_step = step
                 png = self.device.screenshot()
                 mime, image = self.to_image(png)
                 xml = self.device.ui_xml()
@@ -450,10 +549,14 @@ class Agent:
                 self._add_user(contents, responses)
                 transcript.append({"step": step, "action": name, "args": args, "result": result})
                 last = f"{name} {json.dumps(args)} -> {result.get('result', '')}"
+                if self.clips is not None:
+                    self.clips.roll(step)
                 if name == "finish":
                     summary = str(args.get("summary", ""))
                     break
         finally:
+            if self.clips is not None:
+                self.clips.stop(last_step)
             self._write(findings, transcript, summary)
         return {"actions": len(transcript), "bugs": len(findings), "finished": summary is not None}
 
@@ -606,6 +709,7 @@ def main(argv=None) -> int:
     parser.add_argument("--api-key-env", default="AI_STUDIO_API_KEY")
     parser.add_argument("--token-env", default="GH_TOKEN", help="env var holding the test GitHub token (optional)")
     parser.add_argument("--goal", default="", help="what this run should do first, in plain words")
+    parser.add_argument("--no-video", action="store_true", help="do not record screen clips")
     args = parser.parse_args(argv)
     key = os.environ.get(args.api_key_env, "")
     if not key:
@@ -614,8 +718,10 @@ def main(argv=None) -> int:
     if not 1 <= args.max_steps <= 300:
         print("--max-steps must be between 1 and 300.", file=sys.stderr)
         return 2
-    agent = Agent(Adb(args.serial, args.package), Gemini(key), Path(args.out), args.max_steps,
-                  secret=os.environ.get(args.token_env, "") or None, goal=args.goal)
+    device = Adb(args.serial, args.package)
+    clips = None if args.no_video else ScreenClips(device, Path(args.out), device.screen_size())
+    agent = Agent(device, Gemini(key), Path(args.out), args.max_steps,
+                  secret=os.environ.get(args.token_env, "") or None, goal=args.goal, clips=clips)
     try:
         result = agent.run()
     except Exception:

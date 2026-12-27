@@ -173,3 +173,14 @@ jobs:
           name: ui-agent-report
           path: ui-agent-out/
           if-no-files-found: warn
+
+      # Screen clips (about one minute each, cut between actions). ai-review.yml reads this artifact.
+      - name: Upload the screen clips
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-agent-video
+          path: |
+            ui-agent-out/clips.json
+            ui-agent-out/clips/
+          if-no-files-found: ignore
