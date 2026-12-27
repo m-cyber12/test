@@ -93,7 +93,17 @@ printf '%s\n' "$LOG" | tail -n 200 > "$OUT/runtime.log.tail"
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
 echo "health: $HEALTH (runtime.log tail in the artifact)"
 if [ "$HEALTH" != ok ]; then
-  fail "server did not report 'health check OK' within ~10 min (see runtime.log.tail)"
+  # The artifact cannot always be downloaded, so the evidence goes into one run annotation (readable through the API):
+  # the last lines of runtime.log, then any crash lines from logcat. Newlines are escaped; the text is capped at 12 KB.
+  {
+    echo "runtime.log (last 40 lines):"
+    tail -n 40 "$OUT/runtime.log.tail"
+    echo "logcat, crash lines:"
+    grep -E 'AndroidRuntime|FATAL|opencode' "$OUT/logcat.txt" 2>/dev/null | tail -n 30 || true
+  } | tr -d '\r' | head -c 12000 > "$OUT/health-evidence.txt"
+  esc="$(sed -e 's/%/%25/g' "$OUT/health-evidence.txt" | awk '{printf "%s%%0A", $0}')"
+  echo "::error title=health-evidence::${esc}"
+  fail "server did not report 'health check OK' within ~10 min (evidence in the health-evidence annotation)"
 fi
 if [ "${SKIP_AGENT:-0}" = 1 ]; then say "done: build, boot and health only (SKIP_AGENT=1)"; exit 0; fi
 
