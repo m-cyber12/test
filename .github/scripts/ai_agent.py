@@ -3,7 +3,7 @@ import base64, json, os, re, shlex, subprocess, time, urllib.error, urllib.reque
 
 URL = os.environ["GEMINI_URL"]
 KEYS = [k for k in re.sub(r"[^A-Za-z0-9._,-]", "", re.sub(r"[;\n\r،]", ",", os.environ["AI_STUDIO_KEY"])).split(",") if k]
-MODELS = ["gemini-helium", "gemini-hydrogen"]  # the next one is used when every key fails on this one
+MODELS = ["gemini-helium", "gemini-4-hydrogen"]  # the next one is used when every key fails on this one
 model_index = 0
 TOKEN_BUDGET = int(os.environ.get("TOKEN_BUDGET") or 10_000_000)
 spent = 0
@@ -59,11 +59,17 @@ def ui_tree():
             lines.append(f'{a.get("class", "").split(".")[-1]} "{label}" {",".join(flags)} @({(x1+x2)//2},{(y1+y2)//2})')
     return "\n".join(lines[:80]) or "(no UI tree; use the screenshot)"
 
+class EngineCannotRun(Exception):
+    pass
+
 def new_logs():
     log = adb("logcat", "-d", "-v", "brief")
     adb("logcat", "-c")
     with open(f"{OUT}/logcat.txt", "a") as f:
         f.write(log)
+    broken = [l for l in log.splitlines() if "CANNOT LINK EXECUTABLE" in l]
+    if broken:
+        raise EngineCannotRun(broken[0][:600])
     pid = adb("shell", "pidof", os.environ["APP_ID"]).strip()
     keep = [l for l in log.splitlines()
             if re.search(r"AndroidRuntime|FATAL|ANR in|Exception", l) or (pid and re.search(rf"\(\s*{pid}\)", l))]
@@ -260,6 +266,9 @@ def main():
         try:
             summary = session(number, angle, "\n".join(state["bugs"] + summaries), intro, report, deadline, state)
             failures = 0
+        except EngineCannotRun as e:
+            reason = f"the app's engine cannot run on this device (use a real arm64 phone). {e}"
+            break
         except RuntimeError:
             reason = "all keys and models stayed limited"
             break
