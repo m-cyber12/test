@@ -70,7 +70,8 @@ jobs:
 
       - name: Check the inputs and secrets
         run: |
-          if [ -z "$AI_STUDIO_API_KEY" ]; then
+          # The model key is needed only when the agent runs (health-only runs make no model calls).
+          if [ "$SKIP_AGENT" != "1" ] && [ -z "$AI_STUDIO_API_KEY" ]; then
             echo "The repository secret AI_STUDIO_API_KEY is not set. Add it, then run again." >&2
             exit 1
           fi
