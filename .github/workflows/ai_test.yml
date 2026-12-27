@@ -1,0 +1,65 @@
+name: ai-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      focus:
+        description: "Optional: what to test first"
+        required: false
+        type: string
+      max_steps:
+        description: "Most actions the agent may take"
+        required: false
+        default: "80"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      AI_STUDIO_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
+      GEMINI_URL: https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent
+      FOCUS_INPUT: ${{ inputs.focus }}
+      MAX_STEPS: ${{ inputs.max_steps }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build the APK
+        run: ./gradlew assembleDebug
+      - name: Get the latest code review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list --workflow ai-review.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty') || id=""
+          if [ -n "$id" ]; then gh run download "$id" -n ai-review -D previous || true; fi
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: |
+            apk=$(find . -path '*/outputs/apk/debug/*.apk' | head -n 1); adb install -r -g "$apk" && APP_ID=$("$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -n 1)/aapt2 dump packagename "$apk") python3 .github/scripts/ai_agent.py
+      - name: Summary
+        if: always()
+        run: cat agent-out/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-test
+          path: agent-out/
+          if-no-files-found: warn
