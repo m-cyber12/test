@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# UI agent on CI: build the debug app with its embedded arm64 payload (same steps as phase10-release), boot a fresh
+# UI agent on CI: build the debug app with its embedded x86_64 payload (the phase10-release steps, x86_64 option), boot a fresh
 # x86_64 emulator, install the app, check that the server reports healthy, then let the agent test it.
 # Runs from .github/workflows/ui-agent.yml.
 # SKIP_AGENT=1 stops after the health check (no model calls).
@@ -70,13 +70,13 @@ adb shell svc power stayon true >/dev/null 2>&1 || true
 
 say "3/6 embedded runtime payload"
 if [ ! -f "$ROOT/phase4/out/engine/assets/runtime-manifest.json" ]; then
-  bash "$ROOT/phase4/scripts/10-build-payload.sh" || fail "payload build failed"
+  bash "$ROOT/phase4/scripts/10-build-payload.sh" x86_64 || fail "payload build failed"
 else
   echo "reusing phase4/out/engine payload"
 fi
 
 say "4/6 debug APK, fresh install"
-"$ROOT/gradlew" -p "$ROOT" :app:assembleDebug --no-daemon --stacktrace || fail "gradle assembleDebug failed"
+"$ROOT/gradlew" -p "$ROOT" :app:assembleDebug -PopencodeAbis=x86_64 --no-daemon --stacktrace || fail "gradle assembleDebug failed"
 APK="$(ls "$ROOT"/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)"
 [ -f "$APK" ] || fail "no debug APK produced"
 adb uninstall "$PKG" >/dev/null 2>&1 || true
