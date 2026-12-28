@@ -372,6 +372,12 @@ class GeminiTests(unittest.TestCase):
         self.assertEqual(self.calls, [("gemini-helium", "K1"), ("gemini-helium", "K1")])
         self.assertEqual(len(self.sleeps), 1)
 
+    def test_timeout_moves_to_next_key(self):
+        g = self._gemini(["K1", "K2"])
+        self.script = [TimeoutError("slow"), self._ok()]
+        g.turn([], "sys", [])
+        self.assertEqual(self.calls, [("gemini-helium", "K1"), ("gemini-helium", "K2")])
+
     def test_request_shape(self):
         g = self._gemini("K1")
         self.script = [self._ok()]

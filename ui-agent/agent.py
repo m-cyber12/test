@@ -446,9 +446,9 @@ def parse_keys(raw: str) -> list:
 
 class Gemini:
     """Gemini calls with key rotation. Each key is tried in turn on the current model. A key that hits its limit
-    (HTTP 429), is refused (401, 403, or an invalid key) moves the call to the next key. When every key has failed on
-    Helium, the calls move to Hydrogen and start again from the first key. Overload errors (500, 503) and network
-    errors retry on the same key. The conversation goes with every call, so a new key or model continues where the
+    (HTTP 429), is refused (401, 403, or an invalid key), or times out moves the call to the next key. When every key
+    has failed on Helium, the calls move to Hydrogen and start again from the first key. Overload errors (500, 503)
+    retry on the same key, up to three times. The conversation goes with every call, so a new key or model continues where the
     last one stopped."""
 
     def __init__(self, keys, sleep=time.sleep, models=MODELS):
@@ -514,12 +514,11 @@ class Gemini:
                     same_key_retries = 0
                     continue
                 raise RuntimeError(f"model call failed with HTTP {err.code}: {redact(detail)}") from None
-            except OSError as err:   # network error or timeout (HTTPError is handled above)
-                if same_key_retries < 3:
-                    same_key_retries += 1
-                    self.sleep(15 * same_key_retries)
-                    continue
-                raise RuntimeError(f"model call failed: {type(err).__name__}") from None
+            except OSError as err:   # network error or timeout (HTTPError is handled above): try the next key
+                print(f"{self.model} key {self.key_index + 1}: {type(err).__name__}", flush=True)
+                self._rotate(type(err).__name__)
+                same_key_retries = 0
+                continue
         candidates = payload.get("candidates") or []
         if not candidates:
             feedback = json.dumps(payload.get("promptFeedback", {}))[:300]
