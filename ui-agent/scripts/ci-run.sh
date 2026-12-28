@@ -108,6 +108,17 @@ fi
 if [ "${SKIP_AGENT:-0}" = 1 ]; then say "done: build, boot and health only (SKIP_AGENT=1)"; exit 0; fi
 
 say "5/6 UI agent"
+# The secret may hold several keys separated by commas (the same rule as ai-review.yml): take the first one, with
+# quotes, spaces and invisible characters removed. Sending the whole string as one key gets HTTP 401.
+raw="${AI_STUDIO_API_KEY:-}"
+raw="${raw//،/,}"
+clean="$(printf '%s' "$raw" | tr ';\n\r' ',,,' | LC_ALL=C tr -cd 'A-Za-z0-9._,-')"
+first="${clean%%,*}"
+if [ -n "$first" ]; then
+  echo "::add-mask::$first"
+  export AI_STUDIO_API_KEY="$first"
+  echo "model key: $(printf '%s' "$clean" | tr ',' '\n' | grep -c .) key(s) in the secret; the first is used"
+fi
 if [ -n "${TEST_REPO:-}" ]; then
   GOAL="First connect GitHub: open the GitHub settings and use type_saved_token on the token field, then save. \
 Then add the GitHub project $TEST_REPO and open its branch, worktree and pull-request screens. \
