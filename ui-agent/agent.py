@@ -495,7 +495,7 @@ class Gemini:
     """Gemini calls with key rotation. Each key is tried in turn on the current model. A key that hits its limit
     (HTTP 429), is refused (401, 403, or an invalid key), or times out moves the call to the next key. When every key
     has failed on Helium, the calls move to Hydrogen and start again from the first key. Overload errors (500, 503)
-    retry on the same key, up to three times. The conversation goes with every call, so a new key or model continues where the
+    retry on the same key up to three times, then move on like any other failure. The conversation goes with every call, so a new key or model continues where the
     last one stopped."""
 
     def __init__(self, keys, sleep=time.sleep, models=MODELS):
@@ -555,7 +555,7 @@ class Gemini:
                     same_key_retries += 1
                     self.sleep(15 * same_key_retries)
                     continue
-                if err.code in (429, 401, 403) or (err.code == 400 and "API_KEY_INVALID" in detail):
+                if err.code in (429, 401, 403, 500, 503) or (err.code == 400 and "API_KEY_INVALID" in detail):
                     print(f"{self.model} key {self.key_index + 1}: HTTP {err.code} {redact(detail)}", flush=True)
                     self._rotate(f"HTTP {err.code}")
                     same_key_retries = 0
@@ -669,8 +669,18 @@ class Agent:
             if self.clips is not None:
                 self.clips.stop(last_step)
             self._write(findings, transcript, summary)
+            self._notices(transcript)
         return {"actions": len(transcript), "bugs": len(findings), "finished": summary is not None,
                 "seconds_per_action": round(sum(seconds) / len(seconds), 1) if seconds else 0}
+
+    def _notices(self, transcript) -> None:
+        """Run annotations (also on a failed run): clip checks and the time per action."""
+        if self.clips is not None:
+            good = sum(1 for c in self.clips.clips if c.get("valid"))
+            print(f"::notice title=clips::{len(self.clips.clips)} clips, {good} valid, {len(self.clips.notes)} notes")
+        seconds = [sum(entry.get("seconds", {}).values()) for entry in transcript]
+        if seconds:
+            print(f"::notice title=timing::{len(seconds)} actions, {round(sum(seconds) / len(seconds), 1)} s per action")
 
     def _logs(self) -> str:
         lines = (self.device.app_log_delta() + "\n" + self.device.logcat_delta()).splitlines()
@@ -841,10 +851,6 @@ def main(argv=None) -> int:
         for line in traceback.format_exc().strip().splitlines()[-8:]:
             print("::error title=agent::" + redact(line).replace("\r", " "))
         raise
-    if clips is not None:
-        good = sum(1 for c in clips.clips if c.get("valid"))
-        print(f"::notice title=clips::{len(clips.clips)} clips, {good} valid, {len(clips.notes)} notes")
-    print(f"::notice title=timing::{result['actions']} actions, {result['seconds_per_action']} s per action")
     print(json.dumps(result))
     return 0
 

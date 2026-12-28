@@ -380,6 +380,13 @@ class GeminiTests(unittest.TestCase):
         g.turn([], "sys", [])
         self.assertEqual(self.calls, [("gemini-helium", "K1"), ("gemini-helium", "K2")])
 
+    def test_overload_that_persists_moves_to_next_key(self):
+        g = self._gemini(["K1", "K2"])
+        self.script = [503, 503, 503, 503, self._ok()]
+        g.turn([], "sys", [])
+        self.assertEqual(self.calls[-1], ("gemini-helium", "K2"))
+        self.assertEqual(len(self.sleeps), 3)
+
     def test_request_shape(self):
         g = self._gemini("K1")
         self.script = [self._ok()]
