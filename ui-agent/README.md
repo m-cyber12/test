@@ -55,3 +55,14 @@ cd ui-agent && python3 -m unittest -v test_agent
 ## Model keys
 
 - `AI_STUDIO_API_KEY` may hold several keys separated by commas. The agent tries each key on `gemini-helium`. A key that hits its limit or is refused moves the call to the next key. When every key has failed on Helium, the calls move to `gemini-4-hydrogen` and start from the first key again. The run stops with a clear message when every key has failed on both models.
+
+## One feature per run
+
+- Each run checks one feature from `features.json`. Manual runs choose it with the `focus` input. A push run takes `[focus:<id>]` from its commit message, or the default (`onboarding`).
+- The step limit (`max_steps`, `MAX_STEPS`) is a maximum, not a target: the agent calls `finish` when the feature is covered.
+- `ui-agent/features.json` and the `focus` choices in `ui-agent.yml` must list the same ids (a test checks this).
+
+## Checks on the run
+
+- Each step's time is logged per part (screenshot, UI dump, model call, action, settle) in the transcript and the run log. The run ends with the average seconds per action.
+- Screen clips are recorded at the device size (up to 1920 px tall) at 4 Mbps. Each clip is measured with `ffprobe`; a clip that is too small or too short is marked `valid: false` in `clips.json` and a note explains it. The review skips invalid clips.

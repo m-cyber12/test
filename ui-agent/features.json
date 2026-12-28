@@ -1,0 +1,25 @@
+{
+  "default": "onboarding",
+  "features": [
+    {"id": "onboarding", "title": "Onboarding and permissions",
+     "goal": "Focus: onboarding and permissions. Go through the first-run screens and the permission screen. Check that every button label is fully visible, the wording is clear, and each step moves on correctly. Do not grant anything beyond the app's own prompts."},
+    {"id": "chat", "title": "Chat",
+     "goal": "Focus: chat. Open a chat, send a short test message, watch the reply, use the stop control if there is one, open the chat list and the drawer, and check the bubbles and their wording."},
+    {"id": "projects", "title": "Projects and local source",
+     "goal": "Focus: projects and the local source. Open the project list and the local source picker, the branch and commit lists, and the dropdowns. Check the empty, loading and error states."},
+    {"id": "remote-branches", "title": "Remote branches",
+     "goal": "Focus: remote branches. Open the Remote tab, read the branch list, open the new-branch form with its + control, and check its validation and loading state. Do not create a branch unless the test repo is connected."},
+    {"id": "worktrees", "title": "Worktrees",
+     "goal": "Focus: worktrees. Open the worktree sheet and check the main row, the title, the refresh animation, the details dialog and the create form. The agent refuses remove, so only read it."},
+    {"id": "pull-requests", "title": "Pull requests",
+     "goal": "Focus: pull requests. Open the pull request sheet and check the open and closed filters, the rows and their tags, the New section, the title field (it defaults to the branch name) and a pull request's details. The agent refuses merge and close."},
+    {"id": "restore", "title": "Restore to a prompt",
+     "goal": "Focus: restore to a prompt. Open a chat with earlier prompts, find the restore control and read its confirmation text. Stop before confirming a restore."},
+    {"id": "github-settings", "title": "GitHub settings and token",
+     "goal": "Focus: GitHub settings and token. Open the settings, the GitHub connection section, the token links and the permission text. If a token is needed, use type_saved_token on the token field. Check that the connected and disconnected states read correctly."},
+    {"id": "diagnostics", "title": "Diagnostics",
+     "goal": "Focus: diagnostics. Open the diagnostics screen and its logs. Check that the text is readable, that errors are plain sentences, and that the screen gives no pointers that do not lead anywhere."},
+    {"id": "diff-and-commits", "title": "Commit and diff view",
+     "goal": "Focus: commits and the diff view. Open a branch's commits, expand a commit, open a file in the diff, and check the line numbers, the removed and added rows, and the multi-file list."}
+  ]
+}

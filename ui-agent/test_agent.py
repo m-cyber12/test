@@ -1,5 +1,7 @@
 """Offline tests for agent.py: no emulator, no network. Run: python3 -m unittest -v test_agent"""
 import json
+import re
+import unittest.mock
 import tempfile
 import unittest
 from pathlib import Path
@@ -131,7 +133,7 @@ class LoopTests(unittest.TestCase):
         result, device, _model, out = self.run_agent(turns, ["", f"I/OpenCode: server up {SECRET}\n"])
         self.assertNotIn(("tap", 220, 550), device.actions)
         self.assertIn(("tap", 970, 150), device.actions)
-        self.assertEqual(result, {"actions": 4, "bugs": 1, "finished": True})
+        self.assertEqual({k: result[k] for k in ("actions", "bugs", "finished")}, {"actions": 4, "bugs": 1, "finished": True})
         transcript = json.loads((out / "ui-agent-transcript.json").read_text())
         self.assertIn("Refused", transcript[0]["result"]["result"])
         self.assertIn("server up", transcript[1]["result"]["log"])  # log lines came back after the tap
@@ -196,7 +198,7 @@ class LoopTests(unittest.TestCase):
 
     def test_step_limit_without_finish(self):
         result, _device, _model, out = self.run_agent([call("press_back")] * 2, [], max_steps=2)
-        self.assertEqual(result, {"actions": 2, "bugs": 0, "finished": False})
+        self.assertEqual({k: result[k] for k in ("actions", "bugs", "finished")}, {"actions": 2, "bugs": 0, "finished": False})
         self.assertIn("Stopped at the step limit", (out / "ui-agent-report.md").read_text())
 
     def test_bad_index_and_text_limits(self):
@@ -250,7 +252,7 @@ class ClipTests(unittest.TestCase):
         now[0] = 30; clips.roll(1)          # 30 s old: no cut yet
         now[0] = 61; clips.roll(2)          # 61 s old: cut, steps 1-2
         now[0] = 100; clips.stop(3)         # second clip, steps 3-3
-        self.assertEqual(device.starts, [(60, (540, 1200)), (60, (540, 1200))])
+        self.assertEqual(device.starts, [(60, (864, 1920)), (60, (864, 1920))])
         index = json.loads((out / "clips.json").read_text())
         self.assertEqual([(c["first_step"], c["last_step"]) for c in index["clips"]], [(1, 2), (3, 3)])
         self.assertTrue((out / "clips" / "clip-001.mp4").is_file())
@@ -383,6 +385,89 @@ class GeminiTests(unittest.TestCase):
         self.script = [self._ok()]
         g.turn([{"role": "user", "parts": [{"text": "hi"}]}], "sys", [{"functionDeclarations": []}])
         self.assertEqual(self.calls, [("gemini-helium", "K1")])
+
+
+class QualityAndCheckTests(unittest.TestCase):
+    def test_record_size_keeps_aspect_and_caps_height(self):
+        self.assertEqual(agent.record_size((1080, 2400)), (864, 1920))
+        self.assertEqual(agent.record_size((720, 1280)), (720, 1280))
+        self.assertEqual(agent.record_size((1081, 2401)), (864, 1920))
+
+    def test_bitrate_is_4_mbps(self):
+        device = agent.Adb.__new__(agent.Adb)
+        device.base = ["adb"]
+        captured = {}
+        with unittest.mock.patch.object(agent.subprocess, "Popen") as popen:
+            device.record_start(60, (864, 1920))
+            captured["cmd"] = popen.call_args[0][0]
+        self.assertIn("4000000", captured["cmd"])
+
+    def test_wrong_clip_is_flagged_not_silently_listed(self):
+        out = Path(tempfile.mkdtemp())
+        device = RecordingDevice()
+        now = [0.0]
+        clips = agent.ScreenClips(device, out, (1080, 2400), clock=lambda: now[0], probe=lambda p: 0.2)
+        clips.start(1); now[0] = 3; clips.stop(1)
+        index = json.loads((out / "clips.json").read_text())
+        self.assertEqual(len(index["clips"]), 1)
+        self.assertFalse(index["clips"][0]["valid"])
+        self.assertTrue(any("looks wrong" in n for n in index["notes"]))
+
+    def test_good_clip_is_valid_and_records_media_length(self):
+        out = Path(tempfile.mkdtemp())
+        device = RecordingDevice()
+        device.pull = lambda remote, local: local.write_bytes(b"x" * 50_000)   # a realistic clip size
+        now = [0.0]
+        clips = agent.ScreenClips(device, out, (1080, 2400), clock=lambda: now[0], probe=lambda p: 12.5)
+        clips.start(1); now[0] = 12; clips.stop(1)
+        clip = json.loads((out / "clips.json").read_text())["clips"][0]
+        self.assertTrue(clip["valid"])
+        self.assertEqual(clip["media_seconds"], 12.5)
+
+    def test_timing_is_recorded_per_step(self):
+        out = Path(tempfile.mkdtemp())
+        device = RecordingDevice(log_chunks=[""])
+        model = ScriptedModel([call("finish", summary="ok")])
+        result = agent.Agent(device, model, out, max_steps=5, sleep=lambda _s: None,
+                             to_image=lambda png: ("image/png", png)).run()
+        self.assertEqual(result["seconds_per_action"], 0.0)
+        transcript = json.loads((out / "ui-agent-transcript.json").read_text())
+        self.assertEqual(set(transcript[0]["seconds"]), {"screenshot", "ui", "model", "action", "settle"})
+
+    def test_step_line_is_a_maximum_not_a_target(self):
+        text = agent.describe([], [], 3, 20, "tap")
+        self.assertIn("at most 20", text)
+        self.assertNotIn(" of 20", text)
+
+
+class FocusTests(unittest.TestCase):
+    def setUp(self):
+        import focus
+        self.focus = focus
+        self.data = focus.load()
+
+    def test_list_ids_are_unique_and_default_exists(self):
+        ids = self.focus.ids(self.data)
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertIn(self.data["default"], ids)
+        for feature in self.data["features"]:
+            self.assertTrue(feature["goal"].strip())
+
+    def test_explicit_beats_commit_marker_beats_default(self):
+        self.assertEqual(self.focus.resolve("chat", "[focus:worktrees]", self.data), "chat")
+        self.assertEqual(self.focus.resolve("", "fix [focus:worktrees] now", self.data), "worktrees")
+        self.assertEqual(self.focus.resolve("", "plain message", self.data), self.data["default"])
+
+    def test_unknown_focus_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.focus.resolve("nope", "", self.data)
+
+    def test_workflow_choices_match_the_list(self):
+        text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ui-agent.yml").read_text(encoding="utf-8")
+        block = re.search(r"\n      focus:\n(?:        .*\n)*?        options:\n((?:          - \S+\n)+)", text)
+        self.assertIsNotNone(block, "the focus input must list its options")
+        choices = [line.strip()[2:] for line in block.group(1).splitlines()]
+        self.assertEqual(choices, self.focus.ids(self.data))
 
 
 class _Resp:

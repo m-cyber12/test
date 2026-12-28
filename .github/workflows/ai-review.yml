@@ -143,8 +143,9 @@ jobs:
           # The action list of that run (the report artifact); optional.
           gh run download "$UI_RUN_INPUT" -n ui-agent-report -D ui-report || echo "No ui-agent-report in run $UI_RUN_INPUT."
           # Spread the clips evenly over the run; keep the first and the last.
+          # Clips that failed the check in the UI agent (valid: false) are left out.
           jq -c --argjson n "$MAX_CLIPS_INPUT" '
-            .clips as $c | ($c | length) as $len
+            [.clips[] | select(.valid != false)] as $c | ($c | length) as $len
             | if $len <= $n then $c
               else [ range(0; $n) | (if $n == 1 then 0 else (. * ($len - 1) / ($n - 1) | floor) end) ] | unique | map($c[.])
               end' ui-clips/clips.json > clips-selected.json

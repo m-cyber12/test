@@ -11,6 +11,7 @@
 #   GH_TOKEN           test GitHub token, typed only by the agent's type_saved_token tool (optional)
 # Output: artifact "ui-agent-report" with ui-agent-report.md and ui-agent-transcript.json.
 # The agent refuses merge, close, delete, remove, disconnect, sign-out, and reset controls.
+# One feature per run: the focus input (manual) or [focus:<id>] in a push commit message; see ui-agent/features.json.
 name: ui-agent
 
 on:
@@ -26,12 +27,28 @@ on:
         required: false
         default: false
         type: boolean
+      focus:
+        description: "The one feature this run checks (ui-agent/features.json)"
+        required: true
+        default: "onboarding"
+        type: choice
+        options:
+          - onboarding
+          - chat
+          - projects
+          - remote-branches
+          - worktrees
+          - pull-requests
+          - restore
+          - github-settings
+          - diagnostics
+          - diff-and-commits
       test_repo:
         description: "Test repo the app should connect to, as owner/name (the agent adds it as a project)"
         required: true
         type: string
       max_steps:
-        description: "Most actions the agent may take (1-300)"
+        description: "Most actions the agent may take (1-300). A maximum, not a target: the agent stops earlier when the feature is covered"
         required: false
         default: "150"
         type: string
@@ -50,6 +67,8 @@ jobs:
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
       TEST_REPO: ${{ inputs.test_repo || 'mkl745/a' }}
       MAX_STEPS: ${{ inputs.max_steps || '20' }}   # push runs: 20 model calls (quota); manual runs default to 150 (input)
+      FOCUS: ${{ inputs.focus }}                    # empty on push: the commit message may carry [focus:<id>]
+      COMMIT_MSG: ${{ github.event.head_commit.message }}
       SKIP_AGENT: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[ui-agent-run]')) && '1' || (inputs.skip_agent == true && '1' || '0') }}
     steps:
       - name: Checkout
@@ -83,6 +102,8 @@ jobs:
           case "$MAX_STEPS" in ''|*[!0-9]*) echo "max_steps must be a number." >&2; exit 1 ;; esac
           if [ "$MAX_STEPS" -lt 1 ] || [ "$MAX_STEPS" -gt 300 ]; then echo "max_steps must be 1-300." >&2; exit 1; fi
           case "$TEST_REPO" in ''|*/*) ;; *) echo "test_repo must be owner/name." >&2; exit 1 ;; esac
+          python3 ui-agent/focus.py resolve --explicit "$FOCUS" --message "$COMMIT_MSG" > /dev/null \
+            || { echo "The focus is not valid (see ui-agent/features.json)." >&2; exit 1; }
 
       - name: "Node 26: restore the Android x86_64 Node 26 build from cache (key = ui-agent/x86-node26 files)"
         id: node26cache

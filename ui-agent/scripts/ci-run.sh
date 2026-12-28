@@ -39,6 +39,12 @@ fail() {
 if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm 2>/dev/null || true; fi
 
 say "1/6 Android SDK and emulator"
+# ffprobe checks each screen clip (length and size). Install it on the runner when it is missing.
+if ! command -v ffprobe >/dev/null 2>&1; then
+  sudo apt-get update -q >/dev/null 2>&1 && sudo apt-get install -y -q ffmpeg >/dev/null 2>&1 \
+    || echo "warn: ffprobe could not be installed; clips are checked by size only"
+fi
+echo "ffprobe: $(command -v ffprobe || echo missing)"
 # The one image this job uses: android-34 google_apis x86_64 (the image 50-install-sdk.sh installs).
 IMAGE_DIR="android-34/google_apis/x86_64"
 if [ ! -x "$SDK/emulator/emulator" ] || [ ! -d "$SDK/system-images/$IMAGE_DIR" ]; then
@@ -122,13 +128,12 @@ for k in "${model_keys[@]}"; do
 done
 export AI_STUDIO_API_KEY="$clean"
 echo "model keys in the secret: $n"
+FOCUS_ID="$(python3 "$ROOT/ui-agent/focus.py" resolve --explicit "${FOCUS:-}" --message "${COMMIT_MSG:-}")" \
+  || fail "the focus is not valid (see ui-agent/features.json)"
+echo "focus: $FOCUS_ID"
+GOAL="$(python3 "$ROOT/ui-agent/focus.py" goal "$FOCUS_ID")"
 if [ -n "${TEST_REPO:-}" ]; then
-  GOAL="First connect GitHub: open the GitHub settings and use type_saved_token on the token field, then save. \
-Then add the GitHub project $TEST_REPO and open its branch, worktree and pull-request screens. \
-After that explore every other screen you can reach."
-else
-  GOAL="Explore the app from its first screen: every tab, sheet, form and list you can reach. \
-Skip GitHub connection steps if no token is needed to reach a screen."
+  GOAL="$GOAL Test repo: $TEST_REPO. If the feature needs GitHub, open GitHub settings and use type_saved_token on the token field first; add the test repo as a project only when a screen needs one."
 fi
 python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --goal "$GOAL" 2>&1 | tee "$OUT/agent-run.log"
 AGENT_RC=${PIPESTATUS[0]}

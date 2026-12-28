@@ -61,12 +61,15 @@ SETTLE_SECONDS = 0.8
 # free-tier token limits; the review sends a spread of them (see ai-review.yml max_clips).
 CLIP_SECONDS = 60
 CLIP_REMOTE = "/sdcard/ui-agent-clip.mp4"
+CLIP_BITRATE = 4_000_000     # bits per second (was 1 Mbps, which blurred text)
+CLIP_MAX_HEIGHT = 1920       # recorded at the device size, up to this height (was half size)
+MIN_CLIP_BYTES = 20_000      # a clip smaller than this is flagged as wrong
 
 SYSTEM = """You test an Android app by using it. Each turn you get a screenshot, a numbered list of the \
 controls on screen, the text on screen, and the result of your last action with the app's log lines that \
 appeared after it.
 
-Call exactly one tool per turn. Explore every screen you can reach: open tabs, sheets, forms, and lists; \
+Call exactly one tool per turn. Explore every screen of the focus you can reach: open tabs, sheets, forms, and lists; \
 scroll long lists; read the states (loading, empty, error, connected or not).
 
 Record a bug with report_bug only when you can see it on screen or in the log. Look for:
@@ -78,7 +81,8 @@ For a GitHub token field, use type_saved_token: you never see the token and must
 
 Give each bug exact steps from the app's start, what you expected, and what happened. Report each bug once.
 Never tap controls that merge, close, delete, remove, disconnect, sign out, or reset anything; the app refuses \
-them anyway. Call finish when the app has been explored or no useful action is left."""
+them anyway. Call finish as soon as the focus is covered or no useful action is left. The action limit is a maximum, \
+not a target: finishing early is good."""
 
 TOOLS = [
     {
@@ -241,7 +245,7 @@ def visible_text(xml_text: str, width: int, height: int, limit: int = 60) -> lis
 
 
 def describe(elements, texts, step, max_steps, last) -> str:
-    lines = [f"Step {step} of {max_steps}. Last action: {last}", "", "Controls on screen (use the number):"]
+    lines = [f"Action {step} (at most {max_steps}). Last action: {last}", "", "Controls on screen (use the number):"]
     if not elements:
         lines.append("(none)")
     for e in elements:
@@ -288,7 +292,7 @@ class Adb:
 
     def record_start(self, seconds: int, size):
         w, h = size
-        cmd = self.base + ["shell", "screenrecord", "--time-limit", str(seconds), "--bit-rate", "1000000",
+        cmd = self.base + ["shell", "screenrecord", "--time-limit", str(seconds), "--bit-rate", str(CLIP_BITRATE),
                            "--size", f"{w}x{h}", CLIP_REMOTE]
         return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -362,6 +366,41 @@ class Adb:
         return "\n".join(l for l in out.splitlines() if re.search(r"opencode|AndroidRuntime", l, re.I))
 
 
+class StepTimer:
+    """Seconds spent in each part of one step, so a slow run shows where the time goes."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.mark = clock()
+        self.parts = {}
+
+    def lap(self, name: str) -> None:
+        now = self.clock()
+        self.parts[name] = round(now - self.mark, 2)
+        self.mark = now
+
+    def total(self) -> float:
+        return round(sum(self.parts.values()), 2)
+
+
+def record_size(size, max_height=CLIP_MAX_HEIGHT):
+    """Recording size: the device size, scaled down only when taller than max_height. Even numbers, as the encoder needs."""
+    w, h = size
+    if h > max_height:
+        w, h = round(w * max_height / h), max_height
+    return max(2, w - w % 2), max(2, h - h % 2)
+
+
+def probe_seconds(path: Path):
+    """Length of a media file in seconds (ffprobe), or None when ffprobe is missing or cannot read the file."""
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                             capture_output=True, text=True, timeout=60).stdout.strip()
+        return round(float(out), 2)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
 class ScreenClips:
     """Records the screen in clips of about a minute while the agent works.
 
@@ -369,11 +408,12 @@ class ScreenClips:
     clips.json lists them; the review uses it to match a clip to the transcript.
     """
 
-    def __init__(self, device, out_dir: Path, size, clip_seconds=CLIP_SECONDS, clock=time.monotonic):
+    def __init__(self, device, out_dir: Path, size, clip_seconds=CLIP_SECONDS, clock=time.monotonic,
+                 probe=probe_seconds):
         self.device = device
         self.dir = out_dir / "clips"
-        w, h = size
-        self.size = (max(2, (w // 2) - (w // 2) % 2), max(2, (h // 2) - (h // 2) % 2))
+        self.size = record_size(size)
+        self.probe = probe
         self.clip_seconds = clip_seconds
         self.clock = clock
         self.clips = []
@@ -416,10 +456,17 @@ class ScreenClips:
             local = self.dir / name
             self.device.pull(CLIP_REMOTE, local)
             self.device.rm(CLIP_REMOTE)
-            if local.is_file() and local.stat().st_size > 0:
+            size = local.stat().st_size if local.is_file() else 0
+            if size > 0:
+                media = self.probe(local)
+                valid = size >= MIN_CLIP_BYTES and (media is None or media >= 1.0)
                 self.clips.append({"file": f"clips/{name}", "index": len(self.clips) + 1,
                                    "first_step": self.first_step, "last_step": last_step,
-                                   "started_utc": self.started, "seconds": seconds})
+                                   "started_utc": self.started, "seconds": seconds,
+                                   "media_seconds": media, "bytes": size, "valid": valid})
+                if not valid:
+                    self.notes.append(f"steps {self.first_step}-{last_step}: clip looks wrong "
+                                      f"({media} s of video, {size} bytes)")
             else:
                 self.notes.append(f"steps {self.first_step}-{last_step}: the clip is empty")
         except Exception as exc:
@@ -560,6 +607,7 @@ class Agent:
     def run(self) -> dict:
         findings, transcript, contents = [], [], []
         summary = None
+        seconds = []
         self.size = self.device.screen_size()
         self.device.reset_log_offset()
         last = "none yet: the app is open on its first screen."
@@ -569,9 +617,12 @@ class Agent:
         try:
             for step in range(1, self.max_steps + 1):
                 last_step = step
+                timer = StepTimer()
                 png = self.device.screenshot()
+                timer.lap("screenshot")
                 mime, image = self.to_image(png)
                 xml = self.device.ui_xml()
+                timer.lap("ui")
                 elements = parse_elements(xml, *self.size)
                 self._drop_old_images(contents)
                 prompt = describe(elements, visible_text(xml, *self.size), step, self.max_steps, last)
@@ -581,6 +632,7 @@ class Agent:
                 ])
                 system = SYSTEM + (f"\n\nRun goal: {self.goal}" if self.goal else "")
                 turn = self.model.turn(contents, system, TOOLS)
+                timer.lap("model")
                 contents.append(turn)
                 calls = [p["functionCall"] for p in turn.get("parts", []) if "functionCall" in p]
                 if not calls:
@@ -590,9 +642,11 @@ class Agent:
                 name = calls[0].get("name", "")
                 args = calls[0].get("args") or {}
                 result = self._act(name, args, elements, findings, step)
+                timer.lap("action")
                 if name in DEVICE_ACTIONS:
                     self.sleep(self.settle)
                     result["log"] = self._logs()
+                timer.lap("settle")
                 responses = [{"functionResponse": {"name": name, "response": result}}]
                 for extra in calls[1:]:
                     responses.append({"functionResponse": {
@@ -600,7 +654,11 @@ class Agent:
                         "response": {"result": "Skipped: only one action per step."},
                     }})
                 self._add_user(contents, responses)
-                transcript.append({"step": step, "action": name, "args": args, "result": result})
+                transcript.append({"step": step, "action": name, "args": args, "result": result,
+                                   "seconds": timer.parts})
+                seconds.append(timer.total())
+                print(f"step {step}: {timer.total()}s (" + ", ".join(f"{k} {v}" for k, v in timer.parts.items())
+                      + f"); {name}", flush=True)
                 last = f"{name} {json.dumps(args)} -> {result.get('result', '')}"
                 if self.clips is not None:
                     self.clips.roll(step)
@@ -611,7 +669,8 @@ class Agent:
             if self.clips is not None:
                 self.clips.stop(last_step)
             self._write(findings, transcript, summary)
-        return {"actions": len(transcript), "bugs": len(findings), "finished": summary is not None}
+        return {"actions": len(transcript), "bugs": len(findings), "finished": summary is not None,
+                "seconds_per_action": round(sum(seconds) / len(seconds), 1) if seconds else 0}
 
     def _logs(self) -> str:
         lines = (self.device.app_log_delta() + "\n" + self.device.logcat_delta()).splitlines()
@@ -782,6 +841,10 @@ def main(argv=None) -> int:
         for line in traceback.format_exc().strip().splitlines()[-8:]:
             print("::error title=agent::" + redact(line).replace("\r", " "))
         raise
+    if clips is not None:
+        good = sum(1 for c in clips.clips if c.get("valid"))
+        print(f"::notice title=clips::{len(clips.clips)} clips, {good} valid, {len(clips.notes)} notes")
+    print(f"::notice title=timing::{result['actions']} actions, {result['seconds_per_action']} s per action")
     print(json.dumps(result))
     return 0
 
