@@ -62,7 +62,15 @@ cd ui-agent && python3 -m unittest -v test_agent
 - The step limit (`max_steps`, `MAX_STEPS`) is a maximum, not a target: the agent calls `finish` when the feature is covered.
 - `ui-agent/features.json` and the `focus` choices in `ui-agent.yml` must list the same ids (a test checks this).
 
+## Speed
+
+- After a device action the agent waits only until the screen stops changing: two screenshots in a row match, after at least 0.4 s, and at most about 3 s. Each action's `settle` time and whether the screen settled (`settled`) are in the transcript.
+- The model may chain up to three actions in one turn. A later action runs only if the controls are the same as the ones the model saw. A refusal, an error in the new logs, or a changed screen skips the rest of the turn.
+- Each step sends the newest screenshot. The last five steps are sent in full; older steps keep only their action results, without their screen listing or log text.
+- Routine steps use the low thinking level (`LOW` on Helium, `low` on Hydrogen). The first step, every tenth step, and the step after a refusal or error use the high level. If the API refuses the thinking setting, the call is sent again without it.
+- Baseline before these changes: run `52358441748` (`dbfb5fdf3`, focus `onboarding`) took 15.4 s per action.
+
 ## Checks on the run
 
-- Each step's time is logged per part (screenshot, UI dump, model call, action, settle) in the transcript and the run log. The run ends with the average seconds per action.
+- Each step's time is logged per part (image, model, action, settle) in the transcript and the run log. The run ends with the average seconds per action.
 - Screen clips are recorded at the device size (up to 1920 px tall) at 4 Mbps. Each clip is measured with `ffprobe`; a clip that is too small or too short is marked `valid: false` in `clips.json` and a note explains it. The review skips invalid clips.

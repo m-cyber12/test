@@ -31,6 +31,7 @@ import traceback
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,7 +57,6 @@ KEY_PATTERNS = [
 DEVICE_ACTIONS = {"tap", "type_text", "type_saved_token", "press_back", "scroll", "wait"}
 LOG_LINES = 40
 LOG_CHARS = 4000
-SETTLE_SECONDS = 0.8
 # Screen clips: one clip per minute of run. Short clips keep each video small enough for the model's
 # free-tier token limits; the review sends a spread of them (see ai-review.yml max_clips).
 CLIP_SECONDS = 60
@@ -64,6 +64,20 @@ CLIP_REMOTE = "/sdcard/ui-agent-clip.mp4"
 CLIP_BITRATE = 4_000_000     # bits per second (was 1 Mbps, which blurred text)
 CLIP_MAX_HEIGHT = 1920       # recorded at the device size, up to this height (was half size)
 MIN_CLIP_BYTES = 20_000      # a clip smaller than this is flagged as wrong
+# Speed (see ui-agent/README.md): the screen counts as settled when two screenshots in a row are equal.
+IDLE_POLL_SECONDS = 0.1
+IDLE_MIN_POLLS = 4           # at least 0.4 s after a tap, so the app has time to react
+IDLE_MAX_POLLS = 30          # at most about 3 s; an animation that never stops does not hold the run
+MAX_BATCH = 3                # most actions the model may chain in one turn
+KEEP_STEPS = 5              # the last 5 steps are sent in full; each step is one user turn (results + new screen)
+DEEP_EVERY = 10              # every Nth step thinks harder (the first step and steps after an error do too)
+ERROR_LINE = re.compile(r"exception|error|fatal|crash|refus", re.I)
+# Thinking level per model (Helium: MINIMAL..XHIGH; Hydrogen: low..xhigh, cannot be turned off). thinkingBudget is
+# deprecated on these models and must not be sent.
+THINKING_LEVELS = {
+    "gemini-helium": {"routine": "LOW", "deep": "HIGH"},
+    "gemini-4-hydrogen": {"routine": "low", "deep": "high"},
+}
 
 SYSTEM = """You test an Android app by using it. Each turn you get a screenshot, a numbered list of the \
 controls on screen, the text on screen, and the result of your last action with the app's log lines that \
@@ -80,6 +94,9 @@ loading that never ends, blank screens, wrong state after an action, unreadable 
 For a GitHub token field, use type_saved_token: you never see the token and must not type one yourself.
 
 Give each bug exact steps from the app's start, what you expected, and what happened. Report each bug once.
+You may return up to three tool calls in one turn when they need no look at the screen in between (for example: \
+type into a field, then tap the button that submits it). The app is checked after each one; if the screen changes, \
+the rest are skipped and you get the new screen.
 Never tap controls that merge, close, delete, remove, disconnect, sign out, or reset anything; the app refuses \
 them anyway. Call finish as soon as the focus is covered or no useful action is left. The action limit is a maximum, \
 not a target: finishing early is good."""
@@ -321,8 +338,10 @@ class Adb:
     def ui_xml(self) -> str:
         """The UI hierarchy. A dump taken mid-animation can fail; retry, then return an empty screen."""
         for attempt in range(3):
-            self.shell("uiautomator dump /sdcard/ui-agent.xml")
-            text = self.run("exec-out", "cat", "/sdcard/ui-agent.xml").decode("utf-8", "replace")
+            # One round trip; the old file is removed first, so a failed dump cannot return a stale screen.
+            text = self.run("exec-out", "sh", "-c",
+                            "rm -f /sdcard/ui-agent.xml; uiautomator dump /sdcard/ui-agent.xml >/dev/null 2>&1; "
+                            "cat /sdcard/ui-agent.xml").decode("utf-8", "replace")
             try:
                 ET.fromstring(text)
                 return text
@@ -361,8 +380,7 @@ class Adb:
         return text
 
     def logcat_delta(self) -> str:
-        out = self.shell("logcat -d -v brief *:W")
-        self.shell("logcat -c")
+        out = self.shell("logcat -d -v brief *:W; logcat -c")   # read, then clear, in one round trip
         return "\n".join(l for l in out.splitlines() if re.search(r"opencode|AndroidRuntime", l, re.I))
 
 
@@ -491,12 +509,17 @@ def parse_keys(raw: str) -> list:
     return keys
 
 
+def screen_signature(elements) -> tuple:
+    """What a batch needs to stay valid: the controls and where they are. Text typed into a field is left out."""
+    return tuple((e.cls, "" if e.editable else e.label, e.bounds) for e in elements)
+
+
 class Gemini:
     """Gemini calls with key rotation. Each key is tried in turn on the current model. A key that hits its limit
     (HTTP 429), is refused (401, 403, or an invalid key), or times out moves the call to the next key. When every key
     has failed on Helium, the calls move to Hydrogen and start again from the first key. Overload errors (500, 503)
-    retry on the same key up to three times, then move on like any other failure. The conversation goes with every call, so a new key or model continues where the
-    last one stopped."""
+    retry on the same key up to three times, then move on like any other failure. The conversation goes with every
+    call, so a new key or model continues where the last one stopped."""
 
     def __init__(self, keys, sleep=time.sleep, models=MODELS):
         self.keys = parse_keys(keys) if isinstance(keys, str) else [k for k in keys if k]
@@ -506,6 +529,7 @@ class Gemini:
         self.model_index = 0
         self.key_index = 0
         self.sleep = sleep
+        self.thinking_ok = True
 
     @property
     def model(self) -> str:
@@ -524,22 +548,26 @@ class Gemini:
                                + "; wait for the quota to reset or enable billing in Google AI Studio")
         print(f"switching to {self.model} (every key reached its limit on the last model)", flush=True)
 
-    def turn(self, contents, system, tools) -> dict:
-        body = {
-            "systemInstruction": {"parts": [{"text": system}]},
-            "contents": contents,
-            "tools": tools,
-            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 16384},
-        }
-        data = json.dumps(body).encode()
+    def turn(self, contents, system, tools, thinking: str = "routine") -> dict:
         same_key_retries = 0
         while True:
+            generation = {"temperature": 0.3, "maxOutputTokens": 16384}
+            level = THINKING_LEVELS.get(self.model, {}).get(thinking)
+            if level and self.thinking_ok:
+                generation["thinkingConfig"] = {"thinkingLevel": level}
             if self.model_index > 0:
                 # Thought signatures belong to the model that made them; this value tells the API to skip the check.
                 for message in contents:
                     for part in message.get("parts", []):
                         if "thoughtSignature" in part:
                             part["thoughtSignature"] = "skip_thought_signature_validator"
+            body = {
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": contents,
+                "tools": tools,
+                "generationConfig": generation,
+            }
+            data = json.dumps(body).encode()
             request = urllib.request.Request(
                 ENDPOINT.format(model=self.model),
                 data=data,
@@ -550,7 +578,12 @@ class Gemini:
                     payload = json.loads(response.read())
                 break
             except urllib.error.HTTPError as err:
-                detail = err.read().decode("utf-8", "replace")[:300]
+                raw = err.read().decode("utf-8", "replace")
+                detail = raw[:300]
+                if err.code == 400 and self.thinking_ok and "thinking" in raw.lower():
+                    self.thinking_ok = False
+                    print("the API refused the thinking setting; sending without it", flush=True)
+                    continue
                 if err.code in (500, 503) and same_key_retries < 3:
                     same_key_retries += 1
                     self.sleep(15 * same_key_retries)
@@ -589,7 +622,7 @@ class Finding:
 
 
 class Agent:
-    def __init__(self, device, model, out_dir: Path, max_steps=150, settle=SETTLE_SECONDS, sleep=time.sleep,
+    def __init__(self, device, model, out_dir: Path, max_steps=150, sleep=time.sleep,
                  to_image=to_small_jpeg, secret=None, goal="", clips=None):
         set_secrets([secret] if secret else [])
         self.goal = goal.strip()
@@ -598,7 +631,6 @@ class Agent:
         self.model = model
         self.out_dir = out_dir
         self.max_steps = max_steps
-        self.settle = settle
         self.sleep = sleep
         self.to_image = to_image
         self.size = (0, 0)
@@ -612,66 +644,120 @@ class Agent:
         self.device.reset_log_offset()
         last = "none yet: the app is open on its first screen."
         last_step = 0
+        trouble = False            # the last turn had a refusal or an error: the next step thinks harder
         if self.clips is not None:
             self.clips.start(1)
+        pool = ThreadPoolExecutor(max_workers=3)
         try:
+            shot_future = pool.submit(self.device.screenshot)
+            xml = self.device.ui_xml()
+            png = shot_future.result()
             for step in range(1, self.max_steps + 1):
                 last_step = step
                 timer = StepTimer()
-                png = self.device.screenshot()
-                timer.lap("screenshot")
                 mime, image = self.to_image(png)
-                xml = self.device.ui_xml()
-                timer.lap("ui")
+                timer.lap("image")
                 elements = parse_elements(xml, *self.size)
+                texts = visible_text(xml, *self.size)
                 self._drop_old_images(contents)
-                prompt = describe(elements, visible_text(xml, *self.size), step, self.max_steps, last)
+                self._prune(contents)
+                prompt = describe(elements, texts, step, self.max_steps, last)
                 self._add_user(contents, [
                     {"inlineData": {"mimeType": mime, "data": base64.b64encode(image).decode()}},
                     {"text": prompt},
                 ])
                 system = SYSTEM + (f"\n\nRun goal: {self.goal}" if self.goal else "")
-                turn = self.model.turn(contents, system, TOOLS)
+                thinking = "deep" if step == 1 or step % DEEP_EVERY == 0 or trouble else "routine"
+                turn = self.model.turn(contents, system, TOOLS, thinking=thinking)
                 timer.lap("model")
                 contents.append(turn)
                 calls = [p["functionCall"] for p in turn.get("parts", []) if "functionCall" in p]
                 if not calls:
                     self._add_user(contents, [{"text": "No tool was called. Call exactly one tool."}])
                     last = "the model did not call a tool; asked again."
+                    trouble = True
                     continue
-                name = calls[0].get("name", "")
-                args = calls[0].get("args") or {}
-                result = self._act(name, args, elements, findings, step)
-                timer.lap("action")
-                if name in DEVICE_ACTIONS:
-                    self.sleep(self.settle)
-                    result["log"] = self._logs()
-                timer.lap("settle")
-                responses = [{"functionResponse": {"name": name, "response": result}}]
-                for extra in calls[1:]:
-                    responses.append({"functionResponse": {
-                        "name": extra.get("name", ""),
-                        "response": {"result": "Skipped: only one action per step."},
-                    }})
+                trouble = False
+                base = screen_signature(elements)     # the controls the model chose from
+                current = elements
+                halt = ""                             # why the rest of this turn is skipped
+                responses, executed, first = [], [], True
+                for position, call in enumerate(calls):
+                    name = call.get("name", "")
+                    args = call.get("args") or {}
+                    if not halt and position >= MAX_BATCH:
+                        halt = f"only {MAX_BATCH} actions run in one turn; ask again for this one."
+                    if not halt and position and screen_signature(current) != base:
+                        halt = "the screen changed after the earlier action; look at the new screen first."
+                    if halt:
+                        responses.append(self._skipped(name, halt))
+                        continue
+                    atimer = StepTimer()
+                    result = self._act(name, args, current, findings, step)
+                    atimer.lap("action")
+                    settled = None
+                    if name in DEVICE_ACTIONS:
+                        png, xml, result["log"], settled = self._after_device(pool, png)
+                        atimer.lap("settle")
+                        current = parse_elements(xml, *self.size)
+                    responses.append({"functionResponse": {"name": name, "response": result}})
+                    entry_seconds = {**timer.parts, **atimer.parts} if first else dict(atimer.parts)
+                    first = False
+                    transcript.append({"step": step, "action": name, "args": args, "result": result,
+                                       "settled": settled, "seconds": entry_seconds})
+                    seconds.append(round(sum(entry_seconds.values()), 2))
+                    executed.append(f"{name} {json.dumps(args)} -> {result.get('result', '')}")
+                    if self._failed(result):
+                        trouble = True
+                        halt = "an earlier action was refused or failed; look at the screen before acting again."
+                    if name == "finish":
+                        summary = str(args.get("summary", ""))
+                        halt = "the run has finished."
                 self._add_user(contents, responses)
-                transcript.append({"step": step, "action": name, "args": args, "result": result,
-                                   "seconds": timer.parts})
-                seconds.append(timer.total())
-                print(f"step {step}: {timer.total()}s (" + ", ".join(f"{k} {v}" for k, v in timer.parts.items())
-                      + f"); {name}", flush=True)
-                last = f"{name} {json.dumps(args)} -> {result.get('result', '')}"
+                last = "; ".join(executed)
                 if self.clips is not None:
                     self.clips.roll(step)
-                if name == "finish":
-                    summary = str(args.get("summary", ""))
+                print(f"step {step}: " + ", ".join(f"{k} {v}s" for k, v in timer.parts.items())
+                      + "; " + ", ".join(call.get("name", "") for call in calls), flush=True)
+                if summary is not None:
                     break
         finally:
+            pool.shutdown(wait=True)
             if self.clips is not None:
                 self.clips.stop(last_step)
             self._write(findings, transcript, summary)
             self._notices(transcript)
         return {"actions": len(transcript), "bugs": len(findings), "finished": summary is not None,
                 "seconds_per_action": round(sum(seconds) / len(seconds), 1) if seconds else 0}
+
+    def _after_device(self, pool, before_png):
+        """Wait until the screen stops changing (two screenshots in a row match), then read the controls and the logs
+        in parallel. Returns (screenshot, ui xml, log text, whether the screen settled before the limit)."""
+        previous = before_png
+        settled = False
+        for poll in range(1, IDLE_MAX_POLLS + 1):
+            self.sleep(IDLE_POLL_SECONDS)
+            current = self.device.screenshot()
+            if poll >= IDLE_MIN_POLLS and current == previous:
+                settled = True
+                previous = current
+                break
+            previous = current
+        xml_future = pool.submit(self.device.ui_xml)
+        logs = self._logs()
+        return previous, xml_future.result(), logs, settled
+
+    @staticmethod
+    def _failed(result: dict) -> bool:
+        """A refusal, a bad control number, or an error in the new logs: the rest of the turn is skipped."""
+        text = str(result.get("result", ""))
+        if text.startswith(("Refused", "There is no control", "Control ", "No saved token")):
+            return True
+        return bool(ERROR_LINE.search(str(result.get("log", ""))))
+
+    @staticmethod
+    def _skipped(name: str, halt: str) -> dict:
+        return {"functionResponse": {"name": name, "response": {"result": f"Skipped: {halt}"}}}
 
     def _notices(self, transcript) -> None:
         """Run annotations (also on a failed run): clip checks and the time per action."""
@@ -694,6 +780,23 @@ class Agent:
             contents[-1]["parts"].extend(parts)
         else:
             contents.append({"role": "user", "parts": list(parts)})
+
+    @staticmethod
+    def _prune(contents, keep=KEEP_STEPS):
+        """Older turns keep only the action results: their screen listings and log text are dropped, which keeps
+        the input small on long runs. Every turn keeps at least one part, and turns still alternate."""
+        users = [t for t in contents if t.get("role") == "user"]
+        for turn in users[:-keep] if keep else users:
+            parts = []
+            for part in turn.get("parts", []):
+                if "text" in part or "inlineData" in part:
+                    continue
+                if "functionResponse" in part:
+                    fr = part["functionResponse"]
+                    response = {k: v for k, v in (fr.get("response") or {}).items() if k != "log"}
+                    part = {"functionResponse": {**fr, "response": response}}
+                parts.append(part)
+            turn["parts"] = parts or [{"text": "(earlier step)"}]
 
     @staticmethod
     def _drop_old_images(contents):

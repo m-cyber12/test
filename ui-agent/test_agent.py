@@ -69,7 +69,8 @@ class ScriptedModel:
         self.image_counts = []
         self.sent = []
 
-    def turn(self, contents, system, tools):
+    def turn(self, contents, system, tools, thinking="routine"):
+        self.thinking = getattr(self, "thinking", []) + [thinking]
         # The API rejects a part with no field set (HTTP 400), so every part must carry exactly one field.
         for turn in contents:
             for part in turn.get("parts", []):
@@ -83,6 +84,117 @@ class ScriptedModel:
 
 def call(name, **args):
     return {"role": "model", "parts": [{"functionCall": {"name": name, "args": args}}]}
+
+
+class BatchTests(unittest.TestCase):
+    """Up to three actions per turn; a changed screen or a refusal skips the rest."""
+
+    def run_agent(self, turns, device=None, max_steps=5):
+        out = Path(tempfile.mkdtemp())
+        device = device or FakeDevice(log_chunks=[""] * 20)
+        model = ScriptedModel(turns)
+        result = agent.Agent(device, model, out, max_steps=max_steps, sleep=lambda _s: None,
+                             to_image=lambda png: ("image/png", png)).run()
+        transcript = json.loads((out / "ui-agent-transcript.json").read_text())
+        return result, transcript, model, device
+
+    def test_actions_in_one_turn_run_in_order_when_the_screen_holds(self):
+        turn = {"role": "model", "parts": [
+            {"functionCall": {"name": "tap", "args": {"index": 1}}},
+            {"functionCall": {"name": "tap", "args": {"index": 1}}},
+            {"functionCall": {"name": "finish", "args": {"summary": "ok"}}},
+        ]}
+        result, transcript, model, device = self.run_agent([turn])
+        self.assertEqual([t["action"] for t in transcript], ["tap", "tap", "finish"])
+        self.assertTrue(result["finished"])
+        self.assertEqual(len(model.turns), 0)
+
+    def test_batch_is_capped_at_three(self):
+        turn = {"role": "model", "parts": [
+            {"functionCall": {"name": "tap", "args": {"index": 1}}} for _ in range(4)
+        ]}
+        turn["parts"][-1] = {"functionCall": {"name": "finish", "args": {"summary": "ok"}}}
+        result, transcript, model, device = self.run_agent([turn, call("finish", summary="done")])
+        self.assertEqual([t["action"] for t in transcript][:3], ["tap", "tap", "tap"])
+        sent = model.sent[1]
+        self.assertIn("only 3 actions run in one turn", sent)
+
+    def test_refused_action_skips_the_rest_of_the_turn(self):
+        turn = {"role": "model", "parts": [
+            {"functionCall": {"name": "tap", "args": {"index": 999}}},
+            {"functionCall": {"name": "tap", "args": {"index": 1}}},
+        ]}
+        result, transcript, model, device = self.run_agent([turn, call("finish", summary="done")])
+        self.assertEqual([t["action"] for t in transcript], ["tap", "finish"])
+        self.assertIn("an earlier action was refused", model.sent[1])
+
+    def test_screen_change_skips_the_rest_of_the_turn(self):
+        changing = FakeDevice(log_chunks=[""] * 20)
+        # The controls the model chose from come first; after the tap they change (a new screen).
+        xmls = iter([SAMPLE] + ["<hierarchy></hierarchy>"] * 40)
+        changing.ui_xml = lambda: next(xmls)
+        turn = {"role": "model", "parts": [
+            {"functionCall": {"name": "tap", "args": {"index": 1}}},
+            {"functionCall": {"name": "tap", "args": {"index": 1}}},
+        ]}
+        result, transcript, model, device = self.run_agent([turn, call("finish", summary="done")], device=changing)
+        self.assertEqual([t["action"] for t in transcript], ["tap", "finish"])
+        self.assertIn("the screen changed after the earlier action", model.sent[1])
+
+    def test_settle_stops_as_soon_as_two_frames_match(self):
+        device = FakeDevice(log_chunks=[""] * 20)
+        frames = iter([b"A", b"A"] + [b"A"] * 40)
+        device.screenshot = lambda: next(frames)
+        turn = call("tap", index=1)
+        _, transcript, _, _ = self.run_agent([turn, call("finish", summary="done")], device=device)
+        self.assertTrue(transcript[0]["settled"])
+
+    def test_settle_gives_up_after_the_maximum(self):
+        device = FakeDevice(log_chunks=[""] * 20)
+        counter = iter(range(10_000))
+        device.screenshot = lambda: bytes([next(counter) % 251])
+        _, transcript, _, _ = self.run_agent([call("tap", index=1), call("finish", summary="done")], device=device)
+        self.assertFalse(transcript[0]["settled"])
+
+    def test_thinking_is_deep_on_step_one_and_after_a_refusal(self):
+        _, _, model, _ = self.run_agent([call("tap", index=999), call("finish", summary="done")])
+        self.assertEqual(model.thinking, ["deep", "deep"])
+        _, _, model, _ = self.run_agent([call("tap", index=1), call("finish", summary="done")], max_steps=5)
+        self.assertEqual(model.thinking[0], "deep")
+
+    def test_routine_steps_use_routine_thinking(self):
+        turns = [call("tap", index=1) for _ in range(3)] + [call("finish", summary="done")]
+        _, _, model, _ = self.run_agent(turns)
+        self.assertEqual(model.thinking[1:3], ["routine", "routine"])
+
+
+class PruneTests(unittest.TestCase):
+    def build(self, steps):
+        contents = []
+        for step in range(steps):
+            agent.Agent._add_user(contents, [{"text": f"screen listing {step}"}])
+            contents.append({"role": "model", "parts": [{"functionCall": {"name": "tap", "args": {"index": 1}}}]})
+            agent.Agent._add_user(contents, [{"functionResponse": {
+                "name": "tap", "response": {"result": f"Tapped {step}", "log": f"log {step}"}}}])
+        return contents
+
+    def test_only_the_last_five_steps_keep_their_screen_text_and_logs(self):
+        contents = self.build(9)
+        agent.Agent._prune(contents)
+        users = [t for t in contents if t["role"] == "user"]
+        for old in users[:-5]:
+            self.assertFalse(any("text" in p and p["text"].startswith("screen listing") for p in old["parts"]))
+            self.assertFalse(any("log" in p.get("functionResponse", {}).get("response", {}) for p in old["parts"]))
+            self.assertTrue(old["parts"])
+        for recent in users[-5:]:
+            self.assertTrue(any("log" in p.get("functionResponse", {}).get("response", {}) for p in recent["parts"]))
+        roles = [c["role"] for c in contents]
+        self.assertTrue(all(a != b for a, b in zip(roles, roles[1:])))
+
+    def test_pruning_never_leaves_an_empty_turn(self):
+        contents = [{"role": "user", "parts": [{"text": "x"}]}, {"role": "model", "parts": [{"text": "y"}]}] * 10
+        agent.Agent._prune(contents, keep=2)
+        self.assertTrue(all(c["parts"] for c in contents))
 
 
 class ParseTests(unittest.TestCase):
@@ -152,16 +264,16 @@ class LoopTests(unittest.TestCase):
         _result, _device, model, _out = self.run_agent(turns, [])
         self.assertEqual(model.image_counts, [1, 1, 1])
 
-    def test_one_action_per_step_and_unknown_tool(self):
+    def test_batch_runs_both_taps_when_the_controls_hold_and_unknown_tool_is_reported(self):
         two = {"role": "model", "parts": [
             {"functionCall": {"name": "tap", "args": {"index": 0}}},
             {"functionCall": {"name": "tap", "args": {"index": 0}}},
         ]}
         turns = [two, call("launch_rockets"), call("finish", summary="ok")]
         _result, device, _model, out = self.run_agent(turns, [])
-        self.assertEqual(device.actions.count(("tap", 970, 150)), 1)
+        self.assertEqual(device.actions.count(("tap", 970, 150)), 2)
         transcript = json.loads((out / "ui-agent-transcript.json").read_text())
-        self.assertIn("Unknown tool", transcript[1]["result"]["result"])
+        self.assertIn("Unknown tool", transcript[2]["result"]["result"])
 
     def test_saved_token_is_typed_but_never_shown_to_the_model(self):
         token = "github_pat_TESTTOKEN0123456789abcdef"
@@ -439,7 +551,7 @@ class QualityAndCheckTests(unittest.TestCase):
                              to_image=lambda png: ("image/png", png)).run()
         self.assertEqual(result["seconds_per_action"], 0.0)
         transcript = json.loads((out / "ui-agent-transcript.json").read_text())
-        self.assertEqual(set(transcript[0]["seconds"]), {"screenshot", "ui", "model", "action", "settle"})
+        self.assertEqual(set(transcript[0]["seconds"]), {"image", "model", "action"})
 
     def test_step_line_is_a_maximum_not_a_target(self):
         text = agent.describe([], [], 3, 20, "tap")
