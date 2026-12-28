@@ -286,5 +286,112 @@ class ClipTests(unittest.TestCase):
         self.assertFalse((out / "clips.json").exists())
 
 
+
+class GeminiTests(unittest.TestCase):
+    """Key rotation and the Helium -> Hydrogen switch. Network calls are replaced by a scripted fake."""
+
+    def setUp(self):
+        import io
+        import urllib.error
+        self.io = io
+        self.urllib_error = urllib.error
+        self.calls = []        # (model, key) for each request
+        self.script = []       # per call: an int (HTTP status), a dict (ok payload), or an exception
+        self.sleeps = []
+
+    def _fake_urlopen(self, request, timeout=None):
+        model = request.full_url.rsplit("/", 1)[1].split(":")[0]
+        key = request.get_header("X-goog-api-key")
+        self.calls.append((model, key))
+        step = self.script.pop(0)
+        if isinstance(step, int):
+            detail = b'{"error": {"message": "quota"}}' if step == 429 else b'{"error": {"message": "nope"}}'
+            raise self.urllib_error.HTTPError(request.full_url, step, "err", {}, self.io.BytesIO(detail))
+        if isinstance(step, BaseException):
+            raise step
+        return _Resp(json.dumps(step).encode())
+
+    def _ok(self, text="ok"):
+        return {"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}}]}
+
+    def _gemini(self, keys):
+        from unittest import mock
+        g = agent.Gemini(keys, sleep=self.sleeps.append)
+        patcher = mock.patch("urllib.request.urlopen", self._fake_urlopen)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return g
+
+    def test_parse_keys_cleans_and_dedupes(self):
+        self.assertEqual(agent.parse_keys(' "AIzaOne", AIzaTwo;\nAIzaThree \u060c AIzaOne'), ["AIzaOne", "AIzaTwo", "AIzaThree"])
+        self.assertEqual(agent.parse_keys(""), [])
+
+    def test_next_key_after_quota_on_same_model(self):
+        g = self._gemini(["K1", "K2"])
+        self.script = [429, self._ok("second key")]
+        content = g.turn([{"role": "user", "parts": [{"text": "hi"}]}], "sys", [])
+        self.assertEqual(content["parts"][0]["text"], "second key")
+        self.assertEqual(self.calls, [("gemini-helium", "K1"), ("gemini-helium", "K2")])
+        self.assertEqual(g.model, "gemini-helium")
+
+    def test_hydrogen_after_every_key_failed_on_helium(self):
+        g = self._gemini(["K1", "K2"])
+        self.script = [429, 429, self._ok("from hydrogen")]
+        msg = {"role": "user", "parts": [{"text": "hi", "thoughtSignature": "abc"}]}
+        content = g.turn([msg], "sys", [])
+        self.assertEqual(content["parts"][0]["text"], "from hydrogen")
+        self.assertEqual(self.calls, [("gemini-helium", "K1"), ("gemini-helium", "K2"), ("gemini-4-hydrogen", "K1")])
+        self.assertEqual(g.model, "gemini-4-hydrogen")
+        self.assertEqual(msg["parts"][0]["thoughtSignature"], "skip_thought_signature_validator")
+
+    def test_refused_key_is_skipped(self):
+        g = self._gemini(["K1", "K2"])
+        self.script = [401, self._ok()]
+        g.turn([], "sys", [])
+        self.assertEqual(self.calls[-1], ("gemini-helium", "K2"))
+
+    def test_all_keys_on_both_models_stop_with_a_clear_message(self):
+        g = self._gemini(["K1"])
+        self.script = [429, 429]
+        with self.assertRaises(RuntimeError) as ctx:
+            g.turn([], "sys", [])
+        self.assertIn("used up", str(ctx.exception))
+        self.assertEqual(len(self.calls), 2)
+
+    def test_bad_request_is_not_rotated(self):
+        g = self._gemini(["K1", "K2"])
+        self.script = [400]
+        with self.assertRaises(RuntimeError):
+            g.turn([], "sys", [])
+        self.assertEqual(self.calls, [("gemini-helium", "K1")])
+
+    def test_overload_retries_same_key(self):
+        g = self._gemini(["K1", "K2"])
+        self.script = [503, self._ok()]
+        g.turn([], "sys", [])
+        self.assertEqual(self.calls, [("gemini-helium", "K1"), ("gemini-helium", "K1")])
+        self.assertEqual(len(self.sleeps), 1)
+
+    def test_request_shape(self):
+        g = self._gemini("K1")
+        self.script = [self._ok()]
+        g.turn([{"role": "user", "parts": [{"text": "hi"}]}], "sys", [{"functionDeclarations": []}])
+        self.assertEqual(self.calls, [("gemini-helium", "K1")])
+
+
+class _Resp:
+    def __init__(self, data):
+        self._data = data
+
+    def read(self):
+        return self._data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 if __name__ == "__main__":
     unittest.main()

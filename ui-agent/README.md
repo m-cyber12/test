@@ -51,3 +51,7 @@ cd ui-agent && python3 -m unittest -v test_agent
 - Push runs (branch `arena/01a0b9d5-opencode-app`) build the payload and APK, boot the x86_64 emulator, and check that the server reports `health check OK` in `runtime.log`. They stop there, with no model calls (`SKIP_AGENT=1`).
 - A push whose commit message contains `[ui-agent-run]` also runs the agent, against the test repo `mkl745/a`, after the health check passes.
 - Screen clips: the agent records about one minute of screen per clip, cut between actions. The clips and `clips.json` (which steps each clip covers) are the `ui-agent-video` artifact. `ai-review.yml` sends a spread of them to Gemini (`ui_run_id`, `max_clips`).
+
+## Model keys
+
+- `AI_STUDIO_API_KEY` may hold several keys separated by commas. The agent tries each key on `gemini-helium`. A key that hits its limit or is refused moves the call to the next key. When every key has failed on Helium, the calls move to `gemini-4-hydrogen` and start from the first key again. The run stops with a clear message when every key has failed on both models.

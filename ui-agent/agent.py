@@ -34,7 +34,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
-MODEL = "gemini-helium"
+MODELS = ("gemini-helium", "gemini-4-hydrogen")   # Helium first; Hydrogen once every key is used up on Helium
+MODEL = MODELS[0]
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEBUG_PACKAGE = "io.github.NoxiferaDev.opencode.debug"
 RUNTIME_LOG = "files/log/runtime.log"        # RuntimePaths.runtimeLog, relative to the app's data dir
@@ -431,11 +432,50 @@ class ScreenClips:
              "notes": self.notes}, indent=2))
 
 
+def parse_keys(raw: str) -> list:
+    """Keys from the secret. Commas (also the Persian one), semicolons or new lines separate keys; quotes, spaces and
+    invisible characters are dropped (the same rule as ai-review.yml). Duplicates are removed, order is kept."""
+    text = (raw or "").replace("\u060c", ",").replace(";", ",").replace("\n", ",").replace("\r", ",")
+    keys = []
+    for part in text.split(","):
+        clean = re.sub(r"[^A-Za-z0-9._\-]", "", part)
+        if clean and clean not in keys:
+            keys.append(clean)
+    return keys
+
+
 class Gemini:
-    def __init__(self, api_key: str, model: str = MODEL, sleep=time.sleep):
-        self.api_key = api_key
-        self.model = model
+    """Gemini calls with key rotation. Each key is tried in turn on the current model. A key that hits its limit
+    (HTTP 429), is refused (401, 403, or an invalid key) moves the call to the next key. When every key has failed on
+    Helium, the calls move to Hydrogen and start again from the first key. Overload errors (500, 503) and network
+    errors retry on the same key. The conversation goes with every call, so a new key or model continues where the
+    last one stopped."""
+
+    def __init__(self, keys, sleep=time.sleep, models=MODELS):
+        self.keys = parse_keys(keys) if isinstance(keys, str) else [k for k in keys if k]
+        if not self.keys:
+            raise ValueError("no Gemini key")
+        self.models = tuple(models)
+        self.model_index = 0
+        self.key_index = 0
         self.sleep = sleep
+
+    @property
+    def model(self) -> str:
+        """The model answering now (the report names it)."""
+        return self.models[self.model_index]
+
+    def _rotate(self, why: str) -> None:
+        self.key_index += 1
+        if self.key_index < len(self.keys):
+            print(f"{self.model}: switching to key {self.key_index + 1} of {len(self.keys)} ({why})", flush=True)
+            return
+        self.key_index = 0
+        self.model_index += 1
+        if self.model_index >= len(self.models):
+            raise RuntimeError("every Gemini key is used up or refused on " + " and ".join(self.models)
+                               + "; wait for the quota to reset or enable billing in Google AI Studio")
+        print(f"switching to {self.model} (every key reached its limit on the last model)", flush=True)
 
     def turn(self, contents, system, tools) -> dict:
         body = {
@@ -445,12 +485,18 @@ class Gemini:
             "generationConfig": {"temperature": 0.3, "maxOutputTokens": 16384},
         }
         data = json.dumps(body).encode()
-        payload = None
-        for attempt in range(5):
+        same_key_retries = 0
+        while True:
+            if self.model_index > 0:
+                # Thought signatures belong to the model that made them; this value tells the API to skip the check.
+                for message in contents:
+                    for part in message.get("parts", []):
+                        if "thoughtSignature" in part:
+                            part["thoughtSignature"] = "skip_thought_signature_validator"
             request = urllib.request.Request(
                 ENDPOINT.format(model=self.model),
                 data=data,
-                headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
+                headers={"x-goog-api-key": self.keys[self.key_index], "Content-Type": "application/json"},
             )
             try:
                 with urllib.request.urlopen(request, timeout=300) as response:
@@ -458,14 +504,22 @@ class Gemini:
                 break
             except urllib.error.HTTPError as err:
                 detail = err.read().decode("utf-8", "replace")[:300]
-                if err.code == 429 and "quota" in detail.lower():
-                    # A used-up quota does not clear in a minute: stop now and keep the report.
-                    raise RuntimeError("the Gemini quota for this key is used up; wait for it to reset or "
-                                       "enable billing in Google AI Studio") from None
-                if err.code in (429, 500, 503) and attempt < 4:
-                    self.sleep(15 * (attempt + 1))
+                if err.code in (500, 503) and same_key_retries < 3:
+                    same_key_retries += 1
+                    self.sleep(15 * same_key_retries)
+                    continue
+                if err.code in (429, 401, 403) or (err.code == 400 and "API_KEY_INVALID" in detail):
+                    print(f"{self.model} key {self.key_index + 1}: HTTP {err.code} {redact(detail)}", flush=True)
+                    self._rotate(f"HTTP {err.code}")
+                    same_key_retries = 0
                     continue
                 raise RuntimeError(f"model call failed with HTTP {err.code}: {redact(detail)}") from None
+            except OSError as err:   # network error or timeout (HTTPError is handled above)
+                if same_key_retries < 3:
+                    same_key_retries += 1
+                    self.sleep(15 * same_key_retries)
+                    continue
+                raise RuntimeError(f"model call failed: {type(err).__name__}") from None
         candidates = payload.get("candidates") or []
         if not candidates:
             feedback = json.dumps(payload.get("promptFeedback", {}))[:300]
@@ -711,16 +765,16 @@ def main(argv=None) -> int:
     parser.add_argument("--goal", default="", help="what this run should do first, in plain words")
     parser.add_argument("--no-video", action="store_true", help="do not record screen clips")
     args = parser.parse_args(argv)
-    key = os.environ.get(args.api_key_env, "")
-    if not key:
-        print(f"{args.api_key_env} is not set.", file=sys.stderr)
+    keys = parse_keys(os.environ.get(args.api_key_env, ""))
+    if not keys:
+        print(f"{args.api_key_env} is not set (or holds no key).", file=sys.stderr)
         return 2
     if not 1 <= args.max_steps <= 300:
         print("--max-steps must be between 1 and 300.", file=sys.stderr)
         return 2
     device = Adb(args.serial, args.package)
     clips = None if args.no_video else ScreenClips(device, Path(args.out), device.screen_size())
-    agent = Agent(device, Gemini(key), Path(args.out), args.max_steps,
+    agent = Agent(device, Gemini(keys), Path(args.out), args.max_steps,
                   secret=os.environ.get(args.token_env, "") or None, goal=args.goal, clips=clips)
     try:
         result = agent.run()
