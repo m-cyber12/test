@@ -667,6 +667,11 @@ private fun CreateProjectCard(
                                     pickedRepo = repo
                                     pickOpen = false
                                 },
+                                // Disambiguate equal repository names for automation without putting
+                                // account names into the visible UI (the owner's name-only design).
+                                modifier = Modifier.semantics {
+                                    testTag = "github_repo_${repo.fullName.replace("/", "__")}"
+                                },
                             )
                         }
                     }

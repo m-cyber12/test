@@ -4,179 +4,569 @@
     "Fresh install: Welcome -> workspace choice -> permissions -> Connect a model -> Projects. For a disposable CI run, choose Default Workspace, leave command/file permissions at Ask, and use I'll do this later when no app provider key is configured. Create a local project named ui-agent if the focus needs one.",
     "The chat hamburger opens a full-screen conversation drawer. Providers is its own page, not a Settings section. Settings has nested pages; Back steps up one level.",
     "The four bottom tabs are Chat, Sandbox (files), Diff (changes/timeline), and Terminal. Terminal is a read-only record of agent commands, not a shell input.",
-    "Open Worktrees from the branch icon in Sandbox. A local project has local worktrees and local pull requests. A GitHub project also has Local and Remote tabs. GitHub cloning is deferred until the first prompt, so selecting a repository alone does not prove that it was cloned.",
+    "Open Worktrees from the branch icon in Sandbox. A local project has local worktrees and local pull requests. A GitHub project also has Local and Remote tabs. Opening Worktrees prepares the selected GitHub checkout with a read-only clone; repository selection alone does not prove cloning. No app-provider key or chat prompt is needed for Worktrees.",
     "A fresh CI install has no app model provider, conversation history, changed files, or additional branches. The tester's AI Studio key is NOT an app provider key. Missing test data or credentials is a blocked check, not an app bug or a pass. Do not invent a successful reply, tool call, clone, commit, or diff."
   ],
   "features": [
     {
-      "id": "onboarding", "title": "Onboarding and permissions",
+      "id": "onboarding",
+      "title": "Onboarding and permissions",
       "goal": "Walk the real first-run flow. Check beta copy, workspace selection, permission defaults, provider setup and the exit to Projects. Do not grant broad storage access or change Ask policies just to get through setup.",
       "entry": "Start at Welcome on the fresh install; use Default Workspace for this disposable run.",
-      "sources": ["ui/welcome/WelcomeScreen.kt", "ui/onboarding/WorkspaceOnboardingScreen.kt", "ui/onboarding/PermissionOnboardingScreen.kt", "ui/onboarding/OnboardingScreens.kt"],
+      "sources": [
+        "ui/welcome/WelcomeScreen.kt",
+        "ui/onboarding/WorkspaceOnboardingScreen.kt",
+        "ui/onboarding/PermissionOnboardingScreen.kt",
+        "ui/onboarding/OnboardingScreens.kt"
+      ],
       "checks": [
-        {"id": "welcome", "title": "Beta warning and Next are readable and reachable"},
-        {"id": "workspace", "title": "Workspace choice explains its storage limits and Next advances"},
-        {"id": "permissions", "title": "Permission choices are readable and Ask defaults can be kept"},
-        {"id": "provider-exit", "title": "Connect a model explains the missing key and offers I'll do this later"},
-        {"id": "projects-entry", "title": "Skipping provider setup reaches Projects without a stuck overlay"}
+        {
+          "id": "welcome",
+          "title": "Beta warning and Next are readable and reachable"
+        },
+        {
+          "id": "workspace",
+          "title": "Workspace choice explains its storage limits and Next advances"
+        },
+        {
+          "id": "permissions",
+          "title": "Permission choices are readable and Ask defaults can be kept"
+        },
+        {
+          "id": "provider-exit",
+          "title": "Connect a model explains the missing key and offers I'll do this later"
+        },
+        {
+          "id": "projects-entry",
+          "title": "Skipping provider setup reaches Projects without a stuck overlay"
+        }
       ]
     },
     {
-      "id": "chat", "title": "Chat and conversation drawer",
+      "id": "chat",
+      "title": "Chat and conversation drawer",
       "goal": "Check the empty chat, composer, drawer, new-chat menu, attachment chooser and navigation round trip. Only send a harmless short message if the app already has a configured provider; do not request file changes or remote operations.",
       "entry": "Complete setup, create/open the local ui-agent project, then open Chat. Use the hamburger for conversations and menus.",
-      "sources": ["ui/chat/ChatScreen.kt", "ui/chat/ComposerBar.kt", "ui/chat/NewChatMenu.kt", "client/OpenCodeRepository.kt"],
+      "sources": [
+        "ui/chat/ChatScreen.kt",
+        "ui/chat/ComposerBar.kt",
+        "ui/chat/NewChatMenu.kt",
+        "client/OpenCodeRepository.kt"
+      ],
       "checks": [
-        {"id": "empty-composer", "title": "Empty-chat copy and composer have readable, reachable controls"},
-        {"id": "drawer", "title": "Conversation drawer and new-chat choices open and dismiss correctly"},
-        {"id": "attachments", "title": "Attachment choices open and can be cancelled without granting permissions"},
-        {"id": "navigation", "title": "Leaving Chat and returning preserves the draft and selected conversation"},
-        {"id": "live-reply", "title": "A harmless prompt gets a visible reply with correct running/finished state", "requires": ["configured app provider"]}
+        {
+          "id": "empty-composer",
+          "title": "Empty-chat copy and composer have readable, reachable controls"
+        },
+        {
+          "id": "drawer",
+          "title": "Conversation drawer and new-chat choices open and dismiss correctly"
+        },
+        {
+          "id": "attachments",
+          "title": "Attachment choices open and can be cancelled without granting permissions"
+        },
+        {
+          "id": "navigation",
+          "title": "Leaving Chat and returning preserves the draft and selected conversation"
+        },
+        {
+          "id": "live-reply",
+          "title": "A harmless prompt gets a visible reply with correct running/finished state",
+          "requires": [
+            "configured app provider"
+          ]
+        }
       ]
     },
     {
-      "id": "projects", "title": "Projects and local source",
+      "id": "projects",
+      "title": "Projects and local source",
       "goal": "Check local project creation and validation, expandable project/session rows, overflow menus and switching back to a chat. Workspace location is managed in Settings -> Workspace, not at the top of Projects. Never rename or delete existing projects.",
       "entry": "Open Projects from the conversation drawer, or continue from first-run setup.",
-      "sources": ["ui/projects/ProjectsScreen.kt", "projects/ProjectStore.kt", "ui/AppRoot.kt"],
+      "sources": [
+        "ui/projects/ProjectsScreen.kt",
+        "projects/ProjectStore.kt",
+        "ui/AppRoot.kt"
+      ],
       "checks": [
-        {"id": "create-validation", "title": "Local project form handles empty/duplicate names and a short safe name"},
-        {"id": "project-rows", "title": "Project rows expand and show their conversations or an honest empty state"},
-        {"id": "project-menu", "title": "Project overflow actions are readable; leave destructive actions untouched"},
-        {"id": "open-chat", "title": "Opening a project's conversation reaches the right project"}
+        {
+          "id": "create-validation",
+          "title": "Local project form handles empty/duplicate names and a short safe name"
+        },
+        {
+          "id": "project-rows",
+          "title": "Project rows expand and show their conversations or an honest empty state"
+        },
+        {
+          "id": "project-menu",
+          "title": "Project overflow actions are readable; leave destructive actions untouched"
+        },
+        {
+          "id": "open-chat",
+          "title": "Opening a project's conversation reaches the right project"
+        }
       ]
     },
     {
-      "id": "remote-branches", "title": "Remote branches",
+      "id": "remote-branches",
+      "title": "Remote branches",
       "goal": "Read the GitHub Remote branch list, refresh it, inspect branch metadata and the New branch form. Do not submit Create branch or change a remote repository. If the project has not been cloned, record that prerequisite as blocked instead of claiming remote coverage.",
       "entry": "Connect the saved test token through Settings -> Advanced -> Connectors if available. Select ONLY the configured test_repo in Projects. In a cloned GitHub project use Sandbox -> Worktrees -> Remote.",
-      "sources": ["ui/projects/WorktreesSheet.kt", "ui/projects/RemoteBranches.kt", "github/GithubBranches.kt", "ui/AppRoot.kt"],
+      "sources": [
+        "ui/projects/WorktreesSheet.kt",
+        "ui/projects/RemoteBranches.kt",
+        "github/GithubBranches.kt",
+        "ui/AppRoot.kt"
+      ],
       "checks": [
-        {"id": "remote-tab", "title": "A cloned GitHub project exposes Local and Remote tabs", "requires": ["saved GitHub test token", "cloned test repository"]},
-        {"id": "branch-list", "title": "Remote branches finish loading or show an actionable error", "requires": ["cloned test repository"]},
-        {"id": "branch-details", "title": "Branch details show default/commit/ahead/behind information consistently", "requires": ["remote branch data"]},
-        {"id": "new-branch-form", "title": "New branch source/name controls and validation are readable without submitting", "requires": ["remote branch data"]}
+        {
+          "id": "remote-tab",
+          "title": "A cloned GitHub project exposes Local and Remote tabs",
+          "requires": [
+            "saved GitHub test token",
+            "cloned test repository"
+          ]
+        },
+        {
+          "id": "branch-list",
+          "title": "Remote branches finish loading or show an actionable error",
+          "requires": [
+            "cloned test repository"
+          ]
+        },
+        {
+          "id": "branch-details",
+          "title": "Branch details show default/commit/ahead/behind information consistently",
+          "requires": [
+            "remote branch data"
+          ]
+        },
+        {
+          "id": "new-branch-form",
+          "title": "New branch source/name controls and validation are readable without submitting",
+          "requires": [
+            "remote branch data"
+          ]
+        }
       ]
     },
     {
-      "id": "worktrees", "title": "Local worktrees",
+      "id": "worktrees",
+      "title": "Local worktrees",
       "goal": "Inspect local worktrees, the active/main row, refresh, Details and the New worktree source/commit pickers. Read no-commit and empty states honestly. Do not create or remove a worktree just to populate the list.",
       "entry": "Open a local project -> Sandbox -> Worktrees (branch icon). A row's overflow menu opens Details.",
-      "sources": ["ui/projects/WorktreesSheet.kt", "ui/projects/WorktreeDetailsDialog.kt", "projects/WorktreeSources.kt"],
+      "sources": [
+        "ui/projects/WorktreesSheet.kt",
+        "ui/projects/WorktreeDetailsDialog.kt",
+        "projects/WorktreeSources.kt"
+      ],
       "checks": [
-        {"id": "main-row", "title": "Worktree sheet identifies the main/active checkout and any empty state"},
-        {"id": "refresh", "title": "Refresh completes without leaving controls permanently disabled"},
-        {"id": "create-form", "title": "New worktree form explains missing commits or offers source/commit choices"},
-        {"id": "details", "title": "Details and a commit's file list/diff can be inspected", "requires": ["project with commits"]},
-        {"id": "dismiss", "title": "Sheet and Details can be dismissed back to Sandbox"}
+        {
+          "id": "main-row",
+          "title": "Worktree sheet identifies the main/active checkout and any empty state"
+        },
+        {
+          "id": "refresh",
+          "title": "Refresh completes without leaving controls permanently disabled"
+        },
+        {
+          "id": "create-form",
+          "title": "New worktree form explains missing commits or offers source/commit choices"
+        },
+        {
+          "id": "details",
+          "title": "Details and a commit's file list/diff can be inspected",
+          "requires": [
+            "project with commits"
+          ]
+        },
+        {
+          "id": "dismiss",
+          "title": "Sheet and Details can be dismissed back to Sandbox"
+        }
       ]
     },
     {
-      "id": "pull-requests", "title": "Pull requests",
+      "id": "worktrees-ux",
+      "title": "Worktrees UX/UI — manual and GitHub",
+      "goal": "Start in the prepared Worktrees sheet. Prioritize legibility, spacing, hierarchy, discoverability, touch controls, source/commit menus, Details/diff and navigation. Inspect loading/settled states and finite transitions; do not claim to have assessed a full animation from a single still frame. Create a local test worktree if needed for populated states; inspect Delete confirmation then Cancel, never confirm removal in this phase. GitHub Remote forms are inspection only. Record concrete reproducible UX problems, not aesthetic guesses.",
+      "entry": "The suite prepares a manual project and an actual clone of test_repo separately; a fresh reviewer begins at Worktrees for each. Do not redo onboarding in the review.",
+      "sources": [
+        "ui/projects/WorktreesSheet.kt",
+        "ui/projects/WorktreeDialog.kt",
+        "ui/projects/WorktreeDetailsDialog.kt",
+        "ui/AppRoot.kt",
+        "runtime/RuntimeManager.kt",
+        "projects/WorktreeSources.kt",
+        "client/WorktreeApi.kt"
+      ],
+      "checks": [
+        {
+          "id": "sheet-layout",
+          "title": "Header, icons, row text, active/main indicators and scrolling are readable without clipping/overlap"
+        },
+        {
+          "id": "populated-list",
+          "title": "A populated linked-worktree row has discoverable chat, menu, Details and a clear Delete confirmation that cancels"
+        },
+        {
+          "id": "new-form",
+          "title": "New worktree source and commit pickers are discoverable, readable and explain selection/enabled state"
+        },
+        {
+          "id": "details-diff",
+          "title": "Details, commit expansion, file/diff view and Back/Close navigation remain readable"
+        },
+        {
+          "id": "feedback-navigation",
+          "title": "Refresh and create settle with coherent feedback; opening/closing and navigation do not get stuck"
+        },
+        {
+          "id": "project-variant",
+          "title": "Manual project stays local; a real GitHub checkout has coherent Local/Remote tabs and remote read-only views"
+        }
+      ]
+    },
+    {
+      "id": "worktrees-functions",
+      "title": "Worktrees functions — UI and real Git/log verification",
+      "goal": "Start in prepared Worktrees. Test actual local worktree creation from Latest and an older commit, refresh, chat/active switching, Details/diff, removal of a clean test worktree and dirty-removal protection. Use inspect_worktrees repeatedly: reconcile the UI with real bundled git worktree list, HEAD/status/log and the app runtime log. Use worktree_fixture for one known untracked file; attempt normal deletion, verify the force warning, CANCEL, verify the file survives, clean only that fixture, then delete cleanly. Never force-delete or write to GitHub. A missing branch/data/credential is blocked, never passed. Do not infer backend success from an enabled button.",
+      "entry": "Separate fresh manual and GitHub projects are already cloned/prepared and open at Worktrees. Local test writes are authorized only inside these disposable projects.",
+      "sources": [
+        "ui/projects/WorktreesSheet.kt",
+        "ui/projects/WorktreeDialog.kt",
+        "ui/projects/WorktreeDetailsDialog.kt",
+        "ui/AppRoot.kt",
+        "runtime/RuntimeManager.kt",
+        "projects/WorktreeSources.kt",
+        "client/WorktreeApi.kt"
+      ],
+      "checks": [
+        {
+          "id": "creation",
+          "title": "Creating from Latest adds a real linked Git checkout with the expected HEAD and coherent UI/list"
+        },
+        {
+          "id": "historical-source",
+          "title": "Choosing an older available commit creates at that commit, verified against Git HEAD"
+        },
+        {
+          "id": "switching-details",
+          "title": "Chat/active switching, reopening Worktrees and Details/diff refer to the chosen checkout"
+        },
+        {
+          "id": "removal",
+          "title": "Clean linked-worktree deletion removes its registered folder and refreshes the UI/source choices without deleting main"
+        },
+        {
+          "id": "dirty-safety",
+          "title": "App—not just the harness—refuses normal deletion of the known dirty fixture; Cancel preserves it and force is never confirmed"
+        },
+        {
+          "id": "diagnostics",
+          "title": "App Git/worktree logs and actual Git state agree; errors are actionable, with no silent failure or stale loading"
+        }
+      ]
+    },
+    {
+      "id": "pull-requests",
+      "title": "Pull requests",
       "goal": "Check the local pull request list, Open/Closed filters, New form, title default, comparison state, details and file diff. Remote PRs require a cloned test repository. Do not create, update, reopen, merge, close or delete pull requests.",
       "entry": "Sandbox -> Worktrees -> Pull requests (icon beside +). Local PRs do not require GitHub.",
-      "sources": ["ui/projects/PullRequestsSheet.kt", "projects/LocalPulls.kt", "projects/PullGit.kt"],
+      "sources": [
+        "ui/projects/PullRequestsSheet.kt",
+        "projects/LocalPulls.kt",
+        "projects/PullGit.kt"
+      ],
       "checks": [
-        {"id": "filters", "title": "Open and Closed filters show the right list or honest empty states"},
-        {"id": "new-form", "title": "New PR form has base/compare choices and a sensible title default", "requires": ["additional local branch or worktree"]},
-        {"id": "comparison", "title": "Comparison loading, conflicts and no-difference states are understandable", "requires": ["two comparable branches"]},
-        {"id": "details-diff", "title": "An existing PR opens its commits/files and a readable file diff", "requires": ["existing test pull request"]}
+        {
+          "id": "filters",
+          "title": "Open and Closed filters show the right list or honest empty states"
+        },
+        {
+          "id": "new-form",
+          "title": "New PR form has base/compare choices and a sensible title default",
+          "requires": [
+            "additional local branch or worktree"
+          ]
+        },
+        {
+          "id": "comparison",
+          "title": "Comparison loading, conflicts and no-difference states are understandable",
+          "requires": [
+            "two comparable branches"
+          ]
+        },
+        {
+          "id": "details-diff",
+          "title": "An existing PR opens its commits/files and a readable file diff",
+          "requires": [
+            "existing test pull request"
+          ]
+        }
       ]
     },
     {
-      "id": "restore", "title": "Restore to a prompt",
+      "id": "restore",
+      "title": "Restore to a prompt",
       "goal": "Inspect the Diff timeline and restore confirmation, including its trim/overwrite warnings. You may open a timeline checkpoint's confirmation, but NEVER confirm Restore or Go anyway, or use Keep/Reject to write files. Dismiss with Cancel or Android Back.",
       "entry": "Open a conversation with earlier prompts -> Diff. A fresh empty chat cannot exercise restore; mark that blocked.",
-      "sources": ["ui/changes/ChangesScreen.kt", "client/RestoreGuard.kt", "client/OpenCodeRepository.kt"],
+      "sources": [
+        "ui/changes/ChangesScreen.kt",
+        "client/RestoreGuard.kt",
+        "client/OpenCodeRepository.kt"
+      ],
       "checks": [
-        {"id": "timeline", "title": "Prompt checkpoints distinguish current and undone stages", "requires": ["conversation history"]},
-        {"id": "confirmation", "title": "Restore confirmation explains file and conversation consequences", "requires": ["restorable earlier prompt"]},
-        {"id": "cancel", "title": "Cancelling restore returns without changing the files or chat", "requires": ["restore confirmation"]}
+        {
+          "id": "timeline",
+          "title": "Prompt checkpoints distinguish current and undone stages",
+          "requires": [
+            "conversation history"
+          ]
+        },
+        {
+          "id": "confirmation",
+          "title": "Restore confirmation explains file and conversation consequences",
+          "requires": [
+            "restorable earlier prompt"
+          ]
+        },
+        {
+          "id": "cancel",
+          "title": "Cancelling restore returns without changing the files or chat",
+          "requires": [
+            "restore confirmation"
+          ]
+        }
       ]
     },
     {
-      "id": "github-settings", "title": "GitHub settings and token",
+      "id": "github-settings",
+      "title": "GitHub settings and token",
       "goal": "Read GitHub connection copy and classic/fine-grained token links without signing into a browser. Only type the saved token with type_saved_token into the app's masked GitHub token field. Do not disconnect, replace a working token, or interact with other repositories.",
       "entry": "Conversation drawer -> Settings -> Advanced -> Connectors -> GitHub. The Projects Connect button also opens this page.",
-      "sources": ["ui/settings/SettingsScreen.kt", "security/GithubConnector.kt", "ui/AppRoot.kt"],
+      "sources": [
+        "ui/settings/SettingsScreen.kt",
+        "security/GithubConnector.kt",
+        "ui/AppRoot.kt"
+      ],
       "checks": [
-        {"id": "connector-copy", "title": "GitHub setup explains scopes, token isolation and both token options"},
-        {"id": "masked-field", "title": "Token entry is masked and Connect is disabled for an empty field"},
-        {"id": "connect", "title": "Saving the test token shows the connected state without displaying it", "requires": ["saved GitHub test token"]},
-        {"id": "back-navigation", "title": "Back returns through Advanced to Settings and then the chat"}
+        {
+          "id": "connector-copy",
+          "title": "GitHub setup explains scopes, token isolation and both token options"
+        },
+        {
+          "id": "masked-field",
+          "title": "Token entry is masked and Connect is disabled for an empty field"
+        },
+        {
+          "id": "connect",
+          "title": "Saving the test token shows the connected state without displaying it",
+          "requires": [
+            "saved GitHub test token"
+          ]
+        },
+        {
+          "id": "back-navigation",
+          "title": "Back returns through Advanced to Settings and then the chat"
+        }
       ]
     },
     {
-      "id": "diagnostics", "title": "Diagnostics",
+      "id": "diagnostics",
+      "title": "Diagnostics",
       "goal": "Inspect runtime status and diagnostics, refresh their log view and verify the page remains readable and responsive. An app provider's missing key is not a local-runtime failure. Do not restart or reset the runtime.",
       "entry": "Conversation drawer -> Settings -> Runtime -> Agent runtime, then back -> Diagnostics.",
-      "sources": ["ui/settings/SettingsScreen.kt", "runtime/Diagnostics.kt", "runtime/RuntimeManager.kt"],
+      "sources": [
+        "ui/settings/SettingsScreen.kt",
+        "runtime/Diagnostics.kt",
+        "runtime/RuntimeManager.kt"
+      ],
       "checks": [
-        {"id": "runtime-status", "title": "Agent runtime status agrees with the observed server state"},
-        {"id": "diagnostic-text", "title": "Diagnostics shows readable facts and logs, not a blank page"},
-        {"id": "refresh", "title": "Refreshing diagnostics completes and keeps navigation usable"}
+        {
+          "id": "runtime-status",
+          "title": "Agent runtime status agrees with the observed server state"
+        },
+        {
+          "id": "diagnostic-text",
+          "title": "Diagnostics shows readable facts and logs, not a blank page"
+        },
+        {
+          "id": "refresh",
+          "title": "Refreshing diagnostics completes and keeps navigation usable"
+        }
       ]
     },
     {
-      "id": "diff-and-commits", "title": "Commit and diff views",
+      "id": "diff-and-commits",
+      "title": "Commit and diff views",
       "goal": "Inspect the Diff page and a worktree's Details -> commits -> changed file. Check line numbers, additions/deletions and long/multi-file content if present. Keep/Reject are real file writes: do not use them. Do not invent populated coverage on an empty project.",
       "entry": "Use Diff for conversation stages; use Sandbox -> Worktrees -> row menu -> Details for commit history.",
-      "sources": ["ui/changes/ChangesScreen.kt", "ui/projects/WorktreeDetailsDialog.kt", "ui/common/DiffRows.kt"],
+      "sources": [
+        "ui/changes/ChangesScreen.kt",
+        "ui/projects/WorktreeDetailsDialog.kt",
+        "ui/common/DiffRows.kt"
+      ],
       "checks": [
-        {"id": "diff-state", "title": "Diff page shows its stage list or explains why it is empty"},
-        {"id": "commit-list", "title": "Commit history opens and its entries expand", "requires": ["project with commits"]},
-        {"id": "file-diff", "title": "File diff distinguishes additions/deletions and preserves line numbering", "requires": ["commit or conversation with changed files"]},
-        {"id": "multi-file", "title": "Multiple changed files and long diffs scroll without losing navigation", "requires": ["multi-file changes"]}
+        {
+          "id": "diff-state",
+          "title": "Diff page shows its stage list or explains why it is empty"
+        },
+        {
+          "id": "commit-list",
+          "title": "Commit history opens and its entries expand",
+          "requires": [
+            "project with commits"
+          ]
+        },
+        {
+          "id": "file-diff",
+          "title": "File diff distinguishes additions/deletions and preserves line numbering",
+          "requires": [
+            "commit or conversation with changed files"
+          ]
+        },
+        {
+          "id": "multi-file",
+          "title": "Multiple changed files and long diffs scroll without losing navigation",
+          "requires": [
+            "multi-file changes"
+          ]
+        }
       ]
     },
     {
-      "id": "providers-and-models", "title": "Providers and model selection",
+      "id": "providers-and-models",
+      "title": "Providers and model selection",
       "goal": "Inspect provider search, readiness states, key form masking, the custom-provider form and the chat's model picker. Do not type or save fake provider keys or spend model credits. Zen is intentionally unavailable in this beta, not a defect.",
       "entry": "Open Providers from the conversation drawer. Return to Chat and open the model capsule for quick model selection.",
-      "sources": ["ui/settings/SettingsScreen.kt", "ui/chat/ModelQuickSwitch.kt", "ui/chat/ModelSetupSheet.kt", "client/ProviderSetup.kt"],
+      "sources": [
+        "ui/settings/SettingsScreen.kt",
+        "ui/chat/ModelQuickSwitch.kt",
+        "ui/chat/ModelSetupSheet.kt",
+        "client/ProviderSetup.kt"
+      ],
       "checks": [
-        {"id": "provider-search", "title": "Provider search filters results and handles an unmatched query"},
-        {"id": "key-form", "title": "Provider key form is masked and distinguishes stored keys from ready models"},
-        {"id": "custom-provider", "title": "Custom provider form labels endpoint/model fields and can be cancelled"},
-        {"id": "model-picker", "title": "Model picker handles an empty catalog or shows available models honestly"},
-        {"id": "variants", "title": "A configured model exposes supported thinking variants without losing selection", "requires": ["configured app provider with model variants"]}
+        {
+          "id": "provider-search",
+          "title": "Provider search filters results and handles an unmatched query"
+        },
+        {
+          "id": "key-form",
+          "title": "Provider key form is masked and distinguishes stored keys from ready models"
+        },
+        {
+          "id": "custom-provider",
+          "title": "Custom provider form labels endpoint/model fields and can be cancelled"
+        },
+        {
+          "id": "model-picker",
+          "title": "Model picker handles an empty catalog or shows available models honestly"
+        },
+        {
+          "id": "variants",
+          "title": "A configured model exposes supported thinking variants without losing selection",
+          "requires": [
+            "configured app provider with model variants"
+          ]
+        }
       ]
     },
     {
-      "id": "files-and-terminal", "title": "Sandbox and read-only terminal",
+      "id": "files-and-terminal",
+      "title": "Sandbox and read-only terminal",
       "goal": "Walk all four bottom tabs, inspect Sandbox path/info, open a file if one exists, and inspect Terminal. Terminal is read-only and must not pretend to accept commands. Do not export files, start servers or ask a live agent to create test data.",
       "entry": "Open a local project and use the bottom tabs Chat -> Sandbox -> Diff -> Terminal -> Chat.",
-      "sources": ["ui/common/ProjectTabs.kt", "ui/files/FilesScreen.kt", "ui/terminal/TerminalScreen.kt", "ui/changes/ChangesScreen.kt"],
+      "sources": [
+        "ui/common/ProjectTabs.kt",
+        "ui/files/FilesScreen.kt",
+        "ui/terminal/TerminalScreen.kt",
+        "ui/changes/ChangesScreen.kt"
+      ],
       "checks": [
-        {"id": "tab-roundtrip", "title": "Each bottom tab opens the intended surface and the active tab follows it"},
-        {"id": "sandbox-location", "title": "Sandbox path/storage info and empty or loaded file list are understandable"},
-        {"id": "file-viewer", "title": "An existing text file opens and returns to its parent listing", "requires": ["project with a text file"]},
-        {"id": "terminal", "title": "Terminal has an honest empty state or read-only command/output/exit-code rows"}
+        {
+          "id": "tab-roundtrip",
+          "title": "Each bottom tab opens the intended surface and the active tab follows it"
+        },
+        {
+          "id": "sandbox-location",
+          "title": "Sandbox path/storage info and empty or loaded file list are understandable"
+        },
+        {
+          "id": "file-viewer",
+          "title": "An existing text file opens and returns to its parent listing",
+          "requires": [
+            "project with a text file"
+          ]
+        },
+        {
+          "id": "terminal",
+          "title": "Terminal has an honest empty state or read-only command/output/exit-code rows"
+        }
       ]
     },
     {
-      "id": "settings-and-accessibility", "title": "Settings, appearance and accessibility",
+      "id": "settings-and-accessibility",
+      "title": "Settings, appearance and accessibility",
       "goal": "Check nested Settings navigation, About, Workspace, Appearance and text sizing. Compare light/dark and a larger text size for clipped controls, then restore the original choices. Read advanced permissions/memory/MCP pages but do not change policies, saved instructions, servers or workspace location.",
       "entry": "Conversation drawer -> Settings. Appearance -> Accessibility contains text sizing; Runtime and Advanced contain their own child pages.",
-      "sources": ["ui/settings/SettingsScreen.kt", "ui/common/UiPrefs.kt", "ui/theme/Theme.kt"],
+      "sources": [
+        "ui/settings/SettingsScreen.kt",
+        "ui/common/UiPrefs.kt",
+        "ui/theme/Theme.kt"
+      ],
       "checks": [
-        {"id": "nested-back", "title": "Settings categories open child pages and Back steps up exactly one level"},
-        {"id": "about-workspace", "title": "About and Workspace show readable version/location facts"},
-        {"id": "appearance", "title": "Light/dark choices keep labels and controls legible; original choice is restored"},
-        {"id": "text-size", "title": "Larger text does not clip navigation or actions; original size is restored"},
-        {"id": "advanced", "title": "Advanced pages show permissions, memory, skills and MCP states without a stuck loader"}
+        {
+          "id": "nested-back",
+          "title": "Settings categories open child pages and Back steps up exactly one level"
+        },
+        {
+          "id": "about-workspace",
+          "title": "About and Workspace show readable version/location facts"
+        },
+        {
+          "id": "appearance",
+          "title": "Light/dark choices keep labels and controls legible; original choice is restored"
+        },
+        {
+          "id": "text-size",
+          "title": "Larger text does not clip navigation or actions; original size is restored"
+        },
+        {
+          "id": "advanced",
+          "title": "Advanced pages show permissions, memory, skills and MCP states without a stuck loader"
+        }
       ]
     },
     {
-      "id": "workflows", "title": "Modes and workflow setup",
+      "id": "workflows",
+      "title": "Modes and workflow setup",
       "goal": "Inspect Agent/Chat/Workflow mode choices, workflow discovery, a template's details, the custom workflow builder and worker setup. Do not start a workflow, add paid workers, save custom modes or send prompts. Missing configured models is a prerequisite, not a workflow bug.",
       "entry": "Open the chat drawer's mode menu or New -> Workflow. Inspect the discovery page before entering the custom builder.",
-      "sources": ["ui/chat/AppModeMenu.kt", "ui/workflow/WorkflowDiscoveryScreen.kt", "ui/workflow/WorkflowCreateScreen.kt", "ui/chat/WorkersScreen.kt"],
+      "sources": [
+        "ui/chat/AppModeMenu.kt",
+        "ui/workflow/WorkflowDiscoveryScreen.kt",
+        "ui/workflow/WorkflowCreateScreen.kt",
+        "ui/chat/WorkersScreen.kt"
+      ],
       "checks": [
-        {"id": "mode-menu", "title": "Agent, Chat and Workflow choices are distinguishable and dismiss correctly"},
-        {"id": "discovery", "title": "Workflow cards and template details are readable and navigable"},
-        {"id": "custom-builder", "title": "Custom workflow builder explains its required name/model/worker fields"},
-        {"id": "worker-setup", "title": "Worker setup handles missing models or configured worker choices honestly"}
+        {
+          "id": "mode-menu",
+          "title": "Agent, Chat and Workflow choices are distinguishable and dismiss correctly"
+        },
+        {
+          "id": "discovery",
+          "title": "Workflow cards and template details are readable and navigable"
+        },
+        {
+          "id": "custom-builder",
+          "title": "Custom workflow builder explains its required name/model/worker fields"
+        },
+        {
+          "id": "worker-setup",
+          "title": "Worker setup handles missing models or configured worker choices honestly"
+        }
       ]
     }
   ]

@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Two real-project Worktrees reviews, each starting after a separate model-driven preparation.
+
+Only a freshly installed CI emulator is supported. Git probes are fixed read-only commands; the only
+fixture writes are known test files in the two run-owned projects. No arbitrary shell tool is exposed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shlex
+import shutil
+import xml.etree.ElementTree as ET
+
+import agent
+import ci
+import focus
+
+NAME = re.compile(r"ui-agent-(?:local|github)\Z")
+LOCAL_CONTROL = re.compile(r"worktree_(?:create|delete_[1-9][0-9]*|delete_confirm)\Z")
+FIXTURE = ".ui-agent-worktree-test.txt"
+TOOLS = [
+    {"name": "inspect_worktrees", "description": "Read the actual bundled Git worktree list, HEADs, status and recent app logs. No writes."},
+    {"name": "seed_local_history", "description": "Preparation only: add two known fixture commits to the disposable manual project. Never touches GitHub."},
+    {"name": "worktree_fixture", "description": "Functional review only: add/remove the known untracked fixture in a run-owned linked worktree to test dirty-removal safety.",
+     "parameters": {"type": "OBJECT", "properties": {"directory": {"type": "STRING"},
+                     "operation": {"type": "STRING", "enum": ["dirty", "clean"]}}, "required": ["directory", "operation"]}},
+]
+
+
+def quote(value):
+    return shlex.quote(str(value))
+
+
+def tags(xml):
+    return {node.get("resource-id", "").rsplit("/", 1)[-1]: node for node in ET.fromstring(xml).iter("node")
+            if node.get("resource-id")}
+
+
+class Scope:
+    def __init__(self, device, kind, repo, phase):
+        if kind not in {"local", "github"} or phase not in {"prepare", "ux", "functions"}:
+            raise ValueError("invalid Worktrees test scope")
+        self.device, self.kind, self.repo, self.phase = device, kind, ci.validate_repo(repo), phase
+        self.project = "ui-agent-" + kind
+        self.root = None
+        self.dirty = set()
+        self.seeded = False
+        self.tools = TOOLS
+        self.policy = (
+            f"AUTHORIZED DISPOSABLE WORKTREES TEST: project {self.project}; phase {phase}. "
+            f"The ONLY permitted GitHub repository is {repo}. The exact repository option id is "
+            f"github_repo_{repo.replace('/', '__')}; never choose a different or untagged repository option. "
+            "Do not send a chat prompt: it is unnecessary and can publish a project branch. "
+            "You may CREATE LOCAL worktrees in this named test project, even if the generic screen list marks that "
+            "control REFUSED. In the functions phase only, you may confirm removal of a CLEAN run-owned linked "
+            "worktree. NEVER confirm force removal, remove the main checkout, change a remote, or submit a PR. "
+            "Inspect destructive confirmations then Cancel during UX review. inspect_worktrees reads real Git and app logs; "
+            "use it to substantiate backend claims. seed_local_history prepares manual-project data only. worktree_fixture "
+            "creates/cleans one known untracked file for dirty-removal safety; it never edits repository files. "
+            "There is NO action or model-turn count limit; finish when coverage is complete, subject to the wall-clock timeout."
+        )
+
+    def app_shell(self, script, timeout=45):
+        return self.device.shell(f"run-as {quote(self.device.package)} /system/bin/sh -c {quote(script)}", timeout=timeout).strip()
+
+    def locate(self):
+        if self.root:
+            return self.root
+        package = self.device.package
+        candidates = [f"/storage/emulated/0/Android/data/{package}/files/workspaces/{self.project}",
+                      f"/data/user/0/{package}/files/workspaces/{self.project}"]
+        for path in candidates:
+            if self.app_shell(f"test -d {quote(path + '/.git')} && echo yes || true") == "yes":
+                self.root = path
+                return path
+        raise ValueError(f"Create the exact disposable project {self.project} in Default Workspace first")
+
+    def git(self, directory, arguments):
+        # directory comes only from locate() or the registered-list validation below, never arbitrary model input.
+        command = " ".join(quote(a) for a in ["files/bin/git", "-c", f"safe.directory={directory}", "-C", directory, *arguments])
+        return self.app_shell("HOME=\"$PWD/files/home\" GIT_EXEC_PATH=\"$PWD/files/bin\" "
+                              "PATH=\"$PWD/files/bin:/system/bin\" " + command)
+
+    def entries(self):
+        raw = self.git(self.locate(), ["worktree", "list", "--porcelain"])
+        entries = []
+        for block in raw.strip().split("\n\n"):
+            item = {}
+            for line in block.splitlines():
+                key, _, value = line.partition(" ")
+                item[key] = value
+            if item.get("worktree"):
+                entries.append(item)
+        return entries
+
+    def linked(self, path):
+        root = PurePosixPath(self.locate())
+        base = root.parent.parent / "worktrees" / self.project
+        candidate = PurePosixPath(path)
+        return (candidate.parent == base and re.fullmatch(r"wt-[a-z0-9-]+", candidate.name) is not None
+                and any(e["worktree"] == path for e in self.entries()))
+
+    def snapshot(self):
+        root = self.locate()
+        origin = self.git(root, ["config", "--get", "remote.origin.url"]) if self.kind == "github" else "(local)"
+        if self.kind == "github" and origin.removesuffix(".git").rstrip("/") != f"https://github.com/{self.repo}":
+            raise ValueError("The selected repository has not been cloned, or origin does not match the authorized repo")
+        entries = self.entries()
+        rows = []
+        for entry in entries:
+            path = entry["worktree"]
+            if path != root and not self.linked(path):
+                raise ValueError("Git reported a worktree outside the disposable project's worktree folder")
+            rows.append({**entry, "status": self.git(path, ["status", "--porcelain"]),
+                         "recent_commits": self.git(path, ["log", "-3", "--format=%h %s"])})
+        log = self.app_shell("tail -n 80 files/log/runtime.log 2>/dev/null || true")
+        log = "\n".join(line for line in log.splitlines() if re.search(r"worktree|\[git\]|\[github\]|health check", line, re.I))[-7000:]
+        return agent.redact(json.dumps({"project": self.project, "origin": origin, "worktrees": rows}, ensure_ascii=False) + "\n" + log)
+
+    def guard(self, name, el, args, xml):
+        if el.short_id.startswith("github_repo_") and el.short_id not in {"github_repo_dropdown", "github_repo_list"}:
+            if self.kind != "github" or el.short_id != "github_repo_" + self.repo.replace("/", "__"):
+                return "repository selection must match the exact authorized owner/name id"
+        if el.short_id in {"composer_send", "chat_send", "composer_input"} or (name == "tap" and el.label.strip().lower() == "send"):
+            return "chat prompts are outside this test and could publish a remote branch"
+        if name == "type_text" and el.short_id == "project_name_input" and args.get("text") != self.project:
+            return "use the exact disposable project name " + self.project
+        if el.short_id == "project_create":
+            field = tags(xml).get("project_name_input")
+            if field is None or field.get("text") != self.project:
+                return "project creation needs the exact disposable project name"
+        return ""
+
+    def permit(self, el, xml):
+        if not LOCAL_CONTROL.fullmatch(el.short_id):
+            return False
+        if el.short_id == "worktree_delete_confirm":
+            if self.phase != "functions":
+                return False
+            # The confirmation itself hides the underlying sheet from accessibility. Its body must
+            # name a registered run-owned linked folder; force confirmation is never allowlisted.
+            for entry in self.entries():
+                folder = entry["worktree"]
+                if self.linked(folder) and PurePosixPath(folder).name in xml:
+                    status = self.git(folder, ["status", "--porcelain"]).strip()
+                    return not status or (folder in self.dirty and status == "?? " + FIXTURE)
+            return False
+        return "worktree_project_" + self.project in tags(xml)
+
+    def act(self, name, args, xml):
+        if name not in {"inspect_worktrees", "seed_local_history", "worktree_fixture"}:
+            return None
+        try:
+            if name == "seed_local_history":
+                if self.kind != "local" or self.phase != "prepare":
+                    return {"result": "Refused: fixture history is only for preparation of the manual project"}
+                root = self.locate()
+                if not self.seeded:
+                    filename = root + "/README-ui-agent.md"
+                    self.app_shell(f"test ! -e {quote(filename)}")
+                    for number in (1, 2):
+                        self.app_shell(f"printf %s {quote('Worktrees fixture ' + str(number) + chr(10))} > {quote(filename)}")
+                        self.git(root, ["add", "--", "README-ui-agent.md"])
+                        self.git(root, ["-c", "user.name=UI agent fixture", "-c", "user.email=ui-agent@localhost",
+                                        "commit", "-m", f"UI agent fixture {number}"])
+                    self.seeded = True
+            elif name == "worktree_fixture":
+                folder, operation = args.get("directory"), args.get("operation")
+                if self.phase != "functions" or not isinstance(folder, str) or not self.linked(folder):
+                    return {"result": "Refused: fixture writes require a registered run-owned linked worktree in the functions phase"}
+                filename = folder + "/" + FIXTURE
+                if operation == "dirty":
+                    self.app_shell(f"test ! -e {quote(filename)} && printf %s ui-agent-owned-fixture > {quote(filename)}")
+                    self.dirty.add(folder)
+                elif operation == "clean" and folder in self.dirty:
+                    self.app_shell(f"test \"$(cat {quote(filename)})\" = ui-agent-owned-fixture && rm -- {quote(filename)}")
+                    self.dirty.remove(folder)
+                else:
+                    return {"result": "Refused: clean may remove only a fixture this run created"}
+            report = self.snapshot()
+            return {"result": "Read actual Git state and app logs.", "log": report}
+        except (ValueError, RuntimeError) as exc:
+            return {"result": "Refused: " + agent.redact(str(exc))}
+
+    def finish(self, xml):
+        if self.phase != "prepare":
+            return ""
+        if "worktree_project_" + self.project not in tags(xml):
+            return "preparation must leave the requested project's Worktrees sheet open"
+        try:
+            self.snapshot()
+            if self.kind == "local" and not self.seeded:
+                return "use seed_local_history so Details and historical source choices can actually be tested"
+            if len(self.entries()) < 2:
+                return "prepare one local linked worktree for populated-list and Details UX coverage"
+        except (ValueError, RuntimeError) as exc:
+            return agent.redact(str(exc))
+        return ""
+
+
+def preparation_goal(kind, repo):
+    project = "ui-agent-" + kind
+    return (
+        "Current app map:\n" + "\n".join(focus.load()["app_context"]) + f"\nPREPARATION ONLY, not the UX verdict. Create project {project}, then leave its Worktrees sheet open. "
+        "Complete any first-run steps using Default Workspace, keep Ask, skip app-provider setup. "
+        "Use type_text with clear_first=true for project_name_input. "
+        + ("Create a manual/local project with GitHub OFF. After creation use seed_local_history. " if kind == "local" else
+           f"Connect the saved GitHub token in the masked field if needed. Enable GitHub and choose ONLY {repo} "
+           f"using id github_repo_{repo.replace('/', '__')}. Create the project. Opening Worktrees performs its real read-only clone; "
+           "do NOT send a chat prompt. Selecting a repo alone does not prove clone coverage. ")
+        + "Navigate via project menu -> Files, or Chat -> Sandbox -> branch icon files_worktrees. "
+        "Use inspect_worktrees to verify the real checkout. Create ONE local linked worktree from the main source using +, "
+        "source branch picker, then Create. Close the New form if still open. Record ready as passed only with real UI/log evidence, "
+        "then finish with Worktrees open. A separate model will start the focused review from here."
+    )
+
+
+def aggregate(out, focus_id, runs):
+    coverage, findings, clips = [], [], []
+    actions = 0
+    failed_setup = False
+    for kind, phase, directory, result in runs:
+        actions += result.get("actions", 0)
+        if phase == "prepare":
+            failed_setup |= result.get("status") != "passed"
+            continue
+        for check in result.get("coverage", []):
+            check = {**check, "id": kind + "-" + check["id"]}
+            check["files"] = {k: str(directory.relative_to(out) / v) for k, v in check.get("files", {}).items()}
+            coverage.append(check)
+        for finding in result.get("findings", []):
+            finding = {**finding, "title": kind + ": " + finding["title"]}
+            finding["files"] = {k: str(directory.relative_to(out) / v) for k, v in finding.get("files", {}).items()}
+            findings.append(finding)
+        if (directory / "clips.json").is_file():
+            for clip in ci.read_json(directory / "clips.json").get("clips", []):
+                name = kind + "-" + Path(clip["file"]).name
+                (out / "clips").mkdir(exist_ok=True)
+                shutil.copyfile(directory / clip["file"], out / "clips" / name)
+                clips.append({**clip, "file": "clips/" + name, "project": kind})
+    if failed_setup or any(r.get("status") in {"incomplete", "error"} for _, _, _, r in runs):
+        status = "incomplete"
+    elif findings or any(c["status"] == "failed" for c in coverage):
+        status = "findings"
+    elif len([r for r in runs if r[1] == "review"]) != 2 or any(c["status"] != "passed" for c in coverage):
+        status = "blocked"
+    else:
+        status = "passed"
+    result = {"schema_version": 1, "focus": focus_id, "status": status, "actions": actions, "bugs": len(findings),
+              "stop_reason": "finished" if status != "incomplete" else "suite_incomplete", "finished": status != "incomplete",
+              "coverage": coverage, "findings": findings, "limits": {"max_steps": None, "max_actions": None},
+              "runs": [{"project": k, "phase": p, "status": r.get("status"), "actions": r.get("actions"),
+                        "report": str(d.relative_to(out) / "ui-agent-report.md")} for k, p, d, r in runs]}
+    ci.write_json(out / "ui-agent-result.json", result)
+    ci.write_json(out / "clips.json", {"clips": clips, "notes": ["Preparation is separate and is not counted as UX/function coverage."]})
+    (out / "ui-agent-report.md").write_text(ci.summary(out), encoding="utf-8")
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--focus", choices=["worktrees-ux", "worktrees-functions"], required=True)
+    parser.add_argument("--test-repo", required=True)
+    parser.add_argument("--max-minutes", type=int, default=30)
+    parser.add_argument("--no-video", action="store_true")
+    args = parser.parse_args(argv)
+    ci.validate_repo(args.test_repo)
+    if not args.test_repo or not 1 <= args.max_minutes <= 60:
+        parser.error("an explicit test_repo and 1-60 minutes per review are required")
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("UI_AGENT_FRESH_EMULATOR") != "1":
+        parser.error("this suite only runs on the runner's freshly installed disposable CI emulator")
+    device = agent.Adb("emulator-5554")
+    if device.shell("getprop ro.kernel.qemu").strip() != "1":
+        parser.error("a real phone cannot run disposable Worktrees tests")
+    keys = agent.parse_keys(os.environ.get("AI_STUDIO_API_KEY", ""))
+    secret = os.environ.get("GH_TOKEN", "")
+    agent.set_secrets([*keys, secret])
+    if not keys or not secret:
+        parser.error("AI_STUDIO_API_KEY and GH_TOKEN are required; configure repository secrets, never paste keys into a goal")
+    args.out.mkdir(parents=True, exist_ok=True)
+    if (args.out / "projects").exists():
+        parser.error("choose a fresh output directory for the suite")
+    runs = []
+    try:
+        for kind in ("local", "github"):
+            for phase in ("prepare", "review"):
+                directory = args.out / "projects" / kind / phase
+                scope = Scope(device, kind, args.test_repo, "prepare" if phase == "prepare" else args.focus.removeprefix("worktrees-"))
+                feature = ({"id": "prepare-" + kind, "title": "Project preparation", "checks": [{"id": "ready", "title": "Real checkout ready and Worktrees left open"}]}
+                           if phase == "prepare" else focus.get(args.focus))
+                goal = preparation_goal(kind, args.test_repo) if phase == "prepare" else (
+                    focus.goal(args.focus) + f"\nYou start IN Worktrees of {scope.project}; do not redo onboarding or create another project. "
+                    + ("This is the manual/local case. " if kind == "local" else f"This is the REAL cloned GitHub case, {args.test_repo}. ")
+                    + "Use inspect_worktrees for backend evidence. Do not confuse the main checkout with a removable linked worktree."
+                )
+                runner = agent.Agent(device, agent.Gemini(keys), directory, max_steps=0, max_actions=None,
+                                     max_minutes=20 if phase == "prepare" else args.max_minutes,
+                                     secret=secret, goal=goal, feature=feature, scope=scope,
+                                     metadata={"project": scope.project, "phase": phase, "test_repo": args.test_repo,
+                                               "commit": os.environ.get("GITHUB_SHA", ""), "animations": "enabled"})
+                if phase == "review" and not args.no_video:
+                    runner.clips = agent.ScreenClips(device, directory, device.screen_size())
+                print(f"::notice title=worktrees-stage::{kind}/{phase}: {args.focus}; no action-count limit", flush=True)
+                try:
+                    result = runner.run()
+                except Exception as exc:
+                    result = runner.result or {"status": "error", "error": agent.redact(str(exc)), "actions": 0}
+                runs.append((kind, phase, directory, result))
+                if phase == "prepare" and result.get("status") != "passed":
+                    print(f"::error title=worktrees-setup::{kind} preparation {result.get('status')}; focused coverage is NOT passed")
+                    break
+                ci.write_json(args.out / "suite-progress.json", {"runs": [{"project": k, "phase": p, "status": r.get("status")} for k, p, _, r in runs]})
+    finally:
+        result = aggregate(args.out, args.focus, runs)
+        print(ci.summary(args.out), flush=True)
+    return 0 if result["status"] == "passed" else (agent.exit_code(result, fail_on="low", require_coverage=True) or 1)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

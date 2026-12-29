@@ -46,15 +46,21 @@ def build_plan(env) -> dict:
     threshold = env.get("FAIL_ON") or "none"
     if threshold not in {"none", "high", "medium", "low"}:
         raise ValueError("fail_on must be none, high, medium or low")
-    max_steps = integer(env.get("MAX_STEPS") or ("20" if event == "push" else "150"), "max_steps", 1, 300)
+    focus_id = focus.resolve(env.get("FOCUS", ""), message)
+    suite = focus_id in {"worktrees-ux", "worktrees-functions"}
+    max_steps = integer(env.get("MAX_STEPS") or ("20" if event == "push" else "150"), "max_steps", 0, 300)
+    max_actions = integer(env.get("MAX_ACTIONS") or str(max_steps), "max_actions", 0, 900)
+    repo = validate_repo((env.get("TEST_REPO") or "").strip())
+    if suite and run_device and (max_steps or max_actions or not repo):
+        raise ValueError("Worktrees suites require explicit test_repo, max_steps=0 and max_actions=0 (no count limits)")
     return {
         "schema_version": 1,
         "run_device": run_device,
         "skip_agent": skip,
-        "focus": focus.resolve(env.get("FOCUS", ""), message),
-        "test_repo": validate_repo((env.get("TEST_REPO") or "").strip()),
+        "focus": focus_id,
+        "test_repo": repo,
         "max_steps": max_steps,
-        "max_actions": integer(env.get("MAX_ACTIONS") or str(max_steps), "max_actions", 1, 900),
+        "max_actions": max_actions,
         "max_minutes": integer(env.get("MAX_MINUTES") or "20", "max_minutes", 1, 60),
         "fail_on": threshold,
         "record_video": boolean(env.get("RECORD_VIDEO") or "true", "record_video"),
@@ -105,6 +111,9 @@ def summary(directory: Path) -> str:
             lines += [f"Harness failure (not an app bug): {cell(result['error'])}", ""]
         for finding in result.get("findings", []):
             lines.append(f"- **{cell(finding['severity'])} / {cell(finding['layer'])}**: {cell(finding['title'])}")
+            for field in ("steps", "expected", "actual", "evidence"):
+                if finding.get(field):
+                    lines.append(f"  - {field}: {cell(finding[field])}")
     elif state.get("health") == "ok" and plan.get("skip_agent") and state.get("exit_code") == 0:
         lines += ["**Runtime health passed. UI exploration was skipped; no UI pass is claimed.**", ""]
     elif not plan.get("run_device"):
@@ -115,12 +124,43 @@ def summary(directory: Path) -> str:
     else:
         lines += ["**No UI result produced.** See the failed stage and diagnostic artifacts; this is not a UI pass.", ""]
     if plan:
-        lines += ["", f"Budget: at most {plan.get('max_actions', plan['max_steps'])} total actions / "
-                  f"{plan['max_steps']} model turns / {plan['max_minutes']} minutes. "
+        lines += ["", f"Budget: {plan.get('max_actions', plan['max_steps']) or 'unlimited'} total actions / "
+                  f"{plan['max_steps'] or 'unlimited'} model turns / {plan['max_minutes']} minutes. "
                   f"Finding gate: `{plan['fail_on']}`; require full passing coverage: `{plan['require_coverage']}`."]
     lines += ["", "Artifacts: `ui-agent-report` (report, JSON results, screenshots, UI trees and sanitized logs); "
               "`ui-agent-video` (optional clips). Blocked/untested checks are never counted as passed.", ""]
     return "\n".join(lines)
+
+
+def previews(directory: Path):
+    """Small safe evidence previews readable through the check API, not a replacement for artifacts."""
+    import base64
+    import subprocess
+    selected = [("permissions", directory / "permission-screenshots/settings-deny.png")]
+    for kind in ("local", "github"):
+        review = directory / "projects" / kind / "review"
+        result = read_json(review / "ui-agent-result.json")
+        image = next((f.get("files", {}).get("screenshot") for f in result.get("findings", [])
+                      if f.get("files", {}).get("screenshot")), "evidence/step-001.png")
+        candidate = (review / image).resolve()
+        if candidate.is_relative_to(review.resolve()):
+            selected.append((kind, candidate))
+    for label, image in selected:
+        if not image.is_file():
+            continue
+        try:
+            proc = subprocess.run(["convert", str(image), "-resize", "480x854>", "-quality", "55", "jpeg:-"],
+                                  capture_output=True, timeout=20)
+            if proc.returncode or not proc.stdout.startswith(bytes.fromhex("ffd8")):
+                continue
+            payload = base64.b64encode(proc.stdout).decode("ascii")
+            if len(payload) > 30000:
+                continue
+            chunks = [payload[i:i + 3000] for i in range(0, len(payload), 3000)]
+            for index, chunk in enumerate(chunks, 1):
+                print(f"::notice title=ui-preview-{label}-{index}-{len(chunks)}::" + chunk)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
 
 
 def main(argv=None):
@@ -131,6 +171,10 @@ def main(argv=None):
     p.add_argument("--github-output", type=Path)
     p.add_argument("--check-secrets", action="store_true")
     p = sub.add_parser("sanitize", help="redact known keys and token patterns from stdin")
+    p = sub.add_parser("previews", help="publish small existing non-sensitive UI evidence previews")
+    p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("annotate", help="publish a bounded redacted log tail through the check API")
+    p.add_argument("--title", default="ui-agent-diagnostics")
     p = sub.add_parser("status")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--stage", required=True)
@@ -151,14 +195,24 @@ def main(argv=None):
                     print("::add-mask::" + key)
             if args.check_secrets and plan["run_device"] and not plan["skip_agent"] and not keys:
                 raise ValueError("AI_STUDIO_API_KEY is required for a model-backed run (not for health/offline checks)")
+            if args.check_secrets and plan["focus"] in {"worktrees-ux", "worktrees-functions"} and not os.environ.get("GH_TOKEN"):
+                raise ValueError("GH_TOKEN is required for both-project Worktrees suites")
             if args.github_output:
                 with args.github_output.open("a", encoding="utf-8") as stream:
                     for key, value in plan.items():
                         stream.write(f"{key}={json.dumps(value) if isinstance(value, bool) else value}\n")
             print(f"focus={plan['focus']}; device={plan['run_device']}; skip_agent={plan['skip_agent']}; "
-                  f"budget={plan['max_actions']} actions/{plan['max_steps']} turns/{plan['max_minutes']} min")
+                  f"budget={plan['max_actions'] or 'unlimited'} actions/{plan['max_steps'] or 'unlimited'} turns/{plan['max_minutes']} min")
         elif args.command == "sanitize":
             sys.stdout.write(redact(sys.stdin.read()))
+        elif args.command == "previews":
+            previews(args.out)
+        elif args.command == "annotate":
+            from agent import annotation_text
+            text = redact(sys.stdin.read())[-12000:]
+            title = re.sub(r"[^a-zA-Z0-9_-]", "-", args.title)[:70]
+            for offset in range(0, len(text), 3000):
+                print(f"::notice title={title}-{offset // 3000 + 1}::" + annotation_text(text[offset:offset + 3000]))
         elif args.command == "status":
             write_json(args.out / "ci-status.json", {"stage": args.stage, "health": args.health, "exit_code": args.exit_code})
         elif args.command == "summary":

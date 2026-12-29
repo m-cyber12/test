@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import itertools
 import os
 import re
 import shlex
@@ -140,7 +141,7 @@ TOOLS = [
                 "description": "Type short test text into a text field by its number. Use plain test values only.",
                 "parameters": {
                     "type": "OBJECT",
-                    "properties": {"index": {"type": "INTEGER"}, "text": {"type": "STRING"}},
+                    "properties": {"index": {"type": "INTEGER"}, "text": {"type": "STRING"}, "clear_first": {"type": "BOOLEAN"}},
                     "required": ["index", "text"],
                 },
             },
@@ -324,7 +325,8 @@ def visible_text(xml_text: str, width: int, height: int, limit: int = 60) -> lis
 
 
 def describe(elements, texts, step, max_steps, last) -> str:
-    lines = [f"Action {step} (at most {max_steps}). Last action: {last}", "", "Controls on screen (use the number):"]
+    limit = f"at most {max_steps}" if max_steps else "no action-count limit; wall-clock timeout applies"
+    lines = [f"Action {step} ({limit}). Last action: {last}", "", "Controls on screen (use the number):"]
     if not elements:
         lines.append("(none)")
     for e in elements:
@@ -426,6 +428,9 @@ class Adb:
 
     def key_back(self):
         self.shell("input keyevent 4")
+
+    def clear_text(self):
+        self.shell("input keycombination 113 29; input keyevent 67")
 
     def type_text(self, text: str):
         self.shell(f"input text {shlex.quote(text.replace(' ', '%s'))}")
@@ -715,7 +720,7 @@ class Finding:
 class Agent:
     def __init__(self, device, model, out_dir: Path, max_steps=150, sleep=time.sleep,
                  to_image=to_small_jpeg, secret=None, goal="", clips=None, feature=None,
-                 max_minutes=20, clock=time.monotonic, metadata=None, max_actions=None):
+                 max_minutes=20, clock=time.monotonic, metadata=None, max_actions=None, scope=None):
         set_secrets([secret or "", *getattr(model, "keys", [])])
         self.goal = goal.strip()
         self.secret = secret or ""
@@ -724,6 +729,8 @@ class Agent:
         self.out_dir = out_dir
         self.max_steps = max_steps
         self.max_actions = max_actions
+        self.scope = scope
+        self.current_xml = ""
         self.sleep = sleep
         self.to_image = to_image
         self.size = (0, 0)
@@ -759,7 +766,7 @@ class Agent:
             png = shot_future.result()
             if self.clips is not None and not self._sensitive(xml):
                 self.clips.start(1)
-            for step in range(1, self.max_steps + 1):
+            for step in (range(1, self.max_steps + 1) if self.max_steps else itertools.count(1)):
                 if self.max_actions is not None and len(transcript) >= self.max_actions:
                     self.stop_reason = "action_limit"
                     break
@@ -791,7 +798,15 @@ class Agent:
                 system = SYSTEM + (f"\n\nRun goal: {self.goal}" if self.goal else "")
                 system += "\nSaved GitHub test token available: " + ("yes" if self.secret else "no")
                 thinking = "deep" if step == 1 or step % DEEP_EVERY == 0 or trouble else "routine"
-                turn = self.model.turn(contents, system, TOOLS, thinking=thinking)
+                tools = TOOLS
+                if self.scope is not None:
+                    system = system.replace(
+                        "Do not submit remote branch/PR forms, merge/close/update/reopen/delete PRs, remove worktrees, restore,",
+                        "Do not submit remote branch/PR forms, merge/close/update/reopen/delete PRs, restore,",
+                    )
+                    system += "\n\n" + self.scope.policy
+                    tools = [{"functionDeclarations": TOOLS[0]["functionDeclarations"] + self.scope.tools}]
+                turn = self.model.turn(contents, system, tools, thinking=thinking)
                 timer.lap("model")
                 contents.append(turn)
                 calls = [p["functionCall"] for p in turn.get("parts", []) if "functionCall" in p]
@@ -837,6 +852,8 @@ class Agent:
                         current = parse_elements(xml, *self.size)
                         result["after"] = self._observe(step, png, xml, current, visible_text(xml, *self.size),
                                                         result["log"], suffix=f"-after-{position + 1}")["files"]
+                    if name not in DEVICE_ACTIONS and result.get("log"):
+                        logs.append(result["log"])
                     responses.append({"functionResponse": {"name": name, "response": result}})
                     entry_seconds = {**timer.parts, **atimer.parts} if first else dict(atimer.parts)
                     first = False
@@ -886,6 +903,7 @@ class Agent:
 
     def _observe(self, step, png, xml, elements, texts, logs, suffix=""):
         """Save what the model actually saw, not an invented screenshot/evidence path."""
+        self.current_xml = xml
         directory = self.out_dir / "evidence"
         directory.mkdir(parents=True, exist_ok=True)
         stem = f"step-{step:03d}{suffix}"
@@ -1020,6 +1038,10 @@ class Agent:
         if not isinstance(args, dict):
             return {"result": "Refused: tool arguments must be an object."}
         width, height = self.size
+        if self.scope is not None:
+            result = self.scope.act(name, args, self.current_xml)
+            if result is not None:
+                return result
         if name in ("tap", "type_text", "type_saved_token"):
             el = self._element(args.get("index"), elements)
             if el is None:
@@ -1031,7 +1053,11 @@ class Agent:
                     self.device.tap(*el.center)
                     return {"result": "Denied the optional Android permission."}
                 return {"result": "Refused: taps and typing must stay inside the debug app. Use Android Back."}
-            if el.blocked:
+            if self.scope is not None:
+                refusal = self.scope.guard(name, el, args, self.current_xml)
+                if refusal:
+                    return {"result": "Refused: " + refusal}
+            if el.blocked and not (self.scope is not None and self.scope.permit(el, self.current_xml)):
                 return {"result": f"Refused: '{redact(el.label or el.resource_id)}' is a destructive control. Choose another."}
             if name == "tap":
                 self.device.tap(*el.center)
@@ -1052,6 +1078,8 @@ class Agent:
                     return {"result": "Refused: credentials may not be entered with type_text."}
             self.device.tap(*el.center)
             self.sleep(0.3)
+            if name == "type_text" and args.get("clear_first") is True:
+                self.device.clear_text()
             self.device.type_text(text)
             return {"result": f"Typed {'the saved token ' if name == 'type_saved_token' else ''}into {el.index}."}
         if name == "press_back":
@@ -1107,6 +1135,10 @@ class Agent:
                                     expected=str(args["expected"]), actual=str(args["actual"]), step=step, **evidence))
             return {"result": "Recorded."}
         if name == "finish":
+            if self.scope is not None and not any(c["status"] in {"blocked", "failed"} for c in self.coverage.values()):
+                refusal = self.scope.finish(self.current_xml)
+                if refusal:
+                    return {"result": "Refused: " + refusal}
             pending = [c["id"] for c in self.coverage.values() if c["status"] == "not_run"]
             if pending:
                 return {"result": "Refused: record outcomes (or concrete blockers) first: " + ", ".join(pending)}
@@ -1226,8 +1258,8 @@ def exit_code(result, fail_on="none", require_coverage=False):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Developer-only, production-backed Android UI review.")
     parser.add_argument("--out", required=True, help="directory for reports, evidence and transcript")
-    parser.add_argument("--max-steps", type=int, default=150, help="maximum model turns, up to three actions per turn")
-    parser.add_argument("--max-actions", type=int, help="total tool/action attempts across all batches (1-900; default max-steps)")
+    parser.add_argument("--max-steps", type=int, default=150, help="maximum model turns, 0 disables the count limit")
+    parser.add_argument("--max-actions", type=int, help="total tool/action attempts across batches (0 = unlimited; default max-steps)")
     parser.add_argument("--max-minutes", type=int, default=20, help="wall-clock budget including model retries (1-60)")
     parser.add_argument("--serial", help="adb serial of the emulator or phone")
     parser.add_argument("--package", default=DEBUG_PACKAGE)
@@ -1240,10 +1272,10 @@ def main(argv=None) -> int:
     parser.add_argument("--require-coverage", action="store_true", help="fail if any checklist item is not passed")
     parser.add_argument("--no-video", action="store_true", help="do not record screen clips")
     args = parser.parse_args(argv)
-    if not 1 <= args.max_steps <= 300 or not 1 <= args.max_minutes <= 60:
-        parser.error("--max-steps must be 1-300 and --max-minutes must be 1-60")
-    if args.max_actions is not None and not 1 <= args.max_actions <= 900:
-        parser.error("--max-actions must be 1-900")
+    if not 0 <= args.max_steps <= 300 or not 1 <= args.max_minutes <= 60:
+        parser.error("--max-steps must be 0-300 and --max-minutes must be 1-60")
+    if args.max_actions is not None and not 0 <= args.max_actions <= 900:
+        parser.error("--max-actions must be 0-900")
     if not args.package.endswith(".debug"):
         parser.error("only a .debug app package may be tested")
     from ci import validate_repo
@@ -1272,7 +1304,7 @@ def main(argv=None) -> int:
     agent = Agent(device, Gemini(keys), Path(args.out), args.max_steps,
                   secret=os.environ.get(args.token_env, "") or None, goal=goal,
                   feature=focus_catalog.get(args.focus), max_minutes=args.max_minutes, metadata=metadata,
-                  max_actions=args.max_actions if args.max_actions is not None else args.max_steps)
+                  max_actions=(args.max_actions if args.max_actions is not None else args.max_steps) or None)
     try:
         if not args.no_video:
             agent.clips = ScreenClips(device, Path(args.out), device.screen_size())

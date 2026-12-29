@@ -40,8 +40,8 @@ class InputTests(unittest.TestCase):
         self.assertEqual(plan["test_repo"], "")
 
     def test_step_time_and_boolean_ranges_are_strict(self):
-        for key, values in {"MAX_STEPS": ("0", "301", "1.5", "1; echo bad", "-1", "99999"),
-                            "MAX_ACTIONS": ("0", "901", "forever"),
+        for key, values in {"MAX_STEPS": ("-1", "301", "1.5", "1; echo bad", "-1", "99999"),
+                            "MAX_ACTIONS": ("-1", "901", "forever"),
                             "MAX_MINUTES": ("0", "61", "forever"),
                             "RECORD_VIDEO": ("sometimes",), "REQUIRE_COVERAGE": ("maybe",),
                             "FAIL_ON": ("critical",)}.items():
@@ -171,7 +171,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertLess(text.index("Ensure pinned NDK"), text.index("Build Node 26.4.0"))
         self.assertLess(text.index("Save the completed x86_64 Node build now"), text.index("Build APK, boot"))
         self.assertIn("if: needs.validate.outputs.run_device == 'true'", text)
-        self.assertIn("!ui-agent-out/clips/**", text)
+        self.assertIn("!ui-agent-out/**/clips/**", text)
         self.assertIn("name: ui-agent-report", text)
         self.assertIn("name: ui-agent-video", text)
 

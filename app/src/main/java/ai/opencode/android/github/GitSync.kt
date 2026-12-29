@@ -311,6 +311,22 @@ object GitSync {
     }
 
     /**
+     * Worktrees needs a real checkout even before the first chat prompt. This path is deliberately
+     * read-only on the remote: no README seeding, publishing, push, or implicit refresh of an
+     * existing checkout. Empty remotes stay empty and are reported as a missing prerequisite.
+     */
+    fun prepareWorktreeCheckout(cloneUrl: String, targetDir: File, token: String, onLine: (String) -> Unit) {
+        val needsClone = !hasOrigin(targetDir)
+        if (needsClone) cloneOnly(cloneUrl, targetDir, token, onLine)
+        Git.open(targetDir).use { git ->
+            check(git.repository.resolve("HEAD") != null) {
+                "The repository has no commits. Add a commit before creating worktrees."
+            }
+        }
+        if (needsClone) ensureProjectBranch(targetDir)
+    }
+
+    /**
      * 2026-11-23 (owner): the project branch goes to GitHub right after the first clone,
      * so the models work on it and the refresh before each prompt has it to
      * fast-forward from. Only the project branch is pushed - never the default branch.

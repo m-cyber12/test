@@ -176,6 +176,26 @@ class GithubCloneManager(
         }
     }
 
+    /** Prepare the selected GitHub project's Worktrees without a chat/provider or any remote writes. */
+    suspend fun prepareWorktrees(context: android.content.Context, project: String, dir: File, token: String?) {
+        val meta = withContext(Dispatchers.IO) { GithubProjectMeta.read(context, project) } ?: return
+        if (GitSync.hasOrigin(dir)) return
+        check(!token.isNullOrEmpty()) { context.getString(ai.opencode.android.R.string.worktree_clone_token_required) }
+        _state.value = _state.value.copy(phase = Phase.CLONING, project = project, error = "", progress = "")
+        try {
+            withContext(Dispatchers.IO) {
+                GitSync.prepareWorktreeCheckout(GithubRepos.cloneUrl(webBase, meta.repo), dir, token) { line ->
+                    _state.value = _state.value.copy(progress = line)
+                }
+            }
+            _state.value = _state.value.copy(phase = Phase.DONE, progress = "")
+        } catch (t: Throwable) {
+            _state.value = _state.value.copy(phase = Phase.ERROR, progress = "",
+                error = ai.opencode.android.client.AccountRedaction.scrub(t.message ?: t.javaClass.simpleName))
+            throw t
+        }
+    }
+
     fun dismissError() {
         if (_state.value.phase == Phase.ERROR || _state.value.phase == Phase.DONE) {
             _state.value = _state.value.copy(phase = Phase.IDLE, error = "")

@@ -42,6 +42,33 @@ class GitSyncTest {
     }
 
     @Test
+    fun preparingWorktreesClonesWithoutPublishingAnyRemoteRef() {
+        val origin = bareOrigin()
+        val before = Git.open(origin).use { it.repository.refDatabase.getRefsByPrefix("refs/").map { r -> r.name to r.objectId.name } }
+        val project = tmp.newFolder("worktree-preview")
+        GitSync.prepareWorktreeCheckout(origin.absolutePath, project, "unused") { }
+        assertTrue(File(project, "README.md").isFile)
+        assertTrue(GitSync.hasOrigin(project))
+        val after = Git.open(origin).use { it.repository.refDatabase.getRefsByPrefix("refs/").map { r -> r.name to r.objectId.name } }
+        assertEquals(before, after)
+        // Opening again is not a pull/reset and cannot discard local work.
+        File(project, "README.md").writeText("unsaved local work")
+        GitSync.prepareWorktreeCheckout(origin.absolutePath, project, "unused") { }
+        assertEquals("unsaved local work", File(project, "README.md").readText())
+    }
+
+    @Test
+    fun preparingAnEmptyRemoteNeverSeedsOrPublishesIt() {
+        val origin = tmp.newFolder("empty.git")
+        Git.init().setBare(true).setDirectory(origin).call().close()
+        val failure = runCatching {
+            GitSync.prepareWorktreeCheckout(origin.absolutePath, tmp.newFolder("empty-preview"), "unused") { }
+        }
+        assertTrue(failure.isFailure)
+        Git.open(origin).use { assertTrue(it.repository.refDatabase.getRefsByPrefix("refs/").isEmpty()) }
+    }
+
+    @Test
     fun oneBranchPerProjectNamedAfterIt() {
         // v9.26 (owner): the WHOLE project - every chat - works on one
         // `opencode/<project>` branch created at clone time.

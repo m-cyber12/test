@@ -53,6 +53,11 @@ cleanup() {
   if [ "$rc" -ne 0 ]; then
     echo "::error title=ui-agent::stage=$STAGE exit=$rc health=$HEALTH; sanitized evidence is in ui-agent-report"
     [ -f "$OUT/runtime.log.tail" ] && tail -n 30 "$OUT/runtime.log.tail" | sed 's/^/runtime: /'
+    for diagnostic in gradle-build.log permission-ui-tests.log boot-emulator.log agent-run.log; do
+      if [ -f "$OUT/$diagnostic" ]; then
+        tail -n 70 "$OUT/$diagnostic" | python3 "$ROOT/ui-agent/ci.py" annotate --title "failure-$STAGE-$diagnostic"
+      fi
+    done
   fi
   rm -rf "$RAW"
   exit "$rc"
@@ -73,6 +78,9 @@ PY
 [ "${#PLAN[@]}" = 9 ] || fail "could not read the validated run plan"
 MAX_STEPS="${PLAN[0]}"; MAX_MINUTES="${PLAN[1]}"; FOCUS_ID="${PLAN[2]}"; SKIP_AGENT="${PLAN[3]}"
 RECORD_VIDEO="${PLAN[4]}"; REQUIRE_COVERAGE="${PLAN[5]}"; FAIL_ON="${PLAN[6]}"; TEST_REPO="${PLAN[7]}"; MAX_ACTIONS="${PLAN[8]}"
+
+SUITE=0
+case "$FOCUS_ID" in worktrees-ux|worktrees-functions) SUITE=1 ;; esac
 
 STAGE="sdk"
 say "1/6 Android SDK"
@@ -98,7 +106,11 @@ fi
 
 STAGE="apk-build"
 say "3/6 real debug APK (no mocked backend)"
-without_secrets "$ROOT/gradlew" -p "$ROOT" :app:assembleDebug -PopencodeAbis=x86_64 --no-daemon --stacktrace \
+TASKS=(:app:assembleDebug)
+if [ "$SUITE" = 1 ]; then
+  TASKS+=(:app:assembleDebugAndroidTest :app:testDebugUnitTest --tests 'ai.opencode.android.projects.*' --tests 'ai.opencode.android.github.GitSyncTest')
+fi
+without_secrets "$ROOT/gradlew" -p "$ROOT" "${TASKS[@]}" -PopencodeAbis=x86_64 --no-daemon --stacktrace \
   2>&1 | tee "$OUT/gradle-build.log"
 APK="$(find "$ROOT/app/build/outputs/apk/debug" -maxdepth 1 -name '*.apk' -type f | sort | head -1)"
 [[ -n "$APK" && -f "$APK" ]] || fail "no debug APK produced"
@@ -114,14 +126,30 @@ mkdir -p "$ROOT/phase4/out"
 DEVICE_STARTED=1
 bash "$ROOT/phase4/scripts/02-boot-emulator.sh" > "$OUT/boot-emulator.log" 2>&1
 [ "$(adb_device shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64 ] || fail "unexpected emulator ABI"
+MOTION=0
+[ "$SUITE" = 0 ] || MOTION=1
 for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
-  adb_device shell settings put global "$setting" 0
+  adb_device shell settings put global "$setting" "$MOTION"
 done
 adb_device shell svc power stayon true >/dev/null 2>&1 || true
 # Explicit serial and fresh CI AVD: this cannot uninstall an attached phone's app.
 adb_device uninstall "$PKG" >/dev/null 2>&1 || true
 # Do not use -g: it would silently pre-grant camera/microphone/etc and hide the real first run.
 adb_device install -r "$APK"
+if [ "$SUITE" = 1 ]; then
+  STAGE="permission-ui-tests"
+  TEST_APK="$(find "$ROOT/app/build/outputs/apk/androidTest/debug" -name '*.apk' -type f -print -quit)"
+  test -f "$TEST_APK" || fail "permission UI test APK was not built"
+  adb_device install -r "$TEST_APK"
+  adb_device shell am instrument -w -e class ai.opencode.android.ui.PermissionChoicesTest \
+    "$PKG.test/androidx.test.runner.AndroidJUnitRunner" > "$OUT/permission-ui-tests.log" 2>&1
+  cat "$OUT/permission-ui-tests.log"
+  grep -Eq 'OK \(4 tests\)' "$OUT/permission-ui-tests.log" || fail "permission rendering/animation regression tests did not all pass"
+  mkdir -p "$OUT/permission-screenshots"
+  adb -s "$SERIAL" exec-out run-as "$PKG" tar -C files/screenshots/permissions -cf - . \
+    | tar -C "$OUT/permission-screenshots" -xf -
+  echo "::notice title=permission-ui-tests::4 passed: animated selection, accessibility/callbacks, pending lock, compact large text and onboarding reuse"
+fi
 adb_device shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 
 STAGE="runtime-health"
@@ -146,15 +174,25 @@ fi
 
 STAGE="exploration"
 say "6/6 UI focus: $FOCUS_ID (at most $MAX_ACTIONS actions / $MAX_STEPS turns / $MAX_MINUTES minutes)"
+AGENT="$ROOT/ui-agent/agent.py"
+BUDGET_SECONDS="$((MAX_MINUTES * 60 + 60))"
 ARGS=(--out "$OUT" --max-steps "$MAX_STEPS" --max-actions "$MAX_ACTIONS" --max-minutes "$MAX_MINUTES" --serial "$SERIAL"
       --focus "$FOCUS_ID" --test-repo "$TEST_REPO" --fail-on "$FAIL_ON")
+if [ "$SUITE" = 1 ]; then
+  AGENT="$ROOT/ui-agent/worktree_suite.py"
+  ARGS=(--out "$OUT" --focus "$FOCUS_ID" --test-repo "$TEST_REPO" --max-minutes "$MAX_MINUTES")
+  # Two preparation phases (20 min each), two focused reviews, and report/cleanup grace.
+  BUDGET_SECONDS="$(((MAX_MINUTES * 2 + 45) * 60))"
+  export UI_AGENT_FRESH_EMULATOR=1
+elif [ "$REQUIRE_COVERAGE" = 1 ]; then
+  ARGS+=(--require-coverage)
+fi
 [ "$RECORD_VIDEO" = 1 ] || ARGS+=(--no-video)
-[ "$REQUIRE_COVERAGE" = 1 ] && ARGS+=(--require-coverage)
 # The agent has its own deadline (including API retries). The outer timeout is a last-resort guard;
 # SIGINT gives finally a chance to save evidence, before a kill 30 s later.
 set +e
-timeout --signal=INT --kill-after=30s "$((MAX_MINUTES * 60 + 60))s" \
-  python3 -u "$ROOT/ui-agent/agent.py" "${ARGS[@]}" 2>&1 | tee "$OUT/agent-run.log"
+timeout --signal=INT --kill-after=30s "${BUDGET_SECONDS}s" \
+  python3 -u "$AGENT" "${ARGS[@]}" 2>&1 | tee "$OUT/agent-run.log"
 AGENT_RC=${PIPESTATUS[0]}
 set -e
 [ "$AGENT_RC" = 0 ] || exit "$AGENT_RC"

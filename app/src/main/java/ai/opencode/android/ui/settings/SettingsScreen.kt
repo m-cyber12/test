@@ -2781,61 +2781,16 @@ internal fun PermissionToolRow(
                 StatusPill(text = stringResource(R.string.settings_permission_current, permissionValueLabel(current)), color = chat.muted)
             }
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PolicyButton(
-                    label = stringResource(R.string.settings_permission_value_ask),
-                    selected = current == "ask",
-                    enabled = !pending,
-                    onClick = {
-                        if (key == "bash") onBashPolicy("ask") else onPolicy(key, "ask")
-                    },
-                    tag = "policy_${key}_ask",
-                    modifier = Modifier.weight(1f),
-                )
-                PolicyButton(
-                    label = stringResource(R.string.settings_permission_value_allow),
-                    selected = current == "allow",
-                    enabled = !pending,
-                    onClick = {
-                        if (key == "bash") onBashPolicy("allow") else onPolicy(key, "allow")
-                    },
-                    tag = "policy_${key}_allow",
-                    modifier = Modifier.weight(1f),
-                )
-                PolicyButton(
-                    label = stringResource(R.string.settings_permission_value_deny),
-                    selected = current == "deny",
-                    enabled = !pending,
-                    onClick = {
-                        if (key == "bash") onBashPolicy("deny") else onPolicy(key, "deny")
-                    },
-                    tag = "policy_${key}_deny",
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            PermissionChoices(
+                permission = label,
+                key = key,
+                current = current,
+                enabled = !pending,
+                onChoose = { value ->
+                    if (key == "bash") onBashPolicy(value) else onPolicy(key, value)
+                },
+            )
         }
-    }
-}
-
-@Composable
-private fun PolicyButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    tag: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.heightIn(min = 44.dp).semantics { testTag = tag },
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
     }
 }
 

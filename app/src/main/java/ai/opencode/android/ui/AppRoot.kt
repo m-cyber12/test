@@ -498,6 +498,15 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         runtime.note("worktree", "list: project '$name' is not in the app's project list")
                         throw IllegalStateException(worktreeNoID)
                     }
+                    // Worktrees is a first-class entry point, not a side effect of sending a paid
+                    // model prompt. Clone the explicitly selected repository here, without publishing
+                    // a branch or seeding an empty remote. Do this BEFORE the server discovers its ID.
+                    if (ai.opencode.android.github.GithubProjectMeta.has(context, name) && !GitSync.hasOrigin(project.dir)) {
+                        worktreeProgress = context.getString(R.string.worktree_progress_clone)
+                        runtime.note("worktree", "prepare: cloning selected GitHub project $name (remote read-only)")
+                        githubClone.prepareWorktrees(context, name, project.dir, githubToken())
+                        runtime.note("worktree", "prepare: clone complete for $name; origin present=${GitSync.hasOrigin(project.dir)}")
+                    }
                     val id = repository.worktreeProjectID(project.path) ?: run {
                         // 2026-12-16 (owner: worktrees for all old projects): the server lists a folder only after a request
                         // named it. A session list for this folder registers it, as the Projects page does.
@@ -608,6 +617,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 worktreeNotice = worktreeFailureText(context, it)
                 worktreeEntries = worktreeEntries ?: emptyList()
             }
+            worktreeProgress = ""
             worktreeBusy = false
             worktreeRefreshing = false
         }

@@ -281,7 +281,8 @@ internal fun WorktreesSheet(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Medium,
                 )
-                Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono)
+                Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono,
+                    modifier = Modifier.semantics { testTag = "worktree_project_$projectName" })
             }
             // The + opens the New section of the tab shown: a local worktree, or a branch on GitHub (owner, 2026-12-24).
             val addOpen = if (onRemote) remoteNewOpen else newOpen

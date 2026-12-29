@@ -195,3 +195,35 @@ references, partial/error reports, evidence validation, coverage completion, pri
 key rotation/deadlines, and a mocked Gradle failure through the actual CI runner (exit-code/diagnostic
 preservation and build-secret isolation). They prove the harness contracts, **not Android behavior**.
 When changing a screen, update its plan and prerequisites along with its production/device tests.
+
+### Staged Worktrees tests (manual + GitHub)
+
+`worktrees-ux` and `worktrees-functions` are strict, two-project suites for a **fresh disposable CI
+emulator only**. Dispatch with an explicit `test_repo`, `max_steps=0`, `max_actions=0` and a per-review
+`max_minutes` (for example 30). Zero disables count limits, not the timeout. Both `AI_STUDIO_API_KEY`
+and `GH_TOKEN` are required; `GH_TOKEN` takes precedence over the legacy `UI_AGENT_GH_TOKEN` fallback.
+Never put tokens in a goal or a workflow input.
+
+Each case first runs a separate preparation model: complete setup, create `ui-agent-local` or
+`ui-agent-github`, clone **only** the exact configured repository for the GitHub case, seed two local
+fixture commits for the manual case, and create one local linked worktree. Actual Git state and the
+open project's resource id must validate before a fresh reviewer starts **in Worktrees**. Preparation
+is not counted as UX/function coverage. Missing prerequisites or either missing project case fail
+the suite, rather than being presented as successful coverage.
+
+The UX suite reviews layout, controls, pickers, Details/diff, feedback and project variants; inspect
+Delete and Cancel. Fix/retest UX before dispatching the functions suite. The latter additionally
+checks real create/commit-source/switch/remove behavior against bounded, fixed bundled-Git probes and
+runtime logs. A known untracked fixture can exercise the app's dirty-removal guard; **force deletion
+is never allowed**. No generic command execution is exposed to the model. All writes are confined to
+run-owned local projects/worktrees; remote branch/PR/push actions and chat prompts remain prohibited.
+Worktrees prepares an uncloned GitHub checkout without the first-prompt path's README seeding or
+branch publishing, so opening the feature needs neither an app provider nor remote write permission.
+
+Android animation scales stay **enabled** for these reviews. Before exploration, four deterministic
+Compose instrumentation tests check the shared permission selector's animation, accessibility,
+pending-state callbacks and compact/large-text layouts, including onboarding reuse. Targeted real-Git
+JVM tests also run. Each project's preparation/review reports, trees, screenshots, logs and clips are
+stored separately; root results prefix checklist IDs with `local-` or `github-`. The aggregate video
+manifest remains compatible with the separate `ai-review` workflow. A finding or non-passing coverage
+makes these suites fail regardless of the ordinary exploratory `fail_on` default.

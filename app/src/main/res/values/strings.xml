@@ -1207,4 +1207,7 @@
     <string name="remote_branch_creating">Creating branch…</string>
     <string name="remote_branch_created">Branch %1$s is on GitHub.</string>
     <string name="remote_write_failed">GitHub did not create it. %1$s</string>
+    <string name="settings_permission_choice_accessibility">%1$s: %2$s</string>
+    <string name="worktree_progress_clone">Preparing repository…</string>
+    <string name="worktree_clone_token_required">Connect GitHub in Settings before opening this repository’s worktrees.</string>
 </resources>
