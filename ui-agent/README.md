@@ -33,7 +33,7 @@ Workflow: [`.github/workflows/ui-agent.yml`](../.github/workflows/ui-agent.yml).
 
 | Trigger | Work performed |
 |---|---|
-| Relevant push or pull request | Fast offline tests, catalog/source checks, shell syntax and input validation. No model secrets, native build, or emulator. |
+| Relevant push or pull request | Offline harness checks plus app/instrumentation compilation and targeted real-Git JVM tests, without payload packaging. No model secrets, native build, or emulator. |
 | Push with `[ui-agent-health]` | Offline checks, real x86_64 payload/APK build, fresh emulator, embedded server health. **Not a UI pass.** |
 | Push with `[ui-agent-run] [focus:worktrees]` | Same build/health checks, then that feature's exploratory checklist; 20 model turns and 20 total action attempts by default. |
 | `workflow_dispatch` | Choose one focus, budgets, optional test repo, video and failure policy. `skip_agent=true` runs health only. |
@@ -48,9 +48,9 @@ installed on the default branch, use a push marker to run it on a development br
 - `focus`: one checklist below; default `onboarding`.
 - `test_repo`: optional `owner/name` of a **disposable** repository. Blank means do not connect any repo.
   URLs, extra slashes, shell expressions and malformed owners are rejected before native builds.
-- `max_steps`: 1-300 **model turns**, default 150 manually / 20 on pushes. A turn may contain up to three
-  guarded actions. The agent should finish early, not consume the whole allowance.
-- `max_actions`: 1-900 total tool/action attempts, across all batches. Blank defaults to `max_steps`,
+- `max_steps`: 0-300 **model turns**, default 150 manually / 20 on pushes; **0 disables the count limit**.
+  A turn may contain up to three guarded actions. The agent should finish early, not consume the whole allowance.
+- `max_actions`: 0-900 total tool/action attempts, across all batches; **0 means unlimited**. Blank defaults to `max_steps`,
   so a 20-step smoke run cannot silently execute 60 batched actions. Refusals, check records and `finish`
   count toward this cap. Reaching it before `finish` produces an incomplete result, not a false pass.
 - `max_minutes`: 1-60, default 20. Bounds exploration and model retries, not the native build. CI also
@@ -71,7 +71,7 @@ newline-separated. Existing key/model rotation is retained: the agent tries `gem
 `gemini-4-hydrogen` after its keys are exhausted; it does not silently switch providers. The deadline
 also bounds retries and rotation. Health/offline checks do not need a key.
 
-Optionally set `UI_AGENT_GH_TOKEN` (preferred), or the existing `GH_TOKEN`, for a disposable GitHub account.
+Optionally set `GH_TOKEN` (preferred), or the legacy `UI_AGENT_GH_TOKEN` fallback, for a disposable GitHub account.
 Use the narrowest token/repository permissions the app requires. Never use a personal account containing
 important repositories. The value is supplied only to the device step, typed through a dedicated masked
 field tool, and withheld from the testing model. Native build steps do not receive these secrets; the
@@ -80,7 +80,8 @@ runner also removes them from the SDK/payload/Gradle subprocess environment.
 The x86_64 runtime is separate from the arm64 release payload. A Node 26 cache miss can still take
 **2-3 hours**. The workflow saves the successful Node build immediately, so a later app/UI failure does
 not waste it, and also caches native bindings and Gradle dependencies. Ordinary pushes/PRs never start
-that expensive build. Superseded push runs are cancelled via concurrency; manual runs are not interrupted.
+that expensive build. A separate secret-free compile/JVM job catches source or local-Git regressions before
+any native build; its `skipPayload` switch is compile/test-only, never used for the device APK. Superseded push runs are cancelled via concurrency; manual runs are not interrupted.
 
 ## Focus catalog
 
@@ -91,6 +92,8 @@ that expensive build. Superseded push runs are cancelled via concurrency; manual
 | `projects` | Local creation/validation, expandable sessions, menus, opening the correct project |
 | `remote-branches` | Sandbox -> Worktrees -> Remote, refresh, details, New form; needs a **cloned** test repo |
 | `worktrees` | Main/active row, refresh, source/commit picker, Details and dismissal |
+| `worktrees-ux` | Separate prepared manual + GitHub projects; focused layout/navigation review, no remote writes |
+| `worktrees-functions` | Separate prepared projects; scoped local mutations correlated with actual Git/runtime evidence |
 | `pull-requests` | Local Open/Closed lists, comparison/New form, details/diff; populated checks need branches/PRs |
 | `restore` | Diff timeline and confirmation/cancellation only; needs earlier prompts |
 | `github-settings` | Settings -> Advanced -> Connectors, masked entry and connection state |
@@ -101,9 +104,10 @@ that expensive build. Superseded push runs are cancelled via concurrency; manual
 | `settings-and-accessibility` | Nested Back, About/Workspace, light/dark, text sizing, advanced pages |
 | `workflows` | Mode choices, discovery/templates, custom builder and worker setup; no workflow execution |
 
-GitHub cloning in production is deferred until the first prompt. Selecting a repo does **not** prove a
-clone happened. The read-only remote plans do not send a prompt just to force a clone/push; use a prepared
-test device for populated remote coverage, or accept the explicit blocker on a fresh CI install.
+Selecting a GitHub repo does **not** prove a clone happened. Opening Worktrees prepares the explicitly
+selected checkout through a remote-read-only clone; the first-prompt path remains separate and may
+publish a project branch. Read-only plans never send a prompt just to force a clone/push. Verify the
+actual origin, checked-out files and Git/runtime evidence before claiming populated remote coverage.
 
 ## Run on a test phone or prepared emulator
 
@@ -162,8 +166,8 @@ Generated captures, logs and videos belong in ignored `ui-agent-out/`, never Git
 - Taps/typing stay in the selected `.debug` app. The only outside-app tap exception is a recognized
   Android permission-controller **Deny** button. Use Android Back to leave a picker or browser.
 - Token injection requires the exact GitHub field, expected app package and password masking. Generic
-  `type_text` accepts at most 200 printable ASCII characters, rejects recognized credentials, and appends
-  text; reopen a form if a fresh field is needed. No arbitrary coordinates, shell commands, or raw token
+  `type_text` accepts at most 200 printable ASCII characters and rejects recognized credentials.
+  It appends by default; `clear_first=true` selects/replaces text in that same validated field. No arbitrary coordinates, shell commands, or raw token
   tool arguments are exposed to the model.
 - Batch execution rechecks ids, bounds, package and password masking, and stops on a changed screen,
   refused action, or suspicious new logs. Screens settle with bounded screenshot polling. Model images

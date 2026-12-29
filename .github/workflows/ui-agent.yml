@@ -1,5 +1,5 @@
 # Developer-only UI testing of the real app + embedded x86_64 runtime.
-# Every relevant push/PR gets fast, secret-free offline checks. Expensive device runs are opt-in:
+# Every relevant push/PR gets secret-free offline harness and Android compile/Git JVM checks. Expensive device runs are opt-in:
 #   workflow_dispatch, [ui-agent-health] (no model), or [ui-agent-run] [focus:<id>].
 # AI_STUDIO_API_KEY is required only for exploration. UI_AGENT_GH_TOKEN (fallback GH_TOKEN)
 # is an optional disposable-account token, supplied only to the device step, never native builds.
@@ -184,9 +184,62 @@ jobs:
           WORKFLOW_JOB_STATUS: ${{ job.status }}
         run: python3 ui-agent/ci.py summary --out ui-agent-out --github-summary "$GITHUB_STEP_SUMMARY"
 
+  compile:
+    name: Android compile and real-Git JVM checks (no payload or secrets)
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compile app and instrumentation sources; test local Git behavior
+        run: |
+          mkdir -p ui-agent-out
+          set +e
+          SKIP_PAYLOAD=1 ./gradlew :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin \
+            :app:testDebugUnitTest --tests 'ai.opencode.android.projects.*' \
+            --tests 'ai.opencode.android.github.GitSyncTest' \
+            -PskipPayload -PopencodeAbis=x86_64 --no-daemon --stacktrace \
+            > ui-agent-out/compile-and-git-tests.log 2>&1
+          RC=$?
+          set -e
+          cat ui-agent-out/compile-and-git-tests.log
+          if [ "$RC" -ne 0 ]; then
+            grep -n -B 2 -A 6 -E '^e: |^error: |FAILED$|^FAILURE:|^What went wrong:|^> .*failed|^Caused by:' \
+              ui-agent-out/compile-and-git-tests.log \
+              | head -n 110 | python3 ui-agent/ci.py annotate --title compile-error-context || true
+            tail -n 65 ui-agent-out/compile-and-git-tests.log \
+              | python3 ui-agent/ci.py annotate --title compile-error-tail
+            exit "$RC"
+          fi
+          echo '::notice title=android-compile::App and instrumentation sources compiled; targeted real-Git JVM tests passed. No APK/device/UI pass is claimed.'
+
+      - name: Upload compiler and JVM diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-agent-compile
+          path: |
+            ui-agent-out/compile-and-git-tests.log
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 7
+
   ui-agent:
     name: Real runtime and focused UI exploration
-    needs: validate
+    needs: [validate, compile]
     if: needs.validate.outputs.run_device == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 360

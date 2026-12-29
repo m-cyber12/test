@@ -13,13 +13,13 @@ from pathlib import Path, PurePosixPath
 import re
 import shlex
 import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 
 import agent
 import ci
 import focus
 
-NAME = re.compile(r"ui-agent-(?:local|github)\Z")
 LOCAL_CONTROL = re.compile(r"worktree_(?:create|delete_[1-9][0-9]*|delete_confirm)\Z")
 FIXTURE = ".ui-agent-worktree-test.txt"
 TOOLS = [
@@ -118,8 +118,14 @@ class Scope:
             rows.append({**entry, "status": self.git(path, ["status", "--porcelain"]),
                          "recent_commits": self.git(path, ["log", "-3", "--format=%h %s"])})
         log = self.app_shell("tail -n 80 files/log/runtime.log 2>/dev/null || true")
-        log = "\n".join(line for line in log.splitlines() if re.search(r"worktree|\[git\]|\[github\]|health check", line, re.I))[-7000:]
-        return agent.redact(json.dumps({"project": self.project, "origin": origin, "worktrees": rows}, ensure_ascii=False) + "\n" + log)
+        log = "\n".join(line for line in log.splitlines() if re.search(r"worktree|\[git\]|\[github\]|health check", line, re.I))[-1800:]
+        # The agent retains the end of bounded tool logs. Keep actual HEAD/status evidence last,
+        # not before a long runtime tail that would push it out of the citable observation.
+        state = {"project": self.project, "origin": origin, "worktrees": rows,
+                 "root_files": self.git(root, ["ls-tree", "--name-only", "HEAD"]).splitlines()[:20]}
+        if self.kind == "github":
+            state["remote_tracking_refs"] = self.git(root, ["for-each-ref", "--count=20", "--format=%(refname) %(objectname)", "refs/remotes/origin/"])
+        return agent.redact(log + "\n" + json.dumps(state, ensure_ascii=False))
 
     def guard(self, name, el, args, xml):
         if el.short_id.startswith("github_repo_") and el.short_id not in {"github_repo_dropdown", "github_repo_list"}:
@@ -183,7 +189,7 @@ class Scope:
                     return {"result": "Refused: clean may remove only a fixture this run created"}
             report = self.snapshot()
             return {"result": "Read actual Git state and app logs.", "log": report}
-        except (ValueError, RuntimeError) as exc:
+        except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             return {"result": "Refused: " + agent.redact(str(exc))}
 
     def finish(self, xml):
@@ -197,7 +203,7 @@ class Scope:
                 return "use seed_local_history so Details and historical source choices can actually be tested"
             if len(self.entries()) < 2:
                 return "prepare one local linked worktree for populated-list and Details UX coverage"
-        except (ValueError, RuntimeError) as exc:
+        except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             return agent.redact(str(exc))
         return ""
 
@@ -220,13 +226,21 @@ def preparation_goal(kind, repo):
 
 
 def aggregate(out, focus_id, runs):
-    coverage, findings, clips = [], [], []
+    coverage, findings, clips, prerequisites = [], [], [], []
     actions = 0
     failed_setup = False
     for kind, phase, directory, result in runs:
         actions += result.get("actions", 0)
         if phase == "prepare":
             failed_setup |= result.get("status") != "passed"
+            prerequisites.append({"project": kind, "status": result.get("status", "error"),
+                                  "reason": result.get("error") or "; ".join(c.get("reason", "") for c in result.get("coverage", []))
+                                            or result.get("summary") or "Preparation produced no usable result.",
+                                  "report": str(directory.relative_to(out) / "ui-agent-report.md")})
+            for finding in result.get("findings", []):
+                finding = {**finding, "title": kind + " preparation: " + finding["title"], "phase": "prepare"}
+                finding["files"] = {k: str(directory.relative_to(out) / v) for k, v in finding.get("files", {}).items()}
+                findings.append(finding)
             continue
         for check in result.get("coverage", []):
             check = {**check, "id": kind + "-" + check["id"]}
@@ -252,7 +266,8 @@ def aggregate(out, focus_id, runs):
         status = "passed"
     result = {"schema_version": 1, "focus": focus_id, "status": status, "actions": actions, "bugs": len(findings),
               "stop_reason": "finished" if status != "incomplete" else "suite_incomplete", "finished": status != "incomplete",
-              "coverage": coverage, "findings": findings, "limits": {"max_steps": None, "max_actions": None},
+              "coverage": coverage, "findings": findings, "prerequisites": prerequisites,
+              "limits": {"max_steps": None, "max_actions": None},
               "runs": [{"project": k, "phase": p, "status": r.get("status"), "actions": r.get("actions"),
                         "report": str(d.relative_to(out) / "ui-agent-report.md")} for k, p, d, r in runs]}
     ci.write_json(out / "ui-agent-result.json", result)
@@ -311,6 +326,8 @@ def main(argv=None):
                 except Exception as exc:
                     result = runner.result or {"status": "error", "error": agent.redact(str(exc)), "actions": 0}
                 runs.append((kind, phase, directory, result))
+                # Keep preparation blockers/errors visible even when artifact downloads are unavailable.
+                print(ci.summary(directory), flush=True)
                 if phase == "prepare" and result.get("status") != "passed":
                     print(f"::error title=worktrees-setup::{kind} preparation {result.get('status')}; focused coverage is NOT passed")
                     break

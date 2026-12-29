@@ -174,6 +174,11 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("!ui-agent-out/**/clips/**", text)
         self.assertIn("name: ui-agent-report", text)
         self.assertIn("name: ui-agent-video", text)
+        compile_job = text.split("  compile:\n", 1)[1].split("  ui-agent:\n", 1)[0]
+        self.assertNotIn("secrets.", compile_job)
+        self.assertIn(":app:compileDebugAndroidTestKotlin", compile_job)
+        self.assertIn("-PskipPayload", compile_job)
+        self.assertIn("needs: [validate, compile]", text)
 
     def test_runner_preserves_failure_exit_code_and_diagnostics_without_android(self):
         """Run the real runner up to a scripted Gradle failure. No emulator/SDK/network is invoked."""

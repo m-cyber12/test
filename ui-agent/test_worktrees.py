@@ -86,6 +86,14 @@ class ScopeTests(unittest.TestCase):
         self.assertIn("only a fixture this run created", result["result"])
         self.assertEqual(scope.commands, [])
 
+    def test_git_head_and_checked_out_files_remain_in_citable_log_tail(self):
+        scope = Probe()
+        scope.app_shell = lambda *_, **__: "\n".join("[worktree] old runtime message" for _ in range(400))
+        report = scope.snapshot()
+        self.assertIn('"HEAD": "' + "a" * 40, report[-agent.LOG_CHARS:])
+        self.assertIn('"root_files":', report[-agent.LOG_CHARS:])
+        self.assertIn((ROOT, ["ls-tree", "--name-only", "HEAD"]), scope.commands)
+
     def test_no_chat_prompt_or_arbitrary_project_name(self):
         scope = Probe()
         self.assertTrue(scope.guard("tap", element("composer_send", "Send"), {}, XML))
@@ -162,7 +170,23 @@ class AggregateTests(unittest.TestCase):
             out = Path(directory)
             result = suite.aggregate(out, "worktrees-ux", [("github", "prepare", out / "projects/github/prepare", {"status": "blocked"})])
             self.assertEqual(result["status"], "incomplete")
+            self.assertEqual(result["prerequisites"][0]["status"], "blocked")
+            self.assertIn("Preparation (not focused-test coverage)", (out / "ui-agent-report.md").read_text())
             self.assertNotEqual(agent.exit_code(result, require_coverage=True), 0)
+
+    def test_preparation_findings_and_errors_are_not_lost(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            finding = {"title": "Cannot open Worktrees", "severity": "medium", "layer": "both", "files": {"screenshot": "evidence/step-003.png"}}
+            result = suite.aggregate(out, "worktrees-ux", [("local", "prepare", out / "projects/local/prepare",
+                                     {"status": "error", "error": "bundled Git probe failed", "findings": [finding]})])
+            self.assertEqual(result["status"], "incomplete")
+            self.assertEqual(result["prerequisites"][0]["reason"], "bundled Git probe failed")
+            self.assertEqual(result["findings"][0]["title"], "local preparation: Cannot open Worktrees")
+            self.assertEqual(result["findings"][0]["files"]["screenshot"], "projects/local/prepare/evidence/step-003.png")
+            report = (out / "ui-agent-report.md").read_text()
+            self.assertIn("bundled Git probe failed", report)
+            self.assertIn("Cannot open Worktrees", report)
 
 
 if __name__ == "__main__":

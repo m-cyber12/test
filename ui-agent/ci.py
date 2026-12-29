@@ -101,6 +101,12 @@ def summary(directory: Path) -> str:
         lines += [f"Focus: **{cell(result.get('focus'))}**. Exploratory result: **{cell(result.get('status'))}**.", "",
                   f"{result.get('actions', 0)} actions; {result.get('bugs', 0)} reported bugs; "
                   f"stop reason: `{cell(result.get('stop_reason'))}`.", ""]
+        if result.get("prerequisites"):
+            lines += ["### Preparation (not focused-test coverage)", "",
+                      "| Project | Outcome | Details |", "|---|---|---|"]
+            for prerequisite in result["prerequisites"]:
+                lines.append(f"| {cell(prerequisite['project'])} | {cell(prerequisite['status'])} | {cell(prerequisite['reason'])} |")
+            lines.append("")
         counts = Counter(c["status"] for c in result.get("coverage", []))
         lines += [" | ".join(f"{status}: **{counts[status]}**" for status in ("passed", "failed", "blocked", "not_run")), "",
                   "| Check | Outcome | Reason |", "|---|---|---|"]

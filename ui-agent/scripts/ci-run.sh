@@ -53,6 +53,11 @@ cleanup() {
   if [ "$rc" -ne 0 ]; then
     echo "::error title=ui-agent::stage=$STAGE exit=$rc health=$HEALTH; sanitized evidence is in ui-agent-report"
     [ -f "$OUT/runtime.log.tail" ] && tail -n 30 "$OUT/runtime.log.tail" | sed 's/^/runtime: /'
+    if [ -f "$OUT/gradle-build.log" ]; then
+      # Gradle's stack trace can push the real Kotlin/test error far outside a log tail.
+      grep -n -B 2 -A 6 -E '^e: |^error: |FAILED$|^FAILURE:|^What went wrong:|^> .*failed|^Caused by:' "$OUT/gradle-build.log" \
+        | head -n 110 | python3 "$ROOT/ui-agent/ci.py" annotate --title "build-error-context"
+    fi
     for diagnostic in gradle-build.log permission-ui-tests.log boot-emulator.log agent-run.log; do
       if [ -f "$OUT/$diagnostic" ]; then
         tail -n 70 "$OUT/$diagnostic" | python3 "$ROOT/ui-agent/ci.py" annotate --title "failure-$STAGE-$diagnostic"
@@ -141,13 +146,19 @@ if [ "$SUITE" = 1 ]; then
   TEST_APK="$(find "$ROOT/app/build/outputs/apk/androidTest/debug" -name '*.apk' -type f -print -quit)"
   test -f "$TEST_APK" || fail "permission UI test APK was not built"
   adb_device install -r "$TEST_APK"
+  INSTRUMENT_RC=0
   adb_device shell am instrument -w -e class ai.opencode.android.ui.PermissionChoicesTest \
-    "$PKG.test/androidx.test.runner.AndroidJUnitRunner" > "$OUT/permission-ui-tests.log" 2>&1
+    "$PKG.test/androidx.test.runner.AndroidJUnitRunner" > "$OUT/permission-ui-tests.log" 2>&1 || INSTRUMENT_RC=$?
   cat "$OUT/permission-ui-tests.log"
-  grep -Eq 'OK \(4 tests\)' "$OUT/permission-ui-tests.log" || fail "permission rendering/animation regression tests did not all pass"
   mkdir -p "$OUT/permission-screenshots"
-  adb -s "$SERIAL" exec-out run-as "$PKG" tar -C files/screenshots/permissions -cf - . \
-    | tar -C "$OUT/permission-screenshots" -xf -
+  # Preserve partial rendering evidence on failure too; no credentials exist on this fresh install.
+  if ! adb -s "$SERIAL" exec-out run-as "$PKG" tar -C files/screenshots/permissions -cf - . \
+    | tar -C "$OUT/permission-screenshots" -xf -; then
+    echo "warning: no permission screenshots were available; see instrumentation diagnostics"
+  fi
+  if [ "$INSTRUMENT_RC" != 0 ] || ! grep -Eq 'OK \(4 tests\)' "$OUT/permission-ui-tests.log"; then
+    fail "permission rendering/animation regression tests did not all pass"
+  fi
   echo "::notice title=permission-ui-tests::4 passed: animated selection, accessibility/callbacks, pending lock, compact large text and onboarding reuse"
 fi
 adb_device shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
