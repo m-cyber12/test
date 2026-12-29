@@ -212,3 +212,9 @@ class PreparationTests(TestCase):
     def test_spoofed_system_deny_id_is_never_selected(self):
         xml = screen(("evil:id/permission_deny_button", {"package": "com.google.android.permissioncontroller"}))
         self.assertEqual(self.driver.decide(xml), ("press_back", {}))
+
+    def test_next_preparation_can_safely_leave_a_previous_reviews_confirmation_or_context_menu(self):
+        self.github()
+        self.assertEqual(self.tap_tag(screen(("worktree_delete_cancel", {"text": "Cancel"}))), "worktree_delete_cancel")
+        self.assertEqual(self.driver.decide(screen(("worktree_menu_1", {}))), ("press_back", {}))
+        self.assertEqual(self.tap_tag(screen(("worktree_force_cancel", {"text": "Cancel"}))), "worktree_force_cancel")

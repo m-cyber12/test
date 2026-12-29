@@ -16,6 +16,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -95,11 +98,11 @@ class WorktreesAutomationTagsTest {
         render {
             WorktreeDialog(
                 projectName = name,
-                entries = listOf(WorktreeApi.Entry(root, null)),
+                entries = listOf(WorktreeApi.Entry(root, null), WorktreeApi.Entry("/unused/worktrees/$name/wt-abcd1234", null)),
                 notice = "", progress = "", busy = false, forceFolder = "", noCommits = false, problem = "",
                 rootDirectory = root, activeDirectory = root,
                 refs = ProjectGit.Refs(listOf(ProjectGit.Source(WorktreeSources.MAIN_ID, "main", "main", emptyList()))),
-                onOpenPulls = {}, onDetails = {}, onCreate = {}, onChatHere = {}, onRemove = {},
+                onOpenPulls = {}, onDetails = {}, onCreate = {}, onChatHere = {}, onRemove = { error("Cancel removed a worktree") },
                 onConfirmForce = {}, onDismissForce = {}, onRefresh = {}, onDismiss = {},
             )
         }
@@ -108,5 +111,16 @@ class WorktreesAutomationTagsTest {
         rule.onNodeWithTag("worktree_add").performClick()
         rule.onNodeWithTag("worktree_branch_pick").performClick()
         platformId("worktree_branch_pick_option_main")
+        rule.onNodeWithTag("worktree_branch_pick_option_main").performClick()
+        rule.onNodeWithTag("worktree_add").performClick()
+        rule.onNodeWithTag("worktree_chat_1").assertHasClickAction()
+        platformId("worktree_chat_1")
+        rule.onNodeWithTag("worktree_chat_1").performTouchInput { longClick() }
+        platformId("worktree_details_1")
+        platformId("worktree_delete_1")
+        rule.onNodeWithTag("worktree_delete_1").performClick()
+        platformId("worktree_delete_cancel")
+        rule.onNodeWithTag("worktree_delete_cancel").performClick()
+        rule.onNodeWithTag("worktree_chat_1").assertHasClickAction()
     }
 }

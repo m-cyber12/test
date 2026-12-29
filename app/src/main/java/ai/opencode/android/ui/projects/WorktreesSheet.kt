@@ -86,6 +86,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -101,8 +102,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -495,7 +502,7 @@ private val WorktreeMenuWidth = 150.dp
  * opens its menu (Details, Delete).
  * Delete fades the row out, and only then does the caller remove it, so the row never jumps out of the list.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun ExistingRow(
     index: Int,
@@ -536,6 +543,8 @@ private fun ExistingRow(
     )
     val detailsLabel = stringResource(R.string.worktree_menu_details)
     val deleteLabel = stringResource(R.string.worktree_menu_delete)
+    val chatLabel = stringResource(R.string.project_tab_chat)
+    val actionsLabel = stringResource(R.string.projects_menu, title)
     AnimatedVisibility(
         visibleState = shown,
         enter = fadeIn(tween(220)) + expandVertically(tween(260)),
@@ -572,7 +581,21 @@ private fun ExistingRow(
                             }
                         },
                     )
-                    .semantics { testTag = "worktree_chat_$index" }
+                    .semantics(mergeDescendants = true) {
+                        testTag = "worktree_chat_$index"
+                        role = Role.Button
+                        if (busy || leaving) {
+                            disabled()
+                        } else {
+                            // pointerInput alone is invisible to TalkBack, keyboards and UI Automator.
+                            onClick(label = chatLabel) { onChat(); true }
+                            if (!isMain) onLongClick(label = actionsLabel) {
+                                pressAt = IntOffset.Zero
+                                menuOpen = true
+                                true
+                            }
+                        }
+                    }
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -629,7 +652,10 @@ private fun ExistingRow(
                         DropdownMenu(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false },
-                            modifier = Modifier.width(WorktreeMenuWidth).semantics { testTag = "worktree_menu_$index" },
+                            modifier = Modifier.width(WorktreeMenuWidth).semantics {
+                                testTag = "worktree_menu_$index"
+                                testTagsAsResourceId = true
+                            },
                         ) {
                             ChatMenuItem(
                                 text = detailsLabel,

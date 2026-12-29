@@ -222,7 +222,10 @@ the same observed-control, package, masked-token and disposable-project guards a
 screens, missing exact repository options, backend probe failures and stuck UI fail closed with saved
 blockers. It never guesses a similarly named repository or sends a chat prompt. Three device gates
 check the actual Android accessibility resource ids across project/repository popups and Worktrees
-dialog windows (not only Compose's in-process test tree). Preparation
+dialog windows (not only Compose's in-process test tree). Linked rows expose accessible Chat and
+long-press menu actions; the tester's long_press gesture is restricted to observed linked rows in the
+exact disposable project's sheet. A context-menu Delete can only open its confirmation; UX may only
+cancel it, and functional confirmation still requires a registered run-owned folder. Preparation
 is not counted as UX/function coverage. Missing prerequisites or either missing project case fail
 the suite, rather than being presented as successful coverage.
 

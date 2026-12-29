@@ -240,6 +240,18 @@ class SafetyBoundaryTests(unittest.TestCase):
         self.assertTrue(self.element("Close pull request", "pulls_close").blocked)
         self.assertTrue(self.element("Close", "unknown_close").blocked)
 
+    def test_only_real_worktree_cancel_controls_bypass_mutation_word_guards(self):
+        for tag in agent.SAFE_CANCEL_IDS:
+            self.assertFalse(self.element("Cancel", tag).blocked)
+            self.assertTrue(self.element("Remove anyway", tag).blocked)
+        self.assertTrue(self.element("Cancel", "worktree_force_confirm").blocked)
+        self.assertTrue(self.element("Cancel", "unknown_delete_cancel").blocked)
+
+    def test_long_press_is_not_a_general_unscoped_or_external_app_gesture(self):
+        self.assertIn("Refused", self.act("long_press", self.element("Linked row", "worktree_chat_1")))
+        self.assertIn("Refused", self.act("long_press", self.element("Link", "worktree_chat_1", package="browser")))
+        self.assertFalse(any(a[0] == "swipe" for a in self.device.actions))
+
     def test_real_file_and_repository_write_controls_are_refused(self):
         for resource_id, label in [("changes_restore_confirm", "Restore"), ("changes_overwrite_confirm", "Go anyway"),
                                    ("remote_branch_create", "Create branch"), ("pulls_create", "Create"),

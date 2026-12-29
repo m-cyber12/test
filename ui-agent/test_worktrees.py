@@ -73,6 +73,30 @@ class ScopeTests(unittest.TestCase):
         scope.status += "\n M important.txt"
         self.assertFalse(scope.permit(element("worktree_delete_confirm"), confirm))
 
+    def test_linked_row_long_press_is_scoped_and_executes_a_real_hold_gesture(self):
+        scope = Probe()
+        with tempfile.TemporaryDirectory() as directory:
+            runner = agent.Agent(scope.device, ScriptedModel([]), Path(directory), scope=scope)
+            runner.size = (1080, 1920)
+            runner.current_xml = XML
+            result = runner._act("long_press", {"index": 0}, [element("worktree_chat_1", "wt-abc12345")], [], 1)
+        self.assertIn("Long-pressed", result["result"])
+        self.assertEqual(scope.device.actions, [("swipe", 50, 50, 50, 50, 800)])
+        self.assertEqual(scope.menu_row, "1")
+        for control, xml in [("worktree_chat_0", XML), ("composer_input", XML),
+                             ("worktree_chat_1", XML.replace("local", "github"))]:
+            self.assertTrue(scope.guard("long_press", element(control), {}, xml))
+
+    def test_native_popup_delete_entry_requires_a_previously_scoped_linked_row_menu(self):
+        scope = Probe("ux")
+        popup = '<hierarchy><node resource-id="worktree_menu_1" /></hierarchy>'
+        self.assertFalse(scope.permit(element("worktree_delete_1", "Delete"), popup))
+        self.assertEqual(scope.guard("long_press", element("worktree_chat_1"), {}, XML), "")
+        self.assertTrue(scope.permit(element("worktree_delete_1", "Delete"), popup))
+        self.assertFalse(scope.permit(element("worktree_delete_2", "Delete"), popup))
+        self.assertFalse(scope.permit(element("worktree_delete_confirm", "Delete"), popup))
+        self.assertFalse(scope.permit(element("worktree_force_confirm", "Remove anyway"), popup))
+
     def test_fixture_writes_never_accept_main_traversal_or_other_projects(self):
         scope = Probe()
         for path in (ROOT, LINK + "/../wt-other", LINK.replace("local", "github"), "/tmp/wt-abc12345"):

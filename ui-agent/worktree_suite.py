@@ -53,6 +53,7 @@ class Scope:
         self.last_state = {}
         self.dirty = set()
         self.seeded = False
+        self.menu_row = ""
         self.fixture_history = fixture_history
         self.tools = TOOLS
         self.policy = (
@@ -63,6 +64,7 @@ class Scope:
             "You may CREATE LOCAL worktrees in this named test project, even if the generic screen list marks that "
             "control REFUSED. In the functions phase only, you may confirm removal of a CLEAN run-owned linked "
             "worktree. NEVER confirm force removal, remove the main checkout, change a remote, or submit a PR. "
+            "Long-press an existing linked row worktree_chat_N (N > 0) for Details/Delete; a tap opens Chat. "
             "Inspect destructive confirmations then Cancel during UX review. inspect_worktrees reads real Git and app logs; "
             "use it to substantiate backend claims. seed_local_history adds known local fixture history only during preparation; "
             + ("this functions suite also authorizes it in the verified GitHub clone. " if fixture_history else "GitHub fixture commits are NOT authorized in this run. ")
@@ -137,6 +139,11 @@ class Scope:
         return agent.redact(log + "\n" + json.dumps(state, ensure_ascii=False))
 
     def guard(self, name, el, args, xml):
+        if name == "long_press":
+            row = re.fullmatch(r"worktree_chat_([1-9][0-9]*)", el.short_id)
+            if not row or "worktree_project_" + self.project not in tags(xml):
+                return "long press may only open a linked-row menu in the authorized project's Worktrees sheet"
+            self.menu_row = row[1]
         if el.short_id.startswith("github_repo_") and el.short_id not in {"github_repo_dropdown", "github_repo_list"}:
             if self.kind != "github" or el.short_id != "github_repo_" + self.repo.replace("/", "__"):
                 return "repository selection must match the exact authorized owner/name id"
@@ -168,7 +175,12 @@ class Scope:
                     status = self.git(folder, ["status", "--porcelain"]).strip()
                     return not status or (folder in self.dirty and status == "?? " + FIXTURE)
             return False
-        return "worktree_project_" + self.project in tags(xml)
+        if "worktree_project_" + self.project in tags(xml):
+            return True
+        # A native popup hides the underlying sheet. It must be the exact row whose menu
+        # was just opened by an observed, scoped long press. This only opens confirmation.
+        return (el.short_id == "worktree_delete_" + self.menu_row and self.menu_row != ""
+                and "worktree_menu_" + self.menu_row in tags(xml))
 
     def act(self, name, args, xml):
         if name not in {"inspect_worktrees", "seed_local_history", "worktree_fixture"}:

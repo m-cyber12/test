@@ -161,9 +161,12 @@ class PreparationDriver:
             if "worktree_close" in controls:
                 return tap("worktree_close")
             return "press_back", {}
-        for tag in ("worktree_details_close", "worktree_detail_close", "worktree_close"):
+        for tag in ("worktree_delete_cancel", "worktree_force_cancel", "remote_details_close", "pulls_close",
+                    "worktree_details_close", "worktree_detail_close", "worktree_close"):
             if tag in controls:
                 return tap(tag)
+        if any(tag.startswith("worktree_menu_") for tag in nodes):
+            return "press_back", {}
         if self.project_opened and "files_worktrees" in controls:
             return tap("files_worktrees")
         if self.project_opened and "files_worktrees" in nodes:
