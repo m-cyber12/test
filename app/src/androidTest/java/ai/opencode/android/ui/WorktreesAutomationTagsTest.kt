@@ -1,0 +1,112 @@
+package ai.opencode.android.ui
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityNodeInfo
+import ai.opencode.android.client.WorktreeApi
+import ai.opencode.android.github.GithubRepos
+import ai.opencode.android.projects.Project
+import ai.opencode.android.projects.ProjectGit
+import ai.opencode.android.projects.WorktreeSources
+import ai.opencode.android.ui.projects.ProjectsScreen
+import ai.opencode.android.ui.projects.WorktreeDialog
+import ai.opencode.android.ui.theme.OpenCodeTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Verify Android's real accessibility tree, not just Compose's in-process test semantics. */
+@OptIn(ExperimentalComposeUiApi::class)
+@RunWith(AndroidJUnit4::class)
+class WorktreesAutomationTagsTest {
+    @get:Rule val rule = createComposeRule()
+
+    private fun render(content: @Composable () -> Unit) {
+        rule.setContent {
+            OpenCodeTheme {
+                // Mirror MainActivity: separate popup/dialog owners must opt in independently.
+                Box(Modifier.semantics { testTagsAsResourceId = true }) { content() }
+            }
+        }
+    }
+
+    private fun platformId(tag: String) {
+        fun contains(node: AccessibilityNodeInfo?): Boolean {
+            if (node == null) return false
+            if (node.viewIdResourceName?.substringAfterLast('/') == tag) return true
+            return (0 until node.childCount).any { contains(node.getChild(it)) }
+        }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val info = automation.serviceInfo
+        val originalFlags = info.flags
+        try {
+            info.flags = originalFlags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            automation.serviceInfo = info
+            rule.waitForIdle()
+            rule.waitUntil(timeoutMillis = 5_000) { contains(automation.rootInActiveWindow) }
+        } finally {
+            info.flags = originalFlags
+            automation.serviceInfo = info
+        }
+    }
+
+    @Test fun projectOverflowExportsTheExactDisposableProjectFilesAction() {
+        val name = "ui-agent-local"
+        render {
+            ProjectsScreen(
+                projects = listOf(Project(name, File("/unused/$name"), 1L, 1L)),
+                activeName = name,
+                runtimeLine = "Ready",
+                onCreate = {}, onOpen = {}, onBack = null,
+            )
+        }
+        rule.onNodeWithTag("project_menu_$name").performClick()
+        platformId("project_files_$name")
+    }
+
+    @Test fun repositoryPopupExportsExactOwnerAndNameWithoutExposingAnyToken() {
+        render {
+            ProjectsScreen(
+                projects = emptyList(), activeName = "", runtimeLine = "Ready",
+                onCreate = {}, onOpen = {}, onBack = null,
+                githubConnected = true,
+                githubRepos = listOf(GithubRepos.Repo("a", "mkl745/a", "main", false)),
+            )
+        }
+        rule.onNodeWithTag("github_toggle").performClick()
+        rule.onNodeWithTag("github_repo_dropdown").performClick()
+        platformId("github_repo_mkl745__a")
+    }
+
+    @Test fun sheetAndInlineSourceOptionsExportTheirStablePlatformIds() {
+        val name = "ui-agent-local"
+        val root = "/unused/$name"
+        render {
+            WorktreeDialog(
+                projectName = name,
+                entries = listOf(WorktreeApi.Entry(root, null)),
+                notice = "", progress = "", busy = false, forceFolder = "", noCommits = false, problem = "",
+                rootDirectory = root, activeDirectory = root,
+                refs = ProjectGit.Refs(listOf(ProjectGit.Source(WorktreeSources.MAIN_ID, "main", "main", emptyList()))),
+                onOpenPulls = {}, onDetails = {}, onCreate = {}, onChatHere = {}, onRemove = {},
+                onConfirmForce = {}, onDismissForce = {}, onRefresh = {}, onDismiss = {},
+            )
+        }
+        platformId("worktree_project_$name")
+        platformId("worktree_add")
+        rule.onNodeWithTag("worktree_add").performClick()
+        rule.onNodeWithTag("worktree_branch_pick").performClick()
+        platformId("worktree_branch_pick_option_main")
+    }
+}

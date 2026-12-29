@@ -57,6 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
@@ -67,6 +68,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -471,6 +473,7 @@ private fun RenameDialog(
     )
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CreateProjectCard(
     onCreate: (String) -> Unit,
@@ -640,7 +643,10 @@ private fun CreateProjectCard(
                     DropdownMenu(
                         expanded = pickOpen,
                         onDismissRequest = { pickOpen = false },
-                        modifier = Modifier.semantics { testTag = "github_repo_list" },
+                        modifier = Modifier.semantics {
+                            testTag = "github_repo_list"
+                            testTagsAsResourceId = true
+                        },
                     ) {
                         for (repo in githubRepos) {
                             DropdownMenuItem(
@@ -703,6 +709,7 @@ private fun CreateProjectCard(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ProjectRow(
     project: Project,
@@ -799,7 +806,11 @@ private fun ProjectRow(
                             modifier = Modifier.size(24.dp).clearAndSetSemantics { },
                         )
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.semantics { testTagsAsResourceId = true },
+                    ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.projects_rename)) },
                             onClick = {

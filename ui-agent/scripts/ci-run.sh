@@ -58,7 +58,7 @@ cleanup() {
       grep -n -B 2 -A 6 -E '^e: |^error: |FAILED$|^FAILURE:|^What went wrong:|^> .*failed|^Caused by:' "$OUT/gradle-build.log" \
         | head -n 110 | python3 "$ROOT/ui-agent/ci.py" annotate --title "build-error-context"
     fi
-    for diagnostic in agent-run.log permission-ui-tests.log boot-emulator.log gradle-build.log; do
+    for diagnostic in agent-run.log automation-ui-tests.log permission-ui-tests.log boot-emulator.log gradle-build.log; do
       if [ -f "$OUT/$diagnostic" ]; then
         tail -n 70 "$OUT/$diagnostic" | python3 "$ROOT/ui-agent/ci.py" annotate --title "failure-$STAGE-$diagnostic"
       fi
@@ -161,6 +161,16 @@ if [ "$SUITE" = 1 ]; then
     fail "permission rendering/animation regression tests did not all pass"
   fi
   echo "::notice title=permission-ui-tests::4 passed: animated selection, accessibility/callbacks, pending lock, compact large text and onboarding reuse"
+  STAGE="automation-ui-tests"
+  AUTOMATION_RC=0
+  timeout --signal=INT --kill-after=15s 10m adb -s "$SERIAL" shell am instrument -w \
+    -e class ai.opencode.android.ui.WorktreesAutomationTagsTest \
+    "$PKG.test/androidx.test.runner.AndroidJUnitRunner" > "$OUT/automation-ui-tests.log" 2>&1 || AUTOMATION_RC=$?
+  cat "$OUT/automation-ui-tests.log"
+  if [ "$AUTOMATION_RC" != 0 ] || ! grep -Eq 'OK \(3 tests\)' "$OUT/automation-ui-tests.log"; then
+    fail "cross-window Android accessibility resource-id regression tests did not all pass"
+  fi
+  echo "::notice title=automation-ui-tests::3 passed: project and repository popup ids, Worktrees dialog and source option ids in Android accessibility"
 fi
 adb_device shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 

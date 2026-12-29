@@ -217,7 +217,9 @@ history is pushed, and an existing fixture filename is never overwritten. Actual
 open project's resource id must validate before a fresh reviewer starts **in Worktrees**. The driver uses
 the same observed-control, package, masked-token and disposable-project guards as exploration; unknown
 screens, missing exact repository options, backend probe failures and stuck UI fail closed with saved
-blockers. It never guesses a similarly named repository or sends a chat prompt. Preparation
+blockers. It never guesses a similarly named repository or sends a chat prompt. Three device gates
+check the actual Android accessibility resource ids across project/repository popups and Worktrees
+dialog windows (not only Compose's in-process test tree). Preparation
 is not counted as UX/function coverage. Missing prerequisites or either missing project case fail
 the suite, rather than being presented as successful coverage.
 

@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -24,12 +27,16 @@ import androidx.compose.ui.window.DialogWindowProvider
  * screen at full strength the moment it opens, ahead of the sheet, and keeps the dim after the sheet has gone (owner,
  * 2026-12-23: the background darkened for a moment on open and on close). [SheetScrim] fades the dim with the sheet.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SheetDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND) }
-        content()
+        // Dialog has its own Android Compose owner; the Activity's semantics do not cross windows.
+        Box(Modifier.semantics { testTagsAsResourceId = true }, propagateMinConstraints = true) {
+            content()
+        }
     }
 }
 
