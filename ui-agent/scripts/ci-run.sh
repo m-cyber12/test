@@ -147,7 +147,8 @@ if [ "$SUITE" = 1 ]; then
   test -f "$TEST_APK" || fail "permission UI test APK was not built"
   adb_device install -r "$TEST_APK"
   INSTRUMENT_RC=0
-  adb_device shell am instrument -w -e class ai.opencode.android.ui.PermissionChoicesTest \
+  timeout --signal=INT --kill-after=15s 10m adb -s "$SERIAL" shell am instrument -w \
+    -e class ai.opencode.android.ui.PermissionChoicesTest \
     "$PKG.test/androidx.test.runner.AndroidJUnitRunner" > "$OUT/permission-ui-tests.log" 2>&1 || INSTRUMENT_RC=$?
   cat "$OUT/permission-ui-tests.log"
   mkdir -p "$OUT/permission-screenshots"
@@ -184,7 +185,11 @@ if [ "$SKIP_AGENT" = 1 ]; then
 fi
 
 STAGE="exploration"
-say "6/6 UI focus: $FOCUS_ID (at most $MAX_ACTIONS actions / $MAX_STEPS turns / $MAX_MINUTES minutes)"
+ACTION_BUDGET="$MAX_ACTIONS"
+TURN_BUDGET="$MAX_STEPS"
+[ "$MAX_ACTIONS" != 0 ] || ACTION_BUDGET=unlimited
+[ "$MAX_STEPS" != 0 ] || TURN_BUDGET=unlimited
+say "6/6 UI focus: $FOCUS_ID ($ACTION_BUDGET actions / $TURN_BUDGET turns / $MAX_MINUTES minutes per review)"
 AGENT="$ROOT/ui-agent/agent.py"
 BUDGET_SECONDS="$((MAX_MINUTES * 60 + 60))"
 ARGS=(--out "$OUT" --max-steps "$MAX_STEPS" --max-actions "$MAX_ACTIONS" --max-minutes "$MAX_MINUTES" --serial "$SERIAL"

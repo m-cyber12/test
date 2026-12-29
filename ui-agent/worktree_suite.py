@@ -24,7 +24,7 @@ LOCAL_CONTROL = re.compile(r"worktree_(?:create|delete_[1-9][0-9]*|delete_confir
 FIXTURE = ".ui-agent-worktree-test.txt"
 TOOLS = [
     {"name": "inspect_worktrees", "description": "Read the actual bundled Git worktree list, HEADs, status and recent app logs. No writes."},
-    {"name": "seed_local_history", "description": "Preparation only: add two known fixture commits to the disposable manual project. Never touches GitHub."},
+    {"name": "seed_local_history", "description": "Preparation only: add two known LOCAL fixture commits in the disposable manual project, or in the verified clone when the functions suite explicitly enables it. Never pushes or changes GitHub."},
     {"name": "worktree_fixture", "description": "Functional review only: add/remove the known untracked fixture in a run-owned linked worktree to test dirty-removal safety.",
      "parameters": {"type": "OBJECT", "properties": {"directory": {"type": "STRING"},
                      "operation": {"type": "STRING", "enum": ["dirty", "clean"]}}, "required": ["directory", "operation"]}},
@@ -41,7 +41,7 @@ def tags(xml):
 
 
 class Scope:
-    def __init__(self, device, kind, repo, phase):
+    def __init__(self, device, kind, repo, phase, fixture_history=False):
         if kind not in {"local", "github"} or phase not in {"prepare", "ux", "functions"}:
             raise ValueError("invalid Worktrees test scope")
         self.device, self.kind, self.repo, self.phase = device, kind, ci.validate_repo(repo), phase
@@ -49,6 +49,7 @@ class Scope:
         self.root = None
         self.dirty = set()
         self.seeded = False
+        self.fixture_history = fixture_history
         self.tools = TOOLS
         self.policy = (
             f"AUTHORIZED DISPOSABLE WORKTREES TEST: project {self.project}; phase {phase}. "
@@ -59,7 +60,9 @@ class Scope:
             "control REFUSED. In the functions phase only, you may confirm removal of a CLEAN run-owned linked "
             "worktree. NEVER confirm force removal, remove the main checkout, change a remote, or submit a PR. "
             "Inspect destructive confirmations then Cancel during UX review. inspect_worktrees reads real Git and app logs; "
-            "use it to substantiate backend claims. seed_local_history prepares manual-project data only. worktree_fixture "
+            "use it to substantiate backend claims. seed_local_history adds known local fixture history only during preparation; "
+            + ("this functions suite also authorizes it in the verified GitHub clone. " if fixture_history else "GitHub fixture commits are NOT authorized in this run. ")
+            + "worktree_fixture "
             "creates/cleans one known untracked file for dirty-removal safety; it never edits repository files. "
             "There is NO action or model-turn count limit; finish when coverage is complete, subject to the wall-clock timeout."
         )
@@ -162,17 +165,19 @@ class Scope:
             return None
         try:
             if name == "seed_local_history":
-                if self.kind != "local" or self.phase != "prepare":
-                    return {"result": "Refused: fixture history is only for preparation of the manual project"}
+                if self.phase != "prepare" or (self.kind == "github" and not self.fixture_history):
+                    return {"result": "Refused: fixture history needs manual preparation or explicit functions-suite authorization for the verified clone"}
                 root = self.locate()
+                if self.kind == "github":
+                    self.snapshot()  # Exact authorized origin and registered paths, before any fixture write.
                 if not self.seeded:
                     filename = root + "/README-ui-agent.md"
-                    self.app_shell(f"test ! -e {quote(filename)}")
+                    self.app_shell(f"test ! -e {quote(filename)} && test ! -L {quote(filename)}")
                     for number in (1, 2):
                         self.app_shell(f"printf %s {quote('Worktrees fixture ' + str(number) + chr(10))} > {quote(filename)}")
                         self.git(root, ["add", "--", "README-ui-agent.md"])
                         self.git(root, ["-c", "user.name=UI agent fixture", "-c", "user.email=ui-agent@localhost",
-                                        "commit", "-m", f"UI agent fixture {number}"])
+                                        "commit", "-m", f"UI agent fixture {number}", "--only", "--", "README-ui-agent.md"])
                     self.seeded = True
             elif name == "worktree_fixture":
                 folder, operation = args.get("directory"), args.get("operation")
@@ -180,7 +185,8 @@ class Scope:
                     return {"result": "Refused: fixture writes require a registered run-owned linked worktree in the functions phase"}
                 filename = folder + "/" + FIXTURE
                 if operation == "dirty":
-                    self.app_shell(f"test ! -e {quote(filename)} && printf %s ui-agent-owned-fixture > {quote(filename)}")
+                    self.app_shell(f"test ! -e {quote(filename)} && test ! -L {quote(filename)} && "
+                                   f"(set -C; printf %s ui-agent-owned-fixture > {quote(filename)})")
                     self.dirty.add(folder)
                 elif operation == "clean" and folder in self.dirty:
                     self.app_shell(f"test \"$(cat {quote(filename)})\" = ui-agent-owned-fixture && rm -- {quote(filename)}")
@@ -199,7 +205,7 @@ class Scope:
             return "preparation must leave the requested project's Worktrees sheet open"
         try:
             self.snapshot()
-            if self.kind == "local" and not self.seeded:
+            if (self.kind == "local" or self.fixture_history) and not self.seeded:
                 return "use seed_local_history so Details and historical source choices can actually be tested"
             if len(self.entries()) < 2:
                 return "prepare one local linked worktree for populated-list and Details UX coverage"
@@ -208,7 +214,7 @@ class Scope:
         return ""
 
 
-def preparation_goal(kind, repo):
+def preparation_goal(kind, repo, fixture_history=False):
     project = "ui-agent-" + kind
     return (
         "Current app map:\n" + "\n".join(focus.load()["app_context"]) + f"\nPREPARATION ONLY, not the UX verdict. Create project {project}, then leave its Worktrees sheet open. "
@@ -219,7 +225,11 @@ def preparation_goal(kind, repo):
            f"using id github_repo_{repo.replace('/', '__')}. Create the project. Opening Worktrees performs its real read-only clone; "
            "do NOT send a chat prompt. Selecting a repo alone does not prove clone coverage. ")
         + "Navigate via project menu -> Files, or Chat -> Sandbox -> branch icon files_worktrees. "
-        "Use inspect_worktrees to verify the real checkout. Create ONE local linked worktree from the main source using +, "
+        "Use inspect_worktrees to verify the real checkout. "
+        + ("For this FUNCTIONS fixture only, call seed_local_history AFTER the clone is verified, then tap Worktrees Refresh. "
+           "These two known local commits are needed because the GitHub repository may have only one commit; no push is allowed. "
+           if kind == "github" and fixture_history else "")
+        + "Create ONE local linked worktree from the main source using +, "
         "source branch picker, then Create. Close the New form if still open. Record ready as passed only with real UI/log evidence, "
         "then finish with Worktrees open. A separate model will start the focused review from here."
     )
@@ -305,10 +315,12 @@ def main(argv=None):
         for kind in ("local", "github"):
             for phase in ("prepare", "review"):
                 directory = args.out / "projects" / kind / phase
-                scope = Scope(device, kind, args.test_repo, "prepare" if phase == "prepare" else args.focus.removeprefix("worktrees-"))
+                fixture_history = kind == "github" and phase == "prepare" and args.focus == "worktrees-functions"
+                scope = Scope(device, kind, args.test_repo, "prepare" if phase == "prepare" else args.focus.removeprefix("worktrees-"),
+                              fixture_history=fixture_history)
                 feature = ({"id": "prepare-" + kind, "title": "Project preparation", "checks": [{"id": "ready", "title": "Real checkout ready and Worktrees left open"}]}
                            if phase == "prepare" else focus.get(args.focus))
-                goal = preparation_goal(kind, args.test_repo) if phase == "prepare" else (
+                goal = preparation_goal(kind, args.test_repo, fixture_history) if phase == "prepare" else (
                     focus.goal(args.focus) + f"\nYou start IN Worktrees of {scope.project}; do not redo onboarding or create another project. "
                     + ("This is the manual/local case. " if kind == "local" else f"This is the REAL cloned GitHub case, {args.test_repo}. ")
                     + "Use inspect_worktrees for backend evidence. Do not confuse the main checkout with a removable linked worktree."

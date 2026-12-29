@@ -133,6 +133,9 @@ def summary(directory: Path) -> str:
         lines += ["", f"Budget: {plan.get('max_actions', plan['max_steps']) or 'unlimited'} total actions / "
                   f"{plan['max_steps'] or 'unlimited'} model turns / {plan['max_minutes']} minutes. "
                   f"Finding gate: `{plan['fail_on']}`; require full passing coverage: `{plan['require_coverage']}`."]
+        if plan["focus"] in {"worktrees-ux", "worktrees-functions"}:
+            lines += ["For this two-project suite the time budget is per focused review; each separate preparation "
+                      "has a 20-minute timeout. Native build time is not part of the exploration budget."]
     lines += ["", "Artifacts: `ui-agent-report` (report, JSON results, screenshots, UI trees and sanitized logs); "
               "`ui-agent-video` (optional clips). Blocked/untested checks are never counted as passed.", ""]
     return "\n".join(lines)

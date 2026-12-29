@@ -210,7 +210,10 @@ Never put tokens in a goal or a workflow input.
 
 Each case first runs a separate preparation model: complete setup, create `ui-agent-local` or
 `ui-agent-github`, clone **only** the exact configured repository for the GitHub case, seed two local
-fixture commits for the manual case, and create one local linked worktree. Actual Git state and the
+fixture commits for the manual case, and create one local linked worktree. In the **functions** suite
+only, two fixture commits are also made locally in the verified GitHub clone so a one-commit remote
+can exercise historical source choices; the UX suite leaves its cloned history untouched. No fixture
+history is pushed, and an existing fixture filename is never overwritten. Actual Git state and the
 open project's resource id must validate before a fresh reviewer starts **in Worktrees**. Preparation
 is not counted as UX/function coverage. Missing prerequisites or either missing project case fail
 the suite, rather than being presented as successful coverage.

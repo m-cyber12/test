@@ -80,6 +80,16 @@ class ScopeTests(unittest.TestCase):
             self.assertTrue(result["result"].startswith("Refused"), result)
         self.assertEqual(scope.commands, [])
 
+    def test_fixture_creation_refuses_leaf_symlinks_and_clobbering(self):
+        scope = Probe()
+        result = scope.act("worktree_fixture", {"directory": LINK, "operation": "dirty"}, XML)
+        self.assertFalse(result["result"].startswith("Refused"), result)
+        command = next(c for c in scope.commands if isinstance(c, str) and "ui-agent-owned-fixture" in c)
+        self.assertIn("test ! -e", command)
+        self.assertIn("test ! -L", command)
+        self.assertIn("set -C", command)
+        self.assertIn(LINK + "/" + suite.FIXTURE, command)
+
     def test_fixture_cleanup_cannot_remove_files_it_did_not_create(self):
         scope = Probe()
         result = scope.act("worktree_fixture", {"directory": LINK, "operation": "clean"}, XML)
@@ -99,6 +109,22 @@ class ScopeTests(unittest.TestCase):
         self.assertTrue(scope.guard("tap", element("composer_send", "Send"), {}, XML))
         self.assertTrue(scope.guard("type_text", element("project_name_input"), {"text": "real-project"}, XML))
         self.assertEqual(scope.guard("type_text", element("project_name_input"), {"text": "ui-agent-local"}, XML), "")
+
+    def test_github_fixture_history_is_not_a_general_or_ux_capability(self):
+        scope = Probe("prepare")
+        scope.kind = "github"
+        refusal = scope.act("seed_local_history", {}, XML)
+        self.assertTrue(refusal["result"].startswith("Refused"), refusal)
+        self.assertEqual(scope.commands, [])
+        scope.fixture_history = True
+        scope.snapshot = mock.Mock(return_value="verified authorized clone")
+        result = scope.act("seed_local_history", {}, XML)
+        self.assertFalse(result["result"].startswith("Refused"), result)
+        self.assertTrue(scope.seeded)
+        self.assertGreaterEqual(scope.snapshot.call_count, 2)
+        git_commands = [entry[1] for entry in scope.commands if isinstance(entry, tuple)]
+        self.assertEqual(sum("commit" in command for command in git_commands), 2)
+        self.assertTrue(all(not {"push", "fetch", "pull", "remote", "config"}.intersection(command) for command in git_commands))
 
     def test_preparation_finish_checks_actual_state_and_populated_target(self):
         scope = Probe("prepare")
