@@ -141,28 +141,43 @@ def summary(directory: Path) -> str:
     return "\n".join(lines)
 
 
-def previews(directory: Path):
+def previews(directory: Path, only="all"):
     """Small safe evidence previews readable through the check API, not a replacement for artifacts."""
     import base64
     import subprocess
     selected = [("permissions", directory / "permission-screenshots/settings-deny.png")]
     for kind in ("local", "github"):
         review = directory / "projects" / kind / "review"
+        if not review.is_dir():
+            review = directory / "projects" / kind / "prepare"
         result = read_json(review / "ui-agent-result.json")
+        candidates = sorted((review / "evidence").glob("step-*.png"))
+        fallback = str(candidates[-1].relative_to(review)) if candidates else "evidence/step-001.png"
         image = next((f.get("files", {}).get("screenshot") for f in result.get("findings", [])
-                      if f.get("files", {}).get("screenshot")), "evidence/step-001.png")
+                      if f.get("files", {}).get("screenshot")), fallback)
         candidate = (review / image).resolve()
         if candidate.is_relative_to(review.resolve()):
             selected.append((kind, candidate))
     for label, image in selected:
-        if not image.is_file():
+        if (only != "all" and label != only) or not image.is_file():
+            continue
+        data = b""
+        commands = [["convert", str(image), "-resize", "480x854>", "-quality", "55", "jpeg:-"],
+                    ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(image), "-vf",
+                     "scale=480:854:force_original_aspect_ratio=decrease", "-frames:v", "1", "-q:v", "7",
+                     "-c:v", "mjpeg", "-f", "image2pipe", "-"]]
+        for command in commands:
+            try:
+                proc = subprocess.run(command, capture_output=True, timeout=20)
+                if not proc.returncode and proc.stdout.startswith(bytes.fromhex("ffd8")):
+                    data = proc.stdout
+                    break
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+        if not data:
             continue
         try:
-            proc = subprocess.run(["convert", str(image), "-resize", "480x854>", "-quality", "55", "jpeg:-"],
-                                  capture_output=True, timeout=20)
-            if proc.returncode or not proc.stdout.startswith(bytes.fromhex("ffd8")):
-                continue
-            payload = base64.b64encode(proc.stdout).decode("ascii")
+            payload = base64.b64encode(data).decode("ascii")
             if len(payload) > 30000:
                 continue
             chunks = [payload[i:i + 3000] for i in range(0, len(payload), 3000)]
@@ -182,6 +197,7 @@ def main(argv=None):
     p = sub.add_parser("sanitize", help="redact known keys and token patterns from stdin")
     p = sub.add_parser("previews", help="publish small existing non-sensitive UI evidence previews")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--only", choices=["all", "permissions", "local", "github"], default="all")
     p = sub.add_parser("annotate", help="publish a bounded redacted log tail through the check API")
     p.add_argument("--title", default="ui-agent-diagnostics")
     p = sub.add_parser("status")
@@ -215,7 +231,7 @@ def main(argv=None):
         elif args.command == "sanitize":
             sys.stdout.write(redact(sys.stdin.read()))
         elif args.command == "previews":
-            previews(args.out)
+            previews(args.out, args.only)
         elif args.command == "annotate":
             from agent import annotation_text
             text = redact(sys.stdin.read())[-12000:]

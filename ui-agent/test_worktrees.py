@@ -110,6 +110,16 @@ class ScopeTests(unittest.TestCase):
         self.assertTrue(scope.guard("type_text", element("project_name_input"), {"text": "real-project"}, XML))
         self.assertEqual(scope.guard("type_text", element("project_name_input"), {"text": "ui-agent-local"}, XML), "")
 
+    def test_creation_mode_cannot_silently_turn_the_github_case_into_manual(self):
+        scope = suite.Scope(FakeDevice([]), "github", "mkl745/a", "prepare")
+        xml = '<hierarchy><node resource-id="project_name_input" text="ui-agent-github"/></hierarchy>'
+        create = element("project_create")
+        self.assertIn("local/GitHub mode", scope.guard("tap", create, {}, xml))
+        xml = xml.replace("</hierarchy>", '<node resource-id="github_toggle" checked="true"/></hierarchy>')
+        self.assertEqual(scope.guard("tap", create, {}, xml), "")
+        local = Probe("prepare")
+        self.assertTrue(local.guard("tap", create, {}, xml.replace("ui-agent-github", "ui-agent-local")))
+
     def test_github_fixture_history_is_not_a_general_or_ux_capability(self):
         scope = Probe("prepare")
         scope.kind = "github"

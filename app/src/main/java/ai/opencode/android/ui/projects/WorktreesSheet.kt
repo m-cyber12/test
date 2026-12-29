@@ -1189,6 +1189,7 @@ internal fun DropdownField(
                                     open = false
                                     onPick(option.id)
                                 }
+                                .semantics { testTag = "${tag}_option_${option.id.ifEmpty { "latest" }}" }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

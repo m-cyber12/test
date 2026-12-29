@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Two real-project Worktrees reviews, each starting after a separate model-driven preparation.
+"""Two real-project Worktrees reviews, each starting after separate known-ID, deterministic preparation.
 
 Only a freshly installed CI emulator is supported. Git probes are fixed read-only commands; the only
 fixture writes are known test files in the two run-owned projects. No arbitrary shell tool is exposed.
@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 import agent
 import ci
 import focus
+from preparation import PreparationDriver
 
 LOCAL_CONTROL = re.compile(r"worktree_(?:create|delete_[1-9][0-9]*|delete_confirm)\Z")
 FIXTURE = ".ui-agent-worktree-test.txt"
@@ -47,6 +48,9 @@ class Scope:
         self.device, self.kind, self.repo, self.phase = device, kind, ci.validate_repo(repo), phase
         self.project = "ui-agent-" + kind
         self.root = None
+        self.current_xml = ""
+        self.problem = ""
+        self.last_state = {}
         self.dirty = set()
         self.seeded = False
         self.fixture_history = fixture_history
@@ -75,7 +79,8 @@ class Scope:
             return self.root
         package = self.device.package
         candidates = [f"/storage/emulated/0/Android/data/{package}/files/workspaces/{self.project}",
-                      f"/data/user/0/{package}/files/workspaces/{self.project}"]
+                      f"/data/user/0/{package}/files/workspaces/{self.project}",
+                      f"/storage/emulated/0/Documents/OpenCode/{self.project}"]
         for path in candidates:
             if self.app_shell(f"test -d {quote(path + '/.git')} && echo yes || true") == "yes":
                 self.root = path
@@ -128,6 +133,7 @@ class Scope:
                  "root_files": self.git(root, ["ls-tree", "--name-only", "HEAD"]).splitlines()[:20]}
         if self.kind == "github":
             state["remote_tracking_refs"] = self.git(root, ["for-each-ref", "--count=20", "--format=%(refname) %(objectname)", "refs/remotes/origin/"])
+        self.last_state = state
         return agent.redact(log + "\n" + json.dumps(state, ensure_ascii=False))
 
     def guard(self, name, el, args, xml):
@@ -142,6 +148,10 @@ class Scope:
             field = tags(xml).get("project_name_input")
             if field is None or field.get("text") != self.project:
                 return "project creation needs the exact disposable project name"
+            toggle = tags(xml).get("github_toggle")
+            github_on = toggle is not None and toggle.get("checked") == "true"
+            if github_on != (self.kind == "github"):
+                return "project creation must use the authorized local/GitHub mode"
         return ""
 
     def permit(self, el, xml):
@@ -196,7 +206,8 @@ class Scope:
             report = self.snapshot()
             return {"result": "Read actual Git state and app logs.", "log": report}
         except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-            return {"result": "Refused: " + agent.redact(str(exc))}
+            self.problem = agent.redact(str(exc))
+            return {"result": "Refused: " + self.problem}
 
     def finish(self, xml):
         if self.phase != "prepare":
@@ -325,7 +336,8 @@ def main(argv=None):
                     + ("This is the manual/local case. " if kind == "local" else f"This is the REAL cloned GitHub case, {args.test_repo}. ")
                     + "Use inspect_worktrees for backend evidence. Do not confuse the main checkout with a removable linked worktree."
                 )
-                runner = agent.Agent(device, agent.Gemini(keys), directory, max_steps=0, max_actions=None,
+                model = PreparationDriver(scope, keys) if phase == "prepare" else agent.Gemini(keys)
+                runner = agent.Agent(device, model, directory, max_steps=0, max_actions=None,
                                      max_minutes=20 if phase == "prepare" else args.max_minutes,
                                      secret=secret, goal=goal, feature=feature, scope=scope,
                                      metadata={"project": scope.project, "phase": phase, "test_repo": args.test_repo,

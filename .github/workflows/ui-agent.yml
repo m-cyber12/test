@@ -390,9 +390,18 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-      - name: Publish small UI evidence previews for API-based review
+      # Keep each image in its own step so check-annotation limits cannot drop the other cases.
+      - name: Publish permission evidence preview
         if: always()
-        run: python3 ui-agent/ci.py previews --out ui-agent-out
+        run: python3 ui-agent/ci.py previews --out ui-agent-out --only permissions
+
+      - name: Publish local Worktrees evidence preview
+        if: always()
+        run: python3 ui-agent/ci.py previews --out ui-agent-out --only local
+
+      - name: Publish GitHub Worktrees evidence preview
+        if: always()
+        run: python3 ui-agent/ci.py previews --out ui-agent-out --only github
 
       - name: Publish coverage and failure summary
         if: always()

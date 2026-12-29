@@ -904,6 +904,8 @@ class Agent:
     def _observe(self, step, png, xml, elements, texts, logs, suffix=""):
         """Save what the model actually saw, not an invented screenshot/evidence path."""
         self.current_xml = xml
+        if self.scope is not None:
+            self.scope.current_xml = xml
         directory = self.out_dir / "evidence"
         directory.mkdir(parents=True, exist_ok=True)
         stem = f"step-{step:03d}{suffix}"

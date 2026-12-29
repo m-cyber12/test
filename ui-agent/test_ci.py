@@ -1,4 +1,5 @@
 """Input/summary/workflow/runner contracts. These tests do not build Android or call APIs."""
+import base64
 import copy
 import os
 from pathlib import Path
@@ -159,6 +160,44 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("passed: **0**", text)
         self.assertIn("not_run: **1**", text)
         self.assertIn("No app provider", text)
+
+
+class PreviewTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name)
+        self.evidence = self.directory / "projects/local/prepare/evidence"
+        self.evidence.mkdir(parents=True)
+        (self.evidence / "step-001.png").write_bytes(b"fixture png")
+        (self.evidence / "step-020.png").write_bytes(b"final fixture png")
+        self.jpeg = bytes.fromhex("ffd8") + b"fixture jpeg"
+
+    def test_failed_preparation_publishes_last_available_saved_screen_for_only_requested_case(self):
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0, stdout=self.jpeg)) as run, \
+                mock.patch("builtins.print") as output:
+            ci.previews(self.directory, "local")
+        self.assertEqual(Path(run.call_args.args[0][1]), self.evidence / "step-020.png")
+        text = output.call_args.args[0]
+        self.assertTrue(text.startswith("::notice title=ui-preview-local-1-1::"))
+        self.assertEqual(base64.b64decode(text.split("::")[-1]), self.jpeg)
+        self.assertEqual(run.call_count, 1)
+
+    def test_ffmpeg_fallback_handles_runner_without_imagemagick(self):
+        with mock.patch("subprocess.run", side_effect=[FileNotFoundError("convert"),
+                        mock.Mock(returncode=0, stdout=self.jpeg)]) as run, mock.patch("builtins.print") as output:
+            ci.previews(self.directory, "local")
+        self.assertEqual([call.args[0][0] for call in run.call_args_list], ["convert", "ffmpeg"])
+        self.assertTrue(output.called)
+
+    def test_finding_cannot_publish_file_outside_the_phase_evidence_folder(self):
+        ci.write_json(self.evidence.parent / "ui-agent-result.json", {
+            "findings": [{"files": {"screenshot": "../../../../private.png"}}]})
+        (self.directory / "private.png").write_bytes(b"not evidence")
+        with mock.patch("subprocess.run") as run, mock.patch("builtins.print") as output:
+            ci.previews(self.directory, "local")
+        self.assertFalse(run.called)
+        self.assertFalse(output.called)
 
 
 class WorkflowContractTests(unittest.TestCase):

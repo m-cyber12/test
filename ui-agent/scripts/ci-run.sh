@@ -58,7 +58,7 @@ cleanup() {
       grep -n -B 2 -A 6 -E '^e: |^error: |FAILED$|^FAILURE:|^What went wrong:|^> .*failed|^Caused by:' "$OUT/gradle-build.log" \
         | head -n 110 | python3 "$ROOT/ui-agent/ci.py" annotate --title "build-error-context"
     fi
-    for diagnostic in gradle-build.log permission-ui-tests.log boot-emulator.log agent-run.log; do
+    for diagnostic in agent-run.log permission-ui-tests.log boot-emulator.log gradle-build.log; do
       if [ -f "$OUT/$diagnostic" ]; then
         tail -n 70 "$OUT/$diagnostic" | python3 "$ROOT/ui-agent/ci.py" annotate --title "failure-$STAGE-$diagnostic"
       fi

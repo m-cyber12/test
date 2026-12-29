@@ -208,13 +208,16 @@ emulator only**. Dispatch with an explicit `test_repo`, `max_steps=0`, `max_acti
 and `GH_TOKEN` are required; `GH_TOKEN` takes precedence over the legacy `UI_AGENT_GH_TOKEN` fallback.
 Never put tokens in a goal or a workflow input.
 
-Each case first runs a separate preparation model: complete setup, create `ui-agent-local` or
+Each case first runs a separate deterministic known-ID preparation driver (no model/API calls): complete setup, create `ui-agent-local` or
 `ui-agent-github`, clone **only** the exact configured repository for the GitHub case, seed two local
 fixture commits for the manual case, and create one local linked worktree. In the **functions** suite
 only, two fixture commits are also made locally in the verified GitHub clone so a one-commit remote
 can exercise historical source choices; the UX suite leaves its cloned history untouched. No fixture
 history is pushed, and an existing fixture filename is never overwritten. Actual Git state and the
-open project's resource id must validate before a fresh reviewer starts **in Worktrees**. Preparation
+open project's resource id must validate before a fresh reviewer starts **in Worktrees**. The driver uses
+the same observed-control, package, masked-token and disposable-project guards as exploration; unknown
+screens, missing exact repository options, backend probe failures and stuck UI fail closed with saved
+blockers. It never guesses a similarly named repository or sends a chat prompt. Preparation
 is not counted as UX/function coverage. Missing prerequisites or either missing project case fail
 the suite, rather than being presented as successful coverage.
 
