@@ -139,14 +139,34 @@ jobs:
 
       - name: Validate production plans, safety, reporting and runner contracts (no API calls)
         run: |
-          # Prefix fixture output so simulated ::notice/::error lines are not real Actions annotations.
-          python3 -m unittest discover -s ui-agent -p 'test_*.py' -v 2>&1 | sed 's/^/[offline] /'
-          python3 ui-agent/focus.py validate
-          bash -n ui-agent/scripts/ci-run.sh
-          if command -v shellcheck >/dev/null 2>&1; then
-            shellcheck ui-agent/scripts/ci-run.sh
-          else
-            echo "::notice::ShellCheck is not installed; bash syntax and offline regression tests still ran"
+          # Keep diagnostics readable through check annotations when the log-download host is unavailable.
+          LOG="$RUNNER_TEMP/ui-agent-validation.log"
+          set +e
+          {
+            python3 -m unittest discover -s ui-agent -p 'test_*.py' -v &&
+            python3 ui-agent/focus.py validate &&
+            bash -n ui-agent/scripts/ci-run.sh &&
+            {
+              if command -v shellcheck >/dev/null 2>&1; then
+                shellcheck ui-agent/scripts/ci-run.sh
+              else
+                echo "ShellCheck not installed; bash syntax and offline regression tests still ran"
+              fi
+            }
+          } > "$LOG" 2>&1
+          RC=$?
+          set -e
+          # Fixture ::notice/::error lines must never become real Actions annotations.
+          sed 's/^/[offline] /' "$LOG"
+          if [ "$RC" -ne 0 ]; then
+            python3 - "$LOG" <<'PY'
+          from pathlib import Path
+          import sys
+          text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")[-14000:]
+          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print("::error title=offline-validation::" + text)
+          PY
+            exit "$RC"
           fi
 
       - name: Resolve and validate inputs before any native build
