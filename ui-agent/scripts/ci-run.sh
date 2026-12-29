@@ -1,143 +1,162 @@
 #!/usr/bin/env bash
-# UI agent on CI: build the debug app with its embedded x86_64 payload (the phase10-release steps, x86_64 option), boot a fresh
-# x86_64 emulator, install the app, check that the server reports healthy, then let the agent test it.
-# Runs from .github/workflows/ui-agent.yml.
-# SKIP_AGENT=1 stops after the health check (no model calls).
-#
-# Environment: AI_STUDIO_API_KEY (required by agent.py), GH_TOKEN (optional), TEST_REPO (owner/name, optional),
-# MAX_STEPS (optional). Without TEST_REPO the agent skips the add-project step.
-# Steps mirror phase6/scripts/00-run-phase6.sh (same SDK, image choice, emulator and payload scripts).
-set -uo pipefail
+# Disposable CI emulator only. Never uninstall/reset an attached phone.
+# Build the real x86_64 payload and debug APK before spending CPU on the emulator.
+# A trap preserves sanitized diagnostics and the failing stage on every exit.
+set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${UI_AGENT_OUT:-$ROOT/ui-agent-out}"
 PKG="io.github.NoxiferaDev.opencode.debug"
-MAX_STEPS="${MAX_STEPS:-150}"
+SERIAL="emulator-5554"
+STAGE="preflight"
+HEALTH="not_checked"
+DEVICE_STARTED=0
 mkdir -p "$OUT"
+RAW="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ui-agent-raw.XXXXXX")"
 
 SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
-export ANDROID_AVD_HOME="$SDK/avd"
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$SDK/avd}"
 export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH"
 mkdir -p "$ANDROID_AVD_HOME"
 
 say() { echo; echo "########## $* ##########"; }
-# On failure: say why, and put the emulator and device facts on the run as annotations (readable via the API).
-fail() {
-  echo "FAILED: $*" >&2
-  echo "::error title=ui-agent::$*"
-  for f in "$OUT/avd-create.log" "$OUT/boot-emulator.log" "$ROOT/phase4/out/emulator.log"; do
-    [ -f "$f" ] || continue
-    tail -n 12 "$f" | grep -v '^[[:space:]]*$' | tail -n 8 | while IFS= read -r line; do
-      echo "::error title=$(basename "$f")::${line//$'\r'/}"
-    done
+adb_device() { adb -s "$SERIAL" "$@"; }
+without_secrets() { env -u AI_STUDIO_API_KEY -u GH_TOKEN -u UI_AGENT_GH_TOKEN "$@"; }
+fail() { echo "::error title=ui-agent::$*" >&2; exit 1; }
+
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  set +e
+  if [ "$DEVICE_STARTED" = 1 ]; then
+    timeout 20s adb -s "$SERIAL" shell run-as "$PKG" tail -n 250 files/log/runtime.log > "$RAW/runtime.log.tail" 2>/dev/null
+    timeout 20s adb -s "$SERIAL" logcat -d -v threadtime 2>/dev/null \
+      | grep -Ei 'OpenCode|opencode|AndroidRuntime|FATAL EXCEPTION' | tail -n 400 > "$RAW/logcat.txt"
+    timeout 10s adb -s "$SERIAL" shell getprop > "$RAW/device-properties.txt" 2>/dev/null
+    if [ "$HEALTH" != ok ]; then
+      timeout 10s adb -s "$SERIAL" exec-out screencap -p > "$OUT/health-failure.png" 2>/dev/null
+    fi
+    timeout 10s adb -s "$SERIAL" emu kill >/dev/null 2>&1
+  fi
+  for source in "$ROOT/phase4/out/emulator.log" "$ROOT/phase4/out/02-boot-emulator.log"; do
+    [ -f "$source" ] && tail -n 150 "$source" > "$RAW/$(basename "$source")"
   done
-  echo "::error title=kvm::$(ls -la /dev/kvm 2>&1 | head -1)"
-  exit 1
+  # No raw runtime log/logcat is put into an artifact or an annotation.
+  for source in "$RAW"/*; do
+    [ -f "$source" ] || continue
+    # RAW is a new mktemp directory, separate from the artifact destination OUT.
+    # shellcheck disable=SC2094
+    python3 "$ROOT/ui-agent/ci.py" sanitize < "$source" > "$OUT/$(basename "$source")"
+  done
+  python3 "$ROOT/ui-agent/ci.py" status --out "$OUT" --stage "$STAGE" --health "$HEALTH" --exit-code "$rc"
+  if [ "$rc" -ne 0 ]; then
+    echo "::error title=ui-agent::stage=$STAGE exit=$rc health=$HEALTH; sanitized evidence is in ui-agent-report"
+    [ -f "$OUT/runtime.log.tail" ] && tail -n 30 "$OUT/runtime.log.tail" | sed 's/^/runtime: /'
+  fi
+  rm -rf "$RAW"
+  exit "$rc"
 }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm 2>/dev/null || true; fi
+python3 "$ROOT/ui-agent/ci.py" plan --out "$OUT/run-plan.json" --check-secrets
+mapfile -t PLAN < <(python3 - "$OUT/run-plan.json" <<'PY'
+import json, sys
+plan = json.load(open(sys.argv[1], encoding="utf-8"))
+for key in ("max_steps", "max_minutes", "focus", "skip_agent", "record_video", "require_coverage", "fail_on", "test_repo", "max_actions"):
+    value = plan[key]
+    print(int(value) if isinstance(value, bool) else value)
+PY
+)
+[ "${#PLAN[@]}" = 9 ] || fail "could not read the validated run plan"
+MAX_STEPS="${PLAN[0]}"; MAX_MINUTES="${PLAN[1]}"; FOCUS_ID="${PLAN[2]}"; SKIP_AGENT="${PLAN[3]}"
+RECORD_VIDEO="${PLAN[4]}"; REQUIRE_COVERAGE="${PLAN[5]}"; FAIL_ON="${PLAN[6]}"; TEST_REPO="${PLAN[7]}"; MAX_ACTIONS="${PLAN[8]}"
 
-say "1/6 Android SDK and emulator"
-# ffprobe checks each screen clip (length and size). Install it on the runner when it is missing.
-if ! command -v ffprobe >/dev/null 2>&1; then
-  sudo apt-get update -q >/dev/null 2>&1 && sudo apt-get install -y -q ffmpeg >/dev/null 2>&1 \
-    || echo "warn: ffprobe could not be installed; clips are checked by size only"
-fi
-echo "ffprobe: $(command -v ffprobe || echo missing)"
-# The one image this job uses: android-34 google_apis x86_64 (the image 50-install-sdk.sh installs).
+STAGE="sdk"
+say "1/6 Android SDK"
 IMAGE_DIR="android-34/google_apis/x86_64"
 if [ ! -x "$SDK/emulator/emulator" ] || [ ! -d "$SDK/system-images/$IMAGE_DIR" ]; then
-  echo "installing emulator and $IMAGE_DIR via phase4/scripts/50-install-sdk.sh"
-  bash "$ROOT/phase4/scripts/50-install-sdk.sh" || echo "warn: SDK installer reported failure; the checks below decide"
+  without_secrets bash "$ROOT/phase4/scripts/50-install-sdk.sh"
 fi
-echo "emulator: $(ls -la "$SDK/emulator/emulator" 2>&1 | head -1)"
-echo "image: $(ls -d "$SDK/system-images/$IMAGE_DIR" 2>&1)"
-
-say "2/6 fresh emulator"
-[ -d "$SDK/system-images/$IMAGE_DIR" ] || fail "system image $IMAGE_DIR is missing after the SDK step"
-AVDM="$(find "$SDK" -name avdmanager -type f | head -1)"
-[ -n "$AVDM" ] || fail "avdmanager not found under $SDK"
-if ! echo no | "$AVDM" create avd -n gates -k "system-images;android-34;google_apis;x86_64" --force > "$OUT/avd-create.log" 2>&1; then
-  fail "could not create the emulator (avdmanager)"
+[ -d "$SDK/system-images/$IMAGE_DIR" ] || fail "Android 34 google_apis x86_64 system image is missing"
+if [ "$SKIP_AGENT" != 1 ] && [ "$RECORD_VIDEO" = 1 ] && ! command -v ffprobe >/dev/null 2>&1; then
+  sudo apt-get update -q && sudo apt-get install -y -q ffmpeg \
+    || echo "warning: ffprobe unavailable; screen clips will be checked by size only"
 fi
-echo "kvm: $(ls -la /dev/kvm 2>&1 | head -1)"
-# The boot script writes its own log under phase4/out, which a fresh checkout does not have yet.
-mkdir -p "$ROOT/phase4/out"
-bash "$ROOT/phase4/scripts/02-boot-emulator.sh" > "$OUT/boot-emulator.log" 2>&1 || {
-  cat "$OUT/boot-emulator.log"
-  fail "emulator did not boot (see the annotations for its log)"
-}
-echo "emulator booted"
-adb shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
-adb shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
-adb shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
-adb shell svc power stayon true >/dev/null 2>&1 || true
 
-say "3/6 embedded runtime payload"
-if [ ! -f "$ROOT/phase4/out/engine/assets/runtime-manifest.json" ]; then
-  bash "$ROOT/phase4/scripts/10-build-payload.sh" x86_64 || fail "payload build failed"
+STAGE="payload"
+say "2/6 embedded x86_64 runtime payload"
+ENGINE="$ROOT/phase4/out/engine"
+if [ -f "$ENGINE/assets/runtime-manifest.json" ] && [ -f "$ENGINE/assets/runtime-payload.tar.gz" ] \
+  && [ -f "$ENGINE/assets/node26-v2.zip" ] && [ -f "$ENGINE/jniLibs/x86_64/libnode26.so" ]; then
+  echo "reusing a complete x86_64 engine; Gradle verifies and stages its contents"
 else
-  echo "reusing phase4/out/engine payload"
+  without_secrets bash "$ROOT/phase4/scripts/10-build-payload.sh" x86_64
 fi
 
-say "4/6 debug APK, fresh install"
-"$ROOT/gradlew" -p "$ROOT" :app:assembleDebug -PopencodeAbis=x86_64 --no-daemon --stacktrace || fail "gradle assembleDebug failed"
-APK="$(ls "$ROOT"/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)"
-[ -f "$APK" ] || fail "no debug APK produced"
-adb uninstall "$PKG" >/dev/null 2>&1 || true
-adb install -r -g "$APK" || fail "adb install failed"
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || fail "could not launch the app"
-say "5/6 server health"
-HEALTH=none
-for i in $(seq 1 60); do   # up to ~10 min
-  LOG="$(adb shell run-as "$PKG" cat files/log/runtime.log 2>/dev/null | tr -d '\r' || true)"
-  if printf '%s\n' "$LOG" | grep -q 'health check OK'; then HEALTH=ok; break; fi
+STAGE="apk-build"
+say "3/6 real debug APK (no mocked backend)"
+without_secrets "$ROOT/gradlew" -p "$ROOT" :app:assembleDebug -PopencodeAbis=x86_64 --no-daemon --stacktrace \
+  2>&1 | tee "$OUT/gradle-build.log"
+APK="$(find "$ROOT/app/build/outputs/apk/debug" -maxdepth 1 -name '*.apk' -type f | sort | head -1)"
+[ -n "$APK" ] && [ -f "$APK" ] || fail "no debug APK produced"
+
+STAGE="emulator-boot"
+say "4/6 fresh x86_64 emulator and install"
+[ -r /dev/kvm ] && [ -w /dev/kvm ] || fail "KVM is missing or unusable"
+AVDM="$(find "$SDK" -name avdmanager -type f -print -quit)"
+[ -n "$AVDM" ] || fail "avdmanager not found"
+printf 'no\n' | "$AVDM" create avd -n gates -k "system-images;android-34;google_apis;x86_64" --force \
+  > "$OUT/avd-create.log" 2>&1
+mkdir -p "$ROOT/phase4/out"
+DEVICE_STARTED=1
+bash "$ROOT/phase4/scripts/02-boot-emulator.sh" > "$OUT/boot-emulator.log" 2>&1
+[ "$(adb_device shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64 ] || fail "unexpected emulator ABI"
+for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb_device shell settings put global "$setting" 0
+done
+adb_device shell svc power stayon true >/dev/null 2>&1 || true
+# Explicit serial and fresh CI AVD: this cannot uninstall an attached phone's app.
+adb_device uninstall "$PKG" >/dev/null 2>&1 || true
+# Do not use -g: it would silently pre-grant camera/microphone/etc and hide the real first run.
+adb_device install -r "$APK"
+adb_device shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+
+STAGE="runtime-health"
+say "5/6 embedded server health"
+HEALTH="waiting"
+for i in $(seq 1 60); do
+  timeout 20s adb -s "$SERIAL" shell run-as "$PKG" cat files/log/runtime.log > "$RAW/health.log" 2>/dev/null || true
+  if grep -q 'health check OK' "$RAW/health.log"; then HEALTH=ok; break; fi
+  if [ "$i" -gt 2 ] && ! adb_device shell pidof "$PKG" >/dev/null 2>&1; then
+    HEALTH="app_exited"
+    break
+  fi
   sleep 10
 done
-printf '%s\n' "$LOG" | tail -n 200 > "$OUT/runtime.log.tail"
-adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
-echo "health: $HEALTH (runtime.log tail in the artifact)"
-if [ "$HEALTH" != ok ]; then
-  # The artifact cannot always be downloaded, so the evidence goes into one run annotation (readable through the API):
-  # the last lines of runtime.log, then any crash lines from logcat. Newlines are escaped; the text is capped at 12 KB.
-  {
-    echo "runtime.log (last 40 lines):"
-    tail -n 40 "$OUT/runtime.log.tail"
-    echo "logcat, crash lines:"
-    grep -E 'AndroidRuntime|FATAL|opencode' "$OUT/logcat.txt" 2>/dev/null | tail -n 30 || true
-  } | tr -d '\r' | head -c 12000 > "$OUT/health-evidence.txt"
-  esc="$(sed -e 's/%/%25/g' "$OUT/health-evidence.txt" | awk '{printf "%s%%0A", $0}')"
-  echo "::error title=health-evidence::${esc}"
-  fail "server did not report 'health check OK' within ~10 min (evidence in the health-evidence annotation)"
+[ "$HEALTH" = ok ] || fail "server never reported health check OK (health=$HEALTH; see diagnostics)"
+echo "Runtime health passed. This is not a UI verdict."
+if [ "$SKIP_AGENT" = 1 ]; then
+  STAGE="complete"
+  say "done: build + boot + runtime health only; UI checks were not run"
+  exit 0
 fi
-if [ "${SKIP_AGENT:-0}" = 1 ]; then say "done: build, boot and health only (SKIP_AGENT=1)"; exit 0; fi
 
-say "5/6 UI agent"
-# The secret may hold several keys separated by commas (the same rule as ai-review.yml). Each key is masked in the log;
-# agent.py rotates through them, then moves from Helium to Hydrogen when every key has reached its limit.
-raw="${AI_STUDIO_API_KEY:-}"
-raw="${raw//،/,}"
-clean="$(printf '%s' "$raw" | tr ';\n\r' ',,,' | LC_ALL=C tr -cd 'A-Za-z0-9._,-')"
-n=0
-IFS=',' read -r -a model_keys <<< "$clean"
-for k in "${model_keys[@]}"; do
-  [ -n "$k" ] || continue
-  echo "::add-mask::$k"
-  n=$((n + 1))
-done
-export AI_STUDIO_API_KEY="$clean"
-echo "model keys in the secret: $n"
-FOCUS_ID="$(python3 "$ROOT/ui-agent/focus.py" resolve --explicit "${FOCUS:-}" --message "${COMMIT_MSG:-}")" \
-  || fail "the focus is not valid (see ui-agent/features.json)"
-echo "focus: $FOCUS_ID"
-GOAL="$(python3 "$ROOT/ui-agent/focus.py" goal "$FOCUS_ID")"
-if [ -n "${TEST_REPO:-}" ]; then
-  GOAL="$GOAL Test repo: $TEST_REPO. If the feature needs GitHub, open GitHub settings and use type_saved_token on the token field first; add the test repo as a project only when a screen needs one."
-fi
-python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --goal "$GOAL" 2>&1 | tee "$OUT/agent-run.log"
+STAGE="exploration"
+say "6/6 UI focus: $FOCUS_ID (at most $MAX_ACTIONS actions / $MAX_STEPS turns / $MAX_MINUTES minutes)"
+ARGS=(--out "$OUT" --max-steps "$MAX_STEPS" --max-actions "$MAX_ACTIONS" --max-minutes "$MAX_MINUTES" --serial "$SERIAL"
+      --focus "$FOCUS_ID" --test-repo "$TEST_REPO" --fail-on "$FAIL_ON")
+[ "$RECORD_VIDEO" = 1 ] || ARGS+=(--no-video)
+[ "$REQUIRE_COVERAGE" = 1 ] && ARGS+=(--require-coverage)
+# The agent has its own deadline (including API retries). The outer timeout is a last-resort guard;
+# SIGINT gives finally a chance to save evidence, before a kill 30 s later.
+set +e
+timeout --signal=INT --kill-after=30s "$((MAX_MINUTES * 60 + 60))s" \
+  python3 -u "$ROOT/ui-agent/agent.py" "${ARGS[@]}" 2>&1 | tee "$OUT/agent-run.log"
 AGENT_RC=${PIPESTATUS[0]}
-
-say "6/6 done (agent exit $AGENT_RC)"
-ls -la "$OUT" || true
-exit "$AGENT_RC"
+set -e
+[ "$AGENT_RC" = 0 ] || exit "$AGENT_RC"
+STAGE="complete"
+say "done: read ui-agent-result.json and the coverage table, not just the exit code"

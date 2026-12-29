@@ -1,76 +1,197 @@
-# UI bug agent (developer-only)
+# UI agent (developer-only)
 
-A model taps through the debug app on a phone, reads the app's log after every tap, and writes a bug report.
-It runs on your computer, against your phone, over USB. Nothing runs in GitHub Actions.
+Exploratory UI testing of the **real Android debug app and its embedded backend**, either on a fresh
+CI emulator or an already configured test phone. The agent is not shipped in the app. Python 3.10+
+and the standard library are sufficient; `adb` drives the device.
 
-## Why a phone, not CI
-- The app's backend (the OpenCode server) comes from the embedded runtime payload. That payload is arm64 only and
-  needs the Node 26 build chain, which is hours on a cache miss.
-- The CI emulator is x86_64. A phone is arm64, runs the real backend, and is quick.
+The plans in [`features.json`](features.json) are grounded in production screens and navigation, not a
+generic "tap everything" prompt. Each plan names its production source files, entry route, checklist,
+and data prerequisites. Offline tests reject missing source references and workflow/catalog drift.
 
-## One-time setup
-1. On the phone: enable Developer options and USB debugging. Plug it in and accept the prompt.
-   Check: `adb devices` lists the phone.
-2. Install the debug build you already use (it must be debuggable, because the agent reads the app's log with `run-as`).
-3. Use the test repo "a" in your other account. In the app, connect GitHub with a classic token that has the
-   `repo` and `workflow` scopes (the app's classic token link sets them). A classic token reaches every repo in
-   that account, so keep it only in `GH_TOKEN` on this computer and never paste it anywhere else. A fine-grained
-   token limited to repo "a" (Contents, Pull requests, Workflows: write) is safer if you can use it.
-   The agent does not need a repo name. The app uses repo "a" once you add it as a project on the phone.
+## What a result means
 
-## Run
+Each required check ends as **passed**, **failed**, **blocked**, or **not_run**. Passed/failed outcomes
+and bug reports must cite a short exact quote from a saved screen/control listing or new runtime log.
+The host verifies the quote and attaches the corresponding screenshot, redacted UI hierarchy, and log
+context. This verifies the evidence reference, **not the correctness of the model's judgment**.
+
+- `passed`: every checklist item was recorded as passed and the agent finished.
+- `findings`: the agent finished with a reported bug or failed check. Read the coverage table too.
+- `blocked`: the agent finished but at least one check lacked credentials or test data.
+- `incomplete`: step/time budget expired before completion, or checks were left untested.
+- `error`: a harness/device/API failure prevented exploration; it is not reported as an app bug.
+
+A fresh CI install has **no app provider key, chat history, populated diffs, or extra branches**.
+`AI_STUDIO_API_KEY` powers the UI tester; it does not configure a provider inside OpenCode. An empty
+project cannot prove that streaming replies, tools, restore, file diffs, or PR details work. Those
+checks must be reported as blocked, not silently passed. To explore populated states, use a disposable
+phone/emulator that you have already prepared with the relevant test data and app provider.
+
+## GitHub Actions
+
+Workflow: [`.github/workflows/ui-agent.yml`](../.github/workflows/ui-agent.yml).
+
+| Trigger | Work performed |
+|---|---|
+| Relevant push or pull request | Fast offline tests, catalog/source checks, shell syntax and input validation. No model secrets, native build, or emulator. |
+| Push with `[ui-agent-health]` | Offline checks, real x86_64 payload/APK build, fresh emulator, embedded server health. **Not a UI pass.** |
+| Push with `[ui-agent-run] [focus:worktrees]` | Same build/health checks, then that feature's exploratory checklist; 20 model turns and 20 total action attempts by default. |
+| `workflow_dispatch` | Choose one focus, budgets, optional test repo, video and failure policy. `skip_agent=true` runs health only. |
+
+Push markers apply when a path watched by this workflow changes. Both markers together select exploration.
+An explicit manual focus takes precedence over a commit marker; the fallback is `onboarding`.
+There is no hard-coded session branch or other account's test repository. If the workflow is not yet
+installed on the default branch, use a push marker to run it on a development branch.
+
+### Inputs
+
+- `focus`: one checklist below; default `onboarding`.
+- `test_repo`: optional `owner/name` of a **disposable** repository. Blank means do not connect any repo.
+  URLs, extra slashes, shell expressions and malformed owners are rejected before native builds.
+- `max_steps`: 1-300 **model turns**, default 150 manually / 20 on pushes. A turn may contain up to three
+  guarded actions. The agent should finish early, not consume the whole allowance.
+- `max_actions`: 1-900 total tool/action attempts, across all batches. Blank defaults to `max_steps`,
+  so a 20-step smoke run cannot silently execute 60 batched actions. Refusals, check records and `finish`
+  count toward this cap. Reaching it before `finish` produces an incomplete result, not a false pass.
+- `max_minutes`: 1-60, default 20. Bounds exploration and model retries, not the native build. CI also
+  has an outer timeout allowing a short cleanup grace period.
+- `fail_on`: `none` (report-only default), `high`, `medium`, or `low`. Fail for that severity or worse.
+  A failed checklist item without a bug severity counts as medium.
+- `require_coverage`: default false. When true, any failed, blocked or untested check fails the run.
+- `record_video`: default true. Disable clips to reduce recording/storage overhead; screenshot evidence remains.
+- `skip_agent`: default false for manual runs. Build, boot and health only, without a model key or API calls.
+
+Harness failures and incomplete exploration always return nonzero, regardless of `fail_on`.
+Blocked-but-completed runs can exit zero in report-only mode, but the summary explicitly says **blocked**.
+
+### Secrets and cost
+
+Set repository secret `AI_STUDIO_API_KEY` for exploration. Multiple keys may be comma-, semicolon-, or
+newline-separated. Existing key/model rotation is retained: the agent tries `gemini-helium`, then
+`gemini-4-hydrogen` after its keys are exhausted; it does not silently switch providers. The deadline
+also bounds retries and rotation. Health/offline checks do not need a key.
+
+Optionally set `UI_AGENT_GH_TOKEN` (preferred), or the existing `GH_TOKEN`, for a disposable GitHub account.
+Use the narrowest token/repository permissions the app requires. Never use a personal account containing
+important repositories. The value is supplied only to the device step, typed through a dedicated masked
+field tool, and withheld from the testing model. Native build steps do not receive these secrets; the
+runner also removes them from the SDK/payload/Gradle subprocess environment.
+
+The x86_64 runtime is separate from the arm64 release payload. A Node 26 cache miss can still take
+**2-3 hours**. The workflow saves the successful Node build immediately, so a later app/UI failure does
+not waste it, and also caches native bindings and Gradle dependencies. Ordinary pushes/PRs never start
+that expensive build. Superseded push runs are cancelled via concurrency; manual runs are not interrupted.
+
+## Focus catalog
+
+| ID | Surfaces / important prerequisites |
+|---|---|
+| `onboarding` | Welcome/beta notice, workspace, Ask permissions, provider skip, Projects |
+| `chat` | Empty composer, drawer/new chat, attachments, draft/navigation; live reply needs an app provider |
+| `projects` | Local creation/validation, expandable sessions, menus, opening the correct project |
+| `remote-branches` | Sandbox -> Worktrees -> Remote, refresh, details, New form; needs a **cloned** test repo |
+| `worktrees` | Main/active row, refresh, source/commit picker, Details and dismissal |
+| `pull-requests` | Local Open/Closed lists, comparison/New form, details/diff; populated checks need branches/PRs |
+| `restore` | Diff timeline and confirmation/cancellation only; needs earlier prompts |
+| `github-settings` | Settings -> Advanced -> Connectors, masked entry and connection state |
+| `diagnostics` | Settings -> Runtime -> Agent runtime / Diagnostics and refresh |
+| `diff-and-commits` | Diff stages plus Worktrees -> Details -> commits/file diff; needs changed files |
+| `providers-and-models` | Dedicated Providers page, search/readiness, custom form, model picker/variants |
+| `files-and-terminal` | Chat/Sandbox/Diff/Terminal round trip, storage info, viewer and read-only console |
+| `settings-and-accessibility` | Nested Back, About/Workspace, light/dark, text sizing, advanced pages |
+| `workflows` | Mode choices, discovery/templates, custom builder and worker setup; no workflow execution |
+
+GitHub cloning in production is deferred until the first prompt. Selecting a repo does **not** prove a
+clone happened. The read-only remote plans do not send a prompt just to force a clone/push; use a prepared
+test device for populated remote coverage, or accept the explicit blocker on a fresh CI install.
+
+## Run on a test phone or prepared emulator
+
+1. Install the **debug** APK, enable USB debugging, accept the adb prompt, and check `adb devices`.
+2. Use disposable projects/data. Prepare history, files, branches and an app provider yourself if needed.
+3. Open the app. The local driver does not uninstall the app or reset its data.
+4. Provide model keys through the environment or your local secret manager, never command-line literals.
+
 ```bash
-export AI_STUDIO_API_KEY='...'   # Google AI Studio key
-export GH_TOKEN='...'            # the test token above (optional; without it, token fields are skipped)
-python3 ui-agent/agent.py --out ui-agent-out --max-steps 150 --serial <phone-serial>
+# AI_STUDIO_API_KEY must already be exported; GH_TOKEN is optional.
+python3 ui-agent/agent.py --out ui-agent-out --serial <device-serial> \
+  --focus files-and-terminal --max-steps 80 --max-minutes 15 --no-video
+
+# Optional gates for a prepared test device:
+python3 ui-agent/agent.py --out ui-agent-out --serial <device-serial> \
+  --focus chat --fail-on high --require-coverage
 ```
-`<phone-serial>` is the first column of `adb devices` (leave it out with one device connected).
 
-Output in `ui-agent-out/`:
-- `ui-agent-report.md`: bugs with steps to reproduce, expected and actual results, and log evidence.
-- `ui-agent-transcript.json`: every action, with the log lines that came back after it.
+For GitHub coverage also pass `--test-repo owner/name`; the only configured token field is the app's
+masked `github_token_field`. An optional `--goal` adds detail inside the selected scope; it does not
+remove the checklist or safety rules. `--token-env` / `--api-key-env` can select other environment names.
+Use a fresh output directory per run; the CLI refuses directories containing earlier UI evidence.
 
-## Safety
-- Controls labelled merge, close, delete, remove, disconnect, sign out, log out, revoke, reset, discard, forget,
-  clear, wipe, uninstall, or force are refused before any tap.
-- The model never sees the GitHub token. It asks for `type_saved_token`, and the agent types the value. The value is
-  redacted from the report, the transcript, and what is sent to the model. Screenshots are not redacted, so a token
-  shown in a plain text field can appear in a screenshot. Keep the test token limited to the test repo.
-- Screenshots and log lines are sent to Google's Gemini API. The free tier's terms may let Google use them to improve
-  its products. Use test data only.
-- Use `--max-steps` to cap cost. Each step is one model call with an image.
+`ui-agent/scripts/ci-run.sh` is **CI-emulator-only**: it builds and reinstalls on `emulator-5554`, never
+an attached phone. It builds the APK before booting the emulator, does not use `adb install -g`, and
+collects the failing stage and sanitized logs in an exit trap. The runtime health condition remains
+production's `health check OK` in `files/log/runtime.log`.
 
-## Tests (no phone or network)
+## Evidence and artifacts
+
+`ui-agent-report` (7-day retention) contains:
+
+- `run-plan.json`: validated, credential-free inputs.
+- `ci-status.json`: last runner stage, exit code and runtime health, including failures after the runner
+  starts. Earlier setup/native-build failures are identified by their Actions step and the summary.
+- `ui-agent-report.md`: coverage, reproducible bugs, expected/actual behavior, evidence links and source paths.
+- `ui-agent-result.json`: versioned machine-readable status, limits, coverage, findings and run provenance.
+- `ui-agent-transcript.json`: actions, arguments/results, observation references and timings; its existing array
+  shape is preserved for `ai-review.yml`.
+- `evidence/`: numbered screenshots, redacted XML hierarchy and visible-control/log text per model observation;
+  `-after-N` files preserve the state after each attempted device action, including the final turn.
+- Sanitized runtime/logcat/device/boot diagnostics, build log and agent output as available.
+
+Optional `ui-agent-video` (3-day retention) contains `clips.json` and `clips/*.mp4`. Artifact names and
+clip manifest shape remain compatible with [`ai-review.yml`](../.github/workflows/ai-review.yml).
+Clips are excluded from the report artifact rather than uploaded twice. The Actions job summary includes
+coverage counts, blockers, findings and failed stages without requiring an artifact download.
+Generated captures, logs and videos belong in ignored `ui-agent-out/`, never Git.
+
+## Safety and privacy limits
+
+- Host-side guards refuse destructive labels and known production write controls, including remote
+  branch/PR submission, PR updates/reopen, restore/overwrite confirmation, hunk Keep/Reject and runtime restart.
+  Exact known sheet Close ids are allowed; **Close PR is not**. A timeline checkpoint can open its
+  confirmation, but its submit is blocked.
+- Taps/typing stay in the selected `.debug` app. The only outside-app tap exception is a recognized
+  Android permission-controller **Deny** button. Use Android Back to leave a picker or browser.
+- Token injection requires the exact GitHub field, expected app package and password masking. Generic
+  `type_text` accepts at most 200 printable ASCII characters, rejects recognized credentials, and appends
+  text; reopen a form if a fresh field is needed. No arbitrary coordinates, shell commands, or raw token
+  tool arguments are exposed to the model.
+- Batch execution rechecks ids, bounds, package and password masking, and stops on a changed screen,
+  refused action, or suspicious new logs. Screens settle with bounded screenshot polling. Model images
+  preserve up to 1080x1920 resolution for readable UI text (JPEG quality 80 when ImageMagick is available);
+  saved screenshot evidence remains full-resolution PNG. Only the newest model image and last five
+  detailed turns are retained in context; older turns retain action results.
+- Known secret values and common key/token patterns are redacted from text sent to the model and saved
+  reports/logs. If a credential is detected in the UI hierarchy, that screenshot is withheld and the
+  run's clips are discarded/recording disabled. **This is not general pixel-level redaction**: images or
+  canvas content can contain sensitive data absent from the hierarchy. Use test data only; turn video off
+  when unnecessary. Existing output directories are not retroactively scrubbed.
+- Screenshots, control text and relevant logs are sent to the configured Gemini API. Review its applicable
+  data-use terms. UI action guards and prompt-injection instructions are defense in depth, not a sandbox
+  or a guarantee against every app side effect. Do not use an important device/account/project.
+
+## Offline tests and plan inspection
+
+No phone, JDK, Android SDK, model key or network is needed for the regression tests:
+
 ```bash
-cd ui-agent && python3 -m unittest -v test_agent
+python3 -m unittest discover -s ui-agent -p 'test_*.py' -v
+python3 ui-agent/focus.py validate
+python3 ui-agent/focus.py goal worktrees
+bash -n ui-agent/scripts/ci-run.sh
 ```
 
-## CI runs
-
-- The emulator is x86_64, so the payload and APK are built for x86_64 (the arm64 payload cannot run there). Node 26 for x86_64 comes from `ui-agent/x86-node26` (its own cache key; `spike/node26` and the arm64 release cache are untouched).
-- Push runs (branch `arena/01a0b9d5-opencode-app`) build the payload and APK, boot the x86_64 emulator, and check that the server reports `health check OK` in `runtime.log`. They stop there, with no model calls (`SKIP_AGENT=1`).
-- A push whose commit message contains `[ui-agent-run]` also runs the agent, against the test repo `mkl745/a`, after the health check passes. Push runs take 20 steps (`MAX_STEPS` default in `ui-agent.yml`); manual runs take `max_steps` (default 150).
-- Screen clips: the agent records about one minute of screen per clip, cut between actions. The clips and `clips.json` (which steps each clip covers) are the `ui-agent-video` artifact. `ai-review.yml` sends a spread of them to Gemini (`ui_run_id`, `max_clips`).
-
-## Model keys
-
-- `AI_STUDIO_API_KEY` may hold several keys separated by commas. The agent tries each key on `gemini-helium`. A key that hits its limit or is refused moves the call to the next key. When every key has failed on Helium, the calls move to `gemini-4-hydrogen` and start from the first key again. The run stops with a clear message when every key has failed on both models.
-
-## One feature per run
-
-- Each run checks one feature from `features.json`. Manual runs choose it with the `focus` input. A push run takes `[focus:<id>]` from its commit message, or the default (`onboarding`).
-- The step limit (`max_steps`, `MAX_STEPS`) is a maximum, not a target: the agent calls `finish` when the feature is covered.
-- `ui-agent/features.json` and the `focus` choices in `ui-agent.yml` must list the same ids (a test checks this).
-
-## Speed
-
-- After a device action the agent waits only until the screen stops changing: two screenshots in a row match, after at least 0.4 s, and at most about 3 s. Each action's `settle` time and whether the screen settled (`settled`) are in the transcript.
-- The model may chain up to three actions in one turn. A later action runs only if the controls are the same as the ones the model saw. A refusal, an error in the new logs, or a changed screen skips the rest of the turn.
-- Each step sends the newest screenshot. The last five steps are sent in full; older steps keep only their action results, without their screen listing or log text.
-- Routine steps use the low thinking level (`LOW` on Helium, `low` on Hydrogen). The first step, every tenth step, and the step after a refusal or error use the high level. If the API refuses the thinking setting, the call is sent again without it.
-- Baseline before these changes: run `52358441748` (`dbfb5fdf3`, focus `onboarding`) took 15.4 s per action.
-
-## Checks on the run
-
-- Each step's time is logged per part (image, model, action, settle) in the transcript and the run log. The run ends with the average seconds per action.
-- Screen clips are recorded at the device size (up to 1920 px tall) at 4 Mbps. Each clip is measured with `ffprobe`; a clip that is too small or too short is marked `valid: false` in `clips.json` and a note explains it. The review skips invalid clips.
+The tests cover input ranges/repo validation, trigger budgets, focus/workflow parity, production source
+references, partial/error reports, evidence validation, coverage completion, privacy/action boundaries,
+key rotation/deadlines, and a mocked Gradle failure through the actual CI runner (exit-code/diagnostic
+preservation and build-secret isolation). They prove the harness contracts, **not Android behavior**.
+When changing a screen, update its plan and prerequisites along with its production/device tests.

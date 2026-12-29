@@ -1,0 +1,204 @@
+"""Input/summary/workflow/runner contracts. These tests do not build Android or call APIs."""
+import copy
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+import ci
+import focus
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class InputTests(unittest.TestCase):
+    def test_pushes_and_prs_are_offline_unless_explicitly_requested(self):
+        for event in ("push", "pull_request"):
+            plan = ci.build_plan({"GITHUB_EVENT_NAME": event})
+            self.assertFalse(plan["run_device"])
+        health = ci.build_plan({"GITHUB_EVENT_NAME": "push", "COMMIT_MSG": "fix [ui-agent-health]"})
+        self.assertTrue(health["run_device"])
+        self.assertTrue(health["skip_agent"])
+        live = ci.build_plan({"GITHUB_EVENT_NAME": "push", "COMMIT_MSG": "[ui-agent-run] [focus:worktrees]"})
+        self.assertTrue(live["run_device"])
+        self.assertFalse(live["skip_agent"])
+        self.assertEqual(live["focus"], "worktrees")
+        self.assertEqual(live["max_steps"], 20)
+        self.assertEqual(live["max_actions"], 20)
+        # A PR title/commit cannot opt a pull_request event into a secret-bearing device run.
+        self.assertFalse(ci.build_plan({"GITHUB_EVENT_NAME": "pull_request", "COMMIT_MSG": "[ui-agent-run]"})["run_device"])
+
+    def test_dispatch_respects_false_inputs_instead_of_falling_back_to_true(self):
+        plan = ci.build_plan({"GITHUB_EVENT_NAME": "workflow_dispatch", "SKIP_AGENT": "true", "RECORD_VIDEO": "false"})
+        self.assertTrue(plan["run_device"])
+        self.assertTrue(plan["skip_agent"])
+        self.assertFalse(plan["record_video"])
+        self.assertEqual(plan["max_steps"], 150)
+        self.assertEqual(plan["test_repo"], "")
+
+    def test_step_time_and_boolean_ranges_are_strict(self):
+        for key, values in {"MAX_STEPS": ("0", "301", "1.5", "1; echo bad", "-1", "99999"),
+                            "MAX_ACTIONS": ("0", "901", "forever"),
+                            "MAX_MINUTES": ("0", "61", "forever"),
+                            "RECORD_VIDEO": ("sometimes",), "REQUIRE_COVERAGE": ("maybe",),
+                            "FAIL_ON": ("critical",)}.items():
+            for value in values:
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    ci.build_plan({key: value})
+        self.assertEqual(ci.build_plan({"MAX_STEPS": "0300"})["max_steps"], 300)
+        self.assertEqual(ci.build_plan({"MAX_STEPS": "20", "MAX_ACTIONS": "7"})["max_actions"], 7)
+
+    def test_repository_validation_does_not_accept_urls_paths_or_injection(self):
+        for value in ("owner/repo", "m-cyber12/test", "a/repo.name-with_underscore", ""):
+            self.assertEqual(ci.validate_repo(value), value)
+        for value in ("owner", "/repo", "owner/", "a/b/c", "https://github.com/a/b", "a/b;echo hi", "a/b\nevil=x", "a/..", "a/.", "-a/b", "a-/b"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                ci.validate_repo(value)
+
+    def test_plan_contains_no_credentials_and_health_needs_no_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "plan.json"
+            env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "SKIP_AGENT": "1", "GH_TOKEN": "private-test-token"}
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(ci.main(["plan", "--out", str(target), "--check-secrets"]), 0)
+            self.assertNotIn("private-test-token", target.read_text())
+            with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}, clear=True):
+                self.assertEqual(ci.main(["plan", "--out", str(target), "--check-secrets"]), 1)
+            self.assertTrue(target.is_file(), "keep the validated plan even when the key preflight fails")
+
+    def test_github_outputs_are_validated_single_line_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "outputs"
+            with mock.patch.dict(os.environ, {"SKIP_AGENT": "1", "TEST_REPO": "owner/name"}, clear=True):
+                self.assertEqual(ci.main(["plan", "--out", str(Path(directory) / "plan"), "--github-output", str(output)]), 0)
+            values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+            self.assertEqual(values["run_device"], "true")
+            self.assertEqual(values["skip_agent"], "true")
+            self.assertEqual(values["test_repo"], "owner/name")
+
+    def test_malformed_or_ambiguous_focus_markers_fail_early(self):
+        for message in ("[focus:]", "[focus: chat]", "[focus:CHAT]", "[focus:chat] [focus:projects]"):
+            with self.subTest(message=message), self.assertRaises(ValueError):
+                ci.build_plan({"GITHUB_EVENT_NAME": "push", "COMMIT_MSG": message})
+        self.assertEqual(focus.resolve("chat", "[focus:]"), "chat")
+
+    def test_catalog_references_production_and_checks_are_unique(self):
+        data = focus.load()
+        focus.validate(data)
+        for feature in data["features"]:
+            rendered = focus.goal(feature["id"], data)
+            self.assertIn(feature["entry"], rendered)
+            for check in feature["checks"]:
+                self.assertIn(check["id"] + ":", rendered)
+        duplicate = copy.deepcopy(data)
+        duplicate["features"][0]["checks"].append(duplicate["features"][0]["checks"][0])
+        with self.assertRaises(ValueError):
+            focus.validate(duplicate)
+        missing = copy.deepcopy(data)
+        missing["features"][0]["sources"] = ["ui/nonexistent.kt"]
+        with self.assertRaises(ValueError):
+            focus.validate(missing)
+
+
+class SummaryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name)
+        self.plan = ci.build_plan({"GITHUB_EVENT_NAME": "workflow_dispatch", "SKIP_AGENT": "1"})
+        ci.write_json(self.directory / "run-plan.json", self.plan)
+
+    def test_health_only_never_claims_a_ui_pass(self):
+        ci.write_json(self.directory / "ci-status.json", {"stage": "complete", "exit_code": 0, "health": "ok"})
+        text = ci.summary(self.directory)
+        self.assertIn("Runtime health passed", text)
+        self.assertIn("no UI pass is claimed", text)
+
+    def test_failed_boot_has_no_false_success(self):
+        ci.write_json(self.directory / "ci-status.json", {"stage": "emulator-boot", "exit_code": 1, "health": "not_checked"})
+        text = ci.summary(self.directory)
+        self.assertIn("Run failed in `emulator-boot`", text)
+        self.assertIn("No UI result produced", text)
+        self.assertNotIn("Runtime health passed", text)
+
+    def test_failure_before_runner_is_visible(self):
+        with mock.patch.dict(os.environ, {"WORKFLOW_JOB_STATUS": "failure"}):
+            text = ci.summary(self.directory)
+        self.assertIn("workflow step before the device runner", text)
+        self.assertIn("No UI result produced", text)
+
+    def test_blockers_and_untested_counts_are_visible_without_downloading_an_artifact(self):
+        ci.write_json(self.directory / "ui-agent-result.json", {
+            "focus": "chat", "status": "blocked", "actions": 12, "bugs": 0, "stop_reason": "finished",
+            "coverage": [{"id": "reply", "status": "blocked", "reason": "No app provider"},
+                         {"id": "drawer", "status": "not_run", "reason": "Not exercised"}],
+        })
+        text = ci.summary(self.directory)
+        self.assertIn("blocked: **1**", text)
+        self.assertIn("passed: **0**", text)
+        self.assertIn("not_run: **1**", text)
+        self.assertIn("No app provider", text)
+
+
+class WorkflowContractTests(unittest.TestCase):
+    def test_native_builds_do_not_have_job_wide_model_or_github_secrets(self):
+        text = (ROOT / ".github/workflows/ui-agent.yml").read_text()
+        self.assertNotIn("secrets.", text.split("jobs:", 1)[0])
+        device_job = text.split("  ui-agent:\n", 1)[1]
+        self.assertNotIn("secrets.", device_job.split("    steps:", 1)[0])
+        self.assertIn("persist-credentials: false", text)
+        self.assertLess(text.index("Ensure pinned NDK"), text.index("Build Node 26.4.0"))
+        self.assertLess(text.index("Save the completed x86_64 Node build now"), text.index("Build APK, boot"))
+        self.assertIn("if: needs.validate.outputs.run_device == 'true'", text)
+        self.assertIn("!ui-agent-out/clips/**", text)
+        self.assertIn("name: ui-agent-report", text)
+        self.assertIn("name: ui-agent-video", text)
+
+    def test_runner_preserves_failure_exit_code_and_diagnostics_without_android(self):
+        """Run the real runner up to a scripted Gradle failure. No emulator/SDK/network is invoked."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "ui-agent/scripts"
+            scripts.mkdir(parents=True)
+            for name in ("ci.py", "focus.py", "agent.py"):
+                shutil.copy(ROOT / "ui-agent" / name, root / "ui-agent" / name)
+            shutil.copy(ROOT / "ui-agent/scripts/ci-run.sh", scripts / "ci-run.sh")
+            source = root / "app/src/main/java/ai/opencode/android/ui/Fixture.kt"
+            source.parent.mkdir(parents=True)
+            source.write_text("// test fixture")
+            ci.write_json(root / "ui-agent/features.json", {"default": "fixture", "features": [{
+                "id": "fixture", "title": "Fixture", "goal": "Fixture", "entry": "Fixture", "sources": ["ui/Fixture.kt"],
+                "checks": [{"id": "fixture", "title": "Fixture"}],
+            }]})
+            sdk = root / "sdk"
+            (sdk / "system-images/android-34/google_apis/x86_64").mkdir(parents=True)
+            emulator = sdk / "emulator/emulator"
+            emulator.parent.mkdir(parents=True)
+            emulator.write_text("#!/bin/sh\nexit 99\n")
+            emulator.chmod(0o755)
+            for name in ("assets/runtime-manifest.json", "assets/runtime-payload.tar.gz", "assets/node26-v2.zip", "jniLibs/x86_64/libnode26.so"):
+                path = root / "phase4/out/engine" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("fixture")
+            gradle = root / "gradlew"
+            gradle.write_text('#!/bin/sh\nif [ -n "${GH_TOKEN:-}${AI_STUDIO_API_KEY:-}${UI_AGENT_GH_TOKEN:-}" ]; then exit 99; fi\necho "fixture build failure"\nexit 7\n')
+            gradle.chmod(0o755)
+            (root / "tmp").mkdir()
+            env = {**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch", "SKIP_AGENT": "1", "FOCUS": "fixture",
+                   "MAX_STEPS": "20", "MAX_MINUTES": "1", "TEST_REPO": "", "RECORD_VIDEO": "false",
+                   "FAIL_ON": "none", "REQUIRE_COVERAGE": "false", "COMMIT_MSG": "", "GITHUB_ACTIONS": "false",
+                   "ANDROID_HOME": str(sdk), "ANDROID_AVD_HOME": str(root / "avd"), "RUNNER_TEMP": str(root / "tmp"),
+                   "UI_AGENT_OUT": str(root / "output"), "AI_STUDIO_API_KEY": "fixture-key", "GH_TOKEN": "fixture-token"}
+            proc = subprocess.run(["bash", str(scripts / "ci-run.sh")], env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(proc.returncode, 7, proc.stdout + proc.stderr)
+            state = ci.read_json(root / "output/ci-status.json")
+            self.assertEqual(state, {"stage": "apk-build", "health": "not_checked", "exit_code": 7})
+            self.assertIn("fixture build failure", (root / "output/gradle-build.log").read_text())
+            self.assertEqual(list((root / "tmp").iterdir()), [], "raw diagnostic scratch directory must be removed")
+
+
+if __name__ == "__main__":
+    unittest.main()

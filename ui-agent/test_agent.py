@@ -10,12 +10,12 @@ import agent
 
 SAMPLE = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <hierarchy rotation="0">
-<node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="p" content-desc="" clickable="false" enabled="true" bounds="[0,0][1080,1920]">
+<node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="io.github.NoxiferaDev.opencode.debug" content-desc="" clickable="false" enabled="true" bounds="[0,0][1080,1920]">
  <node index="0" text="Worktrees" class="android.widget.TextView" clickable="false" enabled="true" bounds="[40,100][400,160]" resource-id="" content-desc=""/>
  <node index="1" text="" class="android.widget.FrameLayout" clickable="true" enabled="true" bounds="[900,80][1040,220]" resource-id="io.github.NoxiferaDev.opencode.debug:id/refresh" content-desc="">
    <node index="0" text="" class="android.widget.ImageView" clickable="false" enabled="true" bounds="[920,100][1020,200]" resource-id="" content-desc="Refresh"/>
  </node>
- <node index="2" text="" class="android.widget.EditText" clickable="true" enabled="true" bounds="[40,300][1040,400]" resource-id="" content-desc=""/>
+ <node index="2" text="" class="android.widget.EditText" clickable="true" enabled="true" bounds="[40,300][1040,400]" resource-id="github_token_field" password="true" content-desc=""/>
  <node index="3" text="Delete" class="android.widget.Button" clickable="true" enabled="true" bounds="[40,500][400,600]" resource-id="" content-desc=""/>
  <node index="4" text="Hidden" class="android.widget.Button" clickable="true" enabled="false" bounds="[40,700][400,800]" resource-id="" content-desc=""/>
  <node index="5" text="Offscreen" class="android.widget.Button" clickable="true" enabled="true" bounds="[40,2000][400,2100]" resource-id="" content-desc=""/>
@@ -239,7 +239,7 @@ class LoopTests(unittest.TestCase):
             call("tap", index=0),                       # Refresh: tapped at its centre (970, 150)
             call("report_bug", title="Refresh does nothing", layer="frontend", severity="low",
                  screen="Worktrees", steps="1. Tap Refresh", expected="List reloads", actual="Nothing changes",
-                 evidence="E/OpenCode: none"),
+                 evidence="I/OpenCode: server up"),
             call("finish", summary="Looked at the list."),
         ]
         result, device, _model, out = self.run_agent(turns, ["", f"I/OpenCode: server up {SECRET}\n"])

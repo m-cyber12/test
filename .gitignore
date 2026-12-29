@@ -42,3 +42,6 @@ keystore.properties
 # the AAB/APK signing outputs of a local release build
 phase10/out/
 phase10/signing/
+
+# UI-agent reports, device captures and videos are CI artifacts, never source.
+ui-agent-out/

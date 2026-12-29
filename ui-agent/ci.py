@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Offline CI input validation, log redaction, and honest Actions summaries."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+import focus
+
+REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]{1,100}\Z")
+
+
+def validate_repo(value: str) -> str:
+    if value and (not REPO.fullmatch(value) or value.rsplit("/", 1)[-1] in {".", ".."}):
+        raise ValueError("test_repo must be empty or a GitHub owner/name, not a URL, path or shell expression")
+    return value
+
+
+def boolean(value: str, name: str) -> bool:
+    if str(value).lower() in {"true", "1"}:
+        return True
+    if str(value).lower() in {"false", "0"}:
+        return False
+    raise ValueError(f"{name} must be true/false or 1/0")
+
+
+def integer(value: str, name: str, minimum: int, maximum: int) -> int:
+    if not re.fullmatch(r"[0-9]{1,4}", str(value)) or not minimum <= int(value) <= maximum:
+        raise ValueError(f"{name} must be {minimum}-{maximum}")
+    return int(value)
+
+
+def build_plan(env) -> dict:
+    event = env.get("GITHUB_EVENT_NAME", "local")
+    message = env.get("COMMIT_MSG", "")
+    run_device = event in {"workflow_dispatch", "local"} or (
+        event == "push" and any(marker in message for marker in ("[ui-agent-run]", "[ui-agent-health]")))
+    skip = boolean(env.get("SKIP_AGENT") or "0", "skip_agent")
+    if event == "push":
+        skip = "[ui-agent-run]" not in message
+    threshold = env.get("FAIL_ON") or "none"
+    if threshold not in {"none", "high", "medium", "low"}:
+        raise ValueError("fail_on must be none, high, medium or low")
+    max_steps = integer(env.get("MAX_STEPS") or ("20" if event == "push" else "150"), "max_steps", 1, 300)
+    return {
+        "schema_version": 1,
+        "run_device": run_device,
+        "skip_agent": skip,
+        "focus": focus.resolve(env.get("FOCUS", ""), message),
+        "test_repo": validate_repo((env.get("TEST_REPO") or "").strip()),
+        "max_steps": max_steps,
+        "max_actions": integer(env.get("MAX_ACTIONS") or str(max_steps), "max_actions", 1, 900),
+        "max_minutes": integer(env.get("MAX_MINUTES") or "20", "max_minutes", 1, 60),
+        "fail_on": threshold,
+        "record_video": boolean(env.get("RECORD_VIDEO") or "true", "record_video"),
+        "require_coverage": boolean(env.get("REQUIRE_COVERAGE") or "false", "require_coverage"),
+    }
+
+
+def register_secrets(env):
+    from agent import parse_keys, set_secrets
+    keys = parse_keys(env.get("AI_STUDIO_API_KEY", ""))
+    set_secrets([*keys, env.get("GH_TOKEN", ""), env.get("UI_AGENT_GH_TOKEN", "")])
+    return keys
+
+
+def write_json(path: Path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def read_json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def cell(value):
+    return str(value).replace("|", r"\|").replace("\n", " ").replace("\r", " ")[:700]
+
+
+def summary(directory: Path) -> str:
+    plan = read_json(directory / "run-plan.json")
+    state = read_json(directory / "ci-status.json")
+    result = read_json(directory / "ui-agent-result.json")
+    if not state and os.environ.get("WORKFLOW_JOB_STATUS") in {"failure", "cancelled"}:
+        state = {"stage": "workflow step before the device runner", "exit_code": 1}
+    lines = ["## UI agent", ""]
+    if state and state.get("exit_code") != 0:
+        lines += [f"**Run failed in `{cell(state.get('stage'))}` (exit {state.get('exit_code')}).**", ""]
+    if result:
+        lines += [f"Focus: **{cell(result.get('focus'))}**. Exploratory result: **{cell(result.get('status'))}**.", "",
+                  f"{result.get('actions', 0)} actions; {result.get('bugs', 0)} reported bugs; "
+                  f"stop reason: `{cell(result.get('stop_reason'))}`.", ""]
+        counts = Counter(c["status"] for c in result.get("coverage", []))
+        lines += [" | ".join(f"{status}: **{counts[status]}**" for status in ("passed", "failed", "blocked", "not_run")), "",
+                  "| Check | Outcome | Reason |", "|---|---|---|"]
+        for check in result.get("coverage", []):
+            lines.append(f"| {cell(check['id'])} | {cell(check['status'])} | {cell(check.get('reason', ''))} |")
+        lines.append("")
+        if result.get("error"):
+            lines += [f"Harness failure (not an app bug): {cell(result['error'])}", ""]
+        for finding in result.get("findings", []):
+            lines.append(f"- **{cell(finding['severity'])} / {cell(finding['layer'])}**: {cell(finding['title'])}")
+    elif state.get("health") == "ok" and plan.get("skip_agent") and state.get("exit_code") == 0:
+        lines += ["**Runtime health passed. UI exploration was skipped; no UI pass is claimed.**", ""]
+    elif not plan.get("run_device"):
+        lines += ["**Offline validation only. No emulator or model calls.**", "",
+                  "Use workflow_dispatch, `[ui-agent-health]`, or `[ui-agent-run]` to request a device run.", ""]
+    elif not state:
+        lines += ["Inputs validated. Device execution has not produced a result yet.", ""]
+    else:
+        lines += ["**No UI result produced.** See the failed stage and diagnostic artifacts; this is not a UI pass.", ""]
+    if plan:
+        lines += ["", f"Budget: at most {plan.get('max_actions', plan['max_steps'])} total actions / "
+                  f"{plan['max_steps']} model turns / {plan['max_minutes']} minutes. "
+                  f"Finding gate: `{plan['fail_on']}`; require full passing coverage: `{plan['require_coverage']}`."]
+    lines += ["", "Artifacts: `ui-agent-report` (report, JSON results, screenshots, UI trees and sanitized logs); "
+              "`ui-agent-video` (optional clips). Blocked/untested checks are never counted as passed.", ""]
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("plan")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--github-output", type=Path)
+    p.add_argument("--check-secrets", action="store_true")
+    p = sub.add_parser("sanitize", help="redact known keys and token patterns from stdin")
+    p = sub.add_parser("status")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--stage", required=True)
+    p.add_argument("--health", required=True)
+    p.add_argument("--exit-code", type=int, required=True)
+    p = sub.add_parser("summary")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--github-summary", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        keys = register_secrets(os.environ)
+        from agent import redact
+        if args.command == "plan":
+            plan = build_plan(os.environ)
+            write_json(args.out, plan)
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                for key in keys:
+                    print("::add-mask::" + key)
+            if args.check_secrets and plan["run_device"] and not plan["skip_agent"] and not keys:
+                raise ValueError("AI_STUDIO_API_KEY is required for a model-backed run (not for health/offline checks)")
+            if args.github_output:
+                with args.github_output.open("a", encoding="utf-8") as stream:
+                    for key, value in plan.items():
+                        stream.write(f"{key}={json.dumps(value) if isinstance(value, bool) else value}\n")
+            print(f"focus={plan['focus']}; device={plan['run_device']}; skip_agent={plan['skip_agent']}; "
+                  f"budget={plan['max_actions']} actions/{plan['max_steps']} turns/{plan['max_minutes']} min")
+        elif args.command == "sanitize":
+            sys.stdout.write(redact(sys.stdin.read()))
+        elif args.command == "status":
+            write_json(args.out / "ci-status.json", {"stage": args.stage, "health": args.health, "exit_code": args.exit_code})
+        elif args.command == "summary":
+            text = redact(summary(args.out))
+            print(text)
+            if args.github_summary:
+                with args.github_summary.open("a", encoding="utf-8") as stream:
+                    stream.write(text)
+    except (ValueError, OSError) as exc:
+        from agent import redact
+        print(redact(str(exc)), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
