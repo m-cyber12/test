@@ -167,6 +167,13 @@ def main(argv=None):
             if args.github_summary:
                 with args.github_summary.open("a", encoding="utf-8") as stream:
                     stream.write(text)
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    # Check annotations are also readable through api.github.com when log/artifact
+                    # download hosts are unavailable. Keep below GitHub's 4096-character cap.
+                    from agent import annotation_text
+                    for offset in range(0, len(text), 3000):
+                        print(f"::notice title=ui-agent-summary-{offset // 3000 + 1}::"
+                              + annotation_text(text[offset:offset + 3000]))
     except (ValueError, OSError) as exc:
         from agent import redact
         print(redact(str(exc)), file=sys.stderr)

@@ -130,6 +130,24 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("workflow step before the device runner", text)
         self.assertIn("No UI result produced", text)
 
+    def test_actions_summary_is_available_in_size_limited_redacted_check_annotations(self):
+        ci.write_json(self.directory / "ui-agent-result.json", {
+            "focus": "onboarding", "status": "blocked", "actions": 20, "bugs": 0, "stop_reason": "finished",
+            "coverage": [{"id": f"check-{i}", "status": "blocked", "reason": "fixture-key " + "x" * 700}
+                         for i in range(7)],
+        })
+        target = self.directory / "summary.md"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "AI_STUDIO_API_KEY": "fixture-key"}), \
+                mock.patch("builtins.print") as output:
+            self.assertEqual(ci.main(["summary", "--out", str(self.directory), "--github-summary", str(target)]), 0)
+        annotations = [str(call.args[0]) for call in output.call_args_list
+                       if call.args and str(call.args[0]).startswith("::notice title=ui-agent-summary-")]
+        self.assertGreater(len(annotations), 1)
+        self.assertTrue(all(len(a) < 4096 and "\n" not in a for a in annotations))
+        self.assertNotIn("fixture-key", target.read_text())
+        self.assertIn("20 actions", target.read_text())
+        self.assertTrue(all("fixture-key" not in a for a in annotations))
+
     def test_blockers_and_untested_counts_are_visible_without_downloading_an_artifact(self):
         ci.write_json(self.directory / "ui-agent-result.json", {
             "focus": "chat", "status": "blocked", "actions": 12, "bugs": 0, "stop_reason": "finished",

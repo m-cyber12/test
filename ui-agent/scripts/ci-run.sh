@@ -101,11 +101,11 @@ say "3/6 real debug APK (no mocked backend)"
 without_secrets "$ROOT/gradlew" -p "$ROOT" :app:assembleDebug -PopencodeAbis=x86_64 --no-daemon --stacktrace \
   2>&1 | tee "$OUT/gradle-build.log"
 APK="$(find "$ROOT/app/build/outputs/apk/debug" -maxdepth 1 -name '*.apk' -type f | sort | head -1)"
-[ -n "$APK" ] && [ -f "$APK" ] || fail "no debug APK produced"
+[[ -n "$APK" && -f "$APK" ]] || fail "no debug APK produced"
 
 STAGE="emulator-boot"
 say "4/6 fresh x86_64 emulator and install"
-[ -r /dev/kvm ] && [ -w /dev/kvm ] || fail "KVM is missing or unusable"
+[[ -r /dev/kvm && -w /dev/kvm ]] || fail "KVM is missing or unusable"
 AVDM="$(find "$SDK" -name avdmanager -type f -print -quit)"
 [ -n "$AVDM" ] || fail "avdmanager not found"
 printf 'no\n' | "$AVDM" create avd -n gates -k "system-images;android-34;google_apis;x86_64" --force \
