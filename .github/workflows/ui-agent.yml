@@ -162,9 +162,12 @@ jobs:
             python3 - "$LOG" <<'PY'
           from pathlib import Path
           import sys
-          text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")[-14000:]
-          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("::error title=offline-validation::" + text)
+          # GitHub truncates each annotation at 4096 characters; preserve the actual failure tail.
+          text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")[-9000:]
+          for offset in range(0, len(text), 3000):
+              chunk = text[offset:offset + 3000]
+              chunk = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=offline-validation-{offset // 3000 + 1}::" + chunk)
           PY
             exit "$RC"
           fi
