@@ -270,6 +270,16 @@ class SafetyBoundaryTests(unittest.TestCase):
         self.assertIn("Denied", self.act("tap", deny))
         spoofed = self.element("Don't allow", "evil:id/permission_deny_button", package=package)
         self.assertIn("Refused", self.act("tap", spoofed))
+        # Google APIs system images have a Google controller window with AOSP resource ids.
+        for window in agent.PERMISSION_PACKAGES:
+            for owner in agent.PERMISSION_PACKAGES:
+                with self.subTest(window=window, resource_owner=owner):
+                    deny = self.element("Don't allow", f"{owner}:id/permission_deny_button", package=window)
+                    self.assertIn("Denied", self.act("tap", deny))
+        for pkg, resource in [("browser", "com.android.permissioncontroller:id/permission_deny_button"),
+                              (package, "permission_deny_button"),
+                              (package, "com.android.permissioncontroller:id/permission_allow_button")]:
+            self.assertIn("Refused", self.act("tap", self.element("Don't allow", resource, package=pkg)))
 
     def test_malformed_arguments_are_refused_without_device_actions(self):
         for value in ("forever", [], {}, -1, 11, True, 1.5):

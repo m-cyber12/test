@@ -252,6 +252,14 @@ class Element:
         return (x1 + x2) // 2, (y1 + y2) // 2
 
     @property
+    def android_permission_denial(self) -> bool:
+        # Google's controller can use the AOSP resource namespace on the Google APIs image.
+        # Both the observed window package AND the fully qualified Deny id must be trusted;
+        # matching a label, a bare id, or an Allow control is never sufficient.
+        return (self.package in PERMISSION_PACKAGES and self.short_id in PERMISSION_DENY_IDS
+                and self.resource_id in {f"{owner}:id/{self.short_id}" for owner in PERMISSION_PACKAGES})
+
+    @property
     def blocked(self) -> bool:
         if self.short_id in MUTATING_IDS or self.short_id.startswith(("changes_hunk_keep_", "changes_hunk_reject_")):
             return True
@@ -1050,11 +1058,11 @@ class Agent:
                 return {"result": f"There is no control number {args.get('index')}. Use a number from the list."}
             package = getattr(self.device, "package", DEBUG_PACKAGE)
             if el.package != package:
-                if (name == "tap" and el.package in PERMISSION_PACKAGES and el.short_id in PERMISSION_DENY_IDS
-                        and el.resource_id == f"{el.package}:id/{el.short_id}"):
+                if name == "tap" and el.android_permission_denial:
                     self.device.tap(*el.center)
                     return {"result": "Denied the optional Android permission."}
-                return {"result": "Refused: taps and typing must stay inside the debug app. Use Android Back."}
+                return {"result": "Refused: taps and typing must stay inside the debug app. Use Android Back. "
+                                  + redact(f"Observed package={el.package!r}, resource_id={el.resource_id!r}.")}
             if self.scope is not None:
                 refusal = self.scope.guard(name, el, args, self.current_xml)
                 if refusal:

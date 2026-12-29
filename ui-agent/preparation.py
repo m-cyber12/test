@@ -68,7 +68,7 @@ class PreparationDriver:
             if "mInputShown=true" in self.scope.device.shell("dumpsys input_method", timeout=10):
                 return "press_back", {}
         for element in elements:
-            if element.package in agent.PERMISSION_PACKAGES and element.short_id in agent.PERMISSION_DENY_IDS:
+            if element.android_permission_denial:
                 return "tap", {"index": element.index}
         if elements and all(e.package != self.scope.device.package for e in elements):
             return "press_back", {}

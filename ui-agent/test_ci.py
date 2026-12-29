@@ -219,6 +219,17 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("-PskipPayload", compile_job)
         self.assertIn("needs: [validate, compile]", text)
 
+    def test_complete_runtime_cache_is_abi_scoped_secret_free_and_saved_before_exploration(self):
+        text = (ROOT / ".github/workflows/ui-agent.yml").read_text()
+        cache = text.split("      - name: Restore complete x86_64 runtime payload", 1)[1].split("      - name: Build APK, boot", 1)[0]
+        self.assertNotIn("secrets.", cache)
+        self.assertIn("ui-agent-engine-x86_64-", cache)
+        for source in ("phase4/scripts/**", "phase4/payload/**", "spike/opencode-v2/**", "ui-agent/x86-node26/**", "versions.lock"):
+            self.assertIn(source, cache)
+        self.assertIn("actions/cache/save@v4", cache)
+        self.assertIn("steps.enginecache.outputs.cache-primary-key", cache)
+        self.assertNotIn("restore-keys:", cache)
+
     def test_runner_preserves_failure_exit_code_and_diagnostics_without_android(self):
         """Run the real runner up to a scripted Gradle failure. No emulator/SDK/network is invoked."""
         with tempfile.TemporaryDirectory() as directory:

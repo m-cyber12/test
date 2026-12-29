@@ -192,3 +192,23 @@ class PreparationTests(TestCase):
             actions = json.loads((Path(directory) / "ui-agent-transcript.json").read_text())
             self.assertEqual([a["action"] for a in actions], ["inspect_worktrees", "record_check", "finish"])
             self.assertEqual(result["coverage"][0]["evidence"], "ui-agent-local")
+
+    def test_android_notification_deny_uses_the_same_strict_controller_alias_rule_as_execution(self):
+        xml = screen(("com.android.permissioncontroller:id/permission_allow_button", {
+                         "package": "com.google.android.permissioncontroller", "text": "Allow"}),
+                     ("com.android.permissioncontroller:id/permission_deny_button", {
+                         "package": "com.google.android.permissioncontroller", "text": "Don't allow"}))
+        name, args = self.driver.decide(xml)
+        self.assertEqual(name, "tap")
+        elements = agent.parse_elements(xml, *self.device.screen_size())
+        self.assertEqual(elements[args["index"]].short_id, "permission_deny_button")
+        with tempfile.TemporaryDirectory() as directory:
+            runner = agent.Agent(self.device, self.driver, Path(directory), scope=self.scope)
+            runner.size = self.device.screen_size()
+            result = runner._act(name, args, elements, [], 1)
+        self.assertIn("Denied", result["result"])
+        self.assertEqual(len(self.device.actions), 1)
+
+    def test_spoofed_system_deny_id_is_never_selected(self):
+        xml = screen(("evil:id/permission_deny_button", {"package": "com.google.android.permissioncontroller"}))
+        self.assertEqual(self.driver.decide(xml), ("press_back", {}))

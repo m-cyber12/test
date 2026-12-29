@@ -79,7 +79,10 @@ runner also removes them from the SDK/payload/Gradle subprocess environment.
 
 The x86_64 runtime is separate from the arm64 release payload. A Node 26 cache miss can still take
 **2-3 hours**. The workflow saves the successful Node build immediately, so a later app/UI failure does
-not waste it, and also caches native bindings and Gradle dependencies. Ordinary pushes/PRs never start
+not waste it, and also caches native bindings, the complete x86_64 runtime payload and Gradle dependencies.
+The complete payload cache is keyed by its recipes, native sources, runtime bundle patches and version
+pins; it contains no app state/credentials and is saved before device testing. Gradle staging and the
+runtime's manifest checks still run on restored payloads. Ordinary pushes/PRs never start
 that expensive build. A separate secret-free compile/JVM job catches source or local-Git regressions before
 any native build; its `skipPayload` switch is compile/test-only, never used for the device APK. Superseded push runs are cancelled via concurrency; manual runs are not interrupted.
 

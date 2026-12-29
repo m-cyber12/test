@@ -1,7 +1,7 @@
 # Developer-only UI testing of the real app + embedded x86_64 runtime.
 # Every relevant push/PR gets secret-free offline harness and Android compile/Git JVM checks. Expensive device runs are opt-in:
 #   workflow_dispatch, [ui-agent-health] (no model), or [ui-agent-run] [focus:<id>].
-# AI_STUDIO_API_KEY is required only for exploration. UI_AGENT_GH_TOKEN (fallback GH_TOKEN)
+# AI_STUDIO_API_KEY is required only for exploration. GH_TOKEN (fallback UI_AGENT_GH_TOKEN)
 # is an optional disposable-account token, supplied only to the device step, never native builds.
 # See ui-agent/README.md for prerequisites, outcome semantics, safety limits and artifacts.
 name: ui-agent
@@ -357,6 +357,29 @@ jobs:
           NODE_PTY_TGZ: /tmp/node-pty-android-out/node-pty-linux-x64-android.tgz
           PARCEL_WATCHER_NODE: /tmp/parcel-watcher-android-out/watcher.node
         run: bash spike/opencode-v2/build-v2-bundle.sh
+
+      # No app/model credentials exist in the engine tree. Preserve the whole successful build
+      # before exploration, so a setup/UI failure does not trigger another 15-minute native rebuild.
+      - name: Restore complete x86_64 runtime payload
+        id: enginecache
+        uses: actions/cache/restore@v4
+        with:
+          path: phase4/out/engine
+          key: ui-agent-engine-x86_64-${{ hashFiles('phase4/scripts/**', 'phase4/payload/**', 'spike/opencode-v2/**', 'spike/node-pty-android/**', 'spike/parcel-watcher-android/**', 'ui-agent/x86-node26/**', 'versions.lock') }}
+
+      - name: Assemble the real x86_64 runtime payload (cache miss only, no secrets)
+        if: steps.enginecache.outputs.cache-hit != 'true'
+        env:
+          NODE26_BIN_x86_64: /tmp/node26-out/node26-x86_64/bin/node
+          V2_ZIP: /tmp/v2-out/node26-v2.zip
+        run: bash phase4/scripts/10-build-payload.sh x86_64
+
+      - name: Save the complete x86_64 runtime payload before device testing
+        if: steps.enginecache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: phase4/out/engine
+          key: ${{ steps.enginecache.outputs.cache-primary-key }}
 
       - name: Build APK, boot a fresh emulator, check health, then explore the focus
         env:
