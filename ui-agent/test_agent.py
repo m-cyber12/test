@@ -68,9 +68,11 @@ class ScriptedModel:
         self.turns = list(turns)
         self.image_counts = []
         self.sent = []
+        self.requests = 0
 
     def turn(self, contents, system, tools, thinking="routine"):
         self.thinking = getattr(self, "thinking", []) + [thinking]
+        self.requests += 1
         # The API rejects a part with no field set (HTTP 400), so every part must carry exactly one field.
         for turn in contents:
             for part in turn.get("parts", []):
@@ -711,9 +713,129 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertIn("concurrency:", self.yml)
         self.assertIn("cancel-in-progress: false", self.yml)
 
+    def test_request_cap_is_an_input_and_reaches_the_agent(self):
+        self.assertIn("max_requests:", self.yml)
+        self.assertIn("MAX_REQUESTS:", self.yml)
+        self.assertIn('--max-requests "${MAX_REQUESTS:-0}"', self.script)
+
     def test_ci_passes_the_focus_so_the_checks_come_from_features_json(self):
         self.assertIn('--focus "$FOCUS_ID"', self.script)
         self.assertNotIn("focus.py\" goal", self.script)
+
+
+class CritiqueTests(unittest.TestCase):
+    """UX critique runs: critiques need evidence and a fix, the report sorts them, the request cap stops the run, and
+    the report exists after every step (so an interrupted run still has its steps)."""
+
+    def run_agent(self, turns, checks=(), max_steps=30, request_budget=0, model=None, out=None):
+        out = out or Path(tempfile.mkdtemp())
+        device = FakeDevice([])
+        model = model or ScriptedModel(turns)
+        result = None
+        try:
+            result = agent.Agent(device, model, out, max_steps=max_steps, sleep=lambda _s: None,
+                                 to_image=lambda png: ("image/png", png), checks=checks,
+                                 request_budget=request_budget).run()
+        except Exception:
+            pass
+        return result, model, out
+
+    def test_critique_needs_area_evidence_and_a_change(self):
+        turns = [
+            call("critique", area="Projects", severity="high", problem="Path is cut", evidence="", suggestion="Wrap it"),
+            call("critique", area="Projects", severity="high", problem="Path is cut", evidence="'/…' on the card",
+                 suggestion="Show the last two folder names"),
+            call("critique", area="Projects", severity="high", problem="path is CUT", evidence="again",
+                 suggestion="x"),                                   # same problem, refused as already recorded
+            call("critique", area="Permissions", severity="extreme", problem="p", evidence="e", suggestion="s"),
+            call("critique", area="", severity="low", problem="p", evidence="e", suggestion="s"),
+            call("finish", summary="done"),
+        ]
+        result, _m, out = self.run_agent(turns)
+        transcript = json.loads((out / "ui-agent-transcript.json").read_text())
+        results = [t["result"]["result"] for t in transcript]
+        self.assertIn("give the evidence", results[0])          # empty evidence is refused first
+        self.assertEqual(results[1], "Recorded.")
+        self.assertEqual(results[2], "Already recorded.")
+        self.assertIn("severity must be", results[3])
+        self.assertIn("needs its area", results[4])
+        self.assertEqual(result["critiques"], 1)
+
+    def test_report_sorts_critiques_by_severity_and_names_the_change(self):
+        turns = [
+            call("critique", area="Settings", severity="low", problem="Divider too thin", evidence="1 px line",
+                 suggestion="Use the card border"),
+            call("critique", area="Chat", severity="high", problem="Send is hidden under the keyboard",
+                 evidence="Send at y=1900 behind the IME", suggestion="Lift the composer above the keyboard"),
+            call("finish", summary="done"),
+        ]
+        _r, _m, out = self.run_agent(turns)
+        report = (out / "ui-agent-report.md").read_text()
+        self.assertIn("## UX critique (2)", report)
+        self.assertLess(report.index("[high] Chat"), report.index("[low] Settings"))
+        self.assertIn("Change: Lift the composer above the keyboard", report)
+        self.assertIn("UX critiques: 2", report)
+
+    def test_request_budget_stops_the_run_with_a_clear_reason(self):
+        turns = [call("press_back") for _ in range(10)]
+        result, model, out = self.run_agent(turns, max_steps=30, request_budget=3)
+        self.assertEqual(model.requests, 3)
+        self.assertFalse(result["finished"])
+        report = (out / "ui-agent-report.md").read_text()
+        self.assertIn("request budget (3 model requests) ran out", report)
+
+    def test_no_budget_means_no_cap(self):
+        turns = [call("press_back") for _ in range(4)] + [call("finish", summary="done")]
+        result, model, _out = self.run_agent(turns, max_steps=30, request_budget=0)
+        self.assertTrue(result["finished"])
+        self.assertEqual(model.requests, 5)
+
+    def test_report_is_on_disk_before_the_next_request(self):
+        out = Path(tempfile.mkdtemp())
+
+        class Peek(ScriptedModel):
+            seen = None
+
+            def turn(self, contents, system, tools, thinking="routine"):
+                if self.requests == 1:       # about to send the second request: the first step must be saved
+                    Peek.seen = json.loads((out / "ui-agent-transcript.json").read_text())
+                    Peek.report_exists = (out / "ui-agent-report.md").exists()
+                return super().turn(contents, system, tools, thinking)
+
+        model = Peek([call("press_back"), call("finish", summary="done")])
+        self.run_agent([], model=model, out=out)
+        self.assertEqual(len(Peek.seen), 1)
+        self.assertTrue(Peek.report_exists)
+
+    def test_a_crash_keeps_the_steps_already_done(self):
+        out = Path(tempfile.mkdtemp())
+
+        class Crash(ScriptedModel):
+            def turn(self, contents, system, tools, thinking="routine"):
+                if self.requests == 1:       # the counter moves in super(): one request done, this is the second
+                    raise RuntimeError("network fell over")
+                return super().turn(contents, system, tools, thinking)
+
+        with self.assertRaises(RuntimeError):
+            agent.Agent(FakeDevice([]), Crash([call("press_back")]), out, max_steps=5, sleep=lambda _s: None,
+                        to_image=lambda png: ("image/png", png)).run()
+        transcript = json.loads((out / "ui-agent-transcript.json").read_text())
+        self.assertEqual([t["action"] for t in transcript], ["press_back"])
+        report = (out / "ui-agent-report.md").read_text()
+        self.assertIn("Actions taken: 1", report)
+
+    def test_sigterm_leaves_through_the_normal_path(self):
+        with self.assertRaises(SystemExit) as caught:
+            agent._terminate(15, None)
+        self.assertEqual(caught.exception.code, 143)
+
+    def test_failed_writes_never_leave_a_half_report(self):
+        out = Path(tempfile.mkdtemp())
+        target = out / "ui-agent-report.md"
+        target.write_text("old report")
+        agent._atomic_write(target, "new report")
+        self.assertEqual(target.read_text(), "new report")
+        self.assertFalse((out / "ui-agent-report.md.tmp").exists())
 
 
 class _Resp:

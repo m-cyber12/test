@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -99,6 +100,16 @@ Method:
 in a reasonable number of actions). A pass or fail must quote what you saw: exact on-screen text or a log line.
 3. A ruling is final. Move on to the next check. Do not revisit a check you have ruled on.
 
+Critique runs: when the run goal asks for a UX critique, record each problem with critique instead of report_bug. A
+critique names the area, a severity, the problem, the evidence you saw, and the specific change that fixes it. Be blunt:
+say what is wrong, where, and what to change, with no praise and no hedging. Blunt does not mean invented. Every
+critique needs something you saw on screen, and a rule you can name: text cut off, a primary action where the user does
+not look, a label that does not say what the control does, an inconsistent layout. Do not record taste you cannot tie to
+a screen.
+
+Requests are limited, and each turn costs one model request. Batch: put the next device action together with the
+judge_check and critique calls that need no new look at the screen, in one turn. Do not re-read a screen you already have.
+
 A bug (report_bug) needs all of these:
 - A user doing something normal would hit it. Not a matter of taste, not a guess at what the developer meant, not a \
 design you would have chosen differently.
@@ -164,6 +175,21 @@ TOOLS = [
                         "evidence": {"type": "STRING", "description": "What you saw: exact on-screen text or log line."},
                     },
                     "required": ["check", "verdict", "evidence"],
+                },
+            },
+            {
+                "name": "critique",
+                "description": "Record one UX problem in a UX critique run: where it is, what is wrong, the evidence you saw, and the specific change that fixes it. Record each problem once.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "area": {"type": "STRING", "description": "The screen or control, for example: Projects sheet, Send button."},
+                        "severity": {"type": "STRING", "enum": ["high", "medium", "low"]},
+                        "problem": {"type": "STRING", "description": "What is wrong, in one blunt sentence."},
+                        "evidence": {"type": "STRING", "description": "What you saw on screen or in the log that shows it."},
+                        "suggestion": {"type": "STRING", "description": "The specific change: what to move, rename, remove or add, and where."},
+                    },
+                    "required": ["area", "severity", "problem", "evidence", "suggestion"],
                 },
             },
             {
@@ -560,6 +586,7 @@ class Gemini:
         self.key_index = 0
         self.sleep = sleep
         self.thinking_ok = True
+        self.requests = 0          # HTTP calls made, retries included (the quota counts these)
 
     @property
     def model(self) -> str:
@@ -603,6 +630,7 @@ class Gemini:
                 data=data,
                 headers={"x-goog-api-key": self.keys[self.key_index], "Content-Type": "application/json"},
             )
+            self.requests += 1
             try:
                 with urllib.request.urlopen(request, timeout=300) as response:
                     payload = json.loads(response.read())
@@ -654,10 +682,13 @@ class Finding:
 
 class Agent:
     def __init__(self, device, model, out_dir: Path, max_steps=150, sleep=time.sleep,
-                 to_image=to_small_jpeg, secret=None, goal="", clips=None, checks=()):
+                 to_image=to_small_jpeg, secret=None, goal="", clips=None, checks=(), request_budget=0):
         set_secrets([secret] if secret else [])
         self.goal = goal.strip()
         self.checks = [str(c) for c in checks]     # the numbered checks the verdicts refer to
+        self.request_budget = request_budget       # model requests allowed for the run (0 = no cap)
+        self.critiques = []
+        self.stop_reason = ""
         self.verdicts = {}
         self.tap_counts = {}
         self.secret = secret or ""
@@ -676,6 +707,7 @@ class Agent:
         finished = False
         seconds = []
         self.verdicts, self.tap_counts = {}, {}
+        self.critiques, self.stop_reason = [], ""
         self.size = self.device.screen_size()
         self.device.reset_log_offset()
         last = "none yet: the app is open on its first screen."
@@ -689,8 +721,13 @@ class Agent:
             shot_future = pool.submit(self.device.screenshot)
             xml = self.device.ui_xml()
             png = shot_future.result()
+            self._save(findings, transcript, summary)     # a report exists even if the first request fails
             for step in range(1, self.max_steps + 1):
                 last_step = step
+                if self.request_budget and getattr(self.model, "requests", 0) >= self.request_budget:
+                    self.stop_reason = (f"Stopped: the request budget ({self.request_budget} model requests) ran out "
+                                        "before the agent finished. Run again with a higher max_requests to continue.")
+                    break
                 timer = StepTimer()
                 mime, image = self.to_image(png)
                 timer.lap("image")
@@ -765,8 +802,11 @@ class Agent:
                     self.clips.roll(step)
                 print(f"step {step}: " + ", ".join(f"{k} {v}s" for k, v in timer.parts.items())
                       + "; " + ", ".join(call.get("name", "") for call in calls), flush=True)
+                self._save(findings, transcript, summary)
                 if summary is not None:
                     break
+            else:
+                self.stop_reason = f"Stopped at the step limit ({self.max_steps}) before the agent finished."
         finally:
             pool.shutdown(wait=True)
             if self.clips is not None:
@@ -775,6 +815,7 @@ class Agent:
             self._notices(transcript)
         return {"actions": len(transcript), "bugs": len(findings),
                 "confirmed": sum(1 for f in findings if f.confidence == "confirmed"),
+                "critiques": len(self.critiques),
                 "finished": finished,
                 "verdicts": {n: v["verdict"] for n, v in sorted(self.verdicts.items())},
                 "seconds_per_action": round(sum(seconds) / len(seconds), 1) if seconds else 0}
@@ -784,7 +825,7 @@ class Agent:
         """Progress is new information: the screen changed, a check was ruled, a bug was recorded, or the log shows
         an error the run has not seen. Repeated taps on the same screen are not progress."""
         text = str(result.get("result", ""))
-        if name in ("judge_check", "report_bug") and text.startswith("Recorded"):
+        if name in ("judge_check", "report_bug", "critique") and text.startswith("Recorded"):
             return True
         if screen_signature(current) != before:
             return True
@@ -926,6 +967,8 @@ class Agent:
             seconds = max(1, min(10, int(args.get("seconds", 2) or 2)))
             self.sleep(seconds)
             return {"result": f"Waited {seconds} s."}
+        if name == "critique":
+            return self._critique(args, step)
         if name == "judge_check":
             return self._rule(args, step)
         if name == "report_bug":
@@ -955,6 +998,23 @@ class Agent:
             return {"result": "Finished."}
         return {"result": f"Unknown tool '{name}'."}
 
+    def _critique(self, args, step) -> dict:
+        """critique: one UX problem, the evidence for it, and the specific change that fixes it."""
+        fields = {k: str(args.get(k, "")).strip() for k in ("area", "problem", "evidence", "suggestion")}
+        for key in ("area", "problem", "suggestion"):
+            if not fields[key]:
+                return {"result": f"Refused: a critique needs its {key}."}
+        if not fields["evidence"]:
+            return {"result": "Refused: give the evidence you saw: what is on screen that shows the problem."}
+        severity = str(args.get("severity", ""))
+        if severity not in SEVERITY_RANK:
+            return {"result": "Refused: severity must be high, medium, or low."}
+        key = (fields["area"].lower(), fields["problem"].lower()[:80])
+        if any((c["area"].lower(), c["problem"].lower()[:80]) == key for c in self.critiques):
+            return {"result": "Already recorded."}
+        self.critiques.append({**fields, "severity": severity, "step": step})
+        return {"result": "Recorded."}
+
     def _rule(self, args, step) -> dict:
         """judge_check: one ruling per check, final once given (only not_reached can be replaced)."""
         if not self.checks:
@@ -983,23 +1043,44 @@ class Agent:
         confirmed = sum(1 for f in findings if f.confidence == "confirmed")
         counts = {v: sum(1 for r in self.verdicts.values() if r["verdict"] == v) for v in VERDICTS}
         unjudged = len(self.checks) - len(self.verdicts)
-        print(f"::notice title=ui-agent::{len(transcript)} actions, {confirmed} confirmed bugs, "
-              f"{len(findings) - confirmed} suspected; checks: {counts['pass']} pass, {counts['fail']} fail, "
-              f"{counts['not_reached']} not reached, {unjudged} unjudged"
+        print(f"::notice title=ui-agent::{len(transcript)} actions, {len(self.critiques)} critiques, "
+              f"{confirmed} confirmed bugs, {len(findings) - confirmed} suspected; checks: {counts['pass']} pass, "
+              f"{counts['fail']} fail, {counts['not_reached']} not reached, {unjudged} unjudged"
               + ("" if finished else " (did not finish)"))
+        for c in self.critiques:
+            print(redact(f"::notice title=critique ({c['severity']}, {c['area']})::{c['problem']}").replace("\n", " "))
         for f in findings:
             print(redact(f"::notice title=bug ({f.confidence}, {f.severity}, {f.layer})::{f.title} - {f.screen}")
                   .replace("\n", " "))
+        self._save(findings, transcript, summary)
+
+    def _save(self, findings, transcript, summary):
+        """Write the report and the transcript now. Called after every step, so an interrupted run keeps its steps."""
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        (self.out_dir / "ui-agent-report.md").write_text(build_report(
-            findings, transcript, summary, self.model.model, checks=self.checks, verdicts=self.verdicts))
-        (self.out_dir / "ui-agent-transcript.json").write_text(
-            redact(json.dumps(transcript, indent=2, ensure_ascii=False)))
+        text = build_report(findings, transcript, summary or self.stop_reason or None, self.model.model,
+                            checks=self.checks, verdicts=self.verdicts, critiques=self.critiques)
+        _atomic_write(self.out_dir / "ui-agent-report.md", text)
+        _atomic_write(self.out_dir / "ui-agent-transcript.json",
+                      redact(json.dumps(transcript, indent=2, ensure_ascii=False)))
 
 
-def build_report(findings, transcript, summary, model_name, checks=(), verdicts=None) -> str:
-    """Verdicts first (one line per check), then confirmed bugs by severity, then suspected ones apart."""
+def _atomic_write(path: Path, text: str) -> None:
+    """Write through a temp file, so an interrupted write never leaves a half-written file."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _terminate(signum, _frame):
+    """SIGTERM (for example a cancelled CI job): leave through the normal path, so the report is saved first."""
+    print(f"::error title=agent::stopped by signal {signum}; the report holds the steps finished so far.", flush=True)
+    raise SystemExit(128 + signum)
+
+
+def build_report(findings, transcript, summary, model_name, checks=(), verdicts=None, critiques=()) -> str:
+    """Verdicts first (one line per check), then the UX critique, then confirmed bugs by severity, then suspected."""
     verdicts = verdicts or {}
+    ordered_critiques = sorted(critiques, key=lambda c: (SEVERITY_RANK.get(c["severity"], 3), c["step"]))
     confirmed = sorted((f for f in findings if f.confidence == "confirmed"),
                        key=lambda f: (SEVERITY_RANK.get(f.severity, 3), f.step))
     suspected = sorted((f for f in findings if f.confidence != "confirmed"),
@@ -1007,10 +1088,10 @@ def build_report(findings, transcript, summary, model_name, checks=(), verdicts=
     lines = [
         "# AI UI review",
         "",
-        f"Model: `{model_name}`. Actions taken: {len(transcript)}. Confirmed bugs: {len(confirmed)}. "
-        f"Suspected: {len(suspected)}.",
+        f"Model: `{model_name}`. Actions taken: {len(transcript)}. UX critiques: {len(critiques)}. "
+        f"Confirmed bugs: {len(confirmed)}. Suspected: {len(suspected)}.",
         "",
-        f"Result: {summary or 'Stopped at the step limit before the agent finished.'}",
+        f"Result: {summary or 'Not finished: the run stopped before the agent finished.'}",
         "",
     ]
     if checks:
@@ -1024,6 +1105,15 @@ def build_report(findings, transcript, summary, model_name, checks=(), verdicts=
                 if record["evidence"]:
                     lines.append(f"   Evidence: {record['evidence']} (step {record['step']})")
             lines.append("")
+    if critiques:
+        lines += [f"## UX critique ({len(critiques)})", ""]
+        for number, c in enumerate(ordered_critiques, 1):
+            lines += [
+                f"{number}. **[{c['severity']}] {c['area']}.** {c['problem']}",
+                f"   Evidence: {c['evidence']} (step {c['step']})",
+                f"   Change: {c['suggestion']}",
+                "",
+            ]
     if not confirmed:
         lines += ["No confirmed bugs in this run.", ""]
     for number, f in enumerate(confirmed, 1):
@@ -1062,6 +1152,8 @@ def main(argv=None) -> int:
     parser.add_argument("--focus", default="", help="a feature id from features.json: its goal and numbered checks")
     parser.add_argument("--goal", default="", help="extra note for this run, in plain words (for example the test repo)")
     parser.add_argument("--no-video", action="store_true", help="do not record screen clips")
+    parser.add_argument("--max-requests", type=int, default=0,
+                        help="most model requests for the run, retries included (0 = no cap)")
     args = parser.parse_args(argv)
     keys = parse_keys(os.environ.get(args.api_key_env, ""))
     if not keys:
@@ -1080,10 +1172,15 @@ def main(argv=None) -> int:
             print(str(exc), file=sys.stderr)
             return 2
         goal = brief + ("\n" + args.goal if args.goal else "")
+    if args.max_requests < 0:
+        print("--max-requests must be 0 or more.", file=sys.stderr)
+        return 2
+    signal.signal(signal.SIGTERM, _terminate)
     device = Adb(args.serial, args.package)
     clips = None if args.no_video else ScreenClips(device, Path(args.out), device.screen_size())
     agent = Agent(device, Gemini(keys), Path(args.out), args.max_steps,
-                  secret=os.environ.get(args.token_env, "") or None, goal=goal, clips=clips, checks=checks)
+                  secret=os.environ.get(args.token_env, "") or None, goal=goal, clips=clips, checks=checks,
+                  request_budget=args.max_requests)
     try:
         result = agent.run()
     except Exception:

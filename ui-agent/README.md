@@ -71,6 +71,23 @@ The agent is a judge, not a tester who explores freely. For each run:
 - The report starts with one line per check (PASS, FAIL, NOT REACHED, or NOT JUDGED), then the confirmed bugs by
   severity, then the suspected ones. The same report is in the job summary of the run.
 
+## UX critique (`ux-review`)
+
+- The `ux-review` focus is a critique, not a bug hunt. The agent visits every top-level screen, examines the buttons,
+  the layout and the placement of items, and records each problem with `critique`: the area, a severity (high, medium,
+  low), what is wrong, the evidence it saw, and the specific change that fixes it. The report lists them under
+  `## UX critique`, most severe first. The tone is blunt by design, but every critique needs something seen on screen.
+- Request budget: `max_requests` (manual input, default 60; push runs 20) caps the model requests, retries included.
+  Each step is one request, and the cap is checked before each step. When it runs out, the report says so and the
+  checks that were not reached stay NOT JUDGED. `max_steps` is still a maximum; the agent finishes on its own when
+  the review is complete.
+
+## Reports survive interruptions
+
+- The report and the transcript are written after every step (through a temp file, so a half-written file is never
+  left). A crash, a failed step, or a cancelled job (SIGTERM) still leaves the steps finished so far.
+- The `ui-agent-report` artifact and the job summary upload with `if: always()`, so they appear even when the run is red.
+
 ## One feature per run
 
 - Each run judges one feature from `features.json`. Manual runs choose it with the `focus` input. A push run takes `[focus:<id>]` from its commit message, or the default (`onboarding`).

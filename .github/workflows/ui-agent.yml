@@ -3,6 +3,8 @@
 # bugs a user would hit, with evidence. Developer-only.
 # Result: the job summary shows the checks and the bugs (readable without downloading an artifact); the full report
 # and transcript are in the "ui-agent-report" artifact.
+# The report is saved after every step, so a run that fails or is cancelled still uploads the steps it finished.
+# ux-review is the full UX critique: it records critiques (area, severity, problem, evidence, change).
 #
 # The emulator build is x86_64 (the x86 emulator cannot run the arm64 payload). The other build steps are the
 # phase10-release steps with the x86_64 option set (NODE_PTY_ABI, PW_ABI, V2_ARCH, NODE26_ABI, payload x86_64).
@@ -48,6 +50,7 @@ on:
           - github-settings
           - diagnostics
           - diff-and-commits
+          - ux-review
       test_repo:
         description: "Test repo the app should connect to, as owner/name (the agent adds it as a project)"
         required: true
@@ -56,6 +59,11 @@ on:
         description: "Most actions the agent may take (1-300). A maximum, not a target: the agent stops when every check is ruled on, or after 12 actions with no progress"
         required: false
         default: "150"
+      max_requests:
+        description: "Most model requests for the run, retries included (0 = no cap). Each step is one request. Keep it small on the free quota."
+        required: false
+        default: "60"
+        type: string
         type: string
 
 permissions:
@@ -77,6 +85,7 @@ jobs:
       AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
       TEST_REPO: ${{ inputs.test_repo || 'mkl745/a' }}
+      MAX_REQUESTS: ${{ inputs.max_requests || '20' }}   # model requests, retries included (push runs 20; manual default 60)
       MAX_STEPS: ${{ inputs.max_steps || '20' }}   # push runs: 20 model calls (quota); manual runs default to 150 (input)
       FOCUS: ${{ inputs.focus }}                    # empty on push: the commit message may carry [focus:<id>]
       COMMIT_MSG: ${{ github.event.head_commit.message }}
@@ -111,6 +120,7 @@ jobs:
             echo "warning: GH_TOKEN is not set; GitHub token fields will be skipped." >&2
           fi
           case "$MAX_STEPS" in ''|*[!0-9]*) echo "max_steps must be a number." >&2; exit 1 ;; esac
+          case "$MAX_REQUESTS" in ''|*[!0-9]*) echo "max_requests must be a number (0 = no cap)." >&2; exit 1 ;; esac
           if [ "$MAX_STEPS" -lt 1 ] || [ "$MAX_STEPS" -gt 300 ]; then echo "max_steps must be 1-300." >&2; exit 1; fi
           case "$TEST_REPO" in ''|*/*) ;; *) echo "test_repo must be owner/name." >&2; exit 1 ;; esac
           python3 ui-agent/focus.py resolve --explicit "$FOCUS" --message "$COMMIT_MSG" > /dev/null \

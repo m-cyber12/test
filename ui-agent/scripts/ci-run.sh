@@ -137,7 +137,7 @@ NOTE=""
 if [ -n "${TEST_REPO:-}" ]; then
   NOTE="Test repo: $TEST_REPO. If a check needs GitHub, open GitHub settings and use type_saved_token on the token field first; add the test repo as a project only when a screen needs one."
 fi
-python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --focus "$FOCUS_ID" --goal "$NOTE" 2>&1 | tee "$OUT/agent-run.log"
+python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --focus "$FOCUS_ID" --max-requests "${MAX_REQUESTS:-0}" --goal "$NOTE" 2>&1 | tee "$OUT/agent-run.log"
 AGENT_RC=${PIPESTATUS[0]}
 
 say "6/6 done (agent exit $AGENT_RC)"
