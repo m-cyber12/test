@@ -75,6 +75,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.offset
@@ -871,14 +872,17 @@ internal fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: St
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = ink,
-                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(text, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+            // At large type the label takes priority over a redundant decorative icon.
+            if (LocalDensity.current.fontScale < 1.5f) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2)
         }
     }
 }
@@ -1303,8 +1307,8 @@ internal fun FileDiff(text: String?, modifier: Modifier = Modifier) {
                 is DiffItem.Line -> {
                     val row = item.row
                     val color = when {
-                        row.text.startsWith("+") -> Green
-                        row.text.startsWith("-") -> Red
+                        row.text.startsWith("+") -> ChatTheme.code.diffAdded
+                        row.text.startsWith("-") -> ChatTheme.code.diffRemoved
                         else -> MaterialTheme.colorScheme.onSurface
                     }
                     Row(modifier = Modifier.fillMaxWidth().background(diffTint(row.text))) {

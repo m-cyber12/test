@@ -87,6 +87,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -357,9 +358,10 @@ internal fun WorktreesSheet(
             )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            // Measure against the space LEFT after the header/tabs, not half the whole screen.
-            // The form can grow with its menus while the list always retains a scrollable viewport.
-            val maxFormHeight = maxHeight * 0.78f
+            // Large type prioritizes the open form; closing it restores the full list.
+            // Reserving a list fraction here could otherwise leave ZERO height for the fields.
+            val maxFormHeight = if (LocalDensity.current.fontScale >= 1.5f) maxHeight
+                else (maxHeight - 48.dp).coerceAtLeast(0.dp)
             AnimatedContent(
                 targetState = onRemote,
                 modifier = Modifier.fillMaxSize(),
@@ -786,6 +788,7 @@ internal fun ColumnScope.ScrollingForm(tag: String, content: @Composable ColumnS
             stringResource(R.string.worktree_scroll_options),
             color = ChatTheme.chat.muted,
             fontSize = 11.sp,
+            lineHeight = 16.sp,
             modifier = Modifier.padding(vertical = 2.dp),
         )
     }
@@ -1033,6 +1036,7 @@ internal fun GreenTag(text: String, modifier: Modifier = Modifier) {
             .padding(horizontal = 6.dp, vertical = 1.dp),
         color = color,
         fontSize = 10.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -1094,7 +1098,7 @@ internal fun NewSection(open: Boolean, label: String, maxHeight: Dp, content: @C
         Column(
             modifier = Modifier
                 .heightIn(max = maxHeight)
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp)
                 .semantics { testTag = "worktree_new_section" }
                 .shadow(6.dp, CardShape)
                 .clip(CardShape)
@@ -1156,6 +1160,7 @@ internal fun SheetSectionLabel(text: String) {
         text,
         color = ChatTheme.chat.onToolContainer,
         fontSize = 12.sp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(top = 2.dp),
     )
@@ -1167,6 +1172,7 @@ internal fun SheetFieldLabel(text: String) {
         text,
         color = ChatTheme.chat.muted,
         fontSize = 12.sp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.Medium,
     )
 }

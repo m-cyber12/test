@@ -130,6 +130,12 @@ class WorktreesUxRegressionTest {
             assertInside("worktree_create", "worktree_new_section")
             assertTrue("Create must be outside the fields' scrolling/clipping viewport",
                 bounds("worktree_form_scroll").bottom <= bounds("worktree_create").top)
+            val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+            val fields = bounds("worktree_form_scroll")
+            assertTrue("The fields must retain at least one whole 52dp control (github=$isGithub): fields=$fields card=${bounds("worktree_new_section")} create=${bounds("worktree_create")}",
+                fields.height >= 52 * density - 1)
+            rule.onNodeWithTag("worktree_branch_pick").performScrollTo()
+            assertInside("worktree_branch_pick", "worktree_form_scroll")
             rule.onNodeWithText("Scroll for more options ↕").assertIsDisplayed()
             rule.onNodeWithTag("worktree_branch_pick_option_source-9").performScrollTo().performClick()
             rule.onNodeWithTag("worktree_commit_pick").performScrollTo().performClick()
@@ -206,9 +212,14 @@ class WorktreesUxRegressionTest {
     @Test fun actualCommitPatchAndBackNavigationAreDistinctFromEmptyDetails() {
         val sha = "a".repeat(40)
         val patch = mutableStateOf<WorktreeCommitDiff?>(null)
+        val dark = mutableStateOf(true)
+        var expectedAdded = Color.Unspecified
+        var expectedRemoved = Color.Unspecified
         val detail = WorktreeDetail(root, "main", listOf(PullGit.Commit(sha, "Known fixture", "UI test", 1L)), "")
         rule.setContent {
-            OpenCodeTheme {
+            OpenCodeTheme(darkTheme = dark.value) {
+                expectedAdded = ChatTheme.code.diffAdded
+                expectedRemoved = ChatTheme.code.diffRemoved
                 WorktreeDetailsDialog(detail = detail, commit = patch.value,
                     onCommit = { patch.value = WorktreeCommitDiff(root, it,
                         "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-old\n+new\n") },
@@ -220,7 +231,16 @@ class WorktreesUxRegressionTest {
         rule.onNodeWithTag("worktree_detail_commit_${sha.take(7)}").performScrollTo().performClick()
         rule.onNodeWithTag("worktree_details_diff").assertIsDisplayed()
         assertPlatformId("worktree_details_diff")
-        rule.onNodeWithText("+new").assertIsDisplayed()
+        for (isDark in listOf(true, false)) {
+            rule.runOnIdle { dark.value = isDark }
+            rule.waitForIdle()
+            for ((line, expected) in listOf("+new" to expectedAdded, "-old" to expectedRemoved)) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                rule.onNodeWithText(line).assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                assertEquals("Diff text must use its readable theme role (dark=$isDark)", expected, layouts.single().layoutInput.style.color)
+            }
+        }
         rule.onNodeWithTag("worktree_details_back").performClick()
         rule.onNodeWithTag("worktree_details_commits").assertIsDisplayed()
     }

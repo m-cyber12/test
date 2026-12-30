@@ -254,7 +254,9 @@ at a lower resolution/quality when a text-heavy screen exceeds the annotation bu
 remain in artifacts. Linked rows expose accessible Chat and
 long-press menu actions, plus visible 48dp row menus. Main offers read-only Details and explicit Main/Active
 labels, never Delete. Source/commit fields scroll within the available body height with a visible scroll hint;
-Create stays pinned outside that viewport. Gold controls use a theme-paired foreground, independent of
+Create stays pinned outside that viewport. Large text prioritizes the open form's field viewport over the
+list (close New to restore it), uses explicit line heights, and omits the CTA's redundant icon. The device
+regression requires at least one complete 52dp field, not just a visible footer. Gold controls use a theme-paired foreground, independent of
 Material You. A minus collapses New so it cannot be confused with the sheet's Close X. Four additional
 device reproductions check compact/large-text forms, both-theme text/icon contrast and touch targets,
 main/linked menu safety, and an actual commit patch's Back navigation/platform id. The tester's long_press
