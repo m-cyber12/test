@@ -652,10 +652,13 @@ class Gemini:
     retry on the same key up to three times, then move on like any other failure. The conversation goes with every
     call, so a new key or model continues where the last one stopped."""
 
-    def __init__(self, keys, sleep=time.sleep, models=MODELS, request_timeout=300, max_output_tokens=16384):
-        if not 0 < request_timeout <= 300 or not 1 <= max_output_tokens <= 16384:
+    def __init__(self, keys, sleep=time.sleep, models=MODELS, request_timeout=300, max_output_tokens=16384,
+                 server_retries=3):
+        if (not 0 < request_timeout <= 300 or not 1 <= max_output_tokens <= 16384
+                or type(server_retries) is not int or not 0 <= server_retries <= 3):
             raise ValueError("invalid request timeout/output budget")
         self.request_timeout, self.max_output_tokens = request_timeout, max_output_tokens
+        self.server_retries = server_retries
         self.keys = parse_keys(keys) if isinstance(keys, str) else list(dict.fromkeys(k for k in keys if k))
         if not self.keys:
             raise ValueError("no Gemini key")
@@ -786,7 +789,7 @@ class Gemini:
                     self.thinking_ok = False
                     print("the API refused the thinking setting; sending without it", flush=True)
                     continue
-                if err.code in (500, 503) and same_key_retries < 3:
+                if err.code in (500, 503) and same_key_retries < self.server_retries:
                     same_key_retries += 1
                     pause = min(15 * same_key_retries, self._remaining())
                     self.usage["retry_wait_seconds"] += pause
@@ -981,6 +984,12 @@ class Agent:
                         continue
                     self._checkpoint(findings, transcript, summary, step, "executing_action", name)
                     atimer = StepTimer()
+                    target = (next((element for element in current if element.index == args.get("index")), None)
+                              if isinstance(args, dict) else None)
+                    target_record = ({"id": target.resource_id, "label": redact(target.label),
+                                      "package": target.package, "bounds": target.bounds}
+                                     if target is not None else {})
+                    context = self.model.evidence_context() if hasattr(self.model, "evidence_context") else {}
                     result = self._act(name, args, current, findings, step)
                     atimer.lap("action")
                     settled = None
@@ -998,7 +1007,7 @@ class Agent:
                     first = False
                     transcript.append({"step": step, "action": name, "args": args, "result": result,
                                        "settled": settled, "seconds": entry_seconds,
-                                       "observation": observation["files"]})
+                                       "observation": observation["files"], "target": target_record, "context": context})
                     executed.append(f"{name} {json.dumps(args)} -> {result.get('result', '')}")
                     if self._failed(result):
                         trouble = True

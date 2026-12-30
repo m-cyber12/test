@@ -45,6 +45,11 @@ on:
         required: false
         default: false
         type: boolean
+      calibration_only:
+        description: "Worktrees-functions provider/blind-control check only: no Android build, emulator or exploration"
+        required: false
+        default: false
+        type: boolean
       focus:
         description: "One production-backed checklist from ui-agent/features.json"
         required: true
@@ -113,6 +118,7 @@ concurrency:
 
 env:
   FOCUS: ${{ inputs.focus }}
+  CALIBRATION_ONLY: ${{ inputs.calibration_only && 'true' || 'false' }}
   COMMIT_MSG: ${{ github.event.head_commit.message }}
   TEST_REPO: ${{ inputs.test_repo }}
   MAX_STEPS: ${{ inputs.max_steps }}
@@ -130,6 +136,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       run_device: ${{ steps.plan.outputs.run_device }}
+      run_calibration: ${{ steps.plan.outputs.run_calibration }}
+      calibration_only: ${{ steps.plan.outputs.calibration_only }}
       focus: ${{ steps.plan.outputs.focus }}
       skip_agent: ${{ steps.plan.outputs.skip_agent }}
       max_steps: ${{ steps.plan.outputs.max_steps }}
@@ -185,9 +193,9 @@ jobs:
         run: python3 ui-agent/ci.py summary --out ui-agent-out --github-summary "$GITHUB_STEP_SUMMARY"
 
   model-preflight:
-    name: Model token-pool preflight (counts only)
+    name: Provider readiness and distinct-token preflight
     needs: validate
-    if: needs.validate.outputs.run_device == 'true'
+    if: needs.validate.outputs.run_device == 'true' || needs.validate.outputs.run_calibration == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -196,8 +204,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # A separate, short check publishes safe counts before the long device job
-      # finishes. It never sends a model request or prints credential values.
+      # Count configuration without requests; the separate bounded controls below test actual
+      # provider availability/judgment for functions runs before any native payload/device work.
       - name: Count distinct model tokens and duplicate entries
         env:
           FOCUS: ${{ needs.validate.outputs.focus }}
@@ -207,9 +215,34 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN || secrets.UI_AGENT_GH_TOKEN }}
         run: python3 ui-agent/ci.py plan --out "$RUNNER_TEMP/model-key-plan.json" --check-secrets
 
+      - name: Bound provider availability and blind fault discrimination (no Android)
+        if: needs.validate.outputs.run_calibration == 'true'
+        env:
+          AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
+        run: python3 ui-agent/provider_preflight.py --out ui-agent-out
+
+      - name: Publish provider/calibration outcome before artifact upload
+        if: ${{ always() && needs.validate.outputs.run_calibration == 'true' }}
+        env:
+          AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
+        run: python3 ui-agent/provider_preflight.py --out ui-agent-out --report
+
+      - name: Save the credential-free prerequisite and calibration evidence
+        if: ${{ always() && needs.validate.outputs.run_calibration == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-agent-provider-preflight
+          path: |
+            ui-agent-out/provider-*.json
+            ui-agent-out/provider-*.md
+            ui-agent-out/provider-*.log
+          if-no-files-found: warn
+          retention-days: 7
+
   compile:
     name: Android compile and real-Git JVM checks (no payload or secrets)
     needs: validate
+    if: needs.validate.outputs.calibration_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -277,6 +310,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Load the same-run provider prerequisite (read-only evidence, no credentials)
+        if: ${{ needs.validate.outputs.focus == 'worktrees-functions' && needs.validate.outputs.skip_agent == 'false' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-agent-provider-preflight
+          path: ui-agent-out
 
       - name: Save the validated device plan (secrets were checked separately)
         run: python3 ui-agent/ci.py plan --out ui-agent-out/run-plan.json

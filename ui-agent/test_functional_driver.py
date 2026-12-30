@@ -1,4 +1,6 @@
 """Offline controller calibration: real temporary Git + simulated UI, NOT Android/app coverage."""
+import base64
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import subprocess
@@ -151,13 +153,16 @@ class AppDouble:
 
 
 class DriverTests(GitFixture, TestCase):
-    def run_case(self, fault=None):
+    def run_case(self, fault=None, out=None):
         case = self
         app = AppDouble(self, fault)
         class Device(FakeDevice):
             package = agent.DEBUG_PACKAGE
             def ui_xml(self):
                 return app.xml()
+            def screenshot(self):
+                # A valid one-pixel transport fixture, NOT a rendering of the app UI.
+                return base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5h8AAAAASUVORK5CYII=')
             def tap(self, x, y):
                 elements = agent.parse_elements(app.xml(), *self.screen_size())
                 element = next(e for e in elements if e.center == (x, y))
@@ -181,7 +186,8 @@ class DriverTests(GitFixture, TestCase):
             now[0] += 0.1
             return now[0]
         driver = FunctionalDriver(scope, clock=clock, stage_seconds=2)
-        with tempfile.TemporaryDirectory() as directory, mock.patch.object(agent.urllib.request, 'urlopen', side_effect=AssertionError('NO NETWORK')):
+        with (tempfile.TemporaryDirectory() if out is None else nullcontext(str(out))) as directory, \
+                mock.patch.object(agent.urllib.request, 'urlopen', side_effect=AssertionError('NO NETWORK')):
             runner = agent.Agent(device, driver, Path(directory), max_steps=0, max_actions=None, max_minutes=2,
                 scope=scope, feature=suite.review_feature('worktrees-functions', 'local'),
                 sleep=lambda _: None, to_image=lambda png: ('image/png', png))

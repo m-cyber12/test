@@ -508,7 +508,9 @@ class FunctionalOrchestrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(agent, "Adb", return_value=device), mock.patch.object(agent, "Gemini") as factory, \
                 mock.patch.object(agent, "Agent", side_effect=runner), \
-                mock.patch.object(suite.critical_judge, "execute", side_effect=adjudicate), mock.patch("builtins.print"):
+                mock.patch.object(suite.critical_judge, "execute", side_effect=adjudicate), \
+                mock.patch.object(suite.provider_preflight, "readiness", return_value=(True, "controlled fixture", {})), \
+                mock.patch("builtins.print"):
             self.assertEqual(suite.main(["--out", directory, "--focus", "worktrees-functions", "--test-repo", "mkl745/a", "--no-video"]), 0)
             factory.assert_not_called()
         self.assertIsInstance(controllers[1], suite.FunctionalDriver)

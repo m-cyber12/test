@@ -36,7 +36,7 @@ Workflow: [`.github/workflows/ui-agent.yml`](../.github/workflows/ui-agent.yml).
 | Relevant push or pull request | Offline harness checks plus app/instrumentation compilation and targeted real-Git JVM tests, without payload packaging. No model secrets, native build, or emulator. |
 | Push with `[ui-agent-health]` | Offline checks, real x86_64 payload/APK build, fresh emulator, embedded server health. **Not a UI pass.** |
 | Push with `[ui-agent-run] [focus:worktrees]` | Same build/health checks, then that feature's exploratory checklist; 20 model turns and 20 total action attempts by default. |
-| `workflow_dispatch` | Choose one focus, budgets, optional test repo, video and failure policy. `skip_agent=true` runs health only. |
+| `workflow_dispatch` | Choose one focus, budgets, optional test repo, video and failure policy. `skip_agent=true` runs health only. `calibration_only=true` with `worktrees-functions` requests only the bounded provider/blind-control gate, not Android or exploration. |
 
 Push markers apply when a path watched by this workflow changes. Both markers together select exploration.
 An explicit manual focus takes precedence over a commit marker; the fallback is `onboarding`.
@@ -60,6 +60,9 @@ installed on the default branch, use a push marker to run it on a development br
 - `require_coverage`: default false. When true, any failed, blocked or untested check fails the run.
 - `record_video`: default true. Disable clips to reduce recording/storage overhead; screenshot evidence remains.
 - `skip_agent`: default false for manual runs. Build, boot and health only, without a model key or API calls.
+- `calibration_only`: default false; manual `worktrees-functions` dispatch only, incompatible with `skip_agent`.
+  Runs the independent provider/blind-control gate, with **no Android build, emulator or app exploration**.
+  It requires a model key, not a GitHub test token or test repository. It never continues into a device run automatically.
 
 Harness failures and incomplete exploration always return nonzero, regardless of `fail_on`.
 Blocked-but-completed runs can exit zero in report-only mode, but the summary explicitly says **blocked**.
@@ -69,9 +72,11 @@ Blocked-but-completed runs can exit zero in report-only mode, but the summary ex
 Set repository secret `AI_STUDIO_API_KEY` for exploration. One secret may contain a pool of keys as a
 JSON array or comma-, semicolon-, newline- or whitespace-separated values (including CRLF). Duplicates
 are removed in order; spaces separate keys rather than joining them. A run of complete standard
-Google API keys is also separated if copy/paste removed a delimiter. A short **Model token-pool
-preflight** check completes before the expensive device job and reports only supplied-entry, distinct
-token and duplicate counts, not values or whether the provider will accept them. Nine entries with one
+Google API keys is also separated if copy/paste removed a delimiter. A short **distinct-token
+preflight** reports supplied-entry, distinct-token and duplicate counts, never credential values.
+Counts are configuration diagnostics, **not provider availability**. Functions runs additionally require
+an independent, bounded live provider/blind-control gate before payload/device work (described below).
+Other focuses retain their existing counts-only prerequisite. Nine entries with one
 duplicate represent eight distinct credentials; repeating a value does not add independent capacity.
 On HTTP 429/quota or authentication failure, retry the **same saved conversation/request immediately
 with the next token**. All configured tokens are tried on `gemini-helium` before falling back to
@@ -366,29 +371,62 @@ execution make **zero model requests**; partial progress is saved after each act
 control or a stage stalled for 90 seconds is a concrete blocker, not an invented application defect.
 There is still no action/turn cap and the configured per-core wall-clock ceiling remains.
 
+Before any functions-suite device work, `provider_preflight.py` tests actual provider response and
+blind control discrimination independently. Its child worker has a **60-second hard wall**, **15-second
+requests**, **3072 output tokens**, no action tools, and no same-key overload backoff. Quota/auth/network/
+overload errors rotate distinct keys within that wall; it does not claim every key is unavailable if
+the wall expires first. Only public injected fixture facts are sent, not app captures. Missing, invalid,
+uncalibrated or stale readiness blocks the device job. The successful token/model cursor is preserved
+for the eventual judge instead of reusing a known limited slot. Readiness is bound to the same CI run
+and commit; later provider availability is not guaranteed. Reusing an output directory cannot start
+another paid preflight. Use `calibration_only=true` to validate this stage alone; health/offline runs
+make no provider calls. Its report and exact control conclusions publish before artifact upload in
+`ui-agent-provider-preflight`; preflight usage is included in the functions root totals.
+Its chunk manifest permits verified recovery without blob downloads or rerunning calibration:
+`python3 ui-agent/collect_report.py --repo owner/name --run EXISTING_RUN_ID --stage provider --out ui-agent-out/recovered-provider`.
+
 Only after **both cores** have all independent witnesses does `critical_judge.py` submit the saved
 transaction bundle, selected non-sensitive screenshots and relevant production source excerpts to a
 read-only skeptical judge. It has **no device/action tools**. It challenges correctness, safety,
 state clarity, feedback and recovery. The provider stage has its own **180-second wall-clock budget**
-and **30-second request timeouts**; existing distinct-key rotation is preserved. The judge runs in
+and **30-second request timeouts**, with **6144 output tokens**; distinct-key rotation is preserved
+without same-key overload backoff. The judge runs in
 an isolated child process with a hard timeout, not an unkillable provider thread. Missing core evidence
 skips paid judging entirely. A provider failure/invalid response retains core results and ends without
 another project conversation or an automatic paid repair/rerun request.
 
-The bundle includes unlabelled verdict controls: a correct older-source transition, a wrong-HEAD
-transition with a success notice, and Cancel with fixture data loss. The host withholds expected
-verdicts, checks all case ids and exact record citations, and requires the judge to distinguish the
-correct control from injected faults before trusting real-case judgments. **Controls are not Dalki
-bugs.** Offline tests calibrate the controller/oracle against real temporary Git and simulated UI;
-they do not claim Android coverage or prove a live model's judgment. Live control performance is
-reported separately. Model concerns are `defect_candidate`, `quality_concern`, or `risk`, never
-confirmed bugs without deterministic reproduction. Untested boundaries are mandatory; no bug quota.
+Before requesting a judgment, the host **replays the saved transcript** against the independent
+functional oracle. It saves observed target ids, deterministic transaction labels, before/action/after
+UI and raw Git/disk/runtime facts, not evaluator pass summaries. A tampered wrong HEAD cannot inherit a
+saved green manifest. UI views are deduplicated without dropping transactions; each accepted contract
+must separately cite **action, UI and Git** records belonging to that transaction. Exact citations,
+all six contract ids, consistent rollups, impact/reproduction for concerns and concrete untested
+boundaries are checked. Source context cannot masquerade as runtime evidence. Milestone PNGs must
+remain inside the evidence bundle, have a PNG signature and be at most 4 MB each; missing/invalid
+referenced images block rather than being silently omitted. Credentials still withhold captures at source. A 400 KB text input ceiling blocks oversized evidence without
+truncation or another paid compaction call. These are input budgets, not action/turn count limits.
+
+Both provider calibration and final adjudication include blind controls: correct older-source creation,
+wrong HEAD/bytes despite success feedback, dirty-Cancel fixture loss, orphan-folder deletion,
+backend failure/no-op with a success notice, correct deletion/fallback, truthful retryable failure,
+and a pending operation whose outcome is unverified. Expected verdicts are withheld from the model.
+A failed control withholds real-case judgments. **Controls are not Dalki bugs.** Offline tests calibrate
+the controller/oracle against real temporary Git and simulated UI, plus real saved-transcript extraction,
+path/size guards and mocked provider responses. Their one-pixel transport PNGs are not Android UI
+renderings; these tests do not establish app coverage or a live model's discrimination. Live control
+performance is reported separately. Model concerns are `defect_candidate`, `quality_concern`, or `risk`,
+never confirmed bugs without deterministic reproduction. Mandatory host-reported untested boundaries
+include overlapping requests, pending-operation navigation/cancellation, injected app-backend failures,
+stale responses, process death and arbitrary dirty/partial operations. No bug quota or exhaustive claim.
+
 
 The root report keeps **core contracts** and **critical judgment** separate. Green core checks alone
 cannot make an overall green result: pending, unavailable, uncalibrated or unverified judging remains
 non-passing. Even accepted scope means only the exercised contracts, never a bug-free product.
 `judge-evidence.json`, `judge-response.json` and `critical-judge.json` retain the bundle and adjudication
-in the report artifact; the root check-API summary preserves the verdict, calibration and concerns.
+in the report artifact; the root check-API summary preserves every contract verdict, exact citations,
+calibration, concerns and untested boundaries. Provider unavailability is a harness/provider outcome,
+not a product defect or an automatic green.
 
 Worktrees prepares an uncloned GitHub checkout without the first-prompt path's README seeding or
 branch publishing, so opening the feature needs neither an app provider nor remote write permission.

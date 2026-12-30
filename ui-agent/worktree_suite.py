@@ -24,6 +24,7 @@ from preparation import PreparationDriver
 from functional import FunctionalEvidence
 from functional_driver import FunctionalDriver
 import critical_judge
+import provider_preflight
 
 LOCAL_CONTROL = re.compile(r"worktree_(?:create|delete_[1-9][0-9]*|delete_confirm)\Z")
 FIXTURE = ".ui-agent-worktree-test.txt"
@@ -525,6 +526,14 @@ def aggregate(out, focus_id, runs, partial=False, copy_clips=True, judgment=None
         for key, value in run.get("model_usage", {}).items():
             if type(value) in (int, float):
                 usage[key] = round(usage.get(key, 0) + value, 2)
+    try:
+        prerequisite = ci.read_json(out / "provider-preflight.json") if focus_id == "worktrees-functions" else {}
+        prerequisite = prerequisite if isinstance(prerequisite, dict) else {}
+    except (OSError, ValueError):
+        prerequisite = {}
+    for key, value in prerequisite.get("model_usage", {}).items():
+        if type(value) in (int, float):
+            usage[key] = round(usage.get(key, 0) + value, 2)
     for key, value in (judgment or {}).get("model_usage", {}).items():
         if type(value) in (int, float):
             usage[key] = round(usage.get(key, 0) + value, 2)
@@ -537,7 +546,7 @@ def aggregate(out, focus_id, runs, partial=False, copy_clips=True, judgment=None
               "error": "; ".join(f"{r['project']}/{r['phase']}: {r['error']}" for r in phases if r["error"]) or None,
               "coverage": coverage, "findings": findings, "prerequisites": prerequisites,
               "limits": {"max_steps": None, "max_actions": None}, "runs": phases,
-              "critical_judgment": judgment}
+              "critical_judgment": judgment, "provider_preflight": prerequisite}
     result = json.loads(agent.redact(json.dumps(result)))
     agent.atomic_text(out / "ui-agent-report.md", agent.redact(ci.summary(out, result=result)))
     ci.write_json(out / "ui-agent-result.json", result)
@@ -576,6 +585,13 @@ def main(argv=None):
         parser.error("an explicit test_repo and 1-60 minutes per review are required")
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("UI_AGENT_FRESH_EMULATOR") != "1":
         parser.error("this suite only runs on the runner's freshly installed disposable CI emulator")
+    if args.focus == "worktrees-functions":
+        ready, reason, _ = provider_preflight.readiness(args.out)
+        if not ready:
+            args.out.mkdir(parents=True, exist_ok=True)
+            aggregate(args.out, args.focus, [], judgment={"status": "not_run", "reason": reason}, copy_clips=False)
+            print("::error title=provider-preflight::" + agent.annotation_text(reason))
+            return 1
     device = agent.Adb("emulator-5554")
     if device.shell("getprop ro.kernel.qemu").strip() != "1":
         parser.error("a real phone cannot run disposable Worktrees tests")

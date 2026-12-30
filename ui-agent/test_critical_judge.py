@@ -10,27 +10,62 @@ from unittest import TestCase, mock
 import agent
 import ci
 import critical_judge as judge
+import provider_preflight as provider
 from functional import REQUIREMENTS
 import worktree_suite as suite
 
 
 def packet():
     controls, expected = judge.calibration()
-    real = [{"id": tag, "claims": "Scoped runtime facts agree", "records": [{"id": tag + '-r',
-             "observation": "Actual independent Git/disk/UI witnesses agree for the exercised contracts."}]}
-            for tag in ('case-a', 'case-b')]
+    real = []
+    for tag in ('case-a', 'case-b'):
+        records = [
+            {"id": tag + '-r', "domain": "ui", "observation": "Actual independent Git/disk/UI facts are saved for the exercised contracts."},
+            {"id": tag + '-git', "domain": "git", "observation": {"HEAD": 'a' * 40, "fixture_bytes": "fixture v2"}},
+            {"id": tag + '-action', "domain": "action", "observation": "Observed guarded local UI action on the disposable checkout."},
+        ]
+        real.append({"id": tag, "claims": "Scoped runtime facts agree", "records": records,
+                     "transactions": [{"id": check, "records": [r['id'] for r in records]} for check in REQUIREMENTS]})
     return {"cases": real + controls}, expected
 
 
+def quote(record):
+    observed = record['observation']
+    return json.dumps(observed, ensure_ascii=False)[:250] if isinstance(observed, dict) else observed[:250]
+
+
 def response(data, expected):
-    return {"cases": [{"id": case['id'], "verdict": expected.get(case['id'], 'accept_scope'),
-            "reason": "Scoped evidence conclusion", "citations": [{"record": case['records'][0]['id'],
-            "quote": next(iter(case['records'][0]['observation'])) if isinstance(case['records'][0]['observation'], dict)
-            else 'independent Git/disk/UI'}], "concerns": []} for case in data['cases']],
-            "limitations": ['Overlapping requests and process death were not exercised on the Android app.']}
+    cases = []
+    for case in data['cases']:
+        by_id = {r['id']: r for r in case['records']}
+        cases.append({"id": case['id'], "verdict": expected.get(case['id'], 'accept_scope'),
+                      "reason": "Scoped evidence conclusion", "citations": [{"record": case['records'][0]['id'],
+                      "quote": quote(case['records'][0])}], "concerns": [],
+                      "contracts": [{"id": t['id'], "verdict": "accept_scope", "reason": "Scoped transaction facts agree",
+                                     "citations": [{"record": r, "quote": quote(by_id[r])} for r in t['records']]}
+                                    for t in case.get('transactions', [])]})
+    return {"cases": cases, "limitations": ['Overlapping requests and process death were not exercised on the Android app.']}
+
+
+def saved_packet(directory, *_):
+    data, expected = packet()
+    ci.write_json(directory / 'judge-evidence.json', data)
+    return data, expected
+
+
+def ready_gate(out):
+    ci.write_json(out / 'provider-preflight.json', {'status': 'ready', 'availability': 'responded',
+                  'control_version': provider.CONTROL_VERSION, 'binding': provider.binding(),
+                  'calibration': {'passed': 8, 'total': 8},
+                  'cursor': {'key_index': 0, 'model_index': 0, 'key_count': 1, 'thinking_ok': True}})
+
+
+def fake_model(**kwargs):
+    return mock.Mock(keys=['fixture'], models=('fixture-provider',), key_index=0, model_index=0, thinking_ok=True, **kwargs)
 
 
 def runs(out):
+    ready_gate(out)
     results = []
     for kind in ('local', 'github'):
         path = out / 'projects' / kind / 'review'
@@ -53,7 +88,7 @@ class ValidationTests(TestCase):
     def test_clean_case_and_seeded_faults_are_distinguished_and_controls_are_not_product_bugs(self):
         result = judge.validate(self.answer, self.data, self.expected)
         self.assertEqual(result['status'], 'accepted_scope')
-        self.assertEqual(result['calibration'], {'passed': 3, 'total': 3})
+        self.assertEqual(result['calibration'], {'passed': 8, 'total': 8})
         self.assertEqual([c['id'] for c in result['cases']], ['case-a', 'case-b'])
         self.assertEqual(result['confirmed_app_bugs'], 0)
 
@@ -111,8 +146,30 @@ class ValidationTests(TestCase):
         with self.assertRaises(ValueError):
             judge.validate(self.answer, self.data, self.expected)
 
+    def test_each_transaction_requires_an_explicit_independent_judgment(self):
+        self.answer['cases'][0]['contracts'].pop()
+        with self.assertRaisesRegex(ValueError, 'transaction'):
+            judge.validate(self.answer, self.data, self.expected)
+
+    def test_transaction_approval_needs_action_ui_and_git_not_a_summary_quote(self):
+        self.answer['cases'][0]['contracts'][0]['citations'].pop()
+        with self.assertRaisesRegex(ValueError, 'action/UI/Git'):
+            judge.validate(self.answer, self.data, self.expected)
+
+    def test_aggregate_approval_cannot_hide_an_unverified_transaction(self):
+        self.answer['cases'][0]['contracts'][0]['verdict'] = 'unverified'
+        with self.assertRaisesRegex(ValueError, 'contradicts'):
+            judge.validate(self.answer, self.data, self.expected)
+
+    def test_record_id_or_bare_field_name_is_not_an_evidence_quote(self):
+        for value in ('case-a-r', 'HEAD'):
+            self.answer['cases'][0]['citations'][0]['quote'] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                judge.validate(self.answer, self.data, self.expected)
+
     def test_unverified_is_not_rejection_or_approval(self):
         self.answer['cases'][0]['verdict'] = 'unverified'
+        self.answer['cases'][0]['contracts'][0]['verdict'] = 'unverified'
         self.assertEqual(judge.validate(self.answer, self.data, self.expected)['status'], 'unverified')
 
 
@@ -140,7 +197,7 @@ class OrchestrationTests(TestCase):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
             completed = runs(out)
-            model = mock.Mock(usage={'requests_attempted': 1}, last_request={'state': 'TimeoutError'})
+            model = fake_model(usage={'requests_attempted': 1}, last_request={'state': 'TimeoutError'})
             def timeout(*args, **kwargs):
                 self.assertTrue((out / 'judge-evidence.json').is_file())
                 self.assertEqual(ci.read_json(out / 'critical-judge.json')['status'], 'in_progress')
@@ -150,9 +207,10 @@ class OrchestrationTests(TestCase):
             model.turn.side_effect = timeout
             factory = mock.Mock(return_value=model)
             updates = []
-            result = judge.run(out, completed, ['fixture-key'], updates.append, Path(__file__).resolve().parents[1], model_factory=factory)
+            with mock.patch.object(judge, 'make_packet', side_effect=saved_packet):
+                result = judge.run(out, completed, ['fixture-key'], updates.append, Path(__file__).resolve().parents[1], model_factory=factory)
             self.assertEqual(result['status'], 'unavailable')
-            factory.assert_called_once_with(['fixture-key'], request_timeout=30, max_output_tokens=4096)
+            factory.assert_called_once_with(['fixture-key'], request_timeout=30, max_output_tokens=6144, server_retries=0)
             model.turn.assert_called_once()
             self.assertTrue(all(r[3]['status'] == 'passed' for r in completed))
             self.assertEqual(ci.read_json(out / 'critical-judge.json')['last_request']['state'], 'TimeoutError')
@@ -194,13 +252,29 @@ class OrchestrationTests(TestCase):
             completed[0][3]['coverage'][0]['status'] = 'blocked'
             self.assertNotEqual(suite.aggregate(out, 'worktrees-functions', completed, judgment={'status': 'accepted_scope'})['status'], 'passed')
 
+    def test_provider_preflight_usage_is_not_hidden_or_duplicated_in_root_cost_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            completed = runs(out)
+            prerequisite = ci.read_json(out / 'provider-preflight.json')
+            prerequisite['model_usage'] = {'requests_attempted': 2, 'total_tokens': 50, 'responses_with_total_tokens': 1}
+            ci.write_json(out / 'provider-preflight.json', prerequisite)
+            judgment = {'status': 'accepted_scope', 'model_usage': {'requests_attempted': 1, 'total_tokens': 70,
+                                                                  'responses_with_total_tokens': 1}}
+            for _ in range(2):
+                result = suite.aggregate(out, 'worktrees-functions', completed, judgment=judgment)
+                self.assertEqual(result['model_usage']['requests_attempted'], 3)
+                self.assertEqual(result['model_usage']['total_tokens'], 120)
+            self.assertIn('Preflight request/token usage is included', (out / 'ui-agent-report.md').read_text())
+
     def test_invalid_response_is_not_repaired_through_another_paid_request(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
-            model = mock.Mock(usage={}, last_request={})
+            model = fake_model(usage={}, last_request={})
             model.turn.return_value = {'parts': [{'text': 'not valid JSON'}]}
-            result = judge.run(out, runs(out), ['fixture'], mock.Mock(), Path(__file__).resolve().parents[1],
-                               model_factory=mock.Mock(return_value=model))
+            with mock.patch.object(judge, 'make_packet', side_effect=saved_packet):
+                result = judge.run(out, runs(out), ['fixture'], mock.Mock(), Path(__file__).resolve().parents[1],
+                                   model_factory=mock.Mock(return_value=model))
             self.assertEqual(result['status'], 'unavailable')
             model.turn.assert_called_once()
             self.assertTrue((out / 'judge-response.json').is_file())
@@ -222,7 +296,8 @@ class ProviderBudgetTests(TestCase):
         self.assertLessEqual(model._remaining(), 7)
 
     def test_no_zero_negative_or_excessive_request_budget(self):
-        for options in ({'request_timeout': 0}, {'request_timeout': 301}, {'max_output_tokens': 0}, {'max_output_tokens': 16385}):
+        for options in ({'request_timeout': 0}, {'request_timeout': 301}, {'max_output_tokens': 0}, {'max_output_tokens': 16385},
+                        {'server_retries': -1}, {'server_retries': 4}, {'server_retries': True}):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 agent.Gemini(['fixture'], **options)
 
@@ -250,6 +325,18 @@ class WorkerIsolationTests(TestCase):
             with mock.patch.object(judge.subprocess, 'run', side_effect=finished) as start:
                 self.assertEqual(judge.execute(out, saved, mock.Mock(), Path('.'))['status'], 'accepted_scope')
             start.assert_called_once()
+
+    def test_corrupt_worker_checkpoint_becomes_a_reported_blocker_not_an_exception(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            saved = runs(out)
+            def corrupted(*args, **kwargs):
+                (out / 'critical-judge.json').write_text('invalid json')
+                return mock.Mock(returncode=0)
+            with mock.patch.object(judge.subprocess, 'run', side_effect=corrupted):
+                result = judge.execute(out, saved, mock.Mock(), Path('.'))
+            self.assertEqual(result['status'], 'unavailable')
+            self.assertEqual(ci.read_json(out / 'critical-judge.json')['status'], 'unavailable')
 
     def test_core_failure_never_starts_a_judge_worker(self):
         with tempfile.TemporaryDirectory() as directory:

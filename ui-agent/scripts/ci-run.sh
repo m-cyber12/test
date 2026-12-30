@@ -90,6 +90,12 @@ RECORD_VIDEO="${PLAN[4]}"; REQUIRE_COVERAGE="${PLAN[5]}"; FAIL_ON="${PLAN[6]}"; 
 SUITE=0
 case "$FOCUS_ID" in worktrees-ux|worktrees-functions) SUITE=1 ;; esac
 
+if [ "$FOCUS_ID" = worktrees-functions ] && [ "$SKIP_AGENT" != 1 ]; then
+  STAGE="provider-preflight"
+  # Read the separate same-run availability/calibration result, never start a paid retry here.
+  python3 "$ROOT/ui-agent/provider_preflight.py" --out "$OUT" --check
+fi
+
 STAGE="sdk"
 say "1/6 Android SDK"
 IMAGE_DIR="android-34/google_apis/x86_64"

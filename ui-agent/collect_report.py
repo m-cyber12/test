@@ -19,6 +19,7 @@ import agent
 import ci
 
 DEVICE_JOB = "Real runtime and focused UI exploration"
+PROVIDER_JOB = "Provider readiness and distinct-token preflight"
 
 
 def gh_json(arguments, timeout=40):
@@ -43,16 +44,16 @@ def gh_json(arguments, timeout=40):
     return sum(pages, []) if isinstance(pages[0], list) else pages[0]
 
 
-def published_summary(annotations):
+def published_summary(annotations, prefix="ui-agent-summary"):
     """Never silently stitch a truncated/missing tail into a supposedly complete report."""
     chunks, manifest = {}, None
     for entry in annotations:
         title, message = entry.get("title", ""), entry.get("message", "")
-        if title == "ui-agent-summary-manifest":
+        if title == prefix + "-manifest":
             manifest = json.loads(message)
             if not isinstance(manifest, dict):
                 raise ValueError("Invalid summary manifest: expected an object.")
-        match = re.fullmatch(r"ui-agent-summary-([1-9][0-9]*)", title)
+        match = re.fullmatch(re.escape(prefix) + r"-([1-9][0-9]*)", title)
         if match:
             chunks[int(match[1])] = message
     if not chunks:
@@ -70,9 +71,9 @@ def published_summary(annotations):
     return text, "Legacy summary recovered; this run has no manifest to verify a missing tail."
 
 
-def render(repo, run, state, annotations):
-    text, delivery = published_summary(annotations)
-    lines = ["# UI exploration report", "", f"[GitHub run {run}](https://github.com/{repo}/actions/runs/{run})", "",
+def render(repo, run, state, annotations, stage="device"):
+    text, delivery = published_summary(annotations, "provider-preflight" if stage == "provider" else "ui-agent-summary")
+    lines = ["# Critical-judge calibration report" if stage == "provider" else "# UI exploration report", "", f"[GitHub run {run}](https://github.com/{repo}/actions/runs/{run})", "",
              f"Workflow: **{state.get('status', 'unknown')} / {state.get('conclusion') or 'not final'}**. "
              f"Tested commit: `{state.get('headSha', 'unknown')}`.", "", delivery, ""]
     if state.get("status") != "completed":
@@ -82,6 +83,8 @@ def render(repo, run, state, annotations):
         lines += [f"| {ci.cell(job.get('name', 'unknown'))} | {ci.cell(job.get('conclusion') or job.get('status'))} |"
                   for job in state["jobs"]]
         lines.append("")
+    if stage == "provider":
+        lines += ["**Provider/injected-control evidence only. No Android/app coverage or product findings are inferred.**", ""]
     if text:
         lines += [text]
     else:
@@ -96,7 +99,7 @@ def render(repo, run, state, annotations):
     return agent.redact("\n".join(lines)) + "\n"
 
 
-def collect(repo, run, directory, wait_minutes=0, interval_seconds=45, clock=time.monotonic, sleep=time.sleep):
+def collect(repo, run, directory, wait_minutes=0, interval_seconds=45, clock=time.monotonic, sleep=time.sleep, stage="device"):
     deadline = clock() + wait_minutes * 60
     last_state, annotations = {}, []
     while True:
@@ -108,7 +111,8 @@ def collect(repo, run, directory, wait_minutes=0, interval_seconds=45, clock=tim
             return min(40, max(0.1, deadline - clock())) if wait_minutes else 40
         try:
             last_state = gh_json(["run", "view", run, "--repo", repo, "--json", "status,conclusion,headSha,jobs"], timeout())
-            jobs = [job for job in last_state.get("jobs", []) if job.get("name") == DEVICE_JOB]
+            job_name = PROVIDER_JOB if stage == "provider" else DEVICE_JOB
+            jobs = [job for job in last_state.get("jobs", []) if job.get("name") == job_name]
             annotations = []
             for job in jobs:
                 if job.get("status") != "queued":
@@ -116,17 +120,17 @@ def collect(repo, run, directory, wait_minutes=0, interval_seconds=45, clock=tim
                                                 "--paginate"], timeout()))
             ci.write_json(directory / "run-state.json", last_state)
             ci.write_json(directory / "report-annotations.json", annotations)
-            agent.atomic_text(directory / "latest-report.md", render(repo, run, last_state, annotations))
+            agent.atomic_text(directory / "latest-report.md", render(repo, run, last_state, annotations, stage))
         except (OSError, ValueError, RuntimeError) as exc:
             # Preserve the last usable report on an API outage, rather than retrying indefinitely.
             if not (directory / "latest-report.md").is_file():
-                agent.atomic_text(directory / "latest-report.md", render(repo, run, last_state, annotations)
+                agent.atomic_text(directory / "latest-report.md", render(repo, run, last_state, annotations, stage)
                                   + "\nGitHub read failed; report delivery is unverified.\n")
             print(agent.redact(str(exc)), file=sys.stderr)
             return 2
         if last_state.get("status") == "completed":
             print(f"Existing run {run}: {last_state.get('conclusion')}; report: {directory / 'latest-report.md'}")
-            return 0 if published_summary(annotations)[0] else 2
+            return 0 if published_summary(annotations, "provider-preflight" if stage == "provider" else "ui-agent-summary")[0] else 2
         remaining = deadline - clock()
         if remaining <= 0:
             print(f"Run {run} is not complete. Saved the latest snapshot; monitoring stopped without dispatch.")
@@ -139,6 +143,8 @@ def main(argv=None):
     parser.add_argument("--repo", required=True, help="GitHub owner/name of the existing workflow run")
     parser.add_argument("--run", required=True, help="existing numeric GitHub Actions run ID")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--stage", choices=["device", "provider"], default="device",
+                        help="provider recovers the independent calibration report, not a device result")
     parser.add_argument("--wait-minutes", type=int, default=0, help="0 = one snapshot; otherwise stop monitoring after 1-360 minutes")
     parser.add_argument("--interval-seconds", type=int, default=45)
     args = parser.parse_args(argv)
@@ -150,7 +156,7 @@ def main(argv=None):
     except ValueError as exc:
         parser.error(str(exc))
     ci.register_secrets(os.environ)
-    return collect(args.repo, args.run, args.out, args.wait_minutes, args.interval_seconds)
+    return collect(args.repo, args.run, args.out, args.wait_minutes, args.interval_seconds, stage=args.stage)
 
 
 if __name__ == "__main__":

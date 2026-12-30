@@ -48,6 +48,12 @@ def build_plan(env) -> dict:
         raise ValueError("fail_on must be none, high, medium or low")
     focus_id = focus.resolve(env.get("FOCUS", ""), message)
     suite = focus_id in {"worktrees-ux", "worktrees-functions"}
+    calibration_only = boolean(env.get("CALIBRATION_ONLY") or "false", "calibration_only")
+    if calibration_only:
+        if event not in {"workflow_dispatch", "local"} or skip or focus_id != "worktrees-functions":
+            raise ValueError("calibration_only requires a manual worktrees-functions dispatch, with skip_agent=false")
+        run_device = False
+    run_calibration = calibration_only or (run_device and not skip and focus_id == "worktrees-functions")
     max_steps = integer(env.get("MAX_STEPS") or ("20" if event == "push" else "150"), "max_steps", 0, 300)
     max_actions = integer(env.get("MAX_ACTIONS") or str(max_steps), "max_actions", 0, 900)
     repo = validate_repo((env.get("TEST_REPO") or "").strip())
@@ -56,11 +62,13 @@ def build_plan(env) -> dict:
     return {
         "schema_version": 1,
         "run_device": run_device,
+        "run_calibration": run_calibration,
+        "calibration_only": calibration_only,
         "skip_agent": skip,
         "focus": focus_id,
         "test_repo": repo,
-        "max_steps": max_steps,
-        "max_actions": max_actions,
+        "max_steps": 0 if calibration_only else max_steps,
+        "max_actions": 0 if calibration_only else max_actions,
         "max_minutes": integer(env.get("MAX_MINUTES") or "20", "max_minutes", 1, 60),
         "fail_on": threshold,
         "record_video": boolean(env.get("RECORD_VIDEO") or "true", "record_video"),
@@ -98,7 +106,8 @@ def summary(directory: Path, result=None) -> str:
     if state and state.get("exit_code") != 0:
         lines += [f"**Run failed in `{cell(state.get('stage'))}` (exit {state.get('exit_code')}).**", ""]
     if result:
-        lines += [f"Focus: **{cell(result.get('focus'))}**. Exploratory result: **{cell(result.get('status'))}**.", "",
+        method = "Core + critical-judge result" if result.get("focus") == "worktrees-functions" else "Exploratory result"
+        lines += [f"Focus: **{cell(result.get('focus'))}**. {method}: **{cell(result.get('status'))}**.", "",
                   f"{result.get('actions', 0)} actions; {result.get('bugs', 0)} reported bugs; "
                   f"stop reason: `{cell(result.get('stop_reason'))}`.", ""]
         if result.get("partial"):
@@ -158,6 +167,14 @@ def summary(directory: Path, result=None) -> str:
                 lines.append(f"- {cell(created.get('mode'))} checkout `{cell(path.rsplit('/', 1)[-1])}`: "
                              f"HEAD `{cell(created.get('HEAD'))}`, working-file blob `{cell(created.get('fixture_blob'))}`.")
             lines.append("")
+        prerequisite = result.get("provider_preflight")
+        if prerequisite:
+            calibration = prerequisite.get("calibration", {})
+            lines += ["### Independent provider prerequisite (not app coverage)", "",
+                      f"Status: **{cell(prerequisite.get('status'))}**; availability: **{cell(prerequisite.get('availability'))}**; "
+                      f"blind controls: **{calibration.get('passed', 0)}/{calibration.get('total', 'incomplete')}**.",
+                      "Preflight request/token usage is included in the total above. A ready provider may still fail later; "
+                      "neither stage can replace independent core witnesses.", ""]
         judgment = result.get("critical_judgment")
         if judgment:
             lines += ["### Critical product judgment (separate from core contracts)", "",
@@ -170,6 +187,10 @@ def summary(directory: Path, result=None) -> str:
                 lines.append(f"- **{cell(case['id'])}: {cell(case['verdict'])}** — {cell(case.get('reason'))}")
                 for citation in case.get("citations", []):
                     lines.append(f"  - Evidence `{cell(citation['record'])}`: {cell(citation['quote'])}")
+                for contract in case.get("contracts", []):
+                    lines.append(f"  - **{cell(contract['id'])}: {cell(contract['verdict'])}** — {cell(contract['reason'])}")
+                    for citation in contract.get("citations", []):
+                        lines.append(f"    - Evidence `{cell(citation['record'])}`: {cell(citation['quote'])}")
                 for concern in case.get("concerns", []):
                     lines.append(f"  - {cell(concern['kind'])}: **{cell(concern['title'])}** — {cell(concern['impact'])}")
                     lines.append("    - Reproduce/investigate: " + cell(concern['reproduce']))
@@ -201,6 +222,9 @@ def summary(directory: Path, result=None) -> str:
                     lines.append(f"  - {field}: {cell(finding[field])}")
     elif state.get("health") == "ok" and plan.get("skip_agent") and state.get("exit_code") == 0:
         lines += ["**Runtime health passed. UI exploration was skipped; no UI pass is claimed.**", ""]
+    elif plan.get("calibration_only"):
+        lines += ["**Provider/blind-control calibration only. No Android build, emulator or app exploration requested.**", "",
+                  "See the independent provider preflight report. Passing injected controls is not app coverage.", ""]
     elif not plan.get("run_device"):
         lines += ["**Offline validation only. No emulator or model calls.**", "",
                   "Use workflow_dispatch, `[ui-agent-health]`, or `[ui-agent-run]` to request a device run.", ""]
@@ -208,7 +232,9 @@ def summary(directory: Path, result=None) -> str:
         lines += ["Inputs validated. Device execution has not produced a result yet.", ""]
     else:
         lines += ["**No UI result produced.** See the failed stage and diagnostic artifacts; this is not a UI pass.", ""]
-    if plan:
+    if plan.get("calibration_only"):
+        lines += ["", "Provider gate: 60-second isolated wall-clock ceiling; no app actions or exploration window."]
+    elif plan:
         lines += ["", f"Budget: {plan.get('max_actions', plan['max_steps']) or 'unlimited'} total actions / "
                   f"{plan['max_steps'] or 'unlimited'} model turns / {plan['max_minutes']} minutes. "
                   f"Finding gate: `{plan['fail_on']}`; require full passing coverage: `{plan['require_coverage']}`."]
@@ -305,11 +331,13 @@ def main(argv=None):
             if os.environ.get("GITHUB_ACTIONS") == "true":
                 for key in keys:
                     print("::add-mask::" + key)
-            if args.check_secrets and plan["run_device"] and not plan["skip_agent"] and not keys:
+            needs_model = (plan["run_device"] and not plan["skip_agent"]) or plan["run_calibration"]
+            if args.check_secrets and needs_model and not keys:
                 raise ValueError("AI_STUDIO_API_KEY is required for a model-backed run (not for health/offline checks)")
-            if args.check_secrets and plan["focus"] in {"worktrees-ux", "worktrees-functions"} and not os.environ.get("GH_TOKEN"):
+            if (args.check_secrets and plan["run_device"] and plan["focus"] in {"worktrees-ux", "worktrees-functions"}
+                    and not os.environ.get("GH_TOKEN")):
                 raise ValueError("GH_TOKEN is required for both-project Worktrees suites")
-            if args.check_secrets and plan["run_device"] and not plan["skip_agent"]:
+            if args.check_secrets and needs_model:
                 from agent import key_entries
                 entries = key_entries(os.environ.get("AI_STUDIO_API_KEY", ""))
                 duplicates = len(entries) - len(keys)

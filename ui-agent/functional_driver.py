@@ -242,6 +242,10 @@ class FunctionalDriver:
             self.terminal = self.abort(error)
             return self._call(next(self.terminal))
 
+    def evidence_context(self):
+        # Public deterministic stage labels only; no model-authored analysis or inferred outcome.
+        return {"contract": self.check, "stage": self.stage}
+
     @staticmethod
     def _call(action):
         name, args = action

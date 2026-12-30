@@ -40,6 +40,28 @@ class InputTests(unittest.TestCase):
         self.assertEqual(plan["max_steps"], 150)
         self.assertEqual(plan["test_repo"], "")
 
+    def test_calibration_only_is_explicit_manual_no_device_no_github_token(self):
+        env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "FOCUS": "worktrees-functions", "CALIBRATION_ONLY": "true",
+               "AI_STUDIO_API_KEY": "fixture-only-provider-key"}
+        plan = ci.build_plan(env)
+        self.assertFalse(plan["run_device"])
+        self.assertTrue(plan["run_calibration"])
+        self.assertTrue(plan["calibration_only"])
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(ci.main(["plan", "--out", str(Path(directory) / "plan.json"), "--check-secrets"]), 0)
+        for override in ({"GITHUB_EVENT_NAME": "push"}, {"GITHUB_EVENT_NAME": "pull_request"},
+                         {"SKIP_AGENT": "true"}, {"FOCUS": "worktrees-ux"}):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                ci.build_plan({**env, **override})
+
+    def test_functions_device_run_requires_independent_calibration_but_health_and_offline_do_not(self):
+        env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "FOCUS": "worktrees-functions",
+               "TEST_REPO": "mkl745/a", "MAX_STEPS": "0", "MAX_ACTIONS": "0"}
+        self.assertTrue(ci.build_plan(env)["run_calibration"])
+        self.assertFalse(ci.build_plan({**env, "SKIP_AGENT": "true"})["run_calibration"])
+        self.assertFalse(ci.build_plan({"GITHUB_EVENT_NAME": "push"})["run_calibration"])
+        self.assertFalse(ci.build_plan({"GITHUB_EVENT_NAME": "pull_request"})["run_calibration"])
+
     def test_step_time_and_boolean_ranges_are_strict(self):
         for key, values in {"MAX_STEPS": ("-1", "301", "1.5", "1; echo bad", "-1", "99999"),
                             "MAX_ACTIONS": ("-1", "901", "forever"),
@@ -139,6 +161,14 @@ class SummaryTests(unittest.TestCase):
         text = ci.summary(self.directory)
         self.assertIn("Runtime health passed", text)
         self.assertIn("no UI pass is claimed", text)
+
+    def test_calibration_only_summary_cannot_claim_offline_no_requests_or_android_coverage(self):
+        self.plan.update(calibration_only=True, run_calibration=True, run_device=False)
+        ci.write_json(self.directory / "run-plan.json", self.plan)
+        text = ci.summary(self.directory)
+        self.assertIn("Provider/blind-control calibration only", text)
+        self.assertNotIn("No emulator or model calls", text)
+        self.assertIn("not app coverage", text)
 
     def test_failed_boot_has_no_false_success(self):
         ci.write_json(self.directory / "ci-status.json", {"stage": "emulator-boot", "exit_code": 1, "health": "not_checked"})
@@ -297,6 +327,23 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("secrets.", preflight.split("    steps:\n", 1)[0])
         self.assertNotIn("gradlew", preflight)
         self.assertNotIn("agent.py --", preflight)
+
+    def test_provider_gate_is_independent_bounded_and_calibration_only_skips_build_and_device(self):
+        text = (ROOT / ".github/workflows/ui-agent.yml").read_text()
+        preflight = text.split("  model-preflight:\n", 1)[1].split("  compile:\n", 1)[0]
+        self.assertIn("provider_preflight.py --out ui-agent-out", preflight)
+        self.assertIn("--report", preflight)
+        self.assertIn("always()", preflight)
+        self.assertIn("name: ui-agent-provider-preflight", preflight)
+        self.assertIn("if: needs.validate.outputs.calibration_only != 'true'", text)
+        self.assertIn("run_calibration: ${{ steps.plan.outputs.run_calibration }}", text)
+        self.assertIn("calibration_only:", text.split("permissions:", 1)[0])
+        device_job = text.split("  ui-agent:\n", 1)[1]
+        self.assertIn("actions/download-artifact@v4", device_job)
+        self.assertLess(device_job.index("Load the same-run provider prerequisite"), device_job.index("Build Node 26.4.0"))
+        script = (ROOT / "ui-agent/scripts/ci-run.sh").read_text()
+        self.assertLess(script.index('provider_preflight.py" --out "$OUT" --check'), script.index('STAGE="sdk"'))
+        self.assertNotIn('--worker', script)
 
     def test_worktrees_audits_are_separate_always_run_redacted_evidence_steps_after_device(self):
         text = (ROOT / ".github/workflows/ui-agent.yml").read_text()
