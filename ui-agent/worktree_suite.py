@@ -14,6 +14,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 
 import agent
@@ -368,8 +369,20 @@ def preparation_goal(kind, repo, fixture_history=False):
     )
 
 
-def aggregate(out, focus_id, runs):
-    coverage, findings, clips, prerequisites = [], [], [], []
+def phase_result(out, kind, phase, directory, result):
+    """Small, secret-free phase diagnostics survive aggregation and artifact-host outages."""
+    return {"project": kind, "phase": phase, "status": result.get("status", "incomplete"),
+            "actions": result.get("actions", 0), "stop_reason": result.get("stop_reason", "not_recorded"),
+            "partial": result.get("partial", False), "error": (result.get("error") or "")[:600],
+            "progress": result.get("progress", {}), "last_action": result.get("last_action", {}),
+            "last_request": result.get("last_request", {}), "elapsed_seconds": result.get("elapsed_seconds"),
+            "model_turns": result.get("model_turns", 0), "model_usage": result.get("model_usage", {}),
+            "pending_checks": [c["id"] for c in result.get("coverage", []) if c["status"] == "not_run"],
+            "report": str(directory.relative_to(out) / "ui-agent-report.md")}
+
+
+def aggregate(out, focus_id, runs, partial=False, copy_clips=True):
+    coverage, findings, prerequisites = [], [], []
     actions = 0
     failed_setup = False
     for kind, phase, directory, result in runs:
@@ -388,29 +401,26 @@ def aggregate(out, focus_id, runs):
         for check in result.get("coverage", []):
             check = {**check, "id": kind + "-" + check["id"]}
             check["files"] = {k: str(directory.relative_to(out) / v) for k, v in check.get("files", {}).items()}
+            if check["status"] == "not_run" and not result.get("partial"):
+                check["reason"] = (check.get("reason", "Not exercised.") + " Reviewer stop: "
+                                   + result.get("stop_reason", "not recorded") + ".")
             coverage.append(check)
         for finding in result.get("findings", []):
             finding = {**finding, "title": kind + ": " + finding["title"]}
             finding["files"] = {k: str(directory.relative_to(out) / v) for k, v in finding.get("files", {}).items()}
             findings.append(finding)
-        if (directory / "clips.json").is_file():
-            for clip in ci.read_json(directory / "clips.json").get("clips", []):
-                name = kind + "-" + Path(clip["file"]).name
-                (out / "clips").mkdir(exist_ok=True)
-                shutil.copyfile(directory / clip["file"], out / "clips" / name)
-                clips.append({**clip, "file": "clips/" + name, "project": kind})
     reviewed = {kind for kind, phase, _, _ in runs if phase == "review"}
     for kind in ("local", "github"):
         if kind in reviewed:
             continue
         preparation = next((item for item in prerequisites if item["project"] == kind), None)
-        blocked = preparation is not None and preparation["status"] != "passed"
+        blocked = preparation is not None and preparation["status"] != "passed" and not partial
         reason = ("Focused review did not run because preparation was " + preparation["status"] + ": " + preparation["reason"]
                   if blocked else "Focused review did not run; no frontend/backend coverage is claimed.")
         coverage.extend({**check, "id": kind + "-" + check["id"], "status": "blocked" if blocked else "not_run",
                          "reason": reason, "files": {}, "evidence": "", "evidence_step": None, "step": None}
-                        for check in focus.get(focus_id)["checks"])
-    if failed_setup or any(r.get("status") in {"incomplete", "error"} for _, _, _, r in runs):
+                        for check in review_feature(focus_id, kind)["checks"])
+    if partial or failed_setup or any(r.get("status") in {"incomplete", "error"} or r.get("partial") for _, _, _, r in runs):
         status = "incomplete"
     elif findings or any(c["status"] == "failed" for c in coverage):
         status = "findings"
@@ -418,15 +428,43 @@ def aggregate(out, focus_id, runs):
         status = "blocked"
     else:
         status = "passed"
+    phases = [phase_result(out, k, p, d, r) for k, p, d, r in runs]
+    usage = {}
+    for _, _, _, run in runs:
+        for key, value in run.get("model_usage", {}).items():
+            if type(value) in (int, float):
+                usage[key] = round(usage.get(key, 0) + value, 2)
+    usage["provider_usage_available"] = usage.get("responses_with_usage", 0) > 0
+    usage["total_tokens_available"] = usage.get("responses_with_total_tokens", 0) > 0
+    usage["note"] = "Provider-reported tokens only; missing usage and failed requests have unknown cost, not zero cost."
     result = {"schema_version": 1, "focus": focus_id, "status": status, "actions": actions, "bugs": len(findings),
-              "stop_reason": "finished" if status != "incomplete" else "suite_incomplete", "finished": status != "incomplete",
+              "partial": partial, "stop_reason": "in_progress" if partial else ("suite_incomplete" if status == "incomplete" else "finished"),
+              "finished": not partial and status != "incomplete", "model_usage": usage,
+              "error": "; ".join(f"{r['project']}/{r['phase']}: {r['error']}" for r in phases if r["error"]) or None,
               "coverage": coverage, "findings": findings, "prerequisites": prerequisites,
-              "limits": {"max_steps": None, "max_actions": None},
-              "runs": [{"project": k, "phase": p, "status": r.get("status"), "actions": r.get("actions"),
-                        "report": str(d.relative_to(out) / "ui-agent-report.md")} for k, p, d, r in runs]}
+              "limits": {"max_steps": None, "max_actions": None}, "runs": phases}
+    result = json.loads(agent.redact(json.dumps(result)))
+    agent.atomic_text(out / "ui-agent-report.md", agent.redact(ci.summary(out, result=result)))
     ci.write_json(out / "ui-agent-result.json", result)
-    ci.write_json(out / "clips.json", {"clips": clips, "notes": ["Preparation is separate and is not counted as UX/function coverage."]})
-    (out / "ui-agent-report.md").write_text(ci.summary(out), encoding="utf-8")
+    if copy_clips:
+        # Preserve the report BEFORE optional video parsing/copying. Never recopy videos at every checkpoint.
+        clips, warnings = [], []
+        for kind, phase, directory, _ in runs:
+            if phase != "review" or not (directory / "clips.json").is_file():
+                continue
+            try:
+                for clip in ci.read_json(directory / "clips.json").get("clips", []):
+                    name = kind + "-" + Path(clip["file"]).name
+                    (out / "clips").mkdir(exist_ok=True)
+                    shutil.copyfile(directory / clip["file"], out / "clips" / name)
+                    clips.append({**clip, "file": "clips/" + name, "project": kind})
+            except (OSError, ValueError, KeyError) as exc:
+                warnings.append(agent.redact(f"{kind} video collection: {type(exc).__name__}: {exc}"))
+        ci.write_json(out / "clips.json", {"clips": clips, "notes": ["Preparation is separate and is not counted as UX/function coverage.", *warnings]})
+        if warnings:
+            result["artifact_warnings"] = warnings
+            agent.atomic_text(out / "ui-agent-report.md", agent.redact(ci.summary(out, result=result)))
+            ci.write_json(out / "ui-agent-result.json", result)
     return result
 
 
@@ -458,6 +496,30 @@ def main(argv=None):
     # The UI conversations are separate, but an already limited/refused token
     # must not be retried just because another project starts a fresh reviewer.
     review_model = agent.Gemini(keys)
+    last_heartbeat = {}
+
+    def save_progress(kind, phase, directory, update):
+        for index, (k, p, _, _) in enumerate(runs):
+            if (k, p) == (kind, phase):
+                runs[index] = (kind, phase, directory, update)
+                break
+        else:
+            runs.append((kind, phase, directory, update))
+        # Each phase's primary checkpoint is already durable. Keep the root report just as current,
+        # even if the process is killed before runner.run() returns or optional cleanup finishes.
+        aggregate_result = aggregate(args.out, args.focus, runs, partial=True, copy_clips=False)
+        ci.write_json(args.out / "suite-progress.json", {"partial": True, "active": {"project": kind, "phase": phase},
+                                                       "runs": aggregate_result["runs"]})
+        now = time.monotonic()
+        key = (kind, phase)
+        signature = (update.get("stop_reason"), tuple(c["status"] for c in update.get("coverage", [])))
+        previous = last_heartbeat.get(key)
+        if previous is None or previous[1] != signature or now - previous[0] >= 60:
+            info = phase_result(args.out, kind, phase, directory, update)
+            print("suite progress: " + agent.redact(json.dumps(info)), flush=True)
+            last_heartbeat[key] = (now, signature)
+
+    aggregate(args.out, args.focus, runs, partial=True, copy_clips=False)
     try:
         for kind in ("local", "github"):
             for phase in ("prepare", "review"):
@@ -474,28 +536,40 @@ def main(argv=None):
                     "For Details/diff, inspect the MAIN row's visible actions menu and open one of its actual commit patches. "
                     "New linked branches can have zero commits of their own: that is NOT a passed diff check."
                 )
-                model = PreparationDriver(scope, keys) if phase == "prepare" else review_model
-                runner = agent.Agent(device, model, directory, max_steps=0, max_actions=None,
-                                     max_minutes=20 if phase == "prepare" else args.max_minutes,
-                                     secret=secret, goal=goal, feature=feature, scope=scope,
-                                     metadata={"project": scope.project, "phase": phase, "test_repo": args.test_repo,
-                                               "commit": os.environ.get("GITHUB_SHA", ""), "animations": "enabled"})
-                if phase == "review" and not args.no_video:
-                    runner.clips = agent.ScreenClips(device, directory, device.screen_size())
+                runner = None
+                initial = {"status": "incomplete", "stop_reason": "in_progress", "partial": True,
+                           "coverage": [{**check, "status": "not_run", "reason": "Not exercised."} for check in feature["checks"]]}
+                save_progress(kind, phase, directory, initial)
                 print(f"::notice title=worktrees-stage::{kind}/{phase}: {args.focus}; no action-count limit", flush=True)
                 try:
+                    model = PreparationDriver(scope, keys) if phase == "prepare" else review_model
+                    runner = agent.Agent(device, model, directory, max_steps=0, max_actions=None,
+                                         max_minutes=20 if phase == "prepare" else args.max_minutes,
+                                         secret=secret, goal=goal, feature=feature, scope=scope,
+                                         on_progress=lambda update: save_progress(kind, phase, directory, update),
+                                         metadata={"project": scope.project, "phase": phase, "test_repo": args.test_repo,
+                                                   "commit": os.environ.get("GITHUB_SHA", ""), "animations": "enabled"})
+                    if phase == "review" and not args.no_video:
+                        runner.clips = agent.ScreenClips(device, directory, device.screen_size())
                     result = runner.run()
                 except Exception as exc:
-                    result = runner.result or {"status": "error", "error": agent.redact(str(exc)), "actions": 0}
-                runs.append((kind, phase, directory, result))
-                # Keep preparation blockers/errors visible even when artifact downloads are unavailable.
-                print(ci.summary(directory), flush=True)
+                    result = {**(runner.result if runner is not None and runner.result else initial),
+                              "status": "error", "partial": False, "stop_reason": "harness_error",
+                              "error": agent.redact(f"{type(exc).__name__}: {exc}")}
+                save_progress(kind, phase, directory, result)
+                # One bounded phase annotation, not one per action. The final summary retains full details.
+                info = phase_result(args.out, kind, phase, directory, result)
+                notice = json.dumps(info)
+                if len(notice) > 2800:
+                    notice = json.dumps({k: info[k] for k in ("project", "phase", "status", "stop_reason", "actions", "error", "pending_checks")})
+                print(f"::notice title=worktrees-phase-{kind}-{phase}::" + agent.annotation_text(notice), flush=True)
+                print(ci.summary(args.out), flush=True)
                 if phase == "prepare" and result.get("status") != "passed":
                     print(f"::error title=worktrees-setup::{kind} preparation {result.get('status')}; focused coverage is NOT passed")
                     break
-                ci.write_json(args.out / "suite-progress.json", {"runs": [{"project": k, "phase": p, "status": r.get("status")} for k, p, _, r in runs]})
     finally:
         result = aggregate(args.out, args.focus, runs)
+        ci.write_json(args.out / "suite-progress.json", {"partial": False, "active": None, "runs": result["runs"]})
         print(ci.summary(args.out), flush=True)
     return 0 if result["status"] == "passed" else (agent.exit_code(result, fail_on="low", require_coverage=True) or 1)
 

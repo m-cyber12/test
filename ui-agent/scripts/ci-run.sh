@@ -29,6 +29,10 @@ cleanup() {
   local rc=$?
   trap - EXIT
   set +e
+  # Persist the failing stage and a readable report BEFORE optional adb/log/video cleanup.
+  # An outer timeout may have killed the agent after a partial checkpoint; retain it as incomplete.
+  python3 "$ROOT/ui-agent/ci.py" status --out "$OUT" --stage "$STAGE" --health "$HEALTH" --exit-code "$rc"
+  python3 "$ROOT/ui-agent/ci.py" summary --out "$OUT" > /dev/null
   if [ "$DEVICE_STARTED" = 1 ]; then
     timeout 20s adb -s "$SERIAL" shell run-as "$PKG" tail -n 250 files/log/runtime.log > "$RAW/runtime.log.tail" 2>/dev/null
     timeout 20s adb -s "$SERIAL" logcat -d -v threadtime 2>/dev/null \
@@ -49,7 +53,6 @@ cleanup() {
     # shellcheck disable=SC2094
     python3 "$ROOT/ui-agent/ci.py" sanitize < "$source" > "$OUT/$(basename "$source")"
   done
-  python3 "$ROOT/ui-agent/ci.py" status --out "$OUT" --stage "$STAGE" --health "$HEALTH" --exit-code "$rc"
   if [ "$rc" -ne 0 ]; then
     echo "::error title=ui-agent::stage=$STAGE exit=$rc health=$HEALTH; sanitized evidence is in ui-agent-report"
     [ -f "$OUT/runtime.log.tail" ] && tail -n 30 "$OUT/runtime.log.tail" | sed 's/^/runtime: /'

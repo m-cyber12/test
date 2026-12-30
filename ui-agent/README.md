@@ -193,6 +193,47 @@ outcomes and actual-Git audits publish before optional screenshots, whose per-im
 are bounded to 18000 base64 characters so images cannot crowd out the complete finding/check tables.
 Generated captures, logs and videos belong in ignored `ui-agent-out/`, never Git.
 
+### Reports survive slow calls, interruption and cleanup
+
+The runner writes an initial report **before device initialization**, then atomically replaces the
+report, result and transcript before every model request/retry and after every completed action or
+check record. An unwritable checkpoint stops the harness before another API call. Interim results
+are explicitly `partial: true`, `status: incomplete`, `stop_reason: in_progress`; they must never be
+interpreted as final passes, even if the recorded checks so far passed. A hard kill retains the last
+completed checkpoint, not evidence from an unfinished action. No process can promise a new report
+after SIGKILL or a failed disk; the previous checkpoint is the fallback.
+
+Worktrees updates the **root** report and `suite-progress.json` throughout each phase, not just when
+that phase returns. `runs` preserves each phase's exact stop reason, error, unrun checks, last
+completed action, last model request and elapsed time. Final reports are saved before waiting for
+workers/video; the shell exit trap also saves the failing stage and `ui-agent-summary.md` before adb
+cleanup. The Actions summary/check annotations publish **before artifact/video uploads**. A bounded
+phase-result annotation provides a fallback if final suite publication is interrupted.
+
+Provider `usageMetadata` is retained as prompt/output/thinking/cached/total token counters, alongside
+request attempts, HTTP/network failures, rotations, request time and retry waiting time. Shared-model
+usage is counted as per-phase deltas, not duplicated between reviewers. Request start/completion and
+periodic suite progress appear in plain logs without flooding the check-annotation budget. Input bytes
+are diagnostic sizes, **not token estimates**. Missing/partial usage and failed requests have unknown
+cost, not zero cost; no dollar spend is inferred. Existing older runs cannot acquire usage metadata
+retroactively. These diagnostics do not introduce action-count/model-turn caps or change key rotation.
+
+If an artifact's blob/download host is inaccessible, recover the published report using **only gh and
+the GitHub check API** (no emulator, model requests or workflow dispatch):
+
+```bash
+python3 ui-agent/collect_report.py --repo owner/name --run EXISTING_RUN_ID \
+  --out ui-agent-out/recovered-EXISTING_RUN_ID
+```
+
+Open `latest-report.md` in that directory. The collector selects the real device job, never an offline
+validation summary; checks the summary's chunk-count/character-count manifest; and retains phase
+results when final publication is missing. Legacy summaries without a manifest are labelled unverified
+for missing tails. By default it reads once. Optional `--wait-minutes 30` watches that **existing** run
+with bounded API reads and a finite deadline; API failures return without indefinite retries. Exit 0
+means report recovery succeeded, **not that the UI tests passed**; exit 2 means delivery is unavailable
+or incomplete, and exit 3 means only an unfinished snapshot was recovered. Read the actual verdict.
+
 ## Safety and privacy limits
 
 - Host-side guards refuse destructive labels and known production write controls, including remote

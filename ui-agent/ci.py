@@ -76,8 +76,8 @@ def register_secrets(env):
 
 
 def write_json(path: Path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    from agent import atomic_text
+    atomic_text(path, json.dumps(value, indent=2) + "\n")
 
 
 def read_json(path: Path):
@@ -88,10 +88,10 @@ def cell(value):
     return str(value).replace("|", r"\|").replace("\n", " ").replace("\r", " ")[:700]
 
 
-def summary(directory: Path) -> str:
+def summary(directory: Path, result=None) -> str:
     plan = read_json(directory / "run-plan.json")
     state = read_json(directory / "ci-status.json")
-    result = read_json(directory / "ui-agent-result.json")
+    result = read_json(directory / "ui-agent-result.json") if result is None else result
     if not state and os.environ.get("WORKFLOW_JOB_STATUS") in {"failure", "cancelled"}:
         state = {"stage": "workflow step before the device runner", "exit_code": 1}
     lines = ["## UI agent", ""]
@@ -101,6 +101,49 @@ def summary(directory: Path) -> str:
         lines += [f"Focus: **{cell(result.get('focus'))}**. Exploratory result: **{cell(result.get('status'))}**.", "",
                   f"{result.get('actions', 0)} actions; {result.get('bugs', 0)} reported bugs; "
                   f"stop reason: `{cell(result.get('stop_reason'))}`.", ""]
+        if result.get("partial"):
+            lines += ["**Checkpoint only: review is still running or was interrupted. No final pass is claimed.**", ""]
+        usage = result.get("model_usage", {})
+        if usage:
+            tokens = str(usage.get("total_tokens", 0)) if usage.get("total_tokens_available") else "unknown"
+            lines += [f"Model requests started: **{usage.get('requests_attempted', 0)}**; "
+                      f"provider-reported total tokens: **{tokens}**; "
+                      f"responses without usage: **{usage.get('responses_without_usage', 0)}**; "
+                      f"rotations: **{usage.get('rotations', 0)}**; "
+                      f"request time: **{usage.get('request_seconds', 0)} s**.",
+                      "Token counts include repeated inputs. Missing usage and failed requests have unknown cost, not zero cost; "
+                      "no dollar estimate is inferred.", ""]
+        if result.get("runs"):
+            lines += ["### Phase stop diagnostics", "", "| Project | Phase | Outcome | Stop reason | Actions |",
+                      "|---|---|---|---|---|"]
+            for run in result["runs"]:
+                lines.append(f"| {cell(run['project'])} | {cell(run['phase'])} | {cell(run.get('status'))} | "
+                             f"{cell(run.get('stop_reason', 'not_recorded'))} | {run.get('actions', 0)} |")
+            lines.append("")
+            for run in result["runs"]:
+                label = cell(run["project"] + "/" + run["phase"])
+                if run.get("pending_checks"):
+                    lines.append(f"- **{label} unrun**: " + cell(", ".join(run["pending_checks"])))
+                if run.get("error"):
+                    lines.append(f"- **{label} harness failure**: " + cell(run["error"]))
+                if run.get("progress"):
+                    progress = run["progress"]
+                    lines.append(f"- {label} last checkpoint: step {progress.get('step', '?')}, "
+                                 f"`{cell(progress.get('phase'))}`, {cell(progress.get('updated_at', 'time unavailable'))}; "
+                                 f"elapsed {run.get('elapsed_seconds', '?')} s.")
+                if run.get("last_request"):
+                    request = run["last_request"]
+                    lines.append(f"- {label} last request: #{request.get('attempt', '?')}, "
+                                 f"`{cell(request.get('state'))}`, {request.get('seconds', '?')} s; "
+                                 f"timeout {request.get('timeout_seconds', '?')} s.")
+                if run.get("last_action"):
+                    action = run["last_action"]
+                    lines.append(f"- {label} last action: `{cell(action.get('action'))}` — {cell(action.get('result', ''))}")
+            lines.append("")
+        elif result.get("progress"):
+            lines += ["Last checkpoint: `" + cell(json.dumps(result["progress"])) + "`.", ""]
+        if result.get("artifact_warnings"):
+            lines += ["Evidence warnings: " + cell("; ".join(result["artifact_warnings"])), ""]
         if result.get("prerequisites"):
             lines += ["### Preparation (not focused-test coverage)", "",
                       "| Project | Outcome | Details |", "|---|---|---|"]
@@ -259,7 +302,9 @@ def main(argv=None):
         elif args.command == "status":
             write_json(args.out / "ci-status.json", {"stage": args.stage, "health": args.health, "exit_code": args.exit_code})
         elif args.command == "summary":
+            from agent import atomic_text
             text = redact(summary(args.out))
+            atomic_text(args.out / "ui-agent-summary.md", text)
             print(text)
             if args.github_summary:
                 with args.github_summary.open("a", encoding="utf-8") as stream:
@@ -268,6 +313,8 @@ def main(argv=None):
                     # Check annotations are also readable through api.github.com when log/artifact
                     # download hosts are unavailable. Keep below GitHub's 4096-character cap.
                     from agent import annotation_text
+                    print("::notice title=ui-agent-summary-manifest::" + json.dumps(
+                        {"parts": (len(text) + 2999) // 3000, "characters": len(text)}))
                     for offset in range(0, len(text), 3000):
                         print(f"::notice title=ui-agent-summary-{offset // 3000 + 1}::"
                               + annotation_text(text[offset:offset + 3000]))

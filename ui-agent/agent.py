@@ -28,6 +28,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import urllib.error
@@ -233,6 +234,23 @@ def redact(text: str) -> str:
 
 def annotation_text(text: str) -> str:
     return redact(text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def atomic_text(path: Path, text: str) -> None:
+    """Keep the previous complete checkpoint if a process dies while writing the next one."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix="." + path.name + ".", suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- screen model
@@ -591,9 +609,9 @@ class ScreenClips:
 
     def _write(self):
         self.dir.parent.mkdir(parents=True, exist_ok=True)
-        (self.dir.parent / "clips.json").write_text(json.dumps(
+        atomic_text(self.dir.parent / "clips.json", redact(json.dumps(
             {"clip_seconds": self.clip_seconds, "size": list(self.size), "clips": self.clips,
-             "notes": self.notes}, indent=2))
+             "notes": self.notes}, indent=2)))
 
 
 def key_entries(raw: str) -> list:
@@ -647,6 +665,37 @@ class Gemini:
         self.thinking_ok = True
         self.deadline = None
         self.exhausted = False
+        self.usage = {"requests_attempted": 0, "responses_with_usage": 0, "responses_without_usage": 0,
+                      "responses_with_total_tokens": 0, "retry_wait_seconds": 0.0,
+                      "http_errors": 0, "network_errors": 0, "request_seconds": 0.0,
+                      "rotations": 0, "prompt_tokens": 0, "output_tokens": 0, "thinking_tokens": 0,
+                      "total_tokens": 0, "cached_tokens": 0}
+        self.last_request = {}
+        self.on_request = None
+
+    def _request_progress(self, state, started=None):
+        self.last_request["state"] = state
+        if started is not None:
+            seconds = round(time.monotonic() - started, 2)
+            self.last_request["seconds"] = seconds
+            self.usage["request_seconds"] = round(self.usage["request_seconds"] + seconds, 2)
+        # Plain log lines, not one check annotation per request: keep room for the final report.
+        print("model request: " + json.dumps(self.last_request), flush=True)
+        if self.on_request is not None:
+            self.on_request()
+
+    def _record_usage(self, payload):
+        metadata = payload.get("usageMetadata") if isinstance(payload, dict) else None
+        names = (("promptTokenCount", "prompt_tokens"), ("candidatesTokenCount", "output_tokens"),
+                 ("thoughtsTokenCount", "thinking_tokens"), ("totalTokenCount", "total_tokens"),
+                 ("cachedContentTokenCount", "cached_tokens"))
+        values = {target: metadata[source] for source, target in names
+                  if isinstance(metadata, dict) and type(metadata.get(source)) is int and metadata[source] >= 0}
+        self.usage["responses_with_usage" if values else "responses_without_usage"] += 1
+        for target, value in values.items():
+            self.usage[target] += value
+        if "total_tokens" in values:
+            self.usage["responses_with_total_tokens"] += 1
 
     def _remaining(self):
         if self.deadline is None:
@@ -666,6 +715,7 @@ class Gemini:
                             + "; wait for the quota to reset or enable billing in Google AI Studio")
 
     def _rotate(self, why: str) -> None:
+        self.usage["rotations"] += 1
         self.key_index += 1
         if self.key_index < len(self.keys):
             print(f"::notice title=model-key-rotation::{self.model}: switching to token "
@@ -710,11 +760,20 @@ class Gemini:
                 data=data,
                 headers={"x-goog-api-key": self.keys[self.key_index], "Content-Type": "application/json"},
             )
+            self.usage["requests_attempted"] += 1
+            self.last_request = {"attempt": self.usage["requests_attempted"], "model": self.model,
+                                 "token_slot": self.key_index + 1, "timeout_seconds": round(timeout, 2),
+                                 "input_bytes": len(data)}
+            # Report-write errors must propagate BEFORE urlopen, never be mistaken for a network
+            # failure and rotate through more paid requests. Call observers outside the network try.
+            self._request_progress("started")
+            started = time.monotonic()
             try:
                 with urllib.request.urlopen(request, timeout=timeout) as response:
                     payload = json.loads(response.read())
-                break
             except urllib.error.HTTPError as err:
+                self.usage["http_errors"] += 1
+                self._request_progress(f"http_{err.code}", started)
                 raw = err.read().decode("utf-8", "replace")
                 detail = raw
                 for key in self.keys:
@@ -726,7 +785,9 @@ class Gemini:
                     continue
                 if err.code in (500, 503) and same_key_retries < 3:
                     same_key_retries += 1
-                    self.sleep(min(15 * same_key_retries, self._remaining()))
+                    pause = min(15 * same_key_retries, self._remaining())
+                    self.usage["retry_wait_seconds"] += pause
+                    self.sleep(pause)
                     continue
                 invalid_key = err.code == 400 and ("API_KEY_INVALID" in raw or "API_KEY_EXPIRED" in raw
                                                    or "api key not valid" in raw.lower())
@@ -737,10 +798,21 @@ class Gemini:
                     continue
                 raise RuntimeError(f"model call failed with HTTP {err.code}: {redact(detail)}") from None
             except OSError as err:   # network error or timeout (HTTPError is handled above): try the next key
+                self.usage["network_errors"] += 1
+                self._request_progress(type(err).__name__, started)
                 print(f"{self.model} key {self.key_index + 1}: {type(err).__name__}", flush=True)
                 self._rotate(type(err).__name__)
                 same_key_retries = 0
                 continue
+            except ValueError:
+                self._request_progress("invalid_response", started)
+                raise RuntimeError("model returned invalid JSON; response body withheld") from None
+            else:
+                self._record_usage(payload)
+                self._request_progress("received", started)
+                if not isinstance(payload, dict):
+                    raise RuntimeError("model returned a non-object response")
+                break
         candidates = payload.get("candidates") or []
         if not candidates:
             feedback = json.dumps(payload.get("promptFeedback", {}))[:300]
@@ -768,7 +840,7 @@ class Finding:
 class Agent:
     def __init__(self, device, model, out_dir: Path, max_steps=150, sleep=time.sleep,
                  to_image=to_small_jpeg, secret=None, goal="", clips=None, feature=None,
-                 max_minutes=20, clock=time.monotonic, metadata=None, max_actions=None, scope=None):
+                 max_minutes=20, clock=time.monotonic, metadata=None, max_actions=None, scope=None, on_progress=None):
         set_secrets([secret or "", *getattr(model, "keys", [])])
         self.goal = goal.strip()
         self.secret = secret or ""
@@ -794,10 +866,16 @@ class Agent:
         self.stop_reason = "step_limit"
         self.result = None
         self.video_withheld = False
+        self.progress = {}
+        self.artifact_warnings = []
+        self.model_turns = 0
+        self.on_progress = on_progress
+        self.usage_baseline = dict(getattr(model, "usage", {}))
 
     def run(self) -> dict:
         findings, transcript, contents = [], [], []
         summary = None
+        self.started_monotonic = time.monotonic()
         self.deadline = self.clock() + self.max_minutes * 60
         # Gemini bounds network timeouts/retries as well as the outer agent loop.
         self.model.deadline = self.deadline
@@ -806,7 +884,11 @@ class Agent:
         trouble = False
         pool = ThreadPoolExecutor(max_workers=3)
         pending_logs = ""
+        previous_observer = getattr(self.model, "on_request", None)
+        if hasattr(self.model, "on_request"):
+            self.model.on_request = lambda: self._checkpoint(findings, transcript, summary, last_step, "requesting_model")
         try:
+            self._checkpoint(findings, transcript, summary, 0, "initializing_device")
             self.size = self.device.screen_size()
             self.device.reset_log_offset()
             shot_future = pool.submit(self.device.screenshot)
@@ -854,7 +936,11 @@ class Agent:
                     )
                     system += "\n\n" + self.scope.policy
                     tools = [{"functionDeclarations": TOOLS[0]["functionDeclarations"] + self.scope.tools}]
+                # Persist BEFORE spending another model request. Unwritable reporting fails before API usage;
+                # a timeout/SIGKILL later still leaves the last observed coverage and intended stage on disk.
+                self._checkpoint(findings, transcript, summary, step, "requesting_model")
                 turn = self.model.turn(contents, system, tools, thinking=thinking)
+                self.model_turns += 1
                 timer.lap("model")
                 contents.append(turn)
                 calls = [p["functionCall"] for p in turn.get("parts", []) if "functionCall" in p]
@@ -865,6 +951,7 @@ class Agent:
                                        "result": {"result": last}, "seconds": dict(timer.parts),
                                        "observation": observation["files"]})
                     trouble = True
+                    self._checkpoint(findings, transcript, summary, step, "no_tool")
                     continue
                 trouble = False
                 base = screen_signature(elements)
@@ -889,6 +976,7 @@ class Agent:
                     if halt:
                         responses.append(self._skipped(name, halt))
                         continue
+                    self._checkpoint(findings, transcript, summary, step, "executing_action", name)
                     atimer = StepTimer()
                     result = self._act(name, args, current, findings, step)
                     atimer.lap("action")
@@ -916,6 +1004,7 @@ class Agent:
                         summary = str(args.get("summary", ""))
                         self.stop_reason = "finished"
                         halt = "the run has finished."
+                    self._checkpoint(findings, transcript, summary, step, "after_action", name)
                 self._add_user(contents, responses)
                 last = "; ".join(executed)
                 pending_logs = redact("\n".join(logs))[-LOG_CHARS:] if logs else pending_logs
@@ -938,12 +1027,27 @@ class Agent:
             self.stop_reason = "interrupted" if isinstance(exc, KeyboardInterrupt) else "harness_error"
             raise
         finally:
-            pool.shutdown(wait=True)
-            if self.clips is not None:
-                self.clips.stop(last_step)
-            self._write(findings, transcript, summary)
-            self._notices(transcript)
+            # Reports are primary. Optional video cleanup or a slow device worker must not hide them.
+            if hasattr(self.model, "on_request"):
+                self.model.on_request = previous_observer
+            try:
+                self._write(findings, transcript, summary)
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+                if self.clips is not None:
+                    try:
+                        self.clips.stop(last_step)
+                    except Exception as exc:
+                        self.artifact_warnings.append(redact(f"Video finalization: {type(exc).__name__}: {exc}"))
+                        self._write(findings, transcript, summary, announce=False)
+                self._notices(transcript)
         return self.result
+
+    def _checkpoint(self, findings, transcript, summary, step, phase, action=""):
+        self.progress = {"step": step, "phase": phase, "action": action,
+                         "completed_actions": len(transcript),
+                         "pending_checks": [check["id"] for check in self.coverage.values() if check["status"] == "not_run"]}
+        self._write(findings, transcript, summary, partial=True, announce=False)
 
     @staticmethod
     def _sensitive(xml: str) -> bool:
@@ -1237,7 +1341,7 @@ class Agent:
             return {"result": "Finished."}
         return {"result": f"Unknown tool '{name}'."}
 
-    def _write(self, findings, transcript, summary):
+    def _write(self, findings, transcript, summary, partial=False, announce=True):
         coverage = list(self.coverage.values())
         status = "completed"  # Free-form runs have no checklist; never label them passed.
         if self.error:
@@ -1251,11 +1355,27 @@ class Agent:
         elif coverage:
             status = "passed"
         timings = [sum(entry.get("seconds", {}).values()) for entry in transcript]
+        usage = {key: round(max(0, value - self.usage_baseline.get(key, 0)), 2)
+                 for key, value in getattr(self.model, "usage", {}).items() if type(value) in (int, float)}
+        usage["provider_usage_available"] = usage.get("responses_with_usage", 0) > 0
+        usage["total_tokens_available"] = usage.get("responses_with_total_tokens", 0) > 0
+        usage["note"] = "Provider-reported tokens only; requests without usage metadata have unknown cost, not zero cost."
+        last = transcript[-1] if transcript else {}
         self.result = {
-            "schema_version": 1, "status": status, "stop_reason": self.stop_reason,
+            "schema_version": 1, "status": "incomplete" if partial else status,
+            "partial": partial, "stop_reason": "in_progress" if partial else self.stop_reason,
             "focus": (self.feature or {}).get("id"), "title": (self.feature or {}).get("title"),
             "model": self.model.model, "actions": len(transcript), "bugs": len(findings),
-            "finished": summary is not None, "summary": summary, "error": self.error,
+            "finished": summary is not None and not partial, "summary": summary, "error": self.error,
+            "progress": {**self.progress, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+            "elapsed_seconds": round(time.monotonic() - getattr(self, "started_monotonic", time.monotonic()), 2),
+            "model_turns": self.model_turns, "model_usage": usage,
+            "last_request": dict(getattr(self.model, "last_request", {})) if usage.get("requests_attempted") else {},
+            "timings": {part: round(sum(entry.get("seconds", {}).get(part, 0) for entry in transcript), 2)
+                        for part in ("image", "model", "action", "settle")},
+            "last_action": {"step": last.get("step"), "action": last.get("action"),
+                            "result": str(last.get("result", {}).get("result", ""))[:300]},
+            "artifact_warnings": self.artifact_warnings,
             "seconds_per_action": round(sum(timings) / len(timings), 1) if timings else 0,
             "limits": {"max_steps": self.max_steps, "max_actions": self.max_actions, "max_minutes": self.max_minutes},
             "coverage": coverage, "findings": [asdict(f) for f in findings],
@@ -1263,16 +1383,17 @@ class Agent:
             "sources": (self.feature or {}).get("sources", []),
         }
         self.result = json.loads(redact(json.dumps(self.result, ensure_ascii=False)))
-        print(f"::notice title=ui-agent::{status}: {len(transcript)} actions, {len(findings)} bugs recorded")
-        for f in findings:
-            print(f"::notice title=bug ({f.severity}, {f.layer})::" + annotation_text(f"{f.title} - {f.screen}"))
-        self.out_dir.mkdir(parents=True, exist_ok=True)
-        (self.out_dir / "ui-agent-report.md").write_text(
-            build_report(findings, transcript, summary, self.model.model, self.result), encoding="utf-8")
-        (self.out_dir / "ui-agent-transcript.json").write_text(
-            redact(json.dumps(transcript, indent=2, ensure_ascii=False)), encoding="utf-8")
-        (self.out_dir / "ui-agent-result.json").write_text(
-            json.dumps(self.result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        atomic_text(self.out_dir / "ui-agent-transcript.json", redact(json.dumps(transcript, indent=2, ensure_ascii=False)))
+        atomic_text(self.out_dir / "ui-agent-report.md", build_report(findings, transcript, summary, self.model.model, self.result))
+        # The result is the checkpoint manifest: write it last, after the matching transcript/report.
+        atomic_text(self.out_dir / "ui-agent-result.json", json.dumps(self.result, indent=2, ensure_ascii=False) + "\n")
+        if self.on_progress is not None:
+            self.on_progress(self.result)
+        if announce:
+            phase = self.metadata.get("phase", "exploration")
+            print(f"::notice title=ui-agent::{phase} {status}: {len(transcript)} actions, {len(findings)} bugs recorded; stop={self.stop_reason}")
+            for f in findings:
+                print(f"::notice title=bug ({f.severity}, {f.layer})::" + annotation_text(f"{f.title} - {f.screen}"))
 
 
 def evidence_links(files):
@@ -1282,6 +1403,8 @@ def evidence_links(files):
 def build_report(findings, transcript, summary, model_name, result=None) -> str:
     result = result or {}
     conclusion = summary
+    if result.get("partial"):
+        conclusion = "Checkpoint only: review is running or was interrupted. Completed evidence is retained; no final pass is claimed."
     if conclusion is None:
         conclusion = {
             "time_limit": "Stopped at the time limit before the agent finished.",
@@ -1295,6 +1418,14 @@ def build_report(findings, transcript, summary, model_name, result=None) -> str:
              f"Result: {conclusion}", ""]
     if result.get("error"):
         lines += ["## Harness failure (not an app bug)", "", result["error"], ""]
+    if result.get("progress"):
+        lines += ["## Last progress", "", "```json", json.dumps(result["progress"], ensure_ascii=False), "```", ""]
+    if result.get("timings"):
+        lines += ["Measured seconds: `" + json.dumps(result["timings"]) + "`.", ""]
+    if result.get("model_usage"):
+        lines += ["Provider usage (unknown is not zero cost): `" + json.dumps(result["model_usage"]) + "`.", ""]
+    if result.get("artifact_warnings"):
+        lines += ["## Evidence warnings", "", *result["artifact_warnings"], ""]
     if result.get("stop_reason") not in (None, "finished"):
         lines += [f"Stop reason: `{result['stop_reason']}`. Unexercised checks are not passes.", ""]
     if result.get("metadata"):
