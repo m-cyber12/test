@@ -290,6 +290,18 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("gradlew", preflight)
         self.assertNotIn("agent.py --", preflight)
 
+    def test_worktrees_audits_are_separate_always_run_redacted_evidence_steps_after_device(self):
+        text = (ROOT / ".github/workflows/ui-agent.yml").read_text()
+        for label, project in (("local", "local"), ("GitHub", "github")):
+            step = text.split("      - name: Publish " + label + " actual-Git and runtime audit\n", 1)[1].split("      - name:", 1)[0]
+            self.assertIn("always()", step)
+            self.assertIn("needs.validate.outputs.focus == 'worktrees-functions'", step)
+            self.assertIn("needs.validate.outputs.focus == 'worktrees-ux'", step)
+            self.assertIn("secrets.AI_STUDIO_API_KEY", step)
+            self.assertIn("secrets.GH_TOKEN", step)
+            self.assertIn("run: python3 ui-agent/audit.py --out ui-agent-out --project " + project, step)
+        self.assertLess(text.index("Build APK, boot a fresh emulator"), text.index("Publish local actual-Git and runtime audit"))
+
     def test_complete_runtime_cache_is_abi_scoped_secret_free_and_saved_before_exploration(self):
         text = (ROOT / ".github/workflows/ui-agent.yml").read_text()
         cache = text.split("      - name: Restore complete x86_64 runtime payload", 1)[1].split("      - name: Build APK, boot", 1)[0]

@@ -84,7 +84,7 @@ The deadline also bounds retries and rotation. Health/offline checks do not need
 
 Optionally set `GH_TOKEN` (preferred), or the legacy `UI_AGENT_GH_TOKEN` fallback, for a disposable GitHub account.
 Use the narrowest token/repository permissions the app requires. Never use a personal account containing
-important repositories. The value is supplied only to the secret preflight and device steps, typed through a dedicated masked
+important repositories. The value is supplied only to the secret preflight, device and redacted reporting steps, typed through a dedicated masked
 field tool, and withheld from the testing model. Native build steps do not receive these secrets; the
 runner also removes them from the SDK/payload/Gradle subprocess environment.
 
@@ -96,6 +96,21 @@ pins; it contains no app state/credentials and is saved before device testing. G
 runtime's manifest checks still run on restored payloads. Ordinary pushes/PRs never start
 that expensive build. A separate secret-free compile/JVM job catches source or local-Git regressions before
 any native build; its `skipPayload` switch is compile/test-only, never used for the device APK. Superseded push runs are cancelled via concurrency; manual runs are not interrupted.
+
+### Inspectable Git/runtime evidence
+
+The Worktrees suites also publish a separate `worktrees-audit-local-*` and `worktrees-audit-github-*`
+check-annotation series from the **saved review transcript**. These include actual `inspect_worktrees`
+state (origin, registered folders, HEADs, status and recent commits), fixture-operation state, runtime
+log tails and saved screenshot/tree references. Reassemble the numbered JSON chunks in order. No
+model-authored summary is substituted for Git output. A functional review with no successful actual-Git
+observations fails this reporting step, even if its model claimed a pass; a review that never ran is
+explicitly `not_run`, not passed.
+
+These previews are bounded only for check-API display: they retain the first and latest Git states and
+disclose omitted records or oversized states. They **do not cap review actions/turns or modify the full
+artifact transcript**, and are not independent coverage verdicts. All configured secrets are redacted
+again before publication. Keep the full `ui-agent-report` artifact as the evidence of record.
 
 ## Focus catalog
 
