@@ -167,6 +167,12 @@ if [ "$SUITE" = 1 ]; then
     -e class ai.opencode.android.ui.WorktreesAutomationTagsTest \
     "$PKG.test/androidx.test.runner.AndroidJUnitRunner" > "$OUT/automation-ui-tests.log" 2>&1 || AUTOMATION_RC=$?
   cat "$OUT/automation-ui-tests.log"
+  mkdir -p "$OUT/worktree-screenshots"
+  # Save header rendering before any exploration/credential entry, including a failed assertion.
+  if ! adb -s "$SERIAL" exec-out run-as "$PKG" tar -C files/screenshots/worktrees -cf - . \
+    | tar -C "$OUT/worktree-screenshots" -xf -; then
+    echo "warning: no Worktrees component screenshots were available; see instrumentation diagnostics"
+  fi
   if [ "$AUTOMATION_RC" != 0 ] || ! grep -Eq 'OK \(4 tests\)' "$OUT/automation-ui-tests.log"; then
     fail "Android accessibility/actionable-id regression tests did not all pass"
   fi

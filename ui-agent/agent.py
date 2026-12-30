@@ -596,21 +596,29 @@ class ScreenClips:
              "notes": self.notes}, indent=2))
 
 
-def parse_keys(raw: str) -> list:
-    """Parse one secret containing a token pool, preserving order and removing duplicates.
-
-    Accept JSON arrays or comma/semicolon/whitespace-separated values, including CRLF and
-    common Unicode separators. Whitespace separates tokens; it must never join two keys.
-    """
-    text = raw or ""
-    text = re.sub(r"[\u200b-\u200d\ufeff]", "", text)
+def key_entries(raw: str) -> list:
+    """Split secret entries without logging them or hiding duplicate configuration."""
+    text = re.sub(r"[\u200b-\u200d\ufeff]", "", raw or "")
     text = re.sub(r"\\[rnt]", "\n", text)
-    keys = []
+    entries = []
     for part in re.split(r"[\s,;\u060c\uff0c\uff1b\[\]\"']+", text):
         clean = re.sub(r"[^A-Za-z0-9._\-]", "", part)
-        if clean and clean not in keys:
-            keys.append(clean)
-    return keys
+        # Copy/paste can remove the delimiter entirely. Only split a run of
+        # complete standard 39-character Google API keys, never a partial key.
+        if re.fullmatch(r"(?:AIza[A-Za-z0-9_\-]{35}){2,}", clean):
+            entries.extend(re.findall(r"AIza[A-Za-z0-9_\-]{35}", clean))
+        elif clean:
+            entries.append(clean)
+    return entries
+
+
+def parse_keys(raw: str) -> list:
+    """Parse a JSON/delimited token pool, preserving order and removing duplicates.
+
+    Whitespace separates tokens; it must never join two keys. key_entries exposes
+    only the un-deduplicated list to local callers for safe configuration counts.
+    """
+    return list(dict.fromkeys(key_entries(raw)))
 
 
 def screen_signature(elements) -> tuple:

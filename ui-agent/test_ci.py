@@ -81,6 +81,17 @@ class InputTests(unittest.TestCase):
             self.assertIn("Parsed 9 distinct configured model tokens", text)
             self.assertTrue(all(key not in text + target.read_text() for key in keys))
 
+    def test_nine_supplied_entries_with_a_duplicate_report_eight_distinct_tokens_safely(self):
+        keys = [f"private-fixture-key-{number}" for number in range(1, 9)]
+        env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "AI_STUDIO_API_KEY": "\n".join(keys + [keys[0]])}
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch("builtins.print") as output:
+            self.assertEqual(ci.main(["plan", "--out", str(Path(directory) / "plan"), "--check-secrets"]), 0)
+        text = "\n".join(str(c.args[0]) for c in output.call_args_list)
+        self.assertIn("8 distinct configured model tokens from 9 supplied entries; duplicates: 1", text)
+        self.assertIn("model-key-duplicates", text)
+        self.assertTrue(all(key not in text for key in keys))
+
     def test_github_outputs_are_validated_single_line_values(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "outputs"
@@ -194,6 +205,16 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(text.split("::")[-1]), self.jpeg)
         self.assertEqual(run.call_count, 1)
 
+    def test_worktrees_header_fixture_preview_is_separate_from_local_exploration(self):
+        path = self.directory / "worktree-screenshots/header-1.0.png"
+        path.parent.mkdir()
+        path.write_bytes(b"fixture header screenshot")
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0, stdout=self.jpeg)) as run, \
+                mock.patch("builtins.print") as output:
+            ci.previews(self.directory, "worktrees")
+        self.assertEqual(Path(run.call_args.args[0][1]), path)
+        self.assertTrue(output.call_args.args[0].startswith("::notice title=ui-preview-worktrees-"))
+
     def test_ffmpeg_fallback_handles_runner_without_imagemagick(self):
         with mock.patch("subprocess.run", side_effect=[FileNotFoundError("convert"),
                         mock.Mock(returncode=0, stdout=self.jpeg)]) as run, mock.patch("builtins.print") as output:
@@ -243,7 +264,12 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("secrets.", compile_job)
         self.assertIn(":app:compileDebugAndroidTestKotlin", compile_job)
         self.assertIn("-PskipPayload", compile_job)
-        self.assertIn("needs: [validate, compile]", text)
+        self.assertIn("needs: [validate, compile, model-preflight]", text)
+        preflight = text.split("  model-preflight:\n", 1)[1].split("  compile:\n", 1)[0]
+        self.assertIn("--check-secrets", preflight)
+        self.assertNotIn("secrets.", preflight.split("    steps:\n", 1)[0])
+        self.assertNotIn("gradlew", preflight)
+        self.assertNotIn("agent.py --", preflight)
 
     def test_complete_runtime_cache_is_abi_scoped_secret_free_and_saved_before_exploration(self):
         text = (ROOT / ".github/workflows/ui-agent.yml").read_text()

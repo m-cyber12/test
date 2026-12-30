@@ -68,8 +68,11 @@ Blocked-but-completed runs can exit zero in report-only mode, but the summary ex
 
 Set repository secret `AI_STUDIO_API_KEY` for exploration. One secret may contain a pool of keys as a
 JSON array or comma-, semicolon-, newline- or whitespace-separated values (including CRLF). Duplicates
-are removed in order; spaces separate keys rather than joining them. Secret preflight reports only the
-**number of distinct configured tokens**, not their values or whether the provider will accept them.
+are removed in order; spaces separate keys rather than joining them. A run of complete standard
+Google API keys is also separated if copy/paste removed a delimiter. A short **Model token-pool
+preflight** check completes before the expensive device job and reports only supplied-entry, distinct
+token and duplicate counts, not values or whether the provider will accept them. Nine entries with one
+duplicate represent eight distinct credentials; repeating a value does not add independent capacity.
 On HTTP 429/quota or authentication failure, retry the **same saved conversation/request immediately
 with the next token**. All configured tokens are tried on `gemini-helium` before falling back to
 `gemini-4-hydrogen`; providers are never silently switched. Safe check notices identify only the token
@@ -81,7 +84,7 @@ The deadline also bounds retries and rotation. Health/offline checks do not need
 
 Optionally set `GH_TOKEN` (preferred), or the legacy `UI_AGENT_GH_TOKEN` fallback, for a disposable GitHub account.
 Use the narrowest token/repository permissions the app requires. Never use a personal account containing
-important repositories. The value is supplied only to the device step, typed through a dedicated masked
+important repositories. The value is supplied only to the secret preflight and device steps, typed through a dedicated masked
 field tool, and withheld from the testing model. Native build steps do not receive these secrets; the
 runner also removes them from the SDK/payload/Gradle subprocess environment.
 
@@ -241,7 +244,9 @@ through check annotations when navigation stalls. Menu taps must fall inside the
 viewport, not a clipped row behind another part of the screen. The Projects creation form shares the
 list's scroll and retains its draft/repository pick while scrolled away. The Worktrees heading/project
 and circular action toolbar occupy separate rows, keeping the title intact on compact screens; the
-device gate also checks complete text and non-overlapping actions at 1.8x text scale. It never guesses
+device gate also checks complete text and non-overlapping actions at 1.8x text scale. Header screenshots
+and layout metrics are preserved even if an assertion fails; the component-fixture preview is labelled
+separately from actual project exploration evidence. It never guesses
 a similarly named repository or sends a chat prompt. Four device gates check actionable workspace
 selection plus actual Android accessibility resource ids across project/repository popups and Worktrees
 dialog windows (not only Compose's in-process test tree). Small check-API screenshot previews retry

@@ -449,6 +449,14 @@ class GeminiTests(unittest.TestCase):
                 self.assertEqual(agent.parse_keys(raw), keys)
         self.assertEqual(agent.parse_keys("token-one\u200b, token-two,token-one"), ["token-one", "token-two"])
 
+    def test_concatenated_complete_google_keys_are_not_mistaken_for_one_token(self):
+        keys = ["AIza" + str(number) * 35 for number in range(1, 10)]
+        for delimiter in ("", "\u200b", "\ufeff"):
+            with self.subTest(delimiter=repr(delimiter)):
+                self.assertEqual(agent.parse_keys(delimiter.join(keys)), keys)
+        self.assertEqual(len(agent.key_entries(" ".join(keys + [keys[0]]))), 10)
+        self.assertEqual(len(agent.parse_keys(" ".join(keys + [keys[0]]))), 9)
+
     def test_all_nine_tokens_are_tried_before_model_fallback_and_selected_token_is_kept(self):
         keys = [f"token-{number}" for number in range(1, 10)]
         g = self._gemini(" ".join(keys))

@@ -145,7 +145,8 @@ def previews(directory: Path, only="all"):
     """Small safe evidence previews readable through the check API, not a replacement for artifacts."""
     import base64
     import subprocess
-    selected = [("permissions", directory / "permission-screenshots/settings-deny.png")]
+    selected = [("permissions", directory / "permission-screenshots/settings-deny.png"),
+                ("worktrees", directory / "worktree-screenshots/header-1.0.png")]
     for kind in ("local", "github"):
         review = directory / "projects" / kind / "review"
         if not review.is_dir():
@@ -199,7 +200,7 @@ def main(argv=None):
     p = sub.add_parser("sanitize", help="redact known keys and token patterns from stdin")
     p = sub.add_parser("previews", help="publish small existing non-sensitive UI evidence previews")
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--only", choices=["all", "permissions", "local", "github"], default="all")
+    p.add_argument("--only", choices=["all", "permissions", "worktrees", "local", "github"], default="all")
     p = sub.add_parser("annotate", help="publish a bounded redacted log tail through the check API")
     p.add_argument("--title", default="ui-agent-diagnostics")
     p = sub.add_parser("status")
@@ -225,8 +226,15 @@ def main(argv=None):
             if args.check_secrets and plan["focus"] in {"worktrees-ux", "worktrees-functions"} and not os.environ.get("GH_TOKEN"):
                 raise ValueError("GH_TOKEN is required for both-project Worktrees suites")
             if args.check_secrets and plan["run_device"] and not plan["skip_agent"]:
-                print(f"::notice title=model-key-pool::Parsed {len(keys)} distinct configured model tokens. "
-                      "HTTP 429/auth failures rotate to the next token; values are never logged.")
+                from agent import key_entries
+                entries = key_entries(os.environ.get("AI_STUDIO_API_KEY", ""))
+                duplicates = len(entries) - len(keys)
+                print(f"::notice title=model-key-pool::Parsed {len(keys)} distinct configured model tokens "
+                      f"from {len(entries)} supplied entries; duplicates: {duplicates}. "
+                      "HTTP 429/auth failures rotate to the next distinct token; values are never logged.")
+                if duplicates:
+                    print(f"::warning title=model-key-duplicates::Duplicate entries: {duplicates}; repeated values do not add "
+                          "independent capacity. Rotation uses each distinct value once per model.")
             if args.github_output:
                 with args.github_output.open("a", encoding="utf-8") as stream:
                     for key, value in plan.items():

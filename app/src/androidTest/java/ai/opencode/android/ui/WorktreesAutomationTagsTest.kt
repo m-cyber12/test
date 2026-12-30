@@ -1,6 +1,7 @@
 package ai.opencode.android.ui
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
 import android.view.accessibility.AccessibilityNodeInfo
 import ai.opencode.android.client.WorktreeApi
 import ai.opencode.android.github.GithubRepos
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -41,6 +43,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -165,11 +168,20 @@ class WorktreesAutomationTagsTest {
         for (scale in listOf(1f, 1.8f)) {
             rule.runOnIdle { fontScale.value = scale }
             rule.waitForIdle()
+            val context: Context = ApplicationProvider.getApplicationContext()
+            writeScreenshot(File(context.filesDir, "screenshots/worktrees"), "header-$scale.png") {
+                rule.onNodeWithTag("worktrees_sheet").captureToImage()
+            }
             for (tag in listOf("worktree_title", "worktree_project_$name")) {
                 val layouts = mutableListOf<TextLayoutResult>()
                 rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                org.junit.Assert.assertEquals("$tag must stay on one complete line at $scale", 1, layouts.single().lineCount)
-                org.junit.Assert.assertFalse("$tag must not clip or ellipsize at $scale", layouts.single().hasVisualOverflow)
+                val layout = layouts.single()
+                val metrics = ("$tag scale=$scale size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+                    "widthOverflow=${layout.didOverflowWidth} heightOverflow=${layout.didOverflowHeight} ellipsized=${layout.isLineEllipsized(0)} " +
+                    "constraints=${layout.layoutInput.constraints}")
+                println("Worktrees header: $metrics")
+                org.junit.Assert.assertEquals("Heading must stay on one complete line: $metrics", 1, layout.lineCount)
+                org.junit.Assert.assertFalse("Heading must not clip or ellipsize: $metrics", layout.hasVisualOverflow)
             }
             val title = rule.onNodeWithTag("worktree_title").fetchSemanticsNode().boundsInRoot
             val project = rule.onNodeWithTag("worktree_project_$name").fetchSemanticsNode().boundsInRoot

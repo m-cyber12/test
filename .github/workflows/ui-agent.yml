@@ -184,6 +184,29 @@ jobs:
           WORKFLOW_JOB_STATUS: ${{ job.status }}
         run: python3 ui-agent/ci.py summary --out ui-agent-out --github-summary "$GITHUB_STEP_SUMMARY"
 
+  model-preflight:
+    name: Model token-pool preflight (counts only)
+    needs: validate
+    if: needs.validate.outputs.run_device == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # A separate, short check publishes safe counts before the long device job
+      # finishes. It never sends a model request or prints credential values.
+      - name: Count distinct model tokens and duplicate entries
+        env:
+          FOCUS: ${{ needs.validate.outputs.focus }}
+          MAX_STEPS: ${{ needs.validate.outputs.max_steps }}
+          SKIP_AGENT: ${{ needs.validate.outputs.skip_agent }}
+          AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN || secrets.UI_AGENT_GH_TOKEN }}
+        run: python3 ui-agent/ci.py plan --out "$RUNNER_TEMP/model-key-plan.json" --check-secrets
+
   compile:
     name: Android compile and real-Git JVM checks (no payload or secrets)
     needs: validate
@@ -239,7 +262,7 @@ jobs:
 
   ui-agent:
     name: Real runtime and focused UI exploration
-    needs: [validate, compile]
+    needs: [validate, compile, model-preflight]
     if: needs.validate.outputs.run_device == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -255,11 +278,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify model key before the expensive build (health-only needs no key)
-        env:
-          AI_STUDIO_API_KEY: ${{ secrets.AI_STUDIO_API_KEY }}
-          GH_TOKEN: ${{ secrets.GH_TOKEN || secrets.UI_AGENT_GH_TOKEN }}
-        run: python3 ui-agent/ci.py plan --out ui-agent-out/run-plan.json --check-secrets
+      - name: Save the validated device plan (secrets were checked separately)
+        run: python3 ui-agent/ci.py plan --out ui-agent-out/run-plan.json
 
       - name: Require usable KVM
         run: |
@@ -417,6 +437,10 @@ jobs:
       - name: Publish permission evidence preview
         if: always()
         run: python3 ui-agent/ci.py previews --out ui-agent-out --only permissions
+
+      - name: Publish Worktrees header rendering preview (component fixture, not exploration)
+        if: always()
+        run: python3 ui-agent/ci.py previews --out ui-agent-out --only worktrees
 
       - name: Publish local Worktrees evidence preview
         if: always()

@@ -271,7 +271,8 @@ internal fun WorktreesSheet(
             .clip(SheetShape)
             .background(sheetSurface())
             .border(1.dp, ChatTheme.chat.toolBorder, SheetShape)
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .semantics { testTag = "worktrees_sheet" },
     ) {
         // A compact phone cannot fit a title/project and four 48dp targets on one row.
         // Keep Close with the heading; the animated action toolbar has its own row.
@@ -289,14 +290,16 @@ internal fun WorktreesSheet(
                         stringResource(R.string.worktree_sheet_title),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 20.sp,
+                        lineHeight = 28.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { testTag = "worktree_title" },
                     )
                     Text(
                         projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        lineHeight = 18.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { testTag = "worktree_project_$projectName" },
                     )
                 }
