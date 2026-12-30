@@ -142,6 +142,22 @@ def summary(directory: Path, result=None) -> str:
             lines.append("")
         elif result.get("progress"):
             lines += ["Last checkpoint: `" + cell(json.dumps(result["progress"])) + "`.", ""]
+        evidence_runs = result.get("runs") or [{"project": "current", "phase": "review", "functional_evidence": result.get("functional_evidence")}]
+        for run in evidence_runs:
+            proof = run.get("functional_evidence")
+            if not proof:
+                continue
+            lines += [f"### Independent functional witnesses — {cell(run.get('project'))}", "",
+                      f"Real Git/disk snapshots: **{proof.get('snapshots', 0)}**. "
+                      f"Witness-complete checks: **{len(proof.get('verified_checks', []))}/6**.", ""]
+            for check, missing in proof.get("missing", {}).items():
+                lines.append(f"- {cell(check)} missing: {cell(', '.join(missing))}")
+            for contradiction in proof.get("violations", []):
+                lines.append("- **Independent contradiction:** " + cell(contradiction))
+            for path, created in proof.get("created", {}).items():
+                lines.append(f"- {cell(created.get('mode'))} checkout `{cell(path.rsplit('/', 1)[-1])}`: "
+                             f"HEAD `{cell(created.get('HEAD'))}`, working-file blob `{cell(created.get('fixture_blob'))}`.")
+            lines.append("")
         if result.get("artifact_warnings"):
             lines += ["Evidence warnings: " + cell("; ".join(result["artifact_warnings"])), ""]
         if result.get("prerequisites"):

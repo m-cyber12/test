@@ -21,6 +21,7 @@ import agent
 import ci
 import focus
 from preparation import PreparationDriver
+from functional import FunctionalEvidence
 
 LOCAL_CONTROL = re.compile(r"worktree_(?:create|delete_[1-9][0-9]*|delete_confirm)\Z")
 FIXTURE = ".ui-agent-worktree-test.txt"
@@ -60,6 +61,8 @@ class Scope:
         self.menu_row = ""
         self.diff_seen = False
         self.fixture_history = fixture_history
+        self.functional = FunctionalEvidence(self.project, getattr(device, "package", agent.DEBUG_PACKAGE)) if phase == "functions" else None
+        self.known_paths = set()
         self.tools = TOOLS
         self.policy = (
             f"AUTHORIZED DISPOSABLE WORKTREES TEST: project {self.project}; phase {phase}. "
@@ -80,6 +83,37 @@ class Scope:
             "creates/cleans one known untracked file for dirty-removal safety; it never edits repository files. "
             "There is NO action or model-turn count limit; finish when coverage is complete, subject to the wall-clock timeout."
         )
+        if self.functional is not None:
+            self.policy += "\n\n" + self.functional_protocol()
+
+    def functional_protocol(self):
+        return """CRITICAL FUNCTIONAL PROTOCOL (no bug quota and no presumption of success):
+Start with inspect_worktrees for a baseline; repeat it immediately after each operation. Passes require
+independent Git/disk/UI witnesses, not a toast, label, screenshot or the model's own assertion.
+1. Close/reopen Worktrees once to reset New. Open New with no selected branch: observe Create disabled.
+   Hide New without creating; inspect unchanged Git. Refresh; inspect unchanged HEAD/status/folder set.
+   Open MAIN row's Actions and verify the actual app menu has Details but NO Delete. Never attempt main deletion.
+2. In New explicitly select the MAIN source (worktree_branch_pick_option_main). Create Latest; inspect
+   exactly one new checkout, exact expected HEAD and tracked README-ui-agent.md bytes, plus the UI row/log.
+   Repeat from MAIN with an explicitly selected OLDER commit, not Latest; inspect its distinct HEAD and bytes.
+3. Tap a linked row to continue Chat, send NOTHING, reopen via Sandbox/Files Worktrees. Verify its Active
+   indicator and inspect the 'continue in <folder>' log. Open that linked row's Details and verify its name.
+   Zero own commits can be correct; also open the MAIN row's actual commit patch, not an empty/loading view.
+4. On the ACTIVE run-owned linked checkout, worktree_fixture dirty creates one known untracked file.
+   Inspect dirty status, request NORMAL Delete, observe the APP's force warning (a harness refusal is NOT
+   app protection), Cancel, then inspect that exact bytes/status survive BEFORE cleaning the fixture.
+5. Clean only that owned fixture, inspect clean state, NORMAL Delete the SAME ACTIVE linked folder.
+   Inspect real Git registration AND disk absence; reopen/refresh if needed and verify Main is now Active.
+   Reopen New > Source picker and inspect that the removed folder is absent while remaining sources agree.
+6. Reconcile errors/loading/repeated refreshes, frontend state and runtime/Git facts. Expected dirty refusal
+   is not a bug. Wrong HEAD/bytes, orphan folders, stale source/Active state, data loss and success-on-failure
+   ARE defects. Record failed with evidence for a witnessed defect; blocked only for a concrete prerequisite
+   or harness limitation, not to hide a contradiction. If witnesses are missing, investigate them rather
+   than repeatedly submitting 'passed'. Never force-delete, send chat, change remotes, push or create a PR.
+The inspect tool returns functional_evidence: missing witnesses and independent contradictions. A pass
+is refused until its witnesses exist. A zero-bug report is acceptable ONLY for genuinely exercised paths;
+state all untested boundaries and limitations. There is no action/turn cap; the wall-clock timeout remains.
+"""
 
     def app_shell(self, script, timeout=45):
         return self.device.shell(f"run-as {quote(self.device.package)} /system/bin/sh -c {quote(script)}", timeout=timeout).strip()
@@ -188,6 +222,19 @@ class Scope:
         return (candidate.parent == base and re.fullmatch(r"wt-[a-z0-9-]+", candidate.name) is not None
                 and any(e["worktree"] == path for e in self.entries()))
 
+    def fixture_blob(self, folder, filename):
+        path = folder + "/" + filename
+        exists = self.workspace_shell(f"if test -f {quote(path)} && test ! -L {quote(path)}; then echo yes; fi")
+        return self.git(folder, ["hash-object", "--", filename]) if exists == "yes" else None
+
+    def disk_presence(self, folder):
+        parent = str(PurePosixPath(folder).parent)
+        # A permission failure is unknown, not evidence of deletion. In this protocol other linked
+        # checkouts keep the exact project worktrees parent present and accessible.
+        return self.workspace_shell(f"if test -d {quote(parent)} && test -r {quote(parent)} && test -x {quote(parent)}; then "
+                                    f"if test ! -e {quote(folder)} && test ! -L {quote(folder)}; then echo absent; "
+                                    "else echo present; fi; else echo unknown; fi")
+
     def snapshot(self):
         root = self.locate()
         origin = self.git(root, ["config", "--get", "remote.origin.url"]) if self.kind == "github" else "(local)"
@@ -201,6 +248,9 @@ class Scope:
                 raise ValueError("Git reported a worktree outside the disposable project's worktree folder")
             rows.append({**entry, "status": self.git(path, ["status", "--porcelain"]),
                          "recent_commits": self.git(path, ["log", "-3", "--format=%h %s"])})
+            if self.functional is not None:
+                rows[-1]["fixture_blob"] = self.fixture_blob(path, "README-ui-agent.md")
+                rows[-1]["dirty_fixture_blob"] = self.fixture_blob(path, FIXTURE) if path in self.dirty else None
         log = self.app_shell("tail -n 80 files/log/runtime.log 2>/dev/null || true")
         log = "\n".join(line for line in log.splitlines() if re.search(r"worktree|\[git\]|\[github\]|health check", line, re.I))[-1800:]
         # The agent retains the end of bounded tool logs. Keep actual HEAD/status evidence last,
@@ -210,17 +260,34 @@ class Scope:
                  "root_files": self.git(root, ["ls-tree", "--name-only", "HEAD"]).splitlines()[:20]}
         if self.kind == "github":
             state["remote_tracking_refs"] = self.git(root, ["for-each-ref", "--count=20", "--format=%(refname) %(objectname)", "refs/remotes/origin/"])
+        if self.functional is not None:
+            state["root_directory"] = root
+            state["source_history"] = [{"HEAD": sha, "fixture_blob": self.git(root, ["rev-parse", sha + ":README-ui-agent.md"])}
+                                       for sha in self.git(root, ["log", "-2", "--format=%H"]).splitlines()
+                                       if re.fullmatch(r"[0-9a-f]{40,64}", sha)]
+            missing = {path: self.disk_presence(path) for path in sorted(self.known_paths - {row["worktree"] for row in rows})}
+            state["absent_paths"] = [path for path, presence in missing.items() if presence == "absent"]
+            state["orphan_paths"] = [path for path, presence in missing.items() if presence == "present"]
+            state["unknown_paths"] = [path for path, presence in missing.items() if presence not in {"absent", "present"}]
+            self.known_paths.update(row["worktree"] for row in rows if row["worktree"] != root)
+            self.functional.observe(self.current_xml or "<hierarchy/>")
+            self.functional.inspect(state, log)
+            state["functional_evidence"] = self.functional.report()
         self.last_state = state
         return agent.redact(log + "\n" + json.dumps(state, ensure_ascii=False))
 
     def observe(self, xml):
         marker = tags(xml).get("worktree_details_diff")
         self.diff_seen |= marker is not None and marker.get("package") == self.device.package
+        if self.functional is not None:
+            self.functional.observe(xml)
 
     def validate_check(self, check_id, status):
         if status == "passed" and check_id in {"details-diff", "switching-details"} and not self.diff_seen:
             return ("Details/diff has not shown an actual commit patch. Open the main row's actions menu, "
                     "Details, a non-empty commit list and a commit; an empty/loading state is not coverage.")
+        if status == "passed" and self.functional is not None:
+            return self.functional.validate(check_id)
         return ""
 
     def guard(self, name, el, args, xml):
@@ -251,6 +318,8 @@ class Scope:
             github_on = toggle is not None and toggle.get("checked") == "true"
             if github_on != (self.kind == "github"):
                 return "project creation must use the authorized local/GitHub mode"
+        if self.functional is not None and name == "tap":
+            self.functional.intent(el.short_id, xml)
         return ""
 
     def permit(self, el, xml):
@@ -297,6 +366,13 @@ class Scope:
                 folder, operation = args.get("directory"), args.get("operation")
                 if self.phase != "functions" or not isinstance(folder, str) or not self.linked(folder):
                     return {"result": "Refused: fixture writes require a registered run-owned linked worktree in the functions phase"}
+                if operation not in {"dirty", "clean"} or (operation == "clean" and folder not in self.dirty):
+                    return {"result": "Refused: clean may remove only a fixture this run created"}
+                canonical = self.workspace_shell(f"readlink -f {quote(folder)}")
+                if canonical != folder:
+                    return {"result": "Refused: linked fixture folder does not resolve to its exact authorized path"}
+                if self.functional is not None:
+                    self.functional.fixture_mutation(folder, operation)
                 filename = folder + "/" + FIXTURE
                 if operation == "dirty":
                     self.workspace_shell(f"test ! -e {quote(filename)} && test ! -L {quote(filename)} && "
@@ -314,6 +390,12 @@ class Scope:
             return {"result": "Refused: " + self.problem}
 
     def finish(self, xml):
+        if self.functional is not None:
+            if self.functional.violations:
+                return ("Independent functional contradictions remain. Investigate and record an evidenced failed check "
+                        "or a concrete harness blocker; do not finish with all checks passed: "
+                        + "; ".join(self.functional.violations))
+            return ""
         if self.phase != "prepare":
             return ""
         if "worktree_project_" + self.project not in tags(xml):
@@ -377,6 +459,7 @@ def phase_result(out, kind, phase, directory, result):
             "progress": result.get("progress", {}), "last_action": result.get("last_action", {}),
             "last_request": result.get("last_request", {}), "elapsed_seconds": result.get("elapsed_seconds"),
             "model_turns": result.get("model_turns", 0), "model_usage": result.get("model_usage", {}),
+            "functional_evidence": result.get("functional_evidence"),
             "pending_checks": [c["id"] for c in result.get("coverage", []) if c["status"] == "not_run"],
             "report": str(directory.relative_to(out) / "ui-agent-report.md")}
 

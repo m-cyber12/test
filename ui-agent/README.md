@@ -343,6 +343,19 @@ checks real create/commit-source/switch/remove behavior against bounded, fixed b
 runtime logs. A known untracked fixture can exercise the app's dirty-removal guard; **force deletion
 is never allowed**. No generic command execution is exposed to the model. All writes are confined to
 run-owned local projects/worktrees; remote branch/PR/push actions and chat prompts remain prohibited.
+Functional passes also require **independent, per-transition witnesses** from the host, not just the
+reviewer's evidence quote: Latest and explicitly selected older-commit HEADs plus actual tracked-file
+bytes, corresponding UI rows and app create logs; linked Active/Details/patch and switch logs; normal
+clean deletion from Git **and disk**, removed source options and automatic Main fallback; and the app's
+dirty warning followed by Cancel with exact fixture-byte survival. Refresh and cancelled New must
+preserve Git state, an unselected Create must be disabled, and Main's actual menu must lack Delete.
+The protocol deliberately challenges these negative paths without a bug quota. Witness gaps refuse a
+pass; observed contradictions are retained in checkpoints and the published report and cannot leave
+an all-passed green result. Missing prerequisites/harness limitations remain blocked or untested, not
+invented app defects. Offline adversarial tests use real temporary Git repositories to check wrong
+HEADs, changed bytes, data loss, orphan folders, stale options and misleading success claims. These
+host checks are narrower than exhaustive correctness proof; the device review is still necessary.
+
 Worktrees prepares an uncloned GitHub checkout without the first-prompt path's README seeding or
 branch publishing, so opening the feature needs neither an app provider nor remote write permission.
 

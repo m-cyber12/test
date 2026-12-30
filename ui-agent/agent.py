@@ -1382,6 +1382,13 @@ class Agent:
             "observations": len(self.observations), "metadata": self.metadata,
             "sources": (self.feature or {}).get("sources", []),
         }
+        functional = getattr(self.scope, "functional", None)
+        if functional is not None:
+            self.result["functional_evidence"] = functional.report()
+            # A later contradiction cannot leave earlier pass records looking like a green run.
+            # Keep the observations, without fabricating an app bug or choosing its severity.
+            if self.result["status"] == "passed" and functional.violations:
+                self.result.update(status="incomplete", finished=False, stop_reason="verification_incomplete")
         self.result = json.loads(redact(json.dumps(self.result, ensure_ascii=False)))
         atomic_text(self.out_dir / "ui-agent-transcript.json", redact(json.dumps(transcript, indent=2, ensure_ascii=False)))
         atomic_text(self.out_dir / "ui-agent-report.md", build_report(findings, transcript, summary, self.model.model, self.result))

@@ -36,6 +36,8 @@ class Probe(suite.Scope):
 
     def app_shell(self, script, timeout=45):
         self.commands.append(script)
+        if script.startswith("readlink -f "):
+            return shlex.split(script)[-1]
         return ""
 
 
@@ -146,7 +148,7 @@ class StorageProbeTests(unittest.TestCase):
             result = scope.act("worktree_fixture", {"directory": LINK, "operation": operation}, XML)
             self.assertFalse(result["result"].startswith("Refused"), result)
         fixture = LINK + "/" + suite.FIXTURE
-        writes = [(context, script) for context, script in device.calls if fixture in script]
+        writes = [(context, script) for context, script in device.calls if fixture in script and ("printf %s ui-agent-owned-fixture" in script or "rm --" in script)]
         self.assertEqual(len(writes), 2)
         self.assertTrue(all(context == "adb-shell" for context, _ in writes))
         self.assertIn("set -C", writes[0][1])
