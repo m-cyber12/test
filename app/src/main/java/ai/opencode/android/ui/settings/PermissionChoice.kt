@@ -51,6 +51,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 
+// A semantic denial stays visibly red even when Material You supplies a pastel error role.
+private val PermissionDenyTone = Color(0xFFD83A3A)
+
 /** The same selector is used by onboarding and Settings; policy writes stay with the caller. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -107,12 +110,12 @@ private fun PermissionChoice(
     val scheme = MaterialTheme.colorScheme
     val tone = when (value) {
         "allow" -> chat.success
-        "deny" -> scheme.error
+        "deny" -> PermissionDenyTone
         else -> scheme.primary
     }
     val onTone = when (value) {
         "allow" -> scheme.onSecondary
-        "deny" -> scheme.onError
+        "deny" -> Color.White
         else -> scheme.onPrimary
     }
     val motion = tween<Color>(240, easing = FastOutSlowInEasing)

@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -41,6 +42,15 @@ class PermissionChoicesTest {
         } > 1000)
     }
 
+    private fun assertDenyIsRed(key: String) {
+        val pixels = rule.onNodeWithTag("policy_${key}_deny").captureToImage().toPixelMap()
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        // Sample the filled circle away from its white cross and anti-aliased edge.
+        val fill = pixels[(12 * density).toInt(), (24 * density).toInt()]
+        assertTrue("Deny must be red, not a dynamic pastel: $fill",
+            fill.red > 0.75f && fill.green < 0.35f && fill.blue < 0.35f)
+    }
+
     @Test fun settingsChoicesHaveAccessibleNamesAndAnimateTheSelectedLabel() {
         val selected = mutableStateOf("ask")
         val calls = mutableListOf<String>()
@@ -66,6 +76,7 @@ class PermissionChoicesTest {
         rule.onNodeWithTag("policy_bash_deny").assertIsSelected()
         assertEquals(listOf("deny"), calls)
         rule.mainClock.autoAdvance = true
+        assertDenyIsRed("bash")
         shot("settings-deny.png")
         rule.onNodeWithTag("policy_bash_allow").performClick()
         rule.waitForIdle()
@@ -90,19 +101,20 @@ class PermissionChoicesTest {
 
     @Test fun compactLargeTextRetainsWholeControlsAndTouchTargetsInBothThemes() {
         val dark = mutableStateOf(true)
+        val selected = mutableStateOf("allow")
         rule.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, 1.8f)) {
                 OpenCodeTheme(darkTheme = dark.value) {
                     Box(Modifier.width(260.dp)) {
-                        PermissionToolRow("Work outside the project folder", "allow",
-                            onPolicy = { _, _ -> }, onBashPolicy = {}, key = "external_directory")
+                        PermissionToolRow("Work outside the project folder", selected.value,
+                            onPolicy = { _, value -> selected.value = value }, onBashPolicy = {}, key = "external_directory")
                     }
                 }
             }
         }
         for (isDark in listOf(true, false)) {
-            rule.runOnIdle { dark.value = isDark }
+            rule.runOnIdle { dark.value = isDark; selected.value = "allow" }
             rule.waitForIdle()
             val boxes = listOf("ask", "allow", "deny").map {
                 rule.onNodeWithTag("policy_external_directory_$it").fetchSemanticsNode().boundsInRoot
@@ -113,6 +125,10 @@ class PermissionChoicesTest {
                 assertTrue("Permission targets overlap", !boxes[i].overlaps(boxes[j]))
             }
             rule.onNodeWithTag("policy_external_directory_allow").assertIsSelected()
+            rule.onNodeWithTag("policy_external_directory_deny").performClick()
+            rule.waitForIdle()
+            rule.onNodeWithTag("policy_external_directory_deny").assertIsSelected()
+            assertDenyIsRed("external_directory")
             shot("large-text-${if (isDark) "dark" else "light"}.png")
         }
     }
@@ -131,6 +147,7 @@ class PermissionChoicesTest {
         rule.waitForIdle()
         rule.onNodeWithTag("policy_bash_deny").assertIsSelected()
         assertEquals("deny", policy.value["bash"])
+        assertDenyIsRed("bash")
         shot("onboarding-deny.png")
     }
 }

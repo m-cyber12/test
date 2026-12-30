@@ -243,7 +243,8 @@ branch publishing, so opening the feature needs neither an app provider nor remo
 
 Android animation scales stay **enabled** for these reviews. Before exploration, four deterministic
 Compose instrumentation tests check the shared permission selector's animation, accessibility,
-pending-state callbacks and compact/large-text layouts, including onboarding reuse. Targeted real-Git
+pending-state callbacks and compact/large-text layouts, including onboarding reuse. Captured pixels
+also verify that Deny remains a saturated red in both themes, independent of Material You's error tint. Targeted real-Git
 JVM tests also run. Each project's preparation/review reports, trees, screenshots, logs and clips are
 stored separately; root results prefix checklist IDs with `local-` or `github-`. The aggregate video
 manifest remains compatible with the separate `ai-review` workflow. A finding or non-passing coverage

@@ -2754,6 +2754,7 @@ internal fun PermissionToolRow(
     val chat = ChatTheme.chat
     Surface(
         color = chat.toolContainer,
+        contentColor = chat.onToolContainer,
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, chat.toolBorder),
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
