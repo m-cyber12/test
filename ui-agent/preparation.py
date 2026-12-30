@@ -51,6 +51,17 @@ class PreparationDriver:
         project = self.scope.project
 
         def tap(tag):
+            # Android can report a partly clipped lazy row's full bounds. Never tap a
+            # menu center hidden above/below its observed list viewport; scroll it in.
+            viewport = nodes.get("project_list")
+            if viewport is not None and tag == f"project_menu_{project}":
+                bounds = agent._bounds(viewport.get("bounds"))
+                if bounds:
+                    _, top, _, bottom = bounds
+                    if controls[tag].center[1] < top:
+                        return "scroll", {"direction": "up"}
+                    if controls[tag].center[1] >= bottom:
+                        return "scroll", {"direction": "down"}
             return "tap", {"index": controls[tag].index}
 
         def wait():

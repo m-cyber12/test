@@ -95,6 +95,14 @@ class PreparationTests(TestCase):
         xml = screen(("project_files_ui-agent-local", {}), ("project_delete_ui-agent-local", {}))
         self.assertEqual(self.tap_tag(xml), "project_files_ui-agent-local")
 
+    def test_project_menu_center_must_be_inside_its_visible_list_viewport(self):
+        xml = screen(("projects_screen", {"clickable": "false"}),
+                     ("project_list", {"clickable": "false", "bounds": "[0,900][1080,1920]"}),
+                     ("project_menu_ui-agent-local", {"bounds": "[900,800][1040,880]"}))
+        self.assertEqual(self.driver.decide(xml), ("scroll", {"direction": "up"}))
+        visible = xml.replace('[900,800][1040,880]', '[900,950][1040,1030]')
+        self.assertEqual(self.tap_tag(visible), "project_menu_ui-agent-local")
+
     def test_only_exact_owner_repo_option_is_picked_in_popup(self):
         self.github()
         xml = screen(("github_repo_list", {"clickable": "false"}), ("github_repo_someone__a", {}), ("github_repo_mkl745__a", {}))

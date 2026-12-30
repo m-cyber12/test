@@ -220,7 +220,10 @@ history is pushed, and an existing fixture filename is never overwritten. Actual
 open project's resource id must validate before a fresh reviewer starts **in Worktrees**. The driver uses
 the same observed-control, package, masked-token and disposable-project guards as exploration; unknown
 screens, missing exact repository options, backend probe failures and stuck UI fail closed with saved
-blockers, including bounded redacted observed controls/text when navigation stalls. It never guesses
+blockers, including bounded redacted observed controls/text, last actions and tagged-node geometry
+through check annotations when navigation stalls. Menu taps must fall inside the observed project-list
+viewport, not a clipped row behind another part of the screen. The Projects creation form shares the
+list's scroll and retains its draft/repository pick while scrolled away. It never guesses
 a similarly named repository or sends a chat prompt. Four device gates check actionable workspace
 selection plus actual Android accessibility resource ids across project/repository popups and Worktrees
 dialog windows (not only Compose's in-process test tree). Small check-API screenshot previews retry

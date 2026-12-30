@@ -22,12 +22,18 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -94,14 +100,27 @@ class WorktreesAutomationTagsTest {
         val name = "ui-agent-local"
         render {
             ProjectsScreen(
-                projects = listOf(Project(name, File("/unused/$name"), 1L, 1L)),
+                projects = (0 until 18).map { Project("fixture-$it", File("/unused/fixture-$it"), 1L, 1L) } +
+                    Project(name, File("/unused/$name"), 1L, 1L),
                 activeName = name,
                 runtimeLine = "Ready",
                 onCreate = {}, onOpen = {}, onBack = null,
+                githubConnected = true,
+                githubRepos = listOf(GithubRepos.Repo("a", "mkl745/a", "main", false)),
             )
         }
+        rule.onNodeWithTag("project_name_input").performTextInput("scroll-draft")
+        rule.onNodeWithTag("github_toggle").performScrollTo().performClick()
+        rule.onNodeWithTag("github_repo_dropdown").performScrollTo().performClick()
+        rule.onNodeWithTag("github_repo_mkl745__a").performClick()
+        rule.onNodeWithTag("project_list").performScrollToNode(hasTestTag("project_menu_$name"))
         rule.onNodeWithTag("project_menu_$name").performClick()
-        platformId("project_files_$name")
+        platformId("project_files_$name", clickable = true)
+        rule.onNodeWithTag("project_files_$name").performClick()
+        rule.onNodeWithTag("project_list").performScrollToIndex(0)
+        rule.onNodeWithTag("project_name_input").assertTextContains("scroll-draft")
+        rule.onNodeWithTag("github_toggle").performScrollTo().assertIsOn()
+        rule.onNodeWithTag("github_repo_dropdown").performScrollTo().assertTextContains("a")
     }
 
     @Test fun repositoryPopupExportsExactOwnerAndNameWithoutExposingAnyToken() {

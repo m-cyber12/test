@@ -999,6 +999,25 @@ class Agent:
 
     def _notices(self, transcript) -> None:
         """Run annotations (also on a failed run): clip checks and the time per action."""
+        if self.metadata.get("phase") == "prepare" and (self.result or {}).get("status") != "passed":
+            # Blob-host downloads are not always available. Preserve actual failed setup
+            # actions and tagged-node geometry through the check API too, never raw secrets.
+            actions = [{"step": item.get("step"), "action": item.get("action"), "args": item.get("args"),
+                        "result": redact(str(item.get("result", {}).get("result", "")))[:300]}
+                       for item in transcript[-12:]]
+            nodes = []
+            try:
+                for node in ET.fromstring(self.current_xml).iter("node"):
+                    if node.get("resource-id"):
+                        nodes.append({key: node.get(key, "") for key in
+                                      ("resource-id", "package", "bounds", "clickable", "enabled", "checked", "selected")})
+            except ET.ParseError:
+                pass
+            for label, detail in (("actions", actions), ("nodes", nodes)):
+                text = redact(json.dumps(detail, ensure_ascii=False))[:10000]
+                for offset in range(0, len(text), 3000):
+                    print(f"::notice title=worktrees-setup-{label}-{offset // 3000 + 1}::"
+                          + annotation_text(text[offset:offset + 3000]))
         if self.clips is not None:
             good = sum(1 for c in self.clips.clips if c.get("valid"))
             print(f"::notice title=clips::{len(self.clips.clips)} clips, {good} valid, {len(self.clips.notes)} notes")

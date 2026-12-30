@@ -50,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,13 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
+/** Keep the creation draft alive while its lazy item scrolls off screen. */
+private class CreateProjectState(val name: MutableState<String>) {
+    val fromGithub = mutableStateOf(false)
+    val pickOpen = mutableStateOf(false)
+    val pickedRepo = mutableStateOf<ai.opencode.android.github.GithubRepos.Repo?>(null)
+}
 
 /** One session (chat) inside a project, as the server lists it. */
 data class ProjectSession(val id: String, val title: String, val updatedAtMs: Long)
@@ -171,6 +179,8 @@ fun ProjectsScreen(
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
+    val createName = rememberSaveable { mutableStateOf("") }
+    val createState = remember(createName) { CreateProjectState(createName) }
     var renameTarget by remember { mutableStateOf<Project?>(null) }
     var renameText by rememberSaveable { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Project?>(null) }
@@ -191,37 +201,6 @@ fun ProjectsScreen(
         // switcher as a dedicated dropdown. The page leads with what the page
         // is for: projects. (The collapsed history row below keeps a quick
         // path back to folders this app has worked in.)
-        CreateProjectCard(
-            onCreate = onCreate,
-            existing = projects.map { it.name },
-            githubConnected = githubConnected,
-            githubRepos = githubRepos,
-            githubBusy = githubBusy,
-            githubProgress = githubProgress,
-            githubError = githubError,
-            onLoadRepos = onLoadGithubRepos,
-            onConnectGithub = onConnectGithub,
-            onCreateFromRepo = onCreateFromRepo,
-        )
-        if (importError.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.projects_import_failed, importError),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-        }
-        if (notice.isNotBlank()) {
-            Text(
-                text = notice,
-                style = MaterialTheme.typography.labelSmall,
-                color = ChatTheme.chat.attention,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
-                    .semantics { testTag = "projects_notice" },
-            )
-        }
         val pageRows = remember(projects, expandedName, sessions) {
             buildList {
                 for (project in projects) {
@@ -240,6 +219,43 @@ fun ProjectsScreen(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // The form must scroll away: pinning it left a tiny or unreachable project-list viewport.
+            item(key = "projects_create") {
+                Column(Modifier.fillMaxWidth()) {
+                    CreateProjectCard(
+                        state = createState,
+                        onCreate = onCreate,
+                        existing = projects.map { it.name },
+                        githubConnected = githubConnected,
+                        githubRepos = githubRepos,
+                        githubBusy = githubBusy,
+                        githubProgress = githubProgress,
+                        githubError = githubError,
+                        onLoadRepos = onLoadGithubRepos,
+                        onConnectGithub = onConnectGithub,
+                        onCreateFromRepo = onCreateFromRepo,
+                    )
+                    if (importError.isNotBlank()) {
+                        Text(
+                            text = stringResource(R.string.projects_import_failed, importError),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                        )
+                    }
+                    if (notice.isNotBlank()) {
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChatTheme.chat.attention,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 2.dp)
+                                .semantics { testTag = "projects_notice" },
+                        )
+                    }
+                }
+            }
             if (projects.isEmpty()) {
                 item(key = "projects_empty") {
                     EmptyState(
@@ -476,6 +492,7 @@ private fun RenameDialog(
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CreateProjectCard(
+    state: CreateProjectState,
     onCreate: (String) -> Unit,
     existing: List<String>,
     githubConnected: Boolean = false,
@@ -487,15 +504,12 @@ private fun CreateProjectCard(
     onConnectGithub: () -> Unit = {},
     onCreateFromRepo: (ai.opencode.android.github.GithubRepos.Repo, String) -> Unit = { _, _ -> },
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
-    // v9.26 (owner): GitHub lives in THIS card. Toggle on -> pick a repo ->
-    // Create clones it as the project (one opencode/<project> branch for all
-    // its chats). Not saveable on purpose: a fresh visit starts plain.
-    var fromGithub by remember { mutableStateOf(false) }
-    var pickOpen by remember { mutableStateOf(false) }
-    var pickedRepo by remember {
-        mutableStateOf<ai.opencode.android.github.GithubRepos.Repo?>(null)
-    }
+    var name by state.name
+    // The screen owns this draft so scrolling away does not reset the selected repository.
+    // GitHub mode still starts plain on a fresh visit; only the name is saveable, as before.
+    var fromGithub by state.fromGithub
+    var pickOpen by state.pickOpen
+    var pickedRepo by state.pickedRepo
     val githubMode = githubConnected && fromGithub
     // ProjectStore.sanitize is the pure name rule (no storage access), used here so
     // the hint matches what create() will actually do with the typed name.
@@ -505,7 +519,7 @@ private fun CreateProjectCard(
     // one filled action follow. Same tags, same callback, same name rule.
     val chat = ChatTheme.chat
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         color = chat.toolContainer,
         shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, chat.toolBorder),

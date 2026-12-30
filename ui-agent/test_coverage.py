@@ -31,6 +31,26 @@ class CoverageTests(unittest.TestCase):
                                  feature=feature, **kwargs)
         return self.agent.run()
 
+    def test_failed_preparation_publishes_bounded_redacted_actions_and_actual_node_geometry(self):
+        runner = agent.Agent(FakeDevice([]), ScriptedModel([]), self.out, secret=SECRET,
+                             metadata={"phase": "prepare"})
+        runner.current_xml = SAMPLE
+        runner.result = {"status": "blocked"}
+        transcript = [{"step": i, "action": "type_text", "args": {"text": SECRET},
+                       "result": {"result": "Refused " + SECRET}} for i in range(1, 21)]
+        with mock.patch("builtins.print") as output:
+            runner._notices(transcript)
+        annotations = [call.args[0] for call in output.call_args_list if call.args]
+        text = "\n".join(annotations)
+        self.assertIn("worktrees-setup-actions-", text)
+        self.assertIn("worktrees-setup-nodes-", text)
+        self.assertIn('"step": 9', text)
+        self.assertNotIn('"step": 8,', text)
+        self.assertIn('"bounds"', text)
+        self.assertIn("[redacted]", text)
+        self.assertNotIn(SECRET, text)
+        self.assertTrue(all(len(annotation) < 4096 for annotation in annotations))
+
     def test_finish_requires_every_check_and_blocked_never_becomes_passed(self):
         result = self.run_agent([
             call("finish", summary="Nothing wrong"),
