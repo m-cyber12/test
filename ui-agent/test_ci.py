@@ -70,6 +70,17 @@ class InputTests(unittest.TestCase):
                 self.assertEqual(ci.main(["plan", "--out", str(target), "--check-secrets"]), 1)
             self.assertTrue(target.is_file(), "keep the validated plan even when the key preflight fails")
 
+    def test_preflight_reports_nine_configured_tokens_without_exposing_values(self):
+        keys = [f"private-fixture-key-{number}" for number in range(1, 10)]
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "plan.json"
+            env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "AI_STUDIO_API_KEY": " ".join(keys)}
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch("builtins.print") as output:
+                self.assertEqual(ci.main(["plan", "--out", str(target), "--check-secrets"]), 0)
+            text = "\n".join(str(c.args[0]) for c in output.call_args_list)
+            self.assertIn("Parsed 9 distinct configured model tokens", text)
+            self.assertTrue(all(key not in text + target.read_text() for key in keys))
+
     def test_github_outputs_are_validated_single_line_values(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "outputs"

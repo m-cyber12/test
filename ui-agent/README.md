@@ -66,10 +66,18 @@ Blocked-but-completed runs can exit zero in report-only mode, but the summary ex
 
 ### Secrets and cost
 
-Set repository secret `AI_STUDIO_API_KEY` for exploration. Multiple keys may be comma-, semicolon-, or
-newline-separated. Existing key/model rotation is retained: the agent tries `gemini-helium`, then
-`gemini-4-hydrogen` after its keys are exhausted; it does not silently switch providers. The deadline
-also bounds retries and rotation. Health/offline checks do not need a key.
+Set repository secret `AI_STUDIO_API_KEY` for exploration. One secret may contain a pool of keys as a
+JSON array or comma-, semicolon-, newline- or whitespace-separated values (including CRLF). Duplicates
+are removed in order; spaces separate keys rather than joining them. Secret preflight reports only the
+**number of distinct configured tokens**, not their values or whether the provider will accept them.
+On HTTP 429/quota or authentication failure, retry the **same saved conversation/request immediately
+with the next token**. All configured tokens are tried on `gemini-helium` before falling back to
+`gemini-4-hydrogen`; providers are never silently switched. Safe check notices identify only the token
+ordinal/count and failure code. The selected token/model persists between the two Worktrees reviewers,
+although each review has a fresh conversation. If the entire pool fails on both models the run is
+blocked/error, never passed. Nine-token parsing, rotation, order and exhaustion have offline regression
+coverage; keys can share provider-project quotas, so a pool is not a guarantee of independent capacity.
+The deadline also bounds retries and rotation. Health/offline checks do not need a key.
 
 Optionally set `GH_TOKEN` (preferred), or the legacy `UI_AGENT_GH_TOKEN` fallback, for a disposable GitHub account.
 Use the narrowest token/repository permissions the app requires. Never use a personal account containing
@@ -217,13 +225,23 @@ fixture commits for the manual case, and create one local linked worktree. In th
 only, two fixture commits are also made locally in the verified GitHub clone so a one-commit remote
 can exercise historical source choices; the UX suite leaves its cloned history untouched. No fixture
 history is pushed, and an existing fixture filename is never overwritten. Actual Git state and the
-open project's resource id must validate before a fresh reviewer starts **in Worktrees**. The driver uses
+open project's resource id must validate before a fresh reviewer starts **in Worktrees**. Probes first
+use the app's debug `run-as` context. On Android images where that context cannot access the external
+FUSE workspace, only an exact standard external project root may fall back to `adb shell`, using the
+bundled x86_64 Git binary verified against the installed APK. Root/`.git` symlinks and parent repositories
+are refused; GitHub origin validation still runs before any fixture write. No arbitrary paths, root,
+permission grants or remote commands are added. App runtime logs are always read through `run-as`.
+Failed probes retain bounded/redacted per-path access diagnostics instead of assuming the project was
+not created. Offline storage tests exercise the real lookup/routing methods rather than pre-setting a
+root; actual device exploration is still required to validate Android storage behavior. The driver uses
 the same observed-control, package, masked-token and disposable-project guards as exploration; unknown
 screens, missing exact repository options, backend probe failures and stuck UI fail closed with saved
 blockers, including bounded redacted observed controls/text, last actions and tagged-node geometry
 through check annotations when navigation stalls. Menu taps must fall inside the observed project-list
 viewport, not a clipped row behind another part of the screen. The Projects creation form shares the
-list's scroll and retains its draft/repository pick while scrolled away. It never guesses
+list's scroll and retains its draft/repository pick while scrolled away. The Worktrees heading/project
+and circular action toolbar occupy separate rows, keeping the title intact on compact screens; the
+device gate also checks complete text and non-overlapping actions at 1.8x text scale. It never guesses
 a similarly named repository or sends a chat prompt. Four device gates check actionable workspace
 selection plus actual Android accessibility resource ids across project/repository popups and Worktrees
 dialog windows (not only Compose's in-process test tree). Small check-API screenshot previews retry

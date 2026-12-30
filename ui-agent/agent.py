@@ -597,11 +597,16 @@ class ScreenClips:
 
 
 def parse_keys(raw: str) -> list:
-    """Keys from the secret. Commas (also the Persian one), semicolons or new lines separate keys; quotes, spaces and
-    invisible characters are dropped (the same rule as ai-review.yml). Duplicates are removed, order is kept."""
-    text = (raw or "").replace("\u060c", ",").replace(";", ",").replace("\n", ",").replace("\r", ",")
+    """Parse one secret containing a token pool, preserving order and removing duplicates.
+
+    Accept JSON arrays or comma/semicolon/whitespace-separated values, including CRLF and
+    common Unicode separators. Whitespace separates tokens; it must never join two keys.
+    """
+    text = raw or ""
+    text = re.sub(r"[\u200b-\u200d\ufeff]", "", text)
+    text = re.sub(r"\\[rnt]", "\n", text)
     keys = []
-    for part in text.split(","):
+    for part in re.split(r"[\s,;\u060c\uff0c\uff1b\[\]\"']+", text):
         clean = re.sub(r"[^A-Za-z0-9._\-]", "", part)
         if clean and clean not in keys:
             keys.append(clean)
@@ -622,15 +627,18 @@ class Gemini:
     call, so a new key or model continues where the last one stopped."""
 
     def __init__(self, keys, sleep=time.sleep, models=MODELS):
-        self.keys = parse_keys(keys) if isinstance(keys, str) else [k for k in keys if k]
+        self.keys = parse_keys(keys) if isinstance(keys, str) else list(dict.fromkeys(k for k in keys if k))
         if not self.keys:
             raise ValueError("no Gemini key")
         self.models = tuple(models)
+        if not self.models:
+            raise ValueError("no test model configured")
         self.model_index = 0
         self.key_index = 0
         self.sleep = sleep
         self.thinking_ok = True
         self.deadline = None
+        self.exhausted = False
 
     def _remaining(self):
         if self.deadline is None:
@@ -645,19 +653,30 @@ class Gemini:
         """The model answering now (the report names it)."""
         return self.models[min(self.model_index, len(self.models) - 1)]
 
+    def _exhaustion_error(self):
+        return RuntimeError("every Gemini key is used up or refused on " + " and ".join(self.models)
+                            + "; wait for the quota to reset or enable billing in Google AI Studio")
+
     def _rotate(self, why: str) -> None:
         self.key_index += 1
         if self.key_index < len(self.keys):
-            print(f"{self.model}: switching to key {self.key_index + 1} of {len(self.keys)} ({why})", flush=True)
+            print(f"::notice title=model-key-rotation::{self.model}: switching to token "
+                  f"{self.key_index + 1}/{len(self.keys)} after {why}; retrying the same request", flush=True)
             return
         self.key_index = 0
         self.model_index += 1
         if self.model_index >= len(self.models):
-            raise RuntimeError("every Gemini key is used up or refused on " + " and ".join(self.models)
-                               + "; wait for the quota to reset or enable billing in Google AI Studio")
-        print(f"switching to {self.model} (every key reached its limit on the last model)", flush=True)
+            self.exhausted = True
+            print(f"::warning title=model-key-pool::All {len(self.keys)} configured tokens failed on every test model; "
+                  "exploration is blocked, not passed", flush=True)
+            raise self._exhaustion_error()
+        self.thinking_ok = True
+        print(f"::notice title=model-key-rotation::All {len(self.keys)} tokens tried; switching to "
+              f"{self.model}, token 1/{len(self.keys)}", flush=True)
 
     def turn(self, contents, system, tools, thinking: str = "routine") -> dict:
+        if self.exhausted:
+            raise self._exhaustion_error()
         same_key_retries = 0
         while True:
             timeout = self._remaining()
@@ -689,7 +708,10 @@ class Gemini:
                 break
             except urllib.error.HTTPError as err:
                 raw = err.read().decode("utf-8", "replace")
-                detail = raw[:300].replace("\r", " ").replace("\n", " ")
+                detail = raw
+                for key in self.keys:
+                    detail = detail.replace(key, "[redacted]")
+                detail = redact(detail).replace("\r", " ").replace("\n", " ")[:300]
                 if err.code == 400 and self.thinking_ok and "thinking" in raw.lower():
                     self.thinking_ok = False
                     print("the API refused the thinking setting; sending without it", flush=True)
@@ -698,7 +720,9 @@ class Gemini:
                     same_key_retries += 1
                     self.sleep(min(15 * same_key_retries, self._remaining()))
                     continue
-                if err.code in (429, 401, 403, 500, 503) or (err.code == 400 and "API_KEY_INVALID" in detail):
+                invalid_key = err.code == 400 and ("API_KEY_INVALID" in raw or "API_KEY_EXPIRED" in raw
+                                                   or "api key not valid" in raw.lower())
+                if err.code in (429, 401, 403, 500, 503) or invalid_key:
                     print(f"{self.model} key {self.key_index + 1}: HTTP {err.code} {redact(detail)}", flush=True)
                     self._rotate(f"HTTP {err.code}")
                     same_key_retries = 0

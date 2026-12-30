@@ -224,6 +224,9 @@ def main(argv=None):
                 raise ValueError("AI_STUDIO_API_KEY is required for a model-backed run (not for health/offline checks)")
             if args.check_secrets and plan["focus"] in {"worktrees-ux", "worktrees-functions"} and not os.environ.get("GH_TOKEN"):
                 raise ValueError("GH_TOKEN is required for both-project Worktrees suites")
+            if args.check_secrets and plan["run_device"] and not plan["skip_agent"]:
+                print(f"::notice title=model-key-pool::Parsed {len(keys)} distinct configured model tokens. "
+                      "HTTP 429/auth failures rotate to the next token; values are never logged.")
             if args.github_output:
                 with args.github_output.open("a", encoding="utf-8") as stream:
                     for key, value in plan.items():

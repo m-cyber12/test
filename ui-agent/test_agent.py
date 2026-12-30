@@ -440,6 +440,49 @@ class GeminiTests(unittest.TestCase):
         self.assertEqual(agent.parse_keys(' "AIzaOne", AIzaTwo;\nAIzaThree \u060c AIzaOne'), ["AIzaOne", "AIzaTwo", "AIzaThree"])
         self.assertEqual(agent.parse_keys(""), [])
 
+    def test_nine_tokens_parse_without_concatenation_in_supported_secret_formats(self):
+        keys = [f"token-{number}" for number in range(1, 10)]
+        for raw in (json.dumps(keys), " ".join(keys), "\n".join(keys), "\r\n".join(keys),
+                    "; ".join(keys), "، ".join(keys), "\\n".join(keys), "\t".join(keys), "\\r\\n".join(keys),
+                    "\ufeff" + ",".join(keys)):
+            with self.subTest(format=repr(raw[:12])):
+                self.assertEqual(agent.parse_keys(raw), keys)
+        self.assertEqual(agent.parse_keys("token-one\u200b, token-two,token-one"), ["token-one", "token-two"])
+
+    def test_all_nine_tokens_are_tried_before_model_fallback_and_selected_token_is_kept(self):
+        keys = [f"token-{number}" for number in range(1, 10)]
+        g = self._gemini(" ".join(keys))
+        self.script = [429] * 8 + [self._ok("ninth token"), self._ok("continued")]
+        contents = [{"role": "user", "parts": [{"text": "same saved screen"}]}]
+        sent = []
+        original = self._fake_urlopen
+
+        def record(request, timeout=None):
+            sent.append(json.loads(request.data))
+            return original(request, timeout)
+
+        with unittest.mock.patch("urllib.request.urlopen", side_effect=record), \
+                unittest.mock.patch("builtins.print") as output:
+            self.assertEqual(g.turn(contents, "same goal", [])["parts"][0]["text"], "ninth token")
+            g.turn(contents, "same goal", [])
+        self.assertEqual([key for _, key in self.calls], keys + [keys[-1]])
+        self.assertTrue(all(model == agent.MODELS[0] for model, _ in self.calls))
+        self.assertTrue(all(body == sent[0] for body in sent))
+        notices = "\n".join(str(c.args[0]) for c in output.call_args_list)
+        self.assertIn("switching to token 9/9 after HTTP 429", notices)
+        self.assertTrue(all(key not in notices for key in keys))
+        self.assertEqual(self.sleeps, [], "quota must rotate immediately, not retry the same limited token")
+
+    def test_exhausted_shared_pool_does_not_restart_from_token_one_in_next_project(self):
+        g = self._gemini([f"token-{number}" for number in range(1, 10)])
+        self.script = [429] * 18
+        with self.assertRaisesRegex(RuntimeError, "used up"):
+            g.turn([], "sys", [])
+        with self.assertRaisesRegex(RuntimeError, "used up"):
+            g.turn([], "fresh reviewer", [])
+        self.assertEqual(self.calls, [(model, f"token-{number}") for model in agent.MODELS for number in range(1, 10)])
+        self.assertTrue(g.exhausted)
+
     def test_next_key_after_quota_on_same_model(self):
         g = self._gemini(["K1", "K2"])
         self.script = [429, self._ok("second key")]
@@ -471,6 +514,21 @@ class GeminiTests(unittest.TestCase):
             g.turn([], "sys", [])
         self.assertIn("used up", str(ctx.exception))
         self.assertEqual(len(self.calls), 2)
+
+    def test_invalid_or_expired_keys_rotate_and_server_echoes_are_redacted_before_truncation(self):
+        keys = ["echoed-secret-first-" + "x" * 50, "echoed-secret-second-" + "y" * 50]
+        g = self._gemini(keys)
+        # Do not rely on Agent's global redaction registration for this API adapter.
+        agent.set_secrets([])
+        self.addCleanup(agent.set_secrets, [])
+        for reason in ("API_KEY_INVALID", "API_KEY_EXPIRED", "API key not valid. Please pass a valid API key."):
+            g.key_index = 0
+            raw = json.dumps({"message": " " * 280 + keys[0], "reason": reason}).encode()
+            self.script = [self.urllib_error.HTTPError("https://example.invalid", 400, "err", {}, self.io.BytesIO(raw)), self._ok()]
+            with self.subTest(reason=reason), unittest.mock.patch("builtins.print") as output:
+                g.turn([], "sys", [])
+            self.assertEqual(g.key_index, 1)
+            self.assertTrue(all("echoed-secret-" not in str(c) for c in output.call_args_list))
 
     def test_bad_request_is_not_rotated(self):
         g = self._gemini(["K1", "K2"])

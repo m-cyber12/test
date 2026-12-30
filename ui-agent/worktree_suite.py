@@ -48,6 +48,9 @@ class Scope:
         self.device, self.kind, self.repo, self.phase = device, kind, ci.validate_repo(repo), phase
         self.project = "ui-agent-" + kind
         self.root = None
+        self.external_shell = False
+        self.external_git = ""
+        self.probe_diagnostics = []
         self.current_xml = ""
         self.problem = ""
         self.last_state = {}
@@ -76,6 +79,23 @@ class Scope:
     def app_shell(self, script, timeout=45):
         return self.device.shell(f"run-as {quote(self.device.package)} /system/bin/sh -c {quote(script)}", timeout=timeout).strip()
 
+    def workspace_shell(self, script, timeout=45):
+        if self.external_shell:
+            # On scoped-storage images run-as may not see the app's external FUSE
+            # tree, although adb shell can. No root, permission grant, app reset,
+            # arbitrary path or command is exposed to the testing model.
+            return self.device.shell(f"/system/bin/sh -c {quote(script)}", timeout=timeout).strip()
+        return self.app_shell(script, timeout=timeout)
+
+    def _external_git_binary(self):
+        installed = self.device.shell(f"pm path {quote(self.device.package)}").strip().splitlines()
+        base = next((line.removeprefix("package:").removesuffix("/base.apk") for line in installed
+                     if line.startswith("package:/data/app/") and line.endswith("/base.apk")), "")
+        binary = self.app_shell("readlink -f files/bin/git")
+        if not base or binary != base + "/lib/x86_64/libgit.so":
+            raise ValueError("Cannot verify the installed app's bundled x86_64 Git executable")
+        return binary
+
     def locate(self):
         if self.root:
             return self.root
@@ -83,17 +103,61 @@ class Scope:
         candidates = [f"/storage/emulated/0/Android/data/{package}/files/workspaces/{self.project}",
                       f"/data/user/0/{package}/files/workspaces/{self.project}",
                       f"/storage/emulated/0/Documents/OpenCode/{self.project}"]
+        self.probe_diagnostics = []
         for path in candidates:
-            if self.app_shell(f"test -d {quote(path + '/.git')} && echo yes || true") == "yes":
+            probe = (f"if test -d {quote(path + '/.git')}; then echo yes; "
+                     f"else ls -ld {quote(path)} {quote(path + '/.git')} 2>&1 || true; fi")
+            app_access = self.app_shell(probe)
+            self.probe_diagnostics.append({"path": path, "context": "run-as", "result": agent.redact(app_access)[:400]})
+            if app_access == "yes":
+                self._verify_root(path)
                 self.root = path
                 return path
-        raise ValueError(f"Create the exact disposable project {self.project} in Default Workspace first")
+            if path.startswith("/storage/emulated/0/"):
+                found = self.device.shell(f"/system/bin/sh -c {quote(probe)}").strip()
+                self.probe_diagnostics.append({"path": path, "context": "adb-shell", "result": agent.redact(found)[:400]})
+                if found == "yes":
+                    self.external_git = self._external_git_binary()
+                    self.external_shell = True
+                    try:
+                        self._verify_root(path)
+                    except Exception:
+                        self.external_shell = False
+                        self.external_git = ""
+                        raise
+                    self.root = path
+                    detail = (f"{self.project}: external checkout verified through adb shell using the installed app's "
+                              "bundled Git; app logs remain read through run-as. run-as access: " + agent.redact(app_access)[:400])
+                    print("::notice title=worktrees-probe::" + agent.annotation_text(detail), flush=True)
+                    return path
+        detail = json.dumps(self.probe_diagnostics, ensure_ascii=False)
+        print("::warning title=worktrees-probe::" + agent.annotation_text(detail[:2800]), flush=True)
+        raise ValueError(f"Cannot access the exact {self.project} checkout in any standard workspace. " + detail[:1800])
+
+    def _verify_root(self, path):
+        # A root/.git symlink or a parent repository does not authorize writing
+        # a fixture somewhere else, regardless of the selected access context.
+        for target in (path, path + "/.git"):
+            if self.workspace_shell(f"readlink -f {quote(target)}") != target:
+                raise ValueError("The disposable checkout resolves outside its exact authorized root")
+        if self.git(path, ["rev-parse", "--show-toplevel"]) != path:
+            raise ValueError("Git did not verify the exact disposable checkout root")
 
     def git(self, directory, arguments):
-        # directory comes only from locate() or the registered-list validation below, never arbitrary model input.
-        command = " ".join(quote(a) for a in ["files/bin/git", "-c", f"safe.directory={directory}", "-C", directory, *arguments])
-        return self.app_shell("HOME=\"$PWD/files/home\" GIT_EXEC_PATH=\"$PWD/files/bin\" "
-                              "PATH=\"$PWD/files/bin:/system/bin\" " + command)
+        # directory comes only from locate() or registered-list validation, never arbitrary model input.
+        binary = self.external_git if self.external_shell else "files/bin/git"
+        command = " ".join(quote(a) for a in [binary, "-c", f"safe.directory={directory}",
+                                             "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                                             "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-C", directory, *arguments])
+        if self.external_shell:
+            # No access to the app's private HOME/secrets is needed for fixed local
+            # Git probes or explicit fixture commits; never invoke a network helper.
+            env = ("HOME=/data/local/tmp GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null "
+                   "GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 PATH=/system/bin ")
+        else:
+            env = ("HOME=\"$PWD/files/home\" GIT_EXEC_PATH=\"$PWD/files/bin\" "
+                   "GIT_OPTIONAL_LOCKS=0 PATH=\"$PWD/files/bin:/system/bin\" ")
+        return self.workspace_shell(env + command)
 
     def entries(self):
         raw = self.git(self.locate(), ["worktree", "list", "--porcelain"])
@@ -132,6 +196,7 @@ class Scope:
         # The agent retains the end of bounded tool logs. Keep actual HEAD/status evidence last,
         # not before a long runtime tail that would push it out of the citable observation.
         state = {"project": self.project, "origin": origin, "worktrees": rows,
+                 "probe_context": "adb-shell/installed-app-git" if self.external_shell else "app/run-as",
                  "root_files": self.git(root, ["ls-tree", "--name-only", "HEAD"]).splitlines()[:20]}
         if self.kind == "github":
             state["remote_tracking_refs"] = self.git(root, ["for-each-ref", "--count=20", "--format=%(refname) %(objectname)", "refs/remotes/origin/"])
@@ -194,9 +259,9 @@ class Scope:
                     self.snapshot()  # Exact authorized origin and registered paths, before any fixture write.
                 if not self.seeded:
                     filename = root + "/README-ui-agent.md"
-                    self.app_shell(f"test ! -e {quote(filename)} && test ! -L {quote(filename)}")
+                    self.workspace_shell(f"test ! -e {quote(filename)} && test ! -L {quote(filename)}")
                     for number in (1, 2):
-                        self.app_shell(f"printf %s {quote('Worktrees fixture ' + str(number) + chr(10))} > {quote(filename)}")
+                        self.workspace_shell(f"printf %s {quote('Worktrees fixture ' + str(number) + chr(10))} > {quote(filename)}")
                         self.git(root, ["add", "--", "README-ui-agent.md"])
                         self.git(root, ["-c", "user.name=UI agent fixture", "-c", "user.email=ui-agent@localhost",
                                         "commit", "-m", f"UI agent fixture {number}", "--only", "--", "README-ui-agent.md"])
@@ -207,11 +272,11 @@ class Scope:
                     return {"result": "Refused: fixture writes require a registered run-owned linked worktree in the functions phase"}
                 filename = folder + "/" + FIXTURE
                 if operation == "dirty":
-                    self.app_shell(f"test ! -e {quote(filename)} && test ! -L {quote(filename)} && "
+                    self.workspace_shell(f"test ! -e {quote(filename)} && test ! -L {quote(filename)} && "
                                    f"(set -C; printf %s ui-agent-owned-fixture > {quote(filename)})")
                     self.dirty.add(folder)
                 elif operation == "clean" and folder in self.dirty:
-                    self.app_shell(f"test \"$(cat {quote(filename)})\" = ui-agent-owned-fixture && rm -- {quote(filename)}")
+                    self.workspace_shell(f"test \"$(cat {quote(filename)})\" = ui-agent-owned-fixture && rm -- {quote(filename)}")
                     self.dirty.remove(folder)
                 else:
                     return {"result": "Refused: clean may remove only a fixture this run created"}
@@ -334,6 +399,9 @@ def main(argv=None):
     if (args.out / "projects").exists():
         parser.error("choose a fresh output directory for the suite")
     runs = []
+    # The UI conversations are separate, but an already limited/refused token
+    # must not be retried just because another project starts a fresh reviewer.
+    review_model = agent.Gemini(keys)
     try:
         for kind in ("local", "github"):
             for phase in ("prepare", "review"):
@@ -348,7 +416,7 @@ def main(argv=None):
                     + ("This is the manual/local case. " if kind == "local" else f"This is the REAL cloned GitHub case, {args.test_repo}. ")
                     + "Use inspect_worktrees for backend evidence. Do not confuse the main checkout with a removable linked worktree."
                 )
-                model = PreparationDriver(scope, keys) if phase == "prepare" else agent.Gemini(keys)
+                model = PreparationDriver(scope, keys) if phase == "prepare" else review_model
                 runner = agent.Agent(device, model, directory, max_steps=0, max_actions=None,
                                      max_minutes=20 if phase == "prepare" else args.max_minutes,
                                      secret=secret, goal=goal, feature=feature, scope=scope,
