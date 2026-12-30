@@ -705,6 +705,29 @@ class WorkflowWiringTests(unittest.TestCase):
         self.yml = (root / ".github" / "workflows" / "ui-agent.yml").read_text(encoding="utf-8")
         self.script = (root / "ui-agent" / "scripts" / "ci-run.sh").read_text(encoding="utf-8")
 
+    def test_workflow_has_no_duplicate_keys(self):
+        """GitHub rejects a workflow with a repeated key (HTTP 422, 'already defined'); PyYAML silently keeps the last
+        one, so this check reads the file with a loader that refuses duplicates."""
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("pyyaml is not installed")
+
+        class Strict(yaml.SafeLoader):
+            pass
+
+        def mapping(loader, node, deep=False):
+            seen = set()
+            for key_node, _value in node.value:
+                key = loader.construct_object(key_node, deep=deep)
+                if key in seen:
+                    raise AssertionError(f"duplicate key {key!r} at line {key_node.start_mark.line + 1}")
+                seen.add(key)
+            return loader.construct_mapping(node, deep=deep)
+
+        Strict.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, mapping)
+        yaml.load(self.yml, Loader=Strict)
+
     def test_verdicts_are_written_to_the_job_summary(self):
         self.assertIn("GITHUB_STEP_SUMMARY", self.yml)
         self.assertIn("ui-agent-out/ui-agent-report.md", self.yml)

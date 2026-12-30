@@ -59,11 +59,11 @@ on:
         description: "Most actions the agent may take (1-300). A maximum, not a target: the agent stops when every check is ruled on, or after 12 actions with no progress"
         required: false
         default: "150"
+        type: string
       max_requests:
         description: "Most model requests for the run, retries included (0 = no cap). Each step is one request. Keep it small on the free quota."
         required: false
         default: "60"
-        type: string
         type: string
 
 permissions:
