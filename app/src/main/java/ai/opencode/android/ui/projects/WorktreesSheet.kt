@@ -273,53 +273,70 @@ internal fun WorktreesSheet(
             .border(1.dp, ChatTheme.chat.toolBorder, SheetShape)
             .navigationBarsPadding(),
     ) {
-        // Header: title and project, then Add, Refresh and Close. All three share one design.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // A compact phone cannot fit a title/project and four 48dp targets on one row.
+        // Keep Close with the heading; the animated action toolbar has its own row.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    stringResource(R.string.worktree_sheet_title),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono,
-                    modifier = Modifier.semantics { testTag = "worktree_project_$projectName" })
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        stringResource(R.string.worktree_sheet_title),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { testTag = "worktree_title" },
+                    )
+                    Text(
+                        projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { testTag = "worktree_project_$projectName" },
+                    )
+                }
+                SheetCircleButton(Icons.Filled.Close, stringResource(R.string.worktree_close), true, "worktree_close", onClick = onClose)
             }
-            // The + opens the New section of the tab shown: a local worktree, or a branch on GitHub (owner, 2026-12-24).
-            val addOpen = if (onRemote) remoteNewOpen else newOpen
-            SheetCircleButton(
-                icon = Icons.Filled.Add,
-                label = stringResource(if (onRemote) R.string.remote_branch_new else R.string.worktree_new),
-                enabled = !onRemote || remote != null,
-                tag = "worktree_add",
-                rotation = if (addOpen) 45f else 0f,
-                onClick = { if (onRemote) remoteNewOpen = !remoteNewOpen else newOpen = !newOpen },
-            )
-            // 2026-12-18 (owner): the pull request button sits beside the new-branch (+) button.
-            SheetCircleButton(
-                icon = painterResource(R.drawable.ic_pull_request),
-                label = stringResource(R.string.worktree_pulls_open),
-                enabled = true,
-                tag = "worktree_pulls",
-                // The Octicons glyph fills its whole box; 20 dp reads the same size as the 24 dp Material glyphs.
-                iconSize = 20.dp,
-                onClick = { onOpenPulls(onRemote) },
-            )
-            SheetCircleButton(
-                icon = Icons.Filled.Refresh,
-                label = stringResource(R.string.worktree_refresh),
-                enabled = !busy,
-                tag = "worktree_refresh",
-                liveRotation = { refreshAngle.value },
-                onClick = onRefresh,
-            )
-            SheetCircleButton(Icons.Filled.Close, stringResource(R.string.worktree_close), true, "worktree_close", onClick = onClose)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // The + opens the New section of the tab shown: a local worktree, or a branch on GitHub (owner, 2026-12-24).
+                val addOpen = if (onRemote) remoteNewOpen else newOpen
+                SheetCircleButton(
+                    icon = Icons.Filled.Add,
+                    label = stringResource(if (onRemote) R.string.remote_branch_new else R.string.worktree_new),
+                    enabled = !onRemote || remote != null,
+                    tag = "worktree_add",
+                    rotation = if (addOpen) 45f else 0f,
+                    onClick = { if (onRemote) remoteNewOpen = !remoteNewOpen else newOpen = !newOpen },
+                )
+                // 2026-12-18 (owner): the pull request button sits beside the new-branch (+) button.
+                SheetCircleButton(
+                    icon = painterResource(R.drawable.ic_pull_request),
+                    label = stringResource(R.string.worktree_pulls_open),
+                    enabled = true,
+                    tag = "worktree_pulls",
+                    // The Octicons glyph fills its whole box; 20 dp reads the same size as the 24 dp Material glyphs.
+                    iconSize = 20.dp,
+                    onClick = { onOpenPulls(onRemote) },
+                )
+                Spacer(Modifier.weight(1f))
+                SheetCircleButton(
+                    icon = Icons.Filled.Refresh,
+                    label = stringResource(R.string.worktree_refresh),
+                    enabled = !busy,
+                    tag = "worktree_refresh",
+                    liveRotation = { refreshAngle.value },
+                    onClick = onRefresh,
+                )
+            }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(ChatTheme.chat.toolBorder))
 

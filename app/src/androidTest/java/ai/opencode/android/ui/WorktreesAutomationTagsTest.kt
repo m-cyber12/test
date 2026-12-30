@@ -14,13 +14,19 @@ import ai.opencode.android.ui.projects.WorktreeDialog
 import ai.opencode.android.ui.theme.OpenCodeTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
@@ -33,6 +39,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -140,17 +147,43 @@ class WorktreesAutomationTagsTest {
     @Test fun sheetAndInlineSourceOptionsExportTheirStablePlatformIds() {
         val name = "ui-agent-local"
         val root = "/unused/$name"
+        val fontScale = mutableStateOf(1f)
         render {
-            WorktreeDialog(
-                projectName = name,
-                entries = listOf(WorktreeApi.Entry(root, null), WorktreeApi.Entry("/unused/worktrees/$name/wt-abcd1234", null)),
-                notice = "", progress = "", busy = false, forceFolder = "", noCommits = false, problem = "",
-                rootDirectory = root, activeDirectory = root,
-                refs = ProjectGit.Refs(listOf(ProjectGit.Source(WorktreeSources.MAIN_ID, "main", "main", emptyList()))),
-                onOpenPulls = {}, onDetails = {}, onCreate = {}, onChatHere = {}, onRemove = { error("Cancel removed a worktree") },
-                onConfirmForce = {}, onDismissForce = {}, onRefresh = {}, onDismiss = {},
-            )
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale.value)) {
+                WorktreeDialog(
+                    projectName = name,
+                    entries = listOf(WorktreeApi.Entry(root, null), WorktreeApi.Entry("/unused/worktrees/$name/wt-abcd1234", null)),
+                    notice = "", progress = "", busy = false, forceFolder = "", noCommits = false, problem = "",
+                    rootDirectory = root, activeDirectory = root,
+                    refs = ProjectGit.Refs(listOf(ProjectGit.Source(WorktreeSources.MAIN_ID, "main", "main", emptyList()))),
+                    onOpenPulls = {}, onDetails = {}, onCreate = {}, onChatHere = {}, onRemove = { error("Cancel removed a worktree") },
+                    onConfirmForce = {}, onDismissForce = {}, onRefresh = {}, onDismiss = {},
+                )
+            }
         }
+        for (scale in listOf(1f, 1.8f)) {
+            rule.runOnIdle { fontScale.value = scale }
+            rule.waitForIdle()
+            for (tag in listOf("worktree_title", "worktree_project_$name")) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                org.junit.Assert.assertEquals("$tag must stay on one complete line at $scale", 1, layouts.single().lineCount)
+                org.junit.Assert.assertFalse("$tag must not clip or ellipsize at $scale", layouts.single().hasVisualOverflow)
+            }
+            val title = rule.onNodeWithTag("worktree_title").fetchSemanticsNode().boundsInRoot
+            val project = rule.onNodeWithTag("worktree_project_$name").fetchSemanticsNode().boundsInRoot
+            val buttons = listOf("worktree_add", "worktree_pulls", "worktree_refresh", "worktree_close").map { tag ->
+                rule.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
+            }
+            buttons.forEach { bounds ->
+                org.junit.Assert.assertFalse("Toolbar overlaps the heading at $scale", bounds.overlaps(title) || bounds.overlaps(project))
+            }
+            for (i in buttons.indices) for (j in i + 1 until buttons.size) {
+                org.junit.Assert.assertFalse("Toolbar targets overlap at $scale", buttons[i].overlaps(buttons[j]))
+            }
+        }
+        rule.runOnIdle { fontScale.value = 1f }
         platformId("worktree_project_$name")
         platformId("worktree_add")
         rule.onNodeWithTag("worktree_add").performClick()
