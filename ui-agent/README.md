@@ -239,6 +239,30 @@ with bounded API reads and a finite deadline; API failures return without indefi
 means report recovery succeeded, **not that the UI tests passed**; exit 2 means delivery is unavailable
 or incomplete, and exit 3 means only an unfinished snapshot was recovered. Read the actual verdict.
 
+For additional **saved judge transport/size diagnostics** (not a new judgment), the separate
+`ui-agent-evidence.yml` workflow can download the existing `ui-agent-report` on GitHub's runner and
+publish numeric/structural diagnostics through check annotations. Supply an explicit `source_run_id`.
+The source must be completed, from `ui-agent.yml`, in this repository and on the current branch;
+exactly one unexpired report artifact at most 64 MB is accepted. This reader has only `contents: read`
+and `actions: read`, no model secrets, no emulator/native build and no app actions. It never executes
+downloaded artifact code, repairs a response, or overwrites the source verdict. The local reader
+refuses escaped/symlinked, malformed or over-1-MB JSON inputs and emits at most 18,000 diagnostic
+characters. It publishes no raw response, logs, source excerpts or credentials. Missing termination
+metadata stays unknown; a parse error alone cannot prove an output-limit truncation.
+
+To bootstrap this workflow on a non-default branch, an explicit push commit marker
+`[ui-agent-evidence:EXISTING_NUMERIC_RUN_ID]` may select **one saved run**. Ordinary pushes and PRs do
+not recover artifacts or opt into model/device work. After that read-only job completes, collect its
+manifest-verified diagnostic report without downloading blobs:
+
+```bash
+python3 ui-agent/collect_report.py --repo owner/name --run EVIDENCE_RECOVERY_RUN_ID \
+  --stage evidence --out ui-agent-out/recovered-diagnostics
+```
+
+This command monitors only the already-started recovery job. A successful recovery is **not** an
+Android pass or an accepted critical judgment. The original run and its spending are not repeated.
+
 ## Safety and privacy limits
 
 - Host-side guards refuse destructive labels and known production write controls, including remote

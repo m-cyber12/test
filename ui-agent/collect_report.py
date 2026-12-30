@@ -20,6 +20,9 @@ import ci
 
 DEVICE_JOB = "Real runtime and focused UI exploration"
 PROVIDER_JOB = "Provider readiness and distinct-token preflight"
+EVIDENCE_JOB = "Read-only saved-evidence diagnostics"
+STAGES = {"device": (DEVICE_JOB, "ui-agent-summary"), "provider": (PROVIDER_JOB, "provider-preflight"),
+          "evidence": (EVIDENCE_JOB, "evidence-recovery")}
 
 
 def gh_json(arguments, timeout=40):
@@ -72,10 +75,13 @@ def published_summary(annotations, prefix="ui-agent-summary"):
 
 
 def render(repo, run, state, annotations, stage="device"):
-    text, delivery = published_summary(annotations, "provider-preflight" if stage == "provider" else "ui-agent-summary")
-    lines = ["# Critical-judge calibration report" if stage == "provider" else "# UI exploration report", "", f"[GitHub run {run}](https://github.com/{repo}/actions/runs/{run})", "",
+    text, delivery = published_summary(annotations, STAGES[stage][1])
+    title = {"provider": "# Critical-judge calibration report", "device": "# UI exploration report",
+             "evidence": "# Read-only evidence recovery report"}[stage]
+    commit_label = "Recovery reader commit" if stage == "evidence" else "Tested commit"
+    lines = [title, "", f"[GitHub run {run}](https://github.com/{repo}/actions/runs/{run})", "",
              f"Workflow: **{state.get('status', 'unknown')} / {state.get('conclusion') or 'not final'}**. "
-             f"Tested commit: `{state.get('headSha', 'unknown')}`.", "", delivery, ""]
+             f"{commit_label}: `{state.get('headSha', 'unknown')}`.", "", delivery, ""]
     if state.get("status") != "completed":
         lines += ["**Monitoring snapshot only. The run is not finished; no final pass is claimed.**", ""]
     if state.get("jobs"):
@@ -85,6 +91,8 @@ def render(repo, run, state, annotations, stage="device"):
         lines.append("")
     if stage == "provider":
         lines += ["**Provider/injected-control evidence only. No Android/app coverage or product findings are inferred.**", ""]
+    elif stage == "evidence":
+        lines += ["**Recovery only: no new model requests or Android tests. A successful recovery cannot change the source run's verdict.**", ""]
     if text:
         lines += [text]
     else:
@@ -94,11 +102,14 @@ def render(repo, run, state, annotations, stage="device"):
             for entry in phases:
                 lines += ["### " + entry["title"], "", "```json", entry.get("message", "").replace("```", "~~~"), "```", ""]
         else:
-            missing = ("No provider/calibration report is available through the check API. Inspect failed offline prerequisites or "
-                       "the provider stage; no availability or control discrimination was demonstrated."
-                       if stage == "provider" else
-                       "No device report is available through the check API. Inspect the run's failed prerequisite/stage; "
-                       "an offline validation success is not an exploratory UI pass.")
+            missing = {
+                "provider": "No provider/calibration report is available through the check API. Inspect failed offline prerequisites or "
+                            "the provider stage; no availability or control discrimination was demonstrated.",
+                "device": "No device report is available through the check API. Inspect the run's failed prerequisite/stage; "
+                          "an offline validation success is not an exploratory UI pass.",
+                "evidence": "No saved-evidence diagnostics are available through the check API. The source run is unchanged; "
+                            "no new model request or Android test is authorized by recovery.",
+            }[stage]
             lines += [missing, ""]
     return agent.redact("\n".join(lines)) + "\n"
 
@@ -115,7 +126,7 @@ def collect(repo, run, directory, wait_minutes=0, interval_seconds=45, clock=tim
             return min(40, max(0.1, deadline - clock())) if wait_minutes else 40
         try:
             last_state = gh_json(["run", "view", run, "--repo", repo, "--json", "status,conclusion,headSha,jobs"], timeout())
-            job_name = PROVIDER_JOB if stage == "provider" else DEVICE_JOB
+            job_name = STAGES[stage][0]
             jobs = [job for job in last_state.get("jobs", []) if job.get("name") == job_name]
             annotations = []
             for job in jobs:
@@ -134,7 +145,7 @@ def collect(repo, run, directory, wait_minutes=0, interval_seconds=45, clock=tim
             return 2
         if last_state.get("status") == "completed":
             print(f"Existing run {run}: {last_state.get('conclusion')}; report: {directory / 'latest-report.md'}")
-            return 0 if published_summary(annotations, "provider-preflight" if stage == "provider" else "ui-agent-summary")[0] else 2
+            return 0 if published_summary(annotations, STAGES[stage][1])[0] else 2
         remaining = deadline - clock()
         if remaining <= 0:
             print(f"Run {run} is not complete. Saved the latest snapshot; monitoring stopped without dispatch.")
@@ -147,8 +158,8 @@ def main(argv=None):
     parser.add_argument("--repo", required=True, help="GitHub owner/name of the existing workflow run")
     parser.add_argument("--run", required=True, help="existing numeric GitHub Actions run ID")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--stage", choices=["device", "provider"], default="device",
-                        help="provider recovers the independent calibration report, not a device result")
+    parser.add_argument("--stage", choices=["device", "provider", "evidence"], default="device",
+                        help="provider recovers calibration; evidence recovers read-only artifact diagnostics; neither is a device result")
     parser.add_argument("--wait-minutes", type=int, default=0, help="0 = one snapshot; otherwise stop monitoring after 1-360 minutes")
     parser.add_argument("--interval-seconds", type=int, default=45)
     args = parser.parse_args(argv)

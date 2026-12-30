@@ -1,0 +1,66 @@
+# Read already-saved evidence only. This workflow has no model secrets, Android setup or app actions.
+name: ui-agent-evidence
+run-name: "Read-only UI evidence recovery @ ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Existing completed ui-agent run on this branch; never reruns the source"
+        required: true
+        type: string
+  push:
+    paths:
+      - '.github/workflows/ui-agent-evidence.yml'
+      - 'ui-agent/recover_evidence.py'
+      - 'ui-agent/test_recover_evidence.py'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  recover:
+    name: Read-only saved-evidence diagnostics
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ui-agent-evidence:')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the recovery reader (never execute downloaded artifact code)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Offline recovery guard tests (no model or Android)
+        run: python3 -m unittest discover -s ui-agent -p 'test_recover_evidence.py' -v
+
+      - name: Verify explicit completed source and bounded artifact in this repository and branch
+        id: source
+        env:
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ui-agent/recover_evidence.py source --out recovery-diagnostics --github-output "$GITHUB_OUTPUT"
+
+      - name: Download only the existing report (not video, not another test run)
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.source.outputs.artifact_id }}
+          merge-multiple: true
+          path: saved-evidence
+          run-id: ${{ steps.source.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Publish bounded transport and size diagnostics through the check API
+        run: >-
+          python3 ui-agent/recover_evidence.py diagnose --directory saved-evidence
+          --out recovery-diagnostics --github-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the diagnostics (never overwrite the source artifact or verdict)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-agent-evidence-diagnostics
+          path: recovery-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
