@@ -101,16 +101,14 @@ fun WorkspaceOnboardingScreen(
         ) {
             Text(stringResource(R.string.onboarding_next), textAlign = TextAlign.Center)
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = if (choice.isEmpty()) {
-                stringResource(R.string.onboarding_pick_first)
-            } else {
-                stringResource(R.string.onboarding_workspace_later)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = chat.muted,
-        )
+        if (choice.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.onboarding_workspace_later),
+                style = MaterialTheme.typography.bodySmall,
+                color = chat.muted,
+            )
+        }
         Spacer(Modifier.height(16.dp))
 
         WorkspaceOptionCard(

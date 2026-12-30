@@ -391,7 +391,7 @@
     <string name="projects_github_setup_body">This project works on your GitHub repository.</string>
     <string name="projects_github_connect">Connect</string>
     <string name="projects_github_pick">Select a repository</string>
-    <string name="projects_github_loading">Working\u2026</string>
+    <string name="projects_github_loading">Loading repositories\u2026</string>
     <string name="projects_github_private">private</string>
     <string name="projects_github_error">GitHub: %1$s</string>
     <string name="settings_section_mcp">MCP servers</string>
@@ -1108,12 +1108,12 @@
     <string name="pulls_new_title">New pull request</string>
     <string name="pulls_none">No pull requests yet.</string>
     <string name="pulls_github_section">On GitHub</string>
-    <string name="pulls_github_only">This is a GitHub project. Its pull requests are read from GitHub. Create one from a branch in the Remote tab.</string>
+    <string name="pulls_github_only">This is a GitHub project. Its pull requests are read from GitHub. Tap + to create one, or pick a branch in the Remote tab.</string>
     <string name="pulls_base">Base branch</string>
     <string name="pulls_compare">Compare branch</string>
     <string name="pulls_title_field">Title</string>
     <string name="pulls_pick_base">Choose a base branch</string>
-    <string name="pulls_pick_compare">Choose a branch to compare</string>
+    <string name="pulls_pick_compare">Select a branch</string>
     <string name="pulls_same">Choose two different branches.</string>
     <string name="pulls_create">Create pull request</string>
     <string name="pulls_created">Pull request #%1$d created.</string>

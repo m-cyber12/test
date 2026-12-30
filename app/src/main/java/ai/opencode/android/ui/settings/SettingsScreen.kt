@@ -103,7 +103,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Share
@@ -258,7 +258,7 @@ fun SettingsScreen(
                                 SettingsNavItem(icon = Icons.Filled.Build, title = stringResource(R.string.settings_nav_advanced), tag = "settings_nav_advanced", value = "", onClick = { goTo(SettingsPage.Advanced) }),
                                 SettingsNavItem(icon = Icons.Filled.Home, title = stringResource(R.string.settings_section_workspace), tag = "settings_nav_workspace", value = "", onClick = { goTo(SettingsPage.Workspace) }),
                                 SettingsNavItem(icon = Icons.Filled.Create, title = stringResource(R.string.settings_section_appearance), tag = "settings_nav_appearance", value = "", onClick = { goTo(SettingsPage.Appearance) }),
-                                SettingsNavItem(icon = Icons.Filled.Phone, title = stringResource(R.string.settings_nav_voice), tag = "settings_nav_voice", value = "", onClick = { goTo(SettingsPage.VoiceOptions) }),
+                                SettingsNavItem(icon = Icons.Filled.Mic, title = stringResource(R.string.settings_nav_voice), tag = "settings_nav_voice", value = "", onClick = { goTo(SettingsPage.VoiceOptions) }),
                                 SettingsNavItem(icon = Icons.Filled.PlayArrow, title = stringResource(R.string.settings_nav_runtime), tag = "settings_nav_runtime", value = "", onClick = { goTo(SettingsPage.Runtime) }),
                             ),
                         )
@@ -269,7 +269,7 @@ fun SettingsScreen(
                         SettingsNavGroup(
                             listOf(
                                 SettingsNavItem(icon = Icons.Filled.Favorite, title = stringResource(R.string.settings_section_opensource), tag = "settings_nav_opensource", value = "", onClick = { goTo(SettingsPage.OpenSource) }),
-                                SettingsNavItem(icon = Icons.Filled.Phone, title = stringResource(R.string.settings_nav_about_app), tag = "settings_nav_about_app", value = appVersion, onClick = { goTo(SettingsPage.AboutApp) }),
+                                SettingsNavItem(icon = Icons.Filled.Info, title = stringResource(R.string.settings_nav_about_app), tag = "settings_nav_about_app", value = appVersion, onClick = { goTo(SettingsPage.AboutApp) }),
                             ),
                         )
                     }
@@ -1819,7 +1819,7 @@ private fun ConnectorsSection(
     ) {
         ConnectorSubsection(
             title = stringResource(R.string.connector_github_title),
-            description = stringResource(R.string.github_connector_explain),
+            description = if (githubConnected) "" else stringResource(R.string.github_connector_explain),
             testTag = "connector_github",
         ) {
             if (!githubConnected) {
@@ -1926,12 +1926,14 @@ private fun ConnectorSubsection(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = chat.muted,
-            )
+            if (description.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = chat.muted,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             content()
         }
@@ -2829,6 +2831,7 @@ private fun PolicyButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 6.dp),
         modifier = modifier.heightIn(min = 44.dp).semantics { testTag = tag },
     ) {
         Text(

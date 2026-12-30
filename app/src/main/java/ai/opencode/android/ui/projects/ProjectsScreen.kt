@@ -747,13 +747,20 @@ private fun ProjectRow(
                 ProjectGlyph(active = active, github = github)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = project.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = project.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (active) {
+                            Spacer(Modifier.width(6.dp))
+                            StatusPill(text = stringResource(R.string.projects_current), color = chat.success)
+                        }
+                    }
                     // The reference card's second line: where this project LIVES,
                     // in mono - the path was previously hidden behind an expand.
                     Text(
@@ -773,10 +780,6 @@ private fun ProjectRow(
                         color = chat.muted,
                         maxLines = 1,
                     )
-                }
-                if (active) {
-                    StatusPill(text = stringResource(R.string.projects_current), color = chat.success)
-                    Spacer(Modifier.width(6.dp))
                 }
                 StatusPill(text = "$sessionCount", color = chat.muted)
                 Spacer(Modifier.width(2.dp))
