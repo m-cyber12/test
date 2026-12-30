@@ -188,16 +188,29 @@ private fun DetailsSheet(
                         tag = "worktree_details_back",
                         onClick = { inCommit = false },
                     )
-                    Text(
-                        selectedSha.take(7),
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = Mono,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val subject = detail.commits?.firstOrNull { it.sha == selectedSha }?.subject.orEmpty()
+                        if (subject.isNotEmpty()) {
+                            Text(
+                                subject,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            selectedSha.take(7),
+                            color = ChatTheme.chat.muted,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            fontFamily = Mono,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 } else {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(

@@ -116,6 +116,21 @@ class PreparationTests(TestCase):
         self.assertEqual(args["status"], "blocked")
         self.assertIn("authorized repository", args["reason"])
 
+    def test_observed_github_connection_error_is_a_precise_blocker_not_a_blind_retry_loop(self):
+        self.github()
+        xml = screen(("projects_screen", {"clickable": "false"}),
+                     ("project_name_input", {"text": "ui-agent-github"}),
+                     ("github_toggle", {"checked": "true"}),
+                     ("github_repo_dropdown", {}),
+                     ("github_clone_error", {"clickable": "false", "text": "GitHub: Failed to connect to api.github.com/127.0.0.2:443"}))
+        name, args = self.driver.decide(xml)
+        self.assertEqual((name, args["status"]), ("record_check", "blocked"))
+        self.assertIn("repository loading failed", args["reason"])
+        self.assertIn("api.github.com/127.0.0.2:443", args["reason"])
+        self.assertFalse(self.driver.repo_selected)
+        self.assertFalse(self.driver.submitted)
+        self.assertEqual(self.driver.decide(xml)[0], "finish")
+
     def test_saved_token_uses_the_masked_field_and_save_can_be_on_a_later_scroll(self):
         self.github()
         xml = screen(("settings_screen", {"clickable": "false"}),

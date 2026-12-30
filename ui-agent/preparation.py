@@ -208,6 +208,9 @@ class PreparationDriver:
                 self.after_typing = True
                 return "type_text", {"index": controls["project_name_input"].index, "text": project, "clear_first": True}
             if self.scope.kind == "github":
+                repository_error = nodes.get("github_clone_error")
+                if repository_error is not None and repository_error.get("text", "").strip():
+                    return self.blocked("GitHub repository loading failed: " + repository_error.get("text", ""))
                 if "github_connect" in controls:
                     return tap("github_connect")
                 toggle = nodes.get("github_toggle")

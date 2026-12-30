@@ -107,6 +107,11 @@ model-authored summary is substituted for Git output. A functional review with n
 observations fails this reporting step, even if its model claimed a pass; a review that never ran is
 explicitly `not_run`, not passed.
 
+Before a suite, resolver/ICMP diagnostics for the two fixed GitHub hosts are saved and annotated;
+ICMP failure is not treated as an HTTPS failure or a passing prerequisite. The runner never overrides
+DNS, host mappings, proxy or TLS verification. A visible repository-loading error blocks preparation
+with that exact redacted message instead of repeatedly tapping the retry button until the watchdog.
+
 These previews are bounded only for check-API display: they retain the first and latest Git states and
 disclose omitted records or oversized states. They **do not cap review actions/turns or modify the full
 artifact transcript**, and are not independent coverage verdicts. All configured secrets are redacted
@@ -274,7 +279,8 @@ list (close New to restore it), uses explicit line heights, and omits the CTA's 
 regression requires at least one complete 52dp field, not just a visible footer. Gold controls use a theme-paired foreground, independent of
 Material You. A minus collapses New so it cannot be confused with the sheet's Close X. Four additional
 device reproductions check compact/large-text forms, both-theme text/icon contrast and touch targets,
-main/linked menu safety, and an actual commit patch's Back navigation/platform id. The tester's long_press
+main/linked menu safety, and an actual commit patch's Back navigation/platform id. A commit patch identifies its
+subject/SHA and every named file, including a one-file commit; the device regression explicitly checks that context. The tester's long_press
 gesture is restricted to observed linked rows in the exact disposable project's sheet. Scoped permitted
 menu actions are labelled as such in both prompts and saved observations; execution still revalidates
 the same guards. A context-menu Delete can only open its confirmation; UX may only cancel it, and functional

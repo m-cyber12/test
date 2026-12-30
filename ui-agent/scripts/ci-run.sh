@@ -131,6 +131,28 @@ mkdir -p "$ROOT/phase4/out"
 DEVICE_STARTED=1
 bash "$ROOT/phase4/scripts/02-boot-emulator.sh" > "$OUT/boot-emulator.log" 2>&1
 [ "$(adb_device shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64 ] || fail "unexpected emulator ABI"
+# Observe the runner/emulator resolver path without changing DNS, proxy, hosts or TLS.
+# ICMP may be blocked while HTTPS works: this is diagnostic evidence, never a network/UI pass.
+if [ "$SUITE" = 1 ]; then
+  {
+    without_secrets timeout 20s python3 - <<'PYNET' || echo "runner DNS diagnostic unavailable or timed out (no network pass claimed)"
+import os
+import socket
+for host in ("api.github.com", "github.com"):
+    try:
+        addresses = sorted({result[4][0] for result in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)})
+        print("runner DNS:", host, ", ".join(addresses))
+    except OSError as exc:
+        print("runner DNS:", host, type(exc).__name__)
+print("runner proxy variable names:", ", ".join(sorted(key for key in os.environ if key.lower().endswith("_proxy"))))
+PYNET
+    for host in api.github.com github.com; do
+      echo "emulator DNS/ICMP diagnostic only: $host (an ICMP failure does not prove HTTPS failure)"
+      timeout 10s adb -s "$SERIAL" shell "ping -c 1 -W 2 $host" 2>&1 || true
+    done
+  } > "$RAW/github-network.txt"
+  python3 "$ROOT/ui-agent/ci.py" annotate --title worktrees-network < "$RAW/github-network.txt"
+fi
 MOTION=0
 [ "$SUITE" = 0 ] || MOTION=1
 for setting in window_animation_scale transition_animation_scale animator_duration_scale; do

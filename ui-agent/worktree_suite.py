@@ -380,6 +380,17 @@ def aggregate(out, focus_id, runs):
                 (out / "clips").mkdir(exist_ok=True)
                 shutil.copyfile(directory / clip["file"], out / "clips" / name)
                 clips.append({**clip, "file": "clips/" + name, "project": kind})
+    reviewed = {kind for kind, phase, _, _ in runs if phase == "review"}
+    for kind in ("local", "github"):
+        if kind in reviewed:
+            continue
+        preparation = next((item for item in prerequisites if item["project"] == kind), None)
+        blocked = preparation is not None and preparation["status"] != "passed"
+        reason = ("Focused review did not run because preparation was " + preparation["status"] + ": " + preparation["reason"]
+                  if blocked else "Focused review did not run; no frontend/backend coverage is claimed.")
+        coverage.extend({**check, "id": kind + "-" + check["id"], "status": "blocked" if blocked else "not_run",
+                         "reason": reason, "files": {}, "evidence": "", "evidence_step": None, "step": None}
+                        for check in focus.get(focus_id)["checks"])
     if failed_setup or any(r.get("status") in {"incomplete", "error"} for _, _, _, r in runs):
         status = "incomplete"
     elif findings or any(c["status"] == "failed" for c in coverage):

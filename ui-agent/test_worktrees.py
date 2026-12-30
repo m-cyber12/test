@@ -493,6 +493,19 @@ class AggregateTests(unittest.TestCase):
             self.assertIn("Preparation (not focused-test coverage)", (out / "ui-agent-report.md").read_text())
             self.assertNotEqual(agent.exit_code(result, require_coverage=True), 0)
 
+    def test_missing_github_review_marks_its_actual_checklist_blocked_not_zero_blockers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            runs = [("local", "review", out / "projects/local/review", {"status": "passed", "coverage": [
+                {"id": "layout", "status": "passed", "files": {}}]}),
+                ("github", "prepare", out / "projects/github/prepare", {"status": "blocked", "error": "GitHub DNS connection failed"})]
+            result = suite.aggregate(out, "worktrees-ux", runs)
+            checks = [item for item in result["coverage"] if item["id"].startswith("github-")]
+            self.assertEqual(len(checks), len(suite.focus.get("worktrees-ux")["checks"]))
+            self.assertTrue(all(item["status"] == "blocked" and "GitHub DNS connection failed" in item["reason"] for item in checks))
+            self.assertEqual(result["status"], "incomplete")
+            self.assertIn("blocked: **6**", (out / "ui-agent-report.md").read_text())
+
     def test_preparation_findings_and_errors_are_not_lost(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)

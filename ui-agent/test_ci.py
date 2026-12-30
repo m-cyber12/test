@@ -313,6 +313,19 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("steps.enginecache.outputs.cache-primary-key", cache)
         self.assertNotIn("restore-keys:", cache)
 
+    def test_github_network_diagnostics_observe_fixed_hosts_without_overriding_network_security(self):
+        script = (ROOT / "ui-agent/scripts/ci-run.sh").read_text()
+        block = script.split("# Observe the runner/emulator resolver path", 1)[1].split("MOTION=0", 1)[0]
+        self.assertIn('if [ "$SUITE" = 1 ]', block)
+        self.assertIn('for host in api.github.com github.com', block)
+        self.assertIn('timeout 10s adb -s "$SERIAL"', block)
+        self.assertIn('ci.py" annotate --title worktrees-network', block)
+        self.assertIn('diagnostic evidence, never a network/UI pass', block)
+        self.assertNotIn('GH_TOKEN', block)
+        self.assertNotIn('8.8.8.8', block)
+        self.assertNotIn('-dns-server', block)
+        self.assertNotIn('settings put', block)
+
     def test_runner_preserves_failure_exit_code_and_diagnostics_without_android(self):
         """Run the real runner up to a scripted Gradle failure. No emulator/SDK/network is invoked."""
         with tempfile.TemporaryDirectory() as directory:

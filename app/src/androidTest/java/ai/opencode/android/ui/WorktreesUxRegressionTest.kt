@@ -235,6 +235,9 @@ class WorktreesUxRegressionTest {
         rule.onNodeWithTag("worktree_detail_commit_${sha.take(7)}").performScrollTo().performClick()
         rule.onNodeWithTag("worktree_details_diff").assertIsDisplayed()
         assertPlatformId("worktree_details_diff")
+        // A one-file patch must still identify its file and commit, not just show anonymous +/- lines.
+        rule.onNodeWithTag("diff_file_README.md").assertIsDisplayed().assertTextContains("README.md")
+        rule.onNodeWithText("Known fixture").assertIsDisplayed()
         for (isDark in listOf(true, false)) {
             rule.runOnIdle { dark.value = isDark }
             rule.waitForIdle()

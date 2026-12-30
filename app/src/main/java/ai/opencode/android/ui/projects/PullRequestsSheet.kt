@@ -1308,9 +1308,11 @@ internal fun FileDiff(text: String?, modifier: Modifier = Modifier) {
             when (item) {
                 is DiffItem.File -> Text(
                     item.name,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)
+                        .semantics { testTag = "diff_file_${item.name}" },
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     fontFamily = Mono,
                     fontWeight = FontWeight.Medium,
                 )
@@ -1338,12 +1340,11 @@ private sealed interface DiffItem {
     class Line(val row: DiffRow) : DiffItem
 }
 
-/** The rows of a patch as one list: each file's name first when the patch holds more than one file. */
+/** Every named file keeps its path, even in a one-file commit whose sheet header only identifies the commit. */
 private fun diffItems(text: String): List<DiffItem> {
     val files = patchFiles(text)
-    val named = files.size > 1
     return files.flatMap { file ->
-        val head: List<DiffItem> = if (named) listOf(DiffItem.File(file.name)) else emptyList()
+        val head: List<DiffItem> = if (file.name.isNotEmpty()) listOf(DiffItem.File(file.name)) else emptyList()
         head + diffRows(file.text).map { DiffItem.Line(it) }
     }
 }
