@@ -95,6 +95,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -882,7 +883,16 @@ internal fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: St
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+            Text(
+                text,
+                modifier = Modifier.weight(1f),
+                color = ink,
+                fontSize = 15.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
         }
     }
 }

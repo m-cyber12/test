@@ -146,7 +146,11 @@ class WorktreesUxRegressionTest {
             val layouts = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText("Create worktree", useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertFalse("Large-text CTA must grow/wrap without overflowing: ${layouts.single().size}", layouts.single().hasVisualOverflow)
+            val layout = layouts.single()
+            val metrics = ("github=$isGithub size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+                "widthOverflow=${layout.didOverflowWidth} heightOverflow=${layout.didOverflowHeight} " +
+                "ellipsized=${layout.isLineEllipsized(0)} constraints=${layout.layoutInput.constraints}")
+            assertFalse("Large-text CTA must grow/wrap without overflowing: $metrics", layout.hasVisualOverflow)
             rule.onNodeWithTag("worktree_add").performClick()
         }
     }
