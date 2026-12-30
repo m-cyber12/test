@@ -179,6 +179,23 @@ def summary(directory: Path, result=None) -> str:
         if judgment:
             lines += ["### Critical product judgment (separate from core contracts)", "",
                       "Status: **" + cell(judgment.get("status")) + "**. " + cell(judgment.get("reason", "")), ""]
+            request = judgment.get("last_request", {})
+            usage = judgment.get("model_usage", {})
+            manifest = judgment.get("request_manifest", {})
+            if isinstance(request, dict) and type(request.get("max_output_tokens")) is int:
+                from agent import FINISH_REASONS
+                finish = request.get("finish_reason")
+                finish = finish if isinstance(finish, str) and finish in FINISH_REASONS else "unknown/not saved"
+                lines += [f"Judge combined thinking/output cap: **{request['max_output_tokens']}** tokens; "
+                          f"provider finish: **{finish}**. A missing or non-STOP finish cannot authorize a verdict.", ""]
+            if isinstance(usage, dict) and all(type(usage.get(key)) is int for key in ("thinking_tokens", "output_tokens")):
+                lines += [f"Judge provider-reported thinking/output: **{usage['thinking_tokens']} / {usage['output_tokens']}** tokens. "
+                          "These share the configured output budget; they are not independent allowances.", ""]
+            if (isinstance(manifest, dict) and manifest.get("round_trip_verified") is True
+                    and all(type(manifest.get(key)) is int for key in ("original_minified_bytes", "wire_text_bytes"))):
+                lines += [f"Lossless evidence wire: **{manifest['wire_text_bytes']} bytes**, original minified evidence "
+                          f"**{manifest['original_minified_bytes']} bytes**. Exact round trip verified; no facts/transactions omitted. "
+                          "Bytes are not token estimates.", ""]
             if judgment.get("calibration"):
                 calibration = judgment["calibration"]
                 lines += [f"Blind calibration: **{calibration.get('passed')}/{calibration.get('total')}**. "

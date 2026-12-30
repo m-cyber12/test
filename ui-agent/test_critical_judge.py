@@ -114,6 +114,16 @@ class ValidationTests(TestCase):
             with self.subTest(reference=reference), self.assertRaises(ValueError):
                 judge.validate(self.answer, self.data, self.expected)
 
+    def test_exact_minified_fact_quotes_are_valid_but_sharing_table_references_are_not_evidence(self):
+        for case in self.answer['cases'][:2]:
+            for contract in case['contracts']:
+                for citation in contract['citations']:
+                    citation['quote'] = citation['quote'].replace(': ', ':').replace(', ', ',')
+        self.assertEqual(judge.validate(self.answer, self.data, self.expected)['status'], 'accepted_scope')
+        self.answer['cases'][0]['contracts'][0]['citations'][0]['quote'] = '{"$node":0}'
+        with self.assertRaisesRegex(ValueError, 'quote'):
+            judge.validate(self.answer, self.data, self.expected)
+
     def test_invented_or_paraphrased_quote_is_rejected(self):
         self.answer['cases'][0]['citations'][0]['quote'] = 'All possible failure paths are safe'
         with self.assertRaises(ValueError):
@@ -210,7 +220,8 @@ class OrchestrationTests(TestCase):
             with mock.patch.object(judge, 'make_packet', side_effect=saved_packet):
                 result = judge.run(out, completed, ['fixture-key'], updates.append, Path(__file__).resolve().parents[1], model_factory=factory)
             self.assertEqual(result['status'], 'unavailable')
-            factory.assert_called_once_with(['fixture-key'], request_timeout=30, max_output_tokens=6144, server_retries=0)
+            factory.assert_called_once_with(['fixture-key'], request_timeout=30, max_output_tokens=judge.JUDGE_OUTPUT_TOKENS,
+                                            server_retries=0, response_schema=judge.response_schema(packet()[0]))
             model.turn.assert_called_once()
             self.assertTrue(all(r[3]['status'] == 'passed' for r in completed))
             self.assertEqual(ci.read_json(out / 'critical-judge.json')['last_request']['state'], 'TimeoutError')
@@ -218,6 +229,21 @@ class OrchestrationTests(TestCase):
             self.assertNotEqual(root['status'], 'passed')
             self.assertEqual(len([c for c in root['coverage'] if c['status'] == 'passed']), 12)
             self.assertIn('Critical product judgment', (out / 'ui-agent-report.md').read_text())
+
+    def test_root_summary_exposes_budget_and_lossless_sizes_without_a_blob_download(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            judgment = {'status': 'unavailable', 'last_request': {'max_output_tokens': judge.JUDGE_OUTPUT_TOKENS, 'finish_reason': 'MAX_TOKENS'},
+                        'model_usage': {'thinking_tokens': 3354, 'output_tokens': 2790},
+                        'request_manifest': {'round_trip_verified': True, 'original_minified_bytes': 10000, 'wire_text_bytes': 4000}}
+            suite.aggregate(out, 'worktrees-functions', runs(out), judgment=judgment)
+            text = (out / 'ui-agent-report.md').read_text()
+            self.assertIn('MAX_TOKENS', text)
+            self.assertIn('3354 / 2790', text)
+            self.assertIn('4000 bytes', text)
+            self.assertIn('10000 bytes', text)
+            self.assertIn('not token estimates', text)
+            self.assertEqual(ci.read_json(out / 'ui-agent-result.json')['status'], 'blocked')
 
     def test_missing_evidence_cannot_spend_a_model_request_or_hide_its_blocker(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -280,6 +306,51 @@ class OrchestrationTests(TestCase):
             self.assertTrue((out / 'judge-response.json').is_file())
 
 
+class TerminalResponseTests(TestCase):
+    def invoke(self, finish, raw=None):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            data, expected = packet()
+            model = fake_model(usage={'requests_attempted': 1}, last_request={} if finish is None else {'finish_reason': finish})
+            model.turn.return_value = {'parts': [{'text': raw if raw is not None else json.dumps(response(data, expected))}]}
+            with mock.patch.object(judge, 'make_packet', side_effect=saved_packet):
+                result = judge.run(out, runs(out), ['fixture'], mock.Mock(), Path('.'), model_factory=mock.Mock(return_value=model))
+            model.turn.assert_called_once()
+            self.assertTrue((out / 'judge-response.json').is_file())
+            self.assertEqual(json.loads((out / 'judge-request-manifest.json').read_text())['max_output_tokens'], judge.JUDGE_OUTPUT_TOKENS)
+            return result
+
+    def test_complete_terminal_response_still_needs_every_independent_contract_and_blind_control(self):
+        result = self.invoke('STOP')
+        self.assertEqual(result['status'], 'accepted_scope')
+        self.assertEqual(result['calibration'], {'passed': 8, 'total': 8})
+        self.assertEqual(sum(len(case['contracts']) for case in result['cases']), 12)
+
+    def test_parseable_max_token_or_missing_terminal_response_cannot_be_accepted_or_retried(self):
+        for finish in ('MAX_TOKENS', None, 'SAFETY'):
+            with self.subTest(finish=finish):
+                result = self.invoke(finish)
+                self.assertEqual(result['status'], 'unavailable')
+                self.assertIn('no', result['reason'].lower())
+
+    def test_invalid_json_with_stop_is_retained_and_not_repaired_with_a_paid_request(self):
+        result = self.invoke('STOP', '{"unfinished": "')
+        self.assertEqual(result['status'], 'unavailable')
+        self.assertIn('JSONDecodeError', result['reason'])
+
+    def test_response_schema_covers_all_cases_without_leaking_control_expectations(self):
+        data, _ = packet()
+        schema = judge.response_schema(data)
+        cases = schema['properties']['cases']
+        self.assertEqual(cases['minItems'], 10)
+        self.assertEqual(cases['maxItems'], 10)
+        self.assertEqual(cases['items']['properties']['id']['enum'], [case['id'] for case in data['cases']])
+        self.assertIn('contracts', cases['items']['required'])
+        self.assertEqual(set(cases['items']['properties']['contracts']['items']['properties']['id']['enum']), set(REQUIREMENTS))
+        self.assertNotIn('expected', json.dumps(schema))
+        self.assertNotIn('confirmed_bug', json.dumps(schema))
+
+
 class ProviderBudgetTests(TestCase):
     def test_judge_timeout_and_output_budget_apply_without_changing_exploration_defaults(self):
         model = agent.Gemini(['fixture'], request_timeout=30, max_output_tokens=4096)
@@ -295,9 +366,49 @@ class ProviderBudgetTests(TestCase):
         model.deadline = time.monotonic() + 7
         self.assertLessEqual(model._remaining(), 7)
 
+    def test_structured_json_is_opt_in_retains_terminal_metadata_and_has_no_action_tools(self):
+        schema = {'type': 'OBJECT', 'properties': {'ok': {'type': 'STRING'}}}
+        model = agent.Gemini(['fixture'], response_schema=schema, max_output_tokens=judge.JUDGE_OUTPUT_TOKENS)
+        schema['properties'].clear()
+        payload = {'candidates': [{'finishReason': 'MAX_TOKENS', 'content': {'role': 'model',
+                   'parts': [{'thought': True, 'text': 'withheld-provider-thought'}, {'text': '{"ok":"'}]}}],
+                   'usageMetadata': {'candidatesTokenCount': 2790, 'thoughtsTokenCount': 3354}}
+        transport = mock.MagicMock()
+        transport.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+        updates = []
+        model.on_request = lambda: updates.append(dict(model.last_request))
+        with mock.patch.object(agent.urllib.request, 'urlopen', return_value=transport) as send:
+            model.turn([], 'Public JSON conclusions only.', [])
+        send.assert_called_once()
+        config = json.loads(send.call_args.args[0].data)['generationConfig']
+        self.assertEqual(config['responseMimeType'], 'application/json')
+        self.assertIn('ok', config['responseSchema']['properties'], 'caller mutation cannot change the saved schema')
+        self.assertEqual(config['maxOutputTokens'], judge.JUDGE_OUTPUT_TOKENS)
+        self.assertEqual(updates[-1]['finish_reason'], 'MAX_TOKENS')
+        self.assertEqual(updates[-1]['max_output_tokens'], judge.JUDGE_OUTPUT_TOKENS)
+        self.assertNotIn('withheld-provider-thought', json.dumps(updates))
+        with mock.patch.object(agent.urllib.request, 'urlopen', side_effect=AssertionError('NO REQUEST')) as send:
+            with self.assertRaisesRegex(ValueError, 'action tools'):
+                model.turn([], 'Public instructions.', agent.TOOLS)
+        send.assert_not_called()
+
+    def test_default_exploration_does_not_enable_json_schema_or_change_its_budget(self):
+        model = agent.Gemini(['fixture'])
+        payload = {'candidates': [{'finishReason': 'STOP', 'content': {'role': 'model', 'parts': []}}]}
+        transport = mock.MagicMock()
+        transport.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+        with mock.patch.object(agent.urllib.request, 'urlopen', return_value=transport) as send:
+            model.turn([], 'Public instructions.', agent.TOOLS)
+        config = json.loads(send.call_args.args[0].data)['generationConfig']
+        self.assertNotIn('responseMimeType', config)
+        self.assertNotIn('responseSchema', config)
+        self.assertEqual(config['maxOutputTokens'], 16384)
+        self.assertEqual(model.last_request['finish_reason'], 'STOP')
+
     def test_no_zero_negative_or_excessive_request_budget(self):
         for options in ({'request_timeout': 0}, {'request_timeout': 301}, {'max_output_tokens': 0}, {'max_output_tokens': 16385},
-                        {'server_retries': -1}, {'server_retries': 4}, {'server_retries': True}):
+                        {'server_retries': -1}, {'server_retries': 4}, {'server_retries': True},
+                        {'response_schema': []}, {'response_schema': {'type': 'ARRAY'}}):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 agent.Gemini(['fixture'], **options)
 

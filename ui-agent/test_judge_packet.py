@@ -7,6 +7,7 @@ from unittest import TestCase, mock
 import agent
 import ci
 import critical_judge as judge
+import judge_wire
 from functional import REQUIREMENTS
 import test_functional_driver as driver_tests
 from test_functional import GitFixture
@@ -60,6 +61,20 @@ class PacketTests(GitFixture, TestCase):
             self.assertEqual(image['mimeType'], 'image/png')
             self.assertTrue(base64.b64decode(image['data']).startswith(b'\x89PNG\r\n\x1a\n'))
         self.assertLess((self.bundle / 'judge-evidence.json').stat().st_size, judge.MAX_PACKET_BYTES)
+
+    def test_wire_replays_every_original_fact_control_and_transaction_without_loss(self):
+        packet, _ = self.build()
+        original = (self.bundle / 'judge-evidence.json').read_bytes()
+        parts = judge.request_parts(self.bundle, packet)
+        restored = judge_wire.expand(json.loads(parts[0]['text']))
+        self.assertEqual(restored, packet)
+        manifest = ci.read_json(self.bundle / 'judge-request-manifest.json')
+        self.assertTrue(manifest['round_trip_verified'])
+        self.assertLess(manifest['wire_text_bytes'], manifest['original_minified_bytes'])
+        self.assertEqual(len(restored['cases']), 9)
+        self.assertEqual(len(restored['cases'][0]['transactions']), 6)
+        self.assertEqual(manifest['images'], 3)
+        self.assertEqual((self.bundle / 'judge-evidence.json').read_bytes(), original)
 
     def test_saved_pass_summary_cannot_override_a_tampered_wrong_historical_head(self):
         changed = False

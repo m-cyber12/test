@@ -413,11 +413,20 @@ Only after **both cores** have all independent witnesses does `critical_judge.py
 transaction bundle, selected non-sensitive screenshots and relevant production source excerpts to a
 read-only skeptical judge. It has **no device/action tools**. It challenges correctness, safety,
 state clarity, feedback and recovery. The provider stage has its own **180-second wall-clock budget**
-and **30-second request timeouts**, with **6144 output tokens**; distinct-key rotation is preserved
+and **30-second request timeouts**, with a **12,288-token combined thinking + output ceiling**; distinct-key rotation is preserved
 without same-key overload backoff. The judge runs in
 an isolated child process with a hard timeout, not an unkillable provider thread. Missing core evidence
 skips paid judging entirely. A provider failure/invalid response retains core results and ends without
 another project conversation or an automatic paid repair/rerun request.
+The provider's output allowance includes thinking: run `52782070112` used 3,354 thinking + 2,790
+visible-output tokens, exactly its former 6,144 cap, and returned an unterminated JSON string. Its
+finish reason was not retained, so the provider's explicit termination classification is unknown.
+The judge now requests schema-constrained JSON with concise conclusions/exact citations and saves
+allowlisted finish metadata before parsing. Only `STOP` may proceed to the unchanged independent
+validator; even parseable `MAX_TOKENS`, missing termination metadata or a malformed response blocks
+without a paid repair. The larger ceiling is finite, not a spending target or a promise of success.
+This transport/budget repair is offline-validated until a separately authorized live test says otherwise.
+
 
 Before requesting a judgment, the host **replays the saved transcript** against the independent
 functional oracle. It saves observed target ids, deterministic transaction labels, before/action/after
@@ -429,6 +438,14 @@ boundaries are checked. Source context cannot masquerade as runtime evidence. Mi
 remain inside the evidence bundle, have a PNG signature and be at most 4 MB each; missing/invalid
 referenced images block rather than being silently omitted. Credentials still withhold captures at source. A 400 KB text input ceiling blocks oversized evidence without
 truncation or another paid compaction call. These are input budgets, not action/turn count limits.
+The outgoing wire deterministically interns repeated UI nodes and long string values, then verifies
+an exact expansion round trip to that original packet before any request. It does not summarize,
+select facts, drop contradictions/transactions/controls, lower screenshots, or make a compaction
+model call. A reserved/ambiguous reference or failed round trip blocks. The original evidence and
+`judge-wire-evidence.json` remain saved; `judge-request-manifest.json` records original/wire **bytes**
+(not token estimates). Citations still bind to the original record's exact facts, including their
+canonical minified JSON form, never to sharing-table references. The root check-API report includes
+these sizes, combined budget usage and finish classification so diagnosis needs no paid rerun.
 
 Both provider calibration and final adjudication include blind controls: correct older-source creation,
 wrong HEAD/bytes despite success feedback, dirty-Cancel fixture loss, orphan-folder deletion,

@@ -94,6 +94,9 @@ THINKING_LEVELS = {
     "gemini-helium": {"routine": "LOW", "deep": "HIGH"},
     "gemini-4-hydrogen": {"routine": "low", "deep": "high"},
 }
+FINISH_REASONS = {"STOP", "MAX_TOKENS", "SAFETY", "RECITATION", "OTHER", "BLOCKLIST", "PROHIBITED_CONTENT",
+                  "SPII", "MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "NO_IMAGE", "IMAGE_SAFETY",
+                  "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION", "IMAGE_OTHER"}
 
 SYSTEM = """You test the real OpenCode Android debug app, one feature per run. Each turn gives you a
 screenshot (unless withheld for secrets), numbered controls with resource ids, visible text, a checklist,
@@ -653,7 +656,10 @@ class Gemini:
     call, so a new key or model continues where the last one stopped."""
 
     def __init__(self, keys, sleep=time.sleep, models=MODELS, request_timeout=300, max_output_tokens=16384,
-                 server_retries=3):
+                 server_retries=3, response_schema=None):
+        if response_schema is not None and (not isinstance(response_schema, dict) or response_schema.get("type") != "OBJECT"):
+            raise ValueError("JSON response schema must be an object schema")
+        self.response_schema = json.loads(json.dumps(response_schema, allow_nan=False)) if response_schema is not None else None
         if (not 0 < request_timeout <= 300 or not 1 <= max_output_tokens <= 16384
                 or type(server_retries) is not int or not 0 <= server_retries <= 3):
             raise ValueError("invalid request timeout/output budget")
@@ -741,10 +747,14 @@ class Gemini:
     def turn(self, contents, system, tools, thinking: str = "routine") -> dict:
         if self.exhausted:
             raise self._exhaustion_error()
+        if self.response_schema is not None and tools:
+            raise ValueError("Structured JSON judging cannot have action tools")
         same_key_retries = 0
         while True:
             timeout = self._remaining()
             generation = {"temperature": 0.3, "maxOutputTokens": self.max_output_tokens}
+            if self.response_schema is not None:
+                generation.update(responseMimeType="application/json", responseSchema=self.response_schema)
             level = THINKING_LEVELS.get(self.model, {}).get(thinking)
             if level and self.thinking_ok:
                 generation["thinkingConfig"] = {"thinkingLevel": level}
@@ -769,7 +779,8 @@ class Gemini:
             self.usage["requests_attempted"] += 1
             self.last_request = {"attempt": self.usage["requests_attempted"], "model": self.model,
                                  "token_slot": self.key_index + 1, "timeout_seconds": round(timeout, 2),
-                                 "input_bytes": len(data)}
+                                 "input_bytes": len(data), "max_output_tokens": self.max_output_tokens,
+                                 "json_response": self.response_schema is not None}
             # Report-write errors must propagate BEFORE urlopen, never be mistaken for a network
             # failure and rotate through more paid requests. Call observers outside the network try.
             self._request_progress("started")
@@ -815,15 +826,21 @@ class Gemini:
                 raise RuntimeError("model returned invalid JSON; response body withheld") from None
             else:
                 self._record_usage(payload)
+                candidates = payload.get("candidates") if isinstance(payload, dict) else None
+                candidate = candidates[0] if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict) else None
+                finish = candidate.get("finishReason") if candidate else None
+                if isinstance(finish, str) and finish in FINISH_REASONS:
+                    self.last_request["finish_reason"] = finish
+                # Persist terminal metadata before an observer, parser or content check can fail.
+                # Never retain private thought text, signatures or provider error bodies here.
                 self._request_progress("received", started)
                 if not isinstance(payload, dict):
                     raise RuntimeError("model returned a non-object response")
                 break
-        candidates = payload.get("candidates") or []
-        if not candidates:
+        if candidate is None:
             feedback = json.dumps(payload.get("promptFeedback", {}))[:300]
             raise RuntimeError(f"model returned no candidates: {redact(feedback)}")
-        return candidates[0].get("content") or {"role": "model", "parts": []}
+        return candidate.get("content") or {"role": "model", "parts": []}
 
 
 # ---------------------------------------------------------------- agent
