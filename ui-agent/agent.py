@@ -340,7 +340,7 @@ def visible_text(xml_text: str, width: int, height: int, limit: int = 60) -> lis
     return texts[:limit]
 
 
-def describe(elements, texts, step, max_steps, last) -> str:
+def describe(elements, texts, step, max_steps, last, permitted=()) -> str:
     limit = f"at most {max_steps}" if max_steps else "no action-count limit; wall-clock timeout applies"
     lines = [f"Action {step} ({limit}). Last action: {last}", "", "Controls on screen (use the number):"]
     if not elements:
@@ -348,7 +348,7 @@ def describe(elements, texts, step, max_steps, last) -> str:
     for e in elements:
         kind = e.cls.rsplit(".", 1)[-1]
         suffix = " (text field)" if e.editable else ""
-        flags = " [REFUSED: mutating/destructive]" if e.blocked else ""
+        flags = (" [SCOPED: local test action]" if e.index in permitted else " [REFUSED: mutating/destructive]") if e.blocked else ""
         lines.append(f"[{e.index}] {kind} '{e.label[:120]}'{suffix} id={e.short_id or '(none)'}{flags}")
     lines += ["", "Text on screen: " + " | ".join(texts)]
     return redact("\n".join(lines))
@@ -833,7 +833,7 @@ class Agent:
                 timer.lap("image")
                 self._drop_old_images(contents)
                 self._prune(contents)
-                prompt = describe(elements, texts, step, self.max_steps, last)
+                prompt = self._describe(elements, texts, step, last)
                 prompt += f"\n\nSaved observation step: {step}\nNew logs:\n{pending_logs or '(none)'}"
                 prompt += self._checklist()
                 if self.max_actions is not None:
@@ -949,15 +949,26 @@ class Agent:
     def _sensitive(xml: str) -> bool:
         return redact(xml) != xml
 
+    def _describe(self, elements, texts, step, last):
+        # Present the SAME scoped policy used at execution. Otherwise the reviewer
+        # mistakes an allowed confirmation-opening menu item for a harness blocker.
+        package = getattr(self.device, "package", DEBUG_PACKAGE)
+        permitted = {e.index for e in elements if self.scope is not None and e.package == package and e.blocked
+                     and self.scope.permit(e, self.current_xml)}
+        return describe(elements, texts, step, self.max_steps, last, permitted)
+
     def _observe(self, step, png, xml, elements, texts, logs, suffix=""):
         """Save what the model actually saw, not an invented screenshot/evidence path."""
         self.current_xml = xml
         if self.scope is not None:
             self.scope.current_xml = xml
+            observe = getattr(self.scope, "observe", None)
+            if observe is not None:
+                observe(xml)
         directory = self.out_dir / "evidence"
         directory.mkdir(parents=True, exist_ok=True)
         stem = f"step-{step:03d}{suffix}"
-        text = describe(elements, texts, step, self.max_steps, "saved observation") + "\n\nNew logs:\n" + logs
+        text = self._describe(elements, texts, step, "saved observation") + "\n\nNew logs:\n" + logs
         text = redact(text)
         files = {"screen": f"evidence/{stem}.txt", "hierarchy": f"evidence/{stem}.xml"}
         (self.out_dir / files["screen"]).write_text(text, encoding="utf-8")
@@ -1185,6 +1196,11 @@ class Agent:
             reason = str(args.get("reason", "")).strip()
             if not isinstance(status, str) or status not in CHECK_STATUSES or not reason or len(reason) > 2000:
                 return {"result": "Refused: a check needs passed/failed/blocked and a concrete short reason."}
+            validate = getattr(self.scope, "validate_check", None)
+            if validate is not None:
+                refusal = validate(check_id, status)
+                if refusal:
+                    return {"result": "Refused: " + refusal}
             evidence = self._evidence(args, step)
             if status != "blocked" and evidence is None:
                 return {"result": "Refused: passed/failed needs a short exact evidence quote from an observed step."}

@@ -20,6 +20,7 @@ XML = '<hierarchy><node resource-id="worktree_project_ui-agent-local" /></hierar
 class Probe(suite.Scope):
     def __init__(self, phase="functions"):
         super().__init__(FakeDevice([]), "local", "mkl745/a", phase)
+        self.device.package = agent.DEBUG_PACKAGE
         self.root = ROOT
         self.status = ""
         self.commands = []
@@ -258,6 +259,66 @@ class ScopeTests(unittest.TestCase):
         self.assertFalse(scope.permit(element("worktree_delete_2", "Delete"), popup))
         self.assertFalse(scope.permit(element("worktree_delete_confirm", "Delete"), popup))
         self.assertFalse(scope.permit(element("worktree_force_confirm", "Remove anyway"), popup))
+
+    def test_review_prompt_and_saved_observation_honor_scoped_delete_but_not_confirmation(self):
+        scope = Probe("ux")
+        scope.guard("long_press", element("worktree_chat_1"), {}, XML)
+        popup = '<hierarchy><node resource-id="worktree_menu_1" /></hierarchy>'
+        with tempfile.TemporaryDirectory() as directory:
+            runner = agent.Agent(scope.device, ScriptedModel([]), Path(directory), scope=scope)
+            runner.size = (1080, 1920)
+            runner.current_xml = popup
+            delete = element("worktree_delete_1", "Delete")
+            listing = runner._describe([delete], [], 1, "opened linked menu")
+            self.assertIn("[SCOPED: local test action]", listing)
+            self.assertNotIn("REFUSED", listing)
+            result = runner._act("tap", {"index": 0}, [delete], [], 1)
+            self.assertTrue(result["result"].startswith("Tapped"), result)
+            confirm = element("worktree_delete_confirm", "Delete")
+            runner.current_xml = '<hierarchy><node text="Delete wt-abc12345?" /></hierarchy>'
+            self.assertIn("REFUSED", runner._describe([confirm], [], 2, "confirmation"))
+            self.assertIn("Refused", runner._act("tap", {"index": 0}, [confirm], [], 2)["result"])
+        self.assertEqual(scope.device.actions, [("tap", 50, 50)])
+        self.assertIn("REFUSED", agent.describe([delete], [], 1, 10, "unscoped"))
+
+    def test_visible_row_actions_require_the_exact_project_and_keep_main_protected(self):
+        scope = Probe("ux")
+        xml = XML.replace('</hierarchy>', '<node resource-id="worktree_chat_0" />'
+                          '<node resource-id="worktree_chat_1" /></hierarchy>')
+        self.assertEqual(scope.guard("tap", element("worktree_actions_1", "Actions"), {}, xml), "")
+        popup = '<hierarchy><node resource-id="worktree_menu_1" /></hierarchy>'
+        self.assertTrue(scope.permit(element("worktree_delete_1", "Delete"), popup))
+        self.assertTrue(scope.guard("tap", element("worktree_actions_1"), {}, xml.replace("local", "github")))
+        self.assertTrue(scope.guard("tap", element("worktree_actions_2"), {}, xml))
+        self.assertEqual(scope.guard("tap", element("worktree_actions_0", "Actions"), {}, xml), "")
+        self.assertFalse(scope.permit(element("worktree_delete_0", "Delete"), xml))
+
+    def test_details_diff_cannot_pass_an_empty_pending_or_foreign_app_view(self):
+        scope = Probe("ux")
+        self.assertTrue(scope.validate_check("details-diff", "passed"))
+        self.assertEqual(scope.validate_check("details-diff", "blocked"), "")
+        self.assertEqual(scope.validate_check("details-diff", "failed"), "")
+        scope.observe('<hierarchy><node resource-id="worktree_details_diff_pending" /></hierarchy>')
+        scope.observe('<hierarchy><node package="browser" resource-id="worktree_details_diff" /></hierarchy>')
+        self.assertFalse(scope.diff_seen)
+        scope.observe('<hierarchy><node package="' + agent.DEBUG_PACKAGE + '" resource-id="worktree_details_diff" /></hierarchy>')
+        self.assertTrue(scope.diff_seen)
+        self.assertEqual(scope.validate_check("details-diff", "passed"), "")
+
+    def test_agent_enforces_actual_diff_witness_before_recording_a_pass(self):
+        scope = Probe("ux")
+        feature = {"checks": [{"id": "details-diff", "title": "Actual patch"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            runner = agent.Agent(scope.device, ScriptedModel([]), Path(directory), scope=scope, feature=feature)
+            runner.size = (1080, 1920)
+            runner._observe(1, b"fixture", XML, [], ["Worktrees"], "")
+            args = {"check_id": "details-diff", "status": "passed", "reason": "Read title only", "evidence": "Worktrees"}
+            self.assertIn("actual commit patch", runner._act("record_check", args, [], [], 1)["result"])
+            self.assertEqual(runner.coverage["details-diff"]["status"], "not_run")
+            xml = '<hierarchy><node package="' + agent.DEBUG_PACKAGE + '" resource-id="worktree_details_diff" /></hierarchy>'
+            runner._observe(2, b"fixture", xml, [], ["README.md"], "")
+            result = runner._act("record_check", {**args, "evidence": "README.md"}, [], [], 2)
+            self.assertEqual(result["result"], "Recorded details-diff: passed.")
 
     def test_fixture_writes_never_accept_main_traversal_or_other_projects(self):
         scope = Probe()

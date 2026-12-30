@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -93,7 +94,7 @@ internal fun WorktreeTabs(remoteOn: Boolean, onSelect: (Boolean) -> Unit, modifi
             Modifier
                 .offset(x = slide)
                 .width(tabWidth)
-                .height(36.dp)
+                .height(48.dp)
                 .clip(PickShape)
                 .background(ChatTheme.chat.toolBorder),
         )
@@ -125,7 +126,7 @@ private fun WorktreeTabLabel(label: String, on: Boolean, tag: String, modifier: 
     )
     Box(
         modifier = modifier
-            .height(36.dp)
+            .height(48.dp)
             .clickable(onClick = onClick)
             .semantics { testTag = tag },
         contentAlignment = Alignment.Center,
@@ -413,7 +414,7 @@ private fun RemoteDetailSheet(
  * section does. The source is one of the repository's branches, the default one first. The name has no spaces.
  */
 @Composable
-internal fun NewRemoteBranchCard(
+internal fun ColumnScope.NewRemoteBranchCard(
     branches: List<String>,
     defaultBranch: String,
     busy: Boolean,
@@ -423,18 +424,20 @@ internal fun NewRemoteBranchCard(
     var name by remember { mutableStateOf("") }
     val chosen = source.takeIf { it.isNotEmpty() && it in branches }
     val valid = name.isNotBlank() && name.none { it.isWhitespace() }
-    SheetFieldLabel(stringResource(R.string.worktree_branches))
-    DropdownField(
-        iconPainter = painterResource(R.drawable.ic_call_split),
-        text = chosen ?: stringResource(R.string.worktree_pick_branch),
-        filled = chosen != null,
-        enabled = !busy && branches.isNotEmpty(),
-        tag = "remote_branch_source",
-        options = branches.map { PickOption(it, it) },
-        onPick = { source = it },
-    )
-    SheetFieldLabel(stringResource(R.string.remote_branch_name))
-    SheetTextField(value = name, onValueChange = { name = it }, enabled = !busy, tag = "remote_branch_name")
+    ScrollingForm("remote_branch_form_scroll") {
+        SheetFieldLabel(stringResource(R.string.worktree_branches))
+        DropdownField(
+            iconPainter = painterResource(R.drawable.ic_call_split),
+            text = chosen ?: stringResource(R.string.worktree_pick_branch),
+            filled = chosen != null,
+            enabled = !busy && branches.isNotEmpty(),
+            tag = "remote_branch_source",
+            options = branches.map { PickOption(it, it) },
+            onPick = { source = it },
+        )
+        SheetFieldLabel(stringResource(R.string.remote_branch_name))
+        SheetTextField(value = name, onValueChange = { name = it }, enabled = !busy, tag = "remote_branch_name")
+    }
     CreateButton(
         text = stringResource(R.string.remote_branch_create),
         icon = painterResource(R.drawable.ic_worktree_branch),

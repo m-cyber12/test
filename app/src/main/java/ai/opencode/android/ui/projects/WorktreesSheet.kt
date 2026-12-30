@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +49,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -70,6 +70,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -129,7 +131,6 @@ internal val Red = Color(0xFFE5584F)
 /** The refresh spin: one full turn, a little more, then back (degrees). */
 private const val REFRESH_TURN = 360f
 private const val REFRESH_EXTRA = 15f
-internal val Ink = Color(0xFF1A1407)
 internal val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 internal val CardShape = RoundedCornerShape(20.dp)
 internal val PickShape = RoundedCornerShape(16.dp)
@@ -312,14 +313,20 @@ internal fun WorktreesSheet(
             ) {
                 // The + opens the New section of the tab shown: a local worktree, or a branch on GitHub (owner, 2026-12-24).
                 val addOpen = if (onRemote) remoteNewOpen else newOpen
-                SheetCircleButton(
-                    icon = Icons.Filled.Add,
-                    label = stringResource(if (onRemote) R.string.remote_branch_new else R.string.worktree_new),
-                    enabled = !onRemote || remote != null,
-                    tag = "worktree_add",
-                    rotation = if (addOpen) 45f else 0f,
-                    onClick = { if (onRemote) remoteNewOpen = !remoteNewOpen else newOpen = !newOpen },
-                )
+                AnimatedContent(
+                    targetState = addOpen,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    label = "newFormToggle",
+                ) { opened ->
+                    // A minus collapses this form; only the separate Close button is an X.
+                    SheetCircleButton(
+                        icon = if (opened) Icons.Filled.Remove else Icons.Filled.Add,
+                        label = stringResource(if (opened) R.string.worktree_hide_form else if (onRemote) R.string.remote_branch_new else R.string.worktree_new),
+                        enabled = !onRemote || remote != null,
+                        tag = "worktree_add",
+                        onClick = { if (onRemote) remoteNewOpen = !remoteNewOpen else newOpen = !newOpen },
+                    )
+                }
                 // 2026-12-18 (owner): the pull request button sits beside the new-branch (+) button.
                 SheetCircleButton(
                     icon = painterResource(R.drawable.ic_pull_request),
@@ -350,130 +357,133 @@ internal fun WorktreesSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
         }
-        AnimatedContent(
-            targetState = onRemote,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
-            label = "worktreeTab",
-        ) { remoteNow ->
-            if (remoteNow) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    NewSection(open = remoteNewOpen, label = stringResource(R.string.remote_branch_new)) {
-                        NewRemoteBranchCard(
-                            branches = branchNames,
-                            defaultBranch = remote?.defaultBranch.orEmpty(),
-                            busy = remoteBusy,
-                            onCreate = onCreateBranch,
-                        )
-                    }
-                    RemoteBranchList(
-                        state = remoteList,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        listing = remote,
-                        problem = remoteProblem,
-                        pulls = pulls,
-                        pullsProblem = pullsProblem,
-                        onDetails = onRemoteDetails,
-                        onOpenPull = onOpenGithub,
-                    )
-                }
-            } else {
-            // The New section is a plain column above the list, not a lazy item: a lazy item does not re-measure while its
-            // content animates, so the rows below did not move down as the source and commit menus opened.
-            Column(modifier = Modifier.fillMaxSize()) {
-                NewSection(open = newOpen, label = stringResource(R.string.worktree_new)) {
-                    NewWorktreeCard(
-                        sources = refs?.sources.orEmpty(),
-                        branch = branch,
-                        commit = commit,
-                        commitOptions = commitOptions,
-                        busy = busy,
-                        noCommits = noCommits,
-                        canCreate = canCreate,
-                        extra = extra,
-                        includeExtra = includeExtra,
-                        onIncludeExtra = onIncludeExtra,
-                        onBranch = { picked ->
-                            branch = picked
-                            commit = ""
-                        },
-                        onCommit = { commit = it },
-                        // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
-                        onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
-                    )
-                }
-                // One scrolling list holds everything below the header, so many branches scroll.
-                LazyColumn(
-                    state = localList,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "existing-label") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            SheetSectionLabel(stringResource(R.string.worktree_existing))
-                            if (rows != null) CountPill(rows.size.toString())
-                        }
-                    }
-
-                    val list = rows
-                    if (list == null) {
-                        item(key = "loading") {
-                            Text(
-                                stringResource(R.string.worktree_loading),
-                                color = ChatTheme.chat.muted,
-                                fontSize = 13.sp,
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // Measure against the space LEFT after the header/tabs, not half the whole screen.
+            // The form can grow with its menus while the list always retains a scrollable viewport.
+            val maxFormHeight = maxHeight * 0.78f
+            AnimatedContent(
+                targetState = onRemote,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
+                label = "worktreeTab",
+            ) { remoteNow ->
+                if (remoteNow) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        NewSection(open = remoteNewOpen, label = stringResource(R.string.remote_branch_new), maxHeight = maxFormHeight) {
+                            NewRemoteBranchCard(
+                                branches = branchNames,
+                                defaultBranch = remote?.defaultBranch.orEmpty(),
+                                busy = remoteBusy,
+                                onCreate = onCreateBranch,
                             )
                         }
-                    } else {
-                        itemsIndexed(list, key = { _, row -> row.directory }) { index, row ->
-                            // A row that moves (a new or removed row above it) slides to its place instead of jumping.
-                            Box(Modifier.animateItemPlacement()) {
-                                ExistingRow(
-                                    index = index,
-                                    directory = row.directory,
-                                    // The main checkout is named by its branch (2026-12-22, owner), not by the project's folder.
-                                    title = if (row.isMain) mainBranch.orEmpty() else File(row.directory).name.ifEmpty { row.directory },
-                                    isMain = row.isMain,
-                                    active = row.directory == activeFolder,
-                                    leaving = row.directory in hidden,
-                                    busy = busy,
-                                    onChat = { onChatHere(row.directory) },
-                                    onDetails = { onDetails(row.directory) },
-                                    onDelete = { confirming = row.directory },
-                                    onGone = { onRemove(row.directory) },
-                                    shownRows = shownRows,
-                                )
-                            }
-                        }
-                        if (list.size <= 1) {
-                            item(key = "none") {
-                                Text(
-                                    stringResource(R.string.worktree_empty),
-                                    color = ChatTheme.chat.muted,
-                                    fontSize = 13.sp,
-                                    )
-                            }
-                        }
+                        RemoteBranchList(
+                            state = remoteList,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            listing = remote,
+                            problem = remoteProblem,
+                            pulls = pulls,
+                            pullsProblem = pullsProblem,
+                            onDetails = onRemoteDetails,
+                            onOpenPull = onOpenGithub,
+                        )
                     }
+                } else {
+                    // The New section is a plain column above the list, not a lazy item: a lazy item does not re-measure while its
+                    // content animates, so the rows below did not move down as the source and commit menus opened.
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        NewSection(open = newOpen, label = stringResource(R.string.worktree_new), maxHeight = maxFormHeight) {
+                            NewWorktreeCard(
+                                sources = refs?.sources.orEmpty(),
+                                branch = branch,
+                                commit = commit,
+                                commitOptions = commitOptions,
+                                busy = busy,
+                                noCommits = noCommits,
+                                canCreate = canCreate,
+                                extra = extra,
+                                includeExtra = includeExtra,
+                                onIncludeExtra = onIncludeExtra,
+                                onBranch = { picked ->
+                                    branch = picked
+                                    commit = ""
+                                },
+                                onCommit = { commit = it },
+                                // A picked commit is the ref; with none picked, the source's own ref (master, or a worktree's head).
+                                onCreate = { onCreate(if (commit.isNotEmpty()) commit else source?.ref.orEmpty()) },
+                            )
+                        }
+                        // One scrolling list holds everything below the header, so many branches scroll.
+                        LazyColumn(
+                            state = localList,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            item(key = "existing-label") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    SheetSectionLabel(stringResource(R.string.worktree_existing))
+                                    if (rows != null) CountPill(rows.size.toString())
+                                }
+                            }
 
-                    if (noCommits) {
-                        item(key = "no-commits") {
-                            SheetNotice(stringResource(R.string.worktree_no_commits), NoticeTone.ERROR, tag = "worktree_no_commits")
-                        }
-                    }
-                    if (problem.isNotEmpty()) {
-                        item(key = "problem") {
-                            SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
+                            val list = rows
+                            if (list == null) {
+                                item(key = "loading") {
+                                    Text(
+                                        stringResource(R.string.worktree_loading),
+                                        color = ChatTheme.chat.muted,
+                                        fontSize = 13.sp,
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(list, key = { _, row -> row.directory }) { index, row ->
+                                    // A row that moves (a new or removed row above it) slides to its place instead of jumping.
+                                    Box(Modifier.animateItemPlacement()) {
+                                        ExistingRow(
+                                            index = index,
+                                            directory = row.directory,
+                                            // The main checkout is named by its branch (2026-12-22, owner), not by the project's folder.
+                                            title = if (row.isMain) mainBranch.orEmpty() else File(row.directory).name.ifEmpty { row.directory },
+                                            isMain = row.isMain,
+                                            active = row.directory == activeFolder,
+                                            leaving = row.directory in hidden,
+                                            busy = busy,
+                                            onChat = { onChatHere(row.directory) },
+                                            onDetails = { onDetails(row.directory) },
+                                            onDelete = { confirming = row.directory },
+                                            onGone = { onRemove(row.directory) },
+                                            shownRows = shownRows,
+                                        )
+                                    }
+                                }
+                                if (list.size <= 1) {
+                                    item(key = "none") {
+                                        Text(
+                                            stringResource(R.string.worktree_empty),
+                                            color = ChatTheme.chat.muted,
+                                            fontSize = 13.sp,
+                                            )
+                                    }
+                                }
+                            }
+
+                            if (noCommits) {
+                                item(key = "no-commits") {
+                                    SheetNotice(stringResource(R.string.worktree_no_commits), NoticeTone.ERROR, tag = "worktree_no_commits")
+                                }
+                            }
+                            if (problem.isNotEmpty()) {
+                                item(key = "problem") {
+                                    SheetNotice(stringResource(R.string.worktree_repo_problem, problem), NoticeTone.ERROR, tag = "worktree_problem")
+                                }
+                            }
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -510,16 +520,17 @@ internal fun sameFolder(a: String, b: String): Boolean {
     return runCatching { File(a).canonicalPath == File(b).canonicalPath }.getOrDefault(false)
 }
 
-/** The width of a row's menu, as in the chat menu. */
-/** The folder as the sheet shows it: the phone's storage root is left out (2026-12-19, owner). */
-internal fun shownPath(path: String): String =
-    path.removePrefix("/storage/emulated/0").ifEmpty { "/" }
+/** Keep the distinguishing folder tail visible instead of repeating Android's long private-storage prefix. */
+internal fun shownPath(path: String): String {
+    val parts = path.trimEnd('/').split('/').filter { it.isNotEmpty() }
+    return if (parts.size > 3) "…/" + parts.takeLast(3).joinToString("/") else path.ifEmpty { "/" }
+}
 
 private val WorktreeMenuWidth = 150.dp
 
 /**
  * One folder row. A row new to the list fades and expands in; scrolling never replays that. A long press on a worktree
- * opens its menu (Details, Delete).
+ * opens its menu (Details, Delete). A visible 48dp actions button also opens it; main offers only Details.
  * Delete fades the row out, and only then does the caller remove it, so the row never jumps out of the list.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
@@ -550,6 +561,7 @@ private fun ExistingRow(
     var menuOpen by remember { mutableStateOf(false) }
     // Where the long press landed, in pixels inside the row. The menu opens from that point (2026-12-19, owner).
     var pressAt by remember { mutableStateOf(IntOffset.Zero) }
+    var menuFromButton by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val border by animateColorAsState(
         if (active) ChatTheme.chat.goldBright.copy(alpha = 0.4f) else ChatTheme.chat.toolBorder,
@@ -557,7 +569,7 @@ private fun ExistingRow(
         label = "rowBorder",
     )
     val iconTint by animateColorAsState(
-        if (active) Ink else ChatTheme.chat.muted,
+        if (active) ChatTheme.chat.onGold else ChatTheme.chat.muted,
         animationSpec = tween(220),
         label = "rowIcon",
     )
@@ -595,6 +607,7 @@ private fun ExistingRow(
                                     // The main checkout has no menu: it is never removed from here.
                                     onLongPress = if (isMain) null else ({ at: Offset ->
                                         pressAt = IntOffset(at.x.roundToInt(), at.y.roundToInt())
+                                        menuFromButton = false
                                         menuOpen = true
                                     }),
                                 )
@@ -611,6 +624,7 @@ private fun ExistingRow(
                             onClick(label = chatLabel) { onChat(); true }
                             if (!isMain) onLongClick(label = actionsLabel) {
                                 pressAt = IntOffset.Zero
+                                menuFromButton = false
                                 menuOpen = true
                                 true
                             }
@@ -623,6 +637,7 @@ private fun ExistingRow(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
+                        .semantics { testTag = "worktree_icon_$index" }
                         .clip(RoundedCornerShape(12.dp))
                         .background(
                             Brush.verticalGradient(
@@ -655,19 +670,47 @@ private fun ExistingRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
+                    if (isMain || active) {
+                        Text(
+                            listOfNotNull(
+                                stringResource(R.string.worktree_main).takeIf { isMain },
+                                stringResource(R.string.worktree_active).takeIf { active },
+                            ).joinToString(" · "),
+                            color = ChatTheme.chat.onToolContainer,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.semantics { testTag = "worktree_state_$index" },
+                        )
+                    }
                     Text(
                         shownPath(directory),
                         color = ChatTheme.chat.muted,
                         fontSize = 11.sp,
                         fontFamily = Mono,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                SheetCircleButton(
+                    icon = Icons.Filled.MoreVert,
+                    label = actionsLabel,
+                    enabled = !busy && !leaving,
+                    tag = "worktree_actions_$index",
+                    onClick = {
+                        menuFromButton = true
+                        menuOpen = true
+                    },
+                )
             }
-            if (!isMain) {
-                // An empty anchor at the press point. The menu hangs from it, so it opens where the finger was.
-                Box(Modifier.offset { pressAt }.size(0.dp)) {
+            // Main has read-only Details as well; Delete is NEVER rendered for the main checkout.
+            run {
+                // Long presses retain their press-point anchor; the visible menu works without discovering a hold.
+                val anchor = if (menuFromButton) {
+                    Modifier.align(Alignment.TopEnd).padding(14.dp).size(48.dp)
+                } else {
+                    Modifier.offset { pressAt }.size(0.dp)
+                }
+                Box(anchor) {
                     MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(16.dp))) {
                         DropdownMenu(
                             expanded = menuOpen,
@@ -686,17 +729,19 @@ private fun ExistingRow(
                                     onDetails()
                                 },
                             )
-                            HorizontalDivider(color = ChatTheme.chat.toolBorder, modifier = Modifier.padding(vertical = 4.dp))
-                            ChatMenuItem(
-                                text = deleteLabel,
-                                icon = R.drawable.ic_chat_menu_delete,
-                                tag = "worktree_delete_$index",
-                                color = MaterialTheme.colorScheme.error,
-                                onClick = {
-                                    menuOpen = false
-                                    onDelete()
-                                },
-                            )
+                            if (!isMain) {
+                                HorizontalDivider(color = ChatTheme.chat.toolBorder, modifier = Modifier.padding(vertical = 4.dp))
+                                ChatMenuItem(
+                                    text = deleteLabel,
+                                    icon = R.drawable.ic_chat_menu_delete,
+                                    tag = "worktree_delete_$index",
+                                    color = MaterialTheme.colorScheme.error,
+                                    onClick = {
+                                        menuOpen = false
+                                        onDelete()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -724,26 +769,32 @@ internal fun ConfirmDeleteDialog(title: String, body: String, onDismiss: () -> U
     )
 }
 
-/**
- * The New worktree card: a Branch, then optionally a Commit of that branch, then the files the user added by hand (when
- * there are any), then Create.
- */
-/**
- * Holds the New form. Taller than half the screen, it scrolls inside its card, so the list below stays in view
- * (2026-12-24, owner). It is its own function, so the list sheet itself holds no scroll container.
- */
+/** Only the fields scroll. The primary action stays outside this viewport and is never clipped by a menu. */
 @Composable
-private fun ScrollingForm(content: @Composable ColumnScope.() -> Unit) {
-    val maxForm = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+internal fun ColumnScope.ScrollingForm(tag: String, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
     Column(
-        modifier = Modifier.heightIn(max = maxForm).verticalScroll(rememberScrollState()),
+        modifier = Modifier.weight(1f, fill = false).fillMaxWidth()
+            .verticalScroll(scroll).semantics { testTag = tag },
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
+    AnimatedVisibility(
+        visible = scroll.canScrollForward || scroll.canScrollBackward,
+        enter = fadeIn(tween(180)), exit = fadeOut(tween(140)),
+    ) {
+        Text(
+            stringResource(R.string.worktree_scroll_options),
+            color = ChatTheme.chat.muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(vertical = 2.dp),
+        )
+    }
 }
 
+/** Source/commit/extra fields scroll independently of the pinned Create action. */
 @Composable
-private fun NewWorktreeCard(
+private fun ColumnScope.NewWorktreeCard(
     sources: List<ProjectGit.Source>,
     branch: String?,
     commit: String,
@@ -758,14 +809,7 @@ private fun NewWorktreeCard(
     onCommit: (String) -> Unit,
     onCreate: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    ScrollingForm("worktree_form_scroll") {
         SheetFieldLabel(stringResource(R.string.worktree_branches))
         // Source branch: master and the existing branches only (the app's own project branch is left out by the caller).
         DropdownField(
@@ -818,39 +862,14 @@ private fun NewWorktreeCard(
                 onChange = onIncludeExtra,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(CircleShape)
-                .background(
-                    if (canCreate) {
-                        Brush.verticalGradient(listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep))
-                    } else {
-                        Brush.verticalGradient(listOf(ChatTheme.chat.toolContainer, ChatTheme.chat.toolContainer))
-                    },
-                )
-                .clickable(enabled = canCreate) { onCreate() }
-                .semantics { testTag = "worktree_create" },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = null,
-                tint = if (canCreate) Ink else ChatTheme.chat.muted,
-                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(R.string.worktree_create_btn),
-                color = if (canCreate) Ink else ChatTheme.chat.muted,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
     }
+    CreateButton(
+        text = stringResource(R.string.worktree_create_btn),
+        icon = rememberVectorPainter(Icons.Filled.Add),
+        enabled = canCreate,
+        tag = "worktree_create",
+        onClick = onCreate,
+    )
 }
 
 /**
@@ -935,11 +954,11 @@ internal fun SheetCircleButton(
     liveRotation: (() -> Float)? = null,
     onClick: () -> Unit,
 ) {
-    // The Add button turns into a cross while its section is open; Refresh spins while the list is read.
+    // Finite rotations are shared by disclosure controls and the refresh animation.
     val angle by animateFloatAsState(rotation, animationSpec = tween(spinMillis), label = "iconRotate")
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .alpha(if (enabled) 1f else 0.38f)
             .clip(CircleShape)
             .background(background ?: ChatTheme.chat.toolContainer)
@@ -1006,13 +1025,14 @@ internal data class PickOption(
 /** A tiny green tag: the commit names and the "Latest" marker. */
 @Composable
 internal fun GreenTag(text: String, modifier: Modifier = Modifier) {
+    val color = ChatTheme.chat.success
     Text(
         text,
         modifier = modifier
             .clip(CircleShape)
-            .background(Green.copy(alpha = 0.14f))
+            .background(color.copy(alpha = 0.14f))
             .padding(horizontal = 6.dp, vertical = 1.dp),
-        color = Green,
+        color = color,
         fontSize = 10.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
@@ -1062,12 +1082,11 @@ internal fun SheetPill(text: String, color: Color) {
 }
 
 /**
- * A New section (2026-12-24, owner): a card that slides open above a list, with its label and its form. The form scrolls
- * when it is taller than half the screen. The local New worktree form and the GitHub New branch form both use it, so
- * they look and move the same way.
+ * A New section that slides open above its list. Its height is bounded by the remaining body viewport, not the
+ * device's total screen height. Fields can scroll; the label and primary action stay visible in both project variants.
  */
 @Composable
-internal fun NewSection(open: Boolean, label: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun NewSection(open: Boolean, label: String, maxHeight: Dp, content: @Composable ColumnScope.() -> Unit) {
     AnimatedVisibility(
         visible = open,
         enter = fadeIn(tween(MotionFadeMs)) + expandVertically(tween(MotionExpandMs)),
@@ -1075,17 +1094,18 @@ internal fun NewSection(open: Boolean, label: String, content: @Composable Colum
     ) {
         Column(
             modifier = Modifier
+                .heightIn(max = maxHeight)
                 .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp)
+                .semantics { testTag = "worktree_new_section" }
                 .shadow(6.dp, CardShape)
                 .clip(CardShape)
                 .background(ChatTheme.chat.toolContainer)
                 .border(1.dp, ChatTheme.chat.toolBorder, CardShape)
                 .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ScrollingForm {
-                SheetSectionLabel(label)
-                content()
-            }
+            SheetSectionLabel(label)
+            content()
         }
     }
 }
@@ -1231,6 +1251,7 @@ internal fun DropdownField(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable {
                                     open = false
                                     onPick(option.id)

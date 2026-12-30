@@ -205,6 +205,16 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(text.split("::")[-1]), self.jpeg)
         self.assertEqual(run.call_count, 1)
 
+    def test_latest_worktrees_ux_reproduction_is_preferred_to_the_header_fixture(self):
+        folder = self.directory / "worktree-screenshots"
+        folder.mkdir()
+        for name in ("ux-regression.png", "header-1.8.png", "header-1.0.png"):
+            (folder / name).write_bytes(b"fixture png")
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0, stdout=self.jpeg)) as run, \
+                mock.patch("builtins.print"):
+            ci.previews(self.directory, "worktrees")
+        self.assertEqual(Path(run.call_args.args[0][1]), folder / "ux-regression.png")
+
     def test_worktrees_header_fixture_preview_is_separate_from_local_exploration(self):
         path = self.directory / "worktree-screenshots/header-1.0.png"
         path.parent.mkdir()

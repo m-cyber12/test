@@ -1056,6 +1056,10 @@
     <string name="worktree_existing">Existing Worktrees</string>
     <string name="worktree_sheet_title">Worktrees</string>
     <string name="worktree_new">New worktree</string>
+    <string name="worktree_hide_form">Hide new form</string>
+    <string name="worktree_scroll_options">Scroll for more options ↕</string>
+    <string name="worktree_main">Main</string>
+    <string name="worktree_active">Active</string>
     <string name="worktree_create_btn">Create worktree</string>
     <string name="worktree_pick_branch">Choose a branch</string>
     <string name="worktree_latest">Latest</string>

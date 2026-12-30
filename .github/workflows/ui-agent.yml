@@ -438,7 +438,7 @@ jobs:
         if: always()
         run: python3 ui-agent/ci.py previews --out ui-agent-out --only permissions
 
-      - name: Publish Worktrees header rendering preview (component fixture, not exploration)
+      - name: Publish Worktrees rendering preview (component fixtures, not exploration)
         if: always()
         run: python3 ui-agent/ci.py previews --out ui-agent-out --only worktrees
 

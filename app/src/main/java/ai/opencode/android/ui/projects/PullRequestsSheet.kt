@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -848,11 +849,11 @@ private fun NewGithubPull(
 @Composable
 internal fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: String, onClick: () -> Unit) {
     val goldAlpha by animateFloatAsState(if (enabled) 1f else 0f, tween(200), label = "createGold")
-    val ink by animateColorAsState(if (enabled) Ink else ChatTheme.chat.muted, tween(200), label = "createInk")
+    val ink by animateColorAsState(if (enabled) ChatTheme.chat.onGold else ChatTheme.chat.muted, tween(200), label = "createInk")
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .clip(CircleShape)
             .background(ChatTheme.chat.toolContainer)
             .clickable(enabled = enabled, onClick = onClick)
@@ -865,7 +866,11 @@ internal fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: St
                 .alpha(goldAlpha)
                 .background(Brush.verticalGradient(listOf(ChatTheme.chat.goldBright, ChatTheme.chat.goldDeep))),
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
             Icon(
                 icon,
                 contentDescription = null,
@@ -873,7 +878,7 @@ internal fun CreateButton(text: String, icon: Painter, enabled: Boolean, tag: St
                 modifier = Modifier.size(20.dp).clearAndSetSemantics { },
             )
             Spacer(Modifier.width(8.dp))
-            Text(text, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(text, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2)
         }
     }
 }
@@ -1257,12 +1262,12 @@ private fun CheckSummary(c: PullGit.Comparison?, problem: String) {
  * listed underneath. Added lines are green, removed lines red, and a long line wraps. Scrolls by line.
  */
 @Composable
-internal fun FileDiff(text: String?) {
+internal fun FileDiff(text: String?, modifier: Modifier = Modifier) {
     if (text == null) {
         AnimatedVisibility(visible = true, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
             Text(
                 stringResource(R.string.worktree_loading),
-                modifier = Modifier.padding(20.dp),
+                modifier = modifier.padding(20.dp),
                 color = ChatTheme.chat.muted,
                 fontSize = 13.sp,
             )
@@ -1273,7 +1278,7 @@ internal fun FileDiff(text: String?) {
     if (items.isEmpty()) {
         Text(
             stringResource(R.string.pulls_no_diff),
-            modifier = Modifier.padding(20.dp),
+            modifier = modifier.padding(20.dp),
             color = ChatTheme.chat.muted,
             fontSize = 13.sp,
         )
@@ -1282,7 +1287,7 @@ internal fun FileDiff(text: String?) {
     // One style for the number and the text, so both sit on the same baseline (2026-12-20, owner: the text was too low).
     val diffStyle = remember { TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontFamily = Mono) }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
     ) {
         itemsIndexed(items) { _, item ->

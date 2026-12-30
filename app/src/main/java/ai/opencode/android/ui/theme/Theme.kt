@@ -112,6 +112,8 @@ data class ChatPalette(
     val goldBright: Color,
     /** Deep end of the golden accent gradient. */
     val goldDeep: Color,
+    /** Foreground paired with the fixed chat gold gradient, independent of Material You. */
+    val onGold: Color,
     /** Top of the screen backdrop (true black in the dark theme). */
     val backdropTop: Color,
     /** The faint golden bloom the backdrop fades into at the base. */
@@ -136,6 +138,7 @@ internal val DarkChatPalette = ChatPalette(
     muted = InkOnSurfaceMuted,
     goldBright = AccentGold,
     goldDeep = AccentGoldDeep,
+    onGold = AccentOnGold,
     backdropTop = InkBackground,
     backdropGlow = InkGlowGold,
 )
@@ -156,6 +159,7 @@ internal val LightChatPalette = ChatPalette(
     muted = PaperOnSurfaceMuted,
     goldBright = DayGold,
     goldDeep = DayGoldDeep,
+    onGold = DayOnGold,
     backdropTop = PaperBackground,
     backdropGlow = PaperGlowGold,
 )

@@ -236,7 +236,11 @@ private fun DetailsSheet(
             label = "detailsBody",
         ) { opened ->
             if (opened) {
-                FileDiff(text = commit?.takeIf { it.folder == detail.folder && it.sha == selectedSha }?.text)
+                val patch = commit?.takeIf { it.folder == detail.folder && it.sha == selectedSha }?.text
+                // The loaded marker is evidence of an actual commit patch, not an empty/loading/error state.
+                FileDiff(text = patch, modifier = Modifier.semantics {
+                    testTag = if (patch?.contains("diff --git ") == true) "worktree_details_diff" else "worktree_details_diff_pending"
+                })
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

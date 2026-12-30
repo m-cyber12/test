@@ -57,6 +57,7 @@ class Scope:
         self.dirty = set()
         self.seeded = False
         self.menu_row = ""
+        self.diff_seen = False
         self.fixture_history = fixture_history
         self.tools = TOOLS
         self.policy = (
@@ -64,10 +65,13 @@ class Scope:
             f"The ONLY permitted GitHub repository is {repo}. The exact repository option id is "
             f"github_repo_{repo.replace('/', '__')}; never choose a different or untagged repository option. "
             "Do not send a chat prompt: it is unnecessary and can publish a project branch. "
-            "You may CREATE LOCAL worktrees in this named test project, even if the generic screen list marks that "
-            "control REFUSED. In the functions phase only, you may confirm removal of a CLEAN run-owned linked "
+            "You may CREATE LOCAL worktrees in this named test project. Scoped permitted controls are marked SCOPED; "
+            "REFUSED controls remain forbidden. In the functions phase only, you may confirm removal of a CLEAN run-owned linked "
             "worktree. NEVER confirm force removal, remove the main checkout, change a remote, or submit a PR. "
-            "Long-press an existing linked row worktree_chat_N (N > 0) for Details/Delete; a tap opens Chat. "
+            "Use the visible worktree_actions_N menu for Details (any row) or Delete (linked N > 0 only). "
+            "Long-press on worktree_chat_N (N > 0) is an alternative; a row tap opens Chat. "
+            "The main row's Details offers full history; a new linked branch may legitimately have zero commits of its own. "
+            "To pass Details/diff coverage you MUST open an actual commit patch, not just read a zero count or No commits. "
             "Inspect destructive confirmations then Cancel during UX review. inspect_worktrees reads real Git and app logs; "
             "use it to substantiate backend claims. seed_local_history adds known local fixture history only during preparation; "
             + ("this functions suite also authorizes it in the verified GitHub clone. " if fixture_history else "GitHub fixture commits are NOT authorized in this run. ")
@@ -208,7 +212,24 @@ class Scope:
         self.last_state = state
         return agent.redact(log + "\n" + json.dumps(state, ensure_ascii=False))
 
+    def observe(self, xml):
+        marker = tags(xml).get("worktree_details_diff")
+        self.diff_seen |= marker is not None and marker.get("package") == self.device.package
+
+    def validate_check(self, check_id, status):
+        if status == "passed" and check_id in {"details-diff", "switching-details"} and not self.diff_seen:
+            return ("Details/diff has not shown an actual commit patch. Open the main row's actions menu, "
+                    "Details, a non-empty commit list and a commit; an empty/loading state is not coverage.")
+        return ""
+
     def guard(self, name, el, args, xml):
+        menu = re.fullmatch(r"worktree_actions_([0-9]+)", el.short_id) if name == "tap" else None
+        if menu:
+            nodes = tags(xml)
+            if ("worktree_project_" + self.project not in nodes
+                    or "worktree_chat_" + menu[1] not in nodes):
+                return "a visible row menu must belong to the exact authorized project's Worktrees sheet"
+            self.menu_row = menu[1]
         if name == "long_press":
             row = re.fullmatch(r"worktree_chat_([1-9][0-9]*)", el.short_id)
             if not row or "worktree_project_" + self.project not in tags(xml):
@@ -419,7 +440,9 @@ def main(argv=None):
                 goal = preparation_goal(kind, args.test_repo, fixture_history) if phase == "prepare" else (
                     focus.goal(args.focus) + f"\nYou start IN Worktrees of {scope.project}; do not redo onboarding or create another project. "
                     + ("This is the manual/local case. " if kind == "local" else f"This is the REAL cloned GitHub case, {args.test_repo}. ")
-                    + "Use inspect_worktrees for backend evidence. Do not confuse the main checkout with a removable linked worktree."
+                    + "Use inspect_worktrees for backend evidence. Do not confuse the main checkout with a removable linked worktree. "
+                    "For Details/diff, inspect the MAIN row's visible actions menu and open one of its actual commit patches. "
+                    "New linked branches can have zero commits of their own: that is NOT a passed diff check."
                 )
                 model = PreparationDriver(scope, keys) if phase == "prepare" else review_model
                 runner = agent.Agent(device, model, directory, max_steps=0, max_actions=None,
