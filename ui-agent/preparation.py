@@ -1,4 +1,4 @@
-"""Known-ID preparation only. The focused review remains model-driven; no setup API calls or count cap.
+"""Known-ID preparation only. Focused execution/review is separate; no setup API calls or count cap.
 
 All actions still pass through Agent's observed-control, package, token and disposable-project guards.
 Unexpected screens fail closed with a saved blocker instead of spending the review budget navigating.

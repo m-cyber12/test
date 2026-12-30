@@ -22,6 +22,8 @@ import ci
 import focus
 from preparation import PreparationDriver
 from functional import FunctionalEvidence
+from functional_driver import FunctionalDriver
+import critical_judge
 
 LOCAL_CONTROL = re.compile(r"worktree_(?:create|delete_[1-9][0-9]*|delete_confirm)\Z")
 FIXTURE = ".ui-agent-worktree-test.txt"
@@ -447,7 +449,7 @@ def preparation_goal(kind, repo, fixture_history=False):
            if kind == "github" and fixture_history else "")
         + "Create ONE local linked worktree from the main source using +, "
         "source branch picker, then Create. Close the New form if still open. Record ready as passed only with real UI/log evidence, "
-        "then finish with Worktrees open. A separate model will start the focused review from here."
+        "then finish with Worktrees open. A separate executor/reviewer will start the focused phase from here."
     )
 
 
@@ -464,7 +466,7 @@ def phase_result(out, kind, phase, directory, result):
             "report": str(directory.relative_to(out) / "ui-agent-report.md")}
 
 
-def aggregate(out, focus_id, runs, partial=False, copy_clips=True):
+def aggregate(out, focus_id, runs, partial=False, copy_clips=True, judgment=None):
     coverage, findings, prerequisites = [], [], []
     actions = 0
     failed_setup = False
@@ -511,12 +513,21 @@ def aggregate(out, focus_id, runs, partial=False, copy_clips=True):
         status = "blocked"
     else:
         status = "passed"
+    if focus_id == "worktrees-functions":
+        judgment = judgment or {"status": "pending", "reason": "Deterministic core must complete before read-only adjudication."}
+        if judgment["status"] in {"pending", "preparing", "in_progress"}:
+            status, partial = "incomplete", True
+        elif status == "passed" and judgment["status"] != "accepted_scope":
+            status = "findings" if judgment["status"] == "rejected" else "blocked"
     phases = [phase_result(out, k, p, d, r) for k, p, d, r in runs]
     usage = {}
     for _, _, _, run in runs:
         for key, value in run.get("model_usage", {}).items():
             if type(value) in (int, float):
                 usage[key] = round(usage.get(key, 0) + value, 2)
+    for key, value in (judgment or {}).get("model_usage", {}).items():
+        if type(value) in (int, float):
+            usage[key] = round(usage.get(key, 0) + value, 2)
     usage["provider_usage_available"] = usage.get("responses_with_usage", 0) > 0
     usage["total_tokens_available"] = usage.get("responses_with_total_tokens", 0) > 0
     usage["note"] = "Provider-reported tokens only; missing usage and failed requests have unknown cost, not zero cost."
@@ -525,7 +536,8 @@ def aggregate(out, focus_id, runs, partial=False, copy_clips=True):
               "finished": not partial and status != "incomplete", "model_usage": usage,
               "error": "; ".join(f"{r['project']}/{r['phase']}: {r['error']}" for r in phases if r["error"]) or None,
               "coverage": coverage, "findings": findings, "prerequisites": prerequisites,
-              "limits": {"max_steps": None, "max_actions": None}, "runs": phases}
+              "limits": {"max_steps": None, "max_actions": None}, "runs": phases,
+              "critical_judgment": judgment}
     result = json.loads(agent.redact(json.dumps(result)))
     agent.atomic_text(out / "ui-agent-report.md", agent.redact(ci.summary(out, result=result)))
     ci.write_json(out / "ui-agent-result.json", result)
@@ -578,7 +590,8 @@ def main(argv=None):
     runs = []
     # The UI conversations are separate, but an already limited/refused token
     # must not be retried just because another project starts a fresh reviewer.
-    review_model = agent.Gemini(keys)
+    review_model = agent.Gemini(keys) if args.focus == "worktrees-ux" else None
+    judgment = None
     last_heartbeat = {}
 
     def save_progress(kind, phase, directory, update):
@@ -625,13 +638,15 @@ def main(argv=None):
                 save_progress(kind, phase, directory, initial)
                 print(f"::notice title=worktrees-stage::{kind}/{phase}: {args.focus}; no action-count limit", flush=True)
                 try:
-                    model = PreparationDriver(scope, keys) if phase == "prepare" else review_model
+                    model = (PreparationDriver(scope, keys) if phase == "prepare" else
+                             FunctionalDriver(scope, keys) if args.focus == "worktrees-functions" else review_model)
                     runner = agent.Agent(device, model, directory, max_steps=0, max_actions=None,
                                          max_minutes=20 if phase == "prepare" else args.max_minutes,
                                          secret=secret, goal=goal, feature=feature, scope=scope,
                                          on_progress=lambda update: save_progress(kind, phase, directory, update),
                                          metadata={"project": scope.project, "phase": phase, "test_repo": args.test_repo,
-                                                   "commit": os.environ.get("GITHUB_SHA", ""), "animations": "enabled"})
+                                                   "commit": os.environ.get("GITHUB_SHA", ""), "animations": "enabled",
+                                                   "execution": "deterministic" if phase == "prepare" or args.focus == "worktrees-functions" else "model-guided"})
                     if phase == "review" and not args.no_video:
                         runner.clips = agent.ScreenClips(device, directory, device.screen_size())
                     result = runner.run()
@@ -650,8 +665,15 @@ def main(argv=None):
                 if phase == "prepare" and result.get("status") != "passed":
                     print(f"::error title=worktrees-setup::{kind} preparation {result.get('status')}; focused coverage is NOT passed")
                     break
+        if args.focus == "worktrees-functions":
+            # Core phase reports are already durable. No provider is called until BOTH variants
+            # have actual independent witnesses; an unavailable judge cannot erase their results.
+            agent.set_secrets([*keys, secret])
+            judgment = critical_judge.execute(args.out, runs,
+                on_progress=lambda update: aggregate(args.out, args.focus, runs, judgment=update, copy_clips=False),
+                source_root=Path(__file__).resolve().parents[1])
     finally:
-        result = aggregate(args.out, args.focus, runs)
+        result = aggregate(args.out, args.focus, runs, judgment=judgment)
         ci.write_json(args.out / "suite-progress.json", {"partial": False, "active": None, "runs": result["runs"]})
         print(ci.summary(args.out), flush=True)
     return 0 if result["status"] == "passed" else (agent.exit_code(result, fail_on="low", require_coverage=True) or 1)

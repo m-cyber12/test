@@ -652,7 +652,10 @@ class Gemini:
     retry on the same key up to three times, then move on like any other failure. The conversation goes with every
     call, so a new key or model continues where the last one stopped."""
 
-    def __init__(self, keys, sleep=time.sleep, models=MODELS):
+    def __init__(self, keys, sleep=time.sleep, models=MODELS, request_timeout=300, max_output_tokens=16384):
+        if not 0 < request_timeout <= 300 or not 1 <= max_output_tokens <= 16384:
+            raise ValueError("invalid request timeout/output budget")
+        self.request_timeout, self.max_output_tokens = request_timeout, max_output_tokens
         self.keys = parse_keys(keys) if isinstance(keys, str) else list(dict.fromkeys(k for k in keys if k))
         if not self.keys:
             raise ValueError("no Gemini key")
@@ -699,11 +702,11 @@ class Gemini:
 
     def _remaining(self):
         if self.deadline is None:
-            return 300
+            return self.request_timeout
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("UI agent time budget exhausted")
-        return min(300, remaining)
+        return min(self.request_timeout, remaining)
 
     @property
     def model(self) -> str:
@@ -738,7 +741,7 @@ class Gemini:
         same_key_retries = 0
         while True:
             timeout = self._remaining()
-            generation = {"temperature": 0.3, "maxOutputTokens": 16384}
+            generation = {"temperature": 0.3, "maxOutputTokens": self.max_output_tokens}
             level = THINKING_LEVELS.get(self.model, {}).get(thinking)
             if level and self.thinking_ok:
                 generation["thinkingConfig"] = {"thinkingLevel": level}
@@ -1440,7 +1443,10 @@ def build_report(findings, transcript, summary, model_name, result=None) -> str:
         lines += [f"- {key}: `{value}`" for key, value in result["metadata"].items()]
         lines.append("")
     if result.get("coverage"):
-        lines += ["## Coverage", "", "Exploratory, agent-recorded outcomes; evidence quotes are checked against saved observations.",
+        method = ("Deterministic UI transaction outcomes, independently gated on Git/disk/runtime witnesses."
+                  if result.get("metadata", {}).get("execution") == "deterministic" else
+                  "Exploratory, agent-recorded outcomes; evidence quotes are checked against saved observations.")
+        lines += ["## Coverage", "", method,
                   "Missing prerequisites are blocked, not passed. A completed run is not necessarily a passing run.", "",
                   "| Check | Status | Reason / evidence |", "|---|---|---|"]
         for check in result["coverage"]:

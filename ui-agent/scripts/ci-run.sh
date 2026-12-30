@@ -252,8 +252,8 @@ ARGS=(--out "$OUT" --max-steps "$MAX_STEPS" --max-actions "$MAX_ACTIONS" --max-m
 if [ "$SUITE" = 1 ]; then
   AGENT="$ROOT/ui-agent/worktree_suite.py"
   ARGS=(--out "$OUT" --focus "$FOCUS_ID" --test-repo "$TEST_REPO" --max-minutes "$MAX_MINUTES")
-  # Two preparation phases (20 min each), two focused reviews, and report/cleanup grace.
-  BUDGET_SECONDS="$(((MAX_MINUTES * 2 + 45) * 60))"
+  # Two preparations (20 min each), two core/review phases, 3 min read-only judge and cleanup grace.
+  BUDGET_SECONDS="$(((MAX_MINUTES * 2 + 48) * 60))"
   export UI_AGENT_FRESH_EMULATOR=1
 elif [ "$REQUIRE_COVERAGE" = 1 ]; then
   ARGS+=(--require-coverage)

@@ -158,6 +158,26 @@ def summary(directory: Path, result=None) -> str:
                 lines.append(f"- {cell(created.get('mode'))} checkout `{cell(path.rsplit('/', 1)[-1])}`: "
                              f"HEAD `{cell(created.get('HEAD'))}`, working-file blob `{cell(created.get('fixture_blob'))}`.")
             lines.append("")
+        judgment = result.get("critical_judgment")
+        if judgment:
+            lines += ["### Critical product judgment (separate from core contracts)", "",
+                      "Status: **" + cell(judgment.get("status")) + "**. " + cell(judgment.get("reason", "")), ""]
+            if judgment.get("calibration"):
+                calibration = judgment["calibration"]
+                lines += [f"Blind calibration: **{calibration.get('passed')}/{calibration.get('total')}**. "
+                          "Injected controls are not Dalki bugs.", ""]
+            for case in judgment.get("cases", []):
+                lines.append(f"- **{cell(case['id'])}: {cell(case['verdict'])}** — {cell(case.get('reason'))}")
+                for citation in case.get("citations", []):
+                    lines.append(f"  - Evidence `{cell(citation['record'])}`: {cell(citation['quote'])}")
+                for concern in case.get("concerns", []):
+                    lines.append(f"  - {cell(concern['kind'])}: **{cell(concern['title'])}** — {cell(concern['impact'])}")
+                    lines.append("    - Reproduce/investigate: " + cell(concern['reproduce']))
+                    for citation in concern.get("citations", []):
+                        lines.append(f"    - Evidence `{cell(citation['record'])}`: {cell(citation['quote'])}")
+            for limitation in judgment.get("limitations", []):
+                lines.append("- Untested boundary: " + cell(limitation))
+            lines += [cell(judgment.get("note", "No model concerns are counted as confirmed app bugs without reproduction.")), ""]
         if result.get("artifact_warnings"):
             lines += ["Evidence warnings: " + cell("; ".join(result["artifact_warnings"])), ""]
         if result.get("prerequisites"):

@@ -356,6 +356,40 @@ invented app defects. Offline adversarial tests use real temporary Git repositor
 HEADs, changed bytes, data loss, orphan folders, stale options and misleading success claims. These
 host checks are narrower than exhaustive correctness proof; the device review is still necessary.
 
+### Functional execution is not model-driven navigation
+
+`worktrees-functions` now runs the core UI transactions through `FunctionalDriver`, not a model
+choosing each tap. It uses the same guarded `Agent` executor, real app, exact disposable projects,
+known-fixture rules and independent Git/disk/runtime witnesses. No direct backend call substitutes
+for a UI operation. Both variants retain separate evidence and six contract outcomes. Setup and
+execution make **zero model requests**; partial progress is saved after each action. An unavailable
+control or a stage stalled for 90 seconds is a concrete blocker, not an invented application defect.
+There is still no action/turn cap and the configured per-core wall-clock ceiling remains.
+
+Only after **both cores** have all independent witnesses does `critical_judge.py` submit the saved
+transaction bundle, selected non-sensitive screenshots and relevant production source excerpts to a
+read-only skeptical judge. It has **no device/action tools**. It challenges correctness, safety,
+state clarity, feedback and recovery. The provider stage has its own **180-second wall-clock budget**
+and **30-second request timeouts**; existing distinct-key rotation is preserved. The judge runs in
+an isolated child process with a hard timeout, not an unkillable provider thread. Missing core evidence
+skips paid judging entirely. A provider failure/invalid response retains core results and ends without
+another project conversation or an automatic paid repair/rerun request.
+
+The bundle includes unlabelled verdict controls: a correct older-source transition, a wrong-HEAD
+transition with a success notice, and Cancel with fixture data loss. The host withholds expected
+verdicts, checks all case ids and exact record citations, and requires the judge to distinguish the
+correct control from injected faults before trusting real-case judgments. **Controls are not Dalki
+bugs.** Offline tests calibrate the controller/oracle against real temporary Git and simulated UI;
+they do not claim Android coverage or prove a live model's judgment. Live control performance is
+reported separately. Model concerns are `defect_candidate`, `quality_concern`, or `risk`, never
+confirmed bugs without deterministic reproduction. Untested boundaries are mandatory; no bug quota.
+
+The root report keeps **core contracts** and **critical judgment** separate. Green core checks alone
+cannot make an overall green result: pending, unavailable, uncalibrated or unverified judging remains
+non-passing. Even accepted scope means only the exercised contracts, never a bug-free product.
+`judge-evidence.json`, `judge-response.json` and `critical-judge.json` retain the bundle and adjudication
+in the report artifact; the root check-API summary preserves the verdict, calibration and concerns.
+
 Worktrees prepares an uncloned GitHub checkout without the first-prompt path's README seeding or
 branch publishing, so opening the feature needs neither an app provider nor remote write permission.
 

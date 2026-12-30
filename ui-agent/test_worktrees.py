@@ -481,6 +481,41 @@ class SuiteRunnerTests(unittest.TestCase):
         self.assertEqual(reviewers[0].keys, keys)
 
 
+class FunctionalOrchestrationTests(unittest.TestCase):
+    def test_both_function_cores_execute_without_a_navigation_model_and_judging_is_last(self):
+        device = mock.Mock(package=agent.DEBUG_PACKAGE)
+        device.shell.return_value = "1"
+        device.screen_size.return_value = (1080, 1920)
+        controllers = []
+        events = []
+        def runner(_device, model, _directory, **kwargs):
+            controllers.append(model)
+            events.append(kwargs["metadata"]["project"] + "/" + kwargs["metadata"]["phase"])
+            self.assertEqual(kwargs["max_steps"], 0)
+            self.assertIsNone(kwargs["max_actions"])
+            self.assertEqual(kwargs["metadata"]["execution"], "deterministic")
+            result = {"status": "passed", "coverage": [
+                {"id": check, "status": "passed", "files": {}} for check in suite.critical_judge.REQUIREMENTS],
+                "functional_evidence": {"verified_checks": list(suite.critical_judge.REQUIREMENTS), "violations": []}}
+            return mock.Mock(run=mock.Mock(return_value=result))
+        def adjudicate(*args, **kwargs):
+            self.assertEqual(len(controllers), 4, "judge cannot precede either core")
+            self.assertTrue(suite.critical_judge.core_ready(args[1]))
+            events.append("judge")
+            return {"status": "accepted_scope"}
+        env = {"GITHUB_ACTIONS": "true", "UI_AGENT_FRESH_EMULATOR": "1", "AI_STUDIO_API_KEY": "fixture-model-token", "GH_TOKEN": "fixture-github-token"}
+        self.addCleanup(agent.set_secrets, [])
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(agent, "Adb", return_value=device), mock.patch.object(agent, "Gemini") as factory, \
+                mock.patch.object(agent, "Agent", side_effect=runner), \
+                mock.patch.object(suite.critical_judge, "execute", side_effect=adjudicate), mock.patch("builtins.print"):
+            self.assertEqual(suite.main(["--out", directory, "--focus", "worktrees-functions", "--test-repo", "mkl745/a", "--no-video"]), 0)
+            factory.assert_not_called()
+        self.assertIsInstance(controllers[1], suite.FunctionalDriver)
+        self.assertIsInstance(controllers[3], suite.FunctionalDriver)
+        self.assertEqual(events[-1], "judge")
+
+
 class AggregateTests(unittest.TestCase):
     def test_each_project_has_independent_prefixed_coverage_and_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
