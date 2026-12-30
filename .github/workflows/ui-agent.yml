@@ -1,5 +1,8 @@
-# UI AGENT - a model taps through the debug app on a CI emulator, reads the app's own log after every tap,
-# and writes a bug report (frontend and backend). Developer-only.
+# UI AGENT - a model judges one feature of the debug app on a CI emulator. It taps through the feature, reads the
+# app's own log after every action, rules on the feature's numbered checks (pass, fail, not reached), and records only
+# bugs a user would hit, with evidence. Developer-only.
+# Result: the job summary shows the checks and the bugs (readable without downloading an artifact); the full report
+# and transcript are in the "ui-agent-report" artifact.
 #
 # The emulator build is x86_64 (the x86 emulator cannot run the arm64 payload). The other build steps are the
 # phase10-release steps with the x86_64 option set (NODE_PTY_ABI, PW_ABI, V2_ARCH, NODE26_ABI, payload x86_64).
@@ -9,9 +12,11 @@
 # Secrets (repository settings -> Secrets and variables -> Actions):
 #   AI_STUDIO_API_KEY  Google AI Studio key for Gemini Helium (required; the run stops without it)
 #   GH_TOKEN           test GitHub token, typed only by the agent's type_saved_token tool (optional)
-# Output: artifact "ui-agent-report" with ui-agent-report.md and ui-agent-transcript.json.
+# Output: artifact "ui-agent-report" with ui-agent-report.md and ui-agent-transcript.json, and the same report in the
+# job summary. A check with no ruling is "NOT JUDGED"; a bug seen once is "suspected" and is not counted as confirmed.
 # The agent refuses merge, close, delete, remove, disconnect, sign-out, and reset controls.
-# One feature per run: the focus input (manual) or [focus:<id>] in a push commit message; see ui-agent/features.json.
+# One feature per run: the focus input (manual) or [focus:<id>] in a push commit message; the feature's goal and
+# numbered checks are in ui-agent/features.json.
 name: ui-agent
 
 on:
@@ -28,7 +33,7 @@ on:
         default: false
         type: boolean
       focus:
-        description: "The one feature this run checks (ui-agent/features.json)"
+        description: "The one feature this run judges (its goal and numbered checks are in ui-agent/features.json)"
         required: true
         default: "onboarding"
         type: choice
@@ -48,13 +53,19 @@ on:
         required: true
         type: string
       max_steps:
-        description: "Most actions the agent may take (1-300). A maximum, not a target: the agent stops earlier when the feature is covered"
+        description: "Most actions the agent may take (1-300). A maximum, not a target: the agent stops when every check is ruled on, or after 12 actions with no progress"
         required: false
         default: "150"
         type: string
 
 permissions:
   contents: read
+
+# Model keys are shared by every run of this branch, so two agent runs at once would spend the same quota twice.
+# A queued run waits; a running one is not cancelled part-way (its report would be lost).
+concurrency:
+  group: ui-agent-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   ui-agent:
@@ -196,6 +207,24 @@ jobs:
           name: ui-agent-report
           path: ui-agent-out/
           if-no-files-found: warn
+
+      # The verdicts and bugs, in the job summary (GitHub shows it on the run page; no download needed).
+      # agent.py redacts the report before writing it. Capped below GitHub's 1 MiB summary limit.
+      - name: Write the verdicts to the job summary
+        if: always()
+        shell: bash
+        run: |
+          report="ui-agent-out/ui-agent-report.md"
+          focus="$(cat ui-agent-out/focus.txt 2>/dev/null || echo unknown)"
+          {
+            echo "## UI agent: $focus"
+            echo
+            if [ -f "$report" ]; then
+              head -c 900000 "$report"
+            else
+              echo "No agent report: this was a build, boot and health run (no model calls), or the run stopped before the agent."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # Screen clips (about one minute each, cut between actions). ai-review.yml reads this artifact.
       - name: Upload the screen clips

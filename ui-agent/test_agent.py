@@ -110,12 +110,15 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(len(model.turns), 0)
 
     def test_batch_is_capped_at_three(self):
+        # Two safe controls, a back press, then a fourth action: the fourth is skipped by the batch cap.
         turn = {"role": "model", "parts": [
-            {"functionCall": {"name": "tap", "args": {"index": 1}}} for _ in range(4)
+            {"functionCall": {"name": "tap", "args": {"index": 0}}},
+            {"functionCall": {"name": "tap", "args": {"index": 1}}},
+            {"functionCall": {"name": "press_back", "args": {}}},
+            {"functionCall": {"name": "press_back", "args": {}}},
         ]}
-        turn["parts"][-1] = {"functionCall": {"name": "finish", "args": {"summary": "ok"}}}
         result, transcript, model, device = self.run_agent([turn, call("finish", summary="done")])
-        self.assertEqual([t["action"] for t in transcript][:3], ["tap", "tap", "tap"])
+        self.assertEqual([t["action"] for t in transcript][:3], ["tap", "tap", "press_back"])
         sent = model.sent[1]
         self.assertIn("only 3 actions run in one turn", sent)
 
@@ -237,7 +240,7 @@ class LoopTests(unittest.TestCase):
         turns = [
             call("tap", index=2),                       # "Delete": refused, no tap
             call("tap", index=0),                       # Refresh: tapped at its centre (970, 150)
-            call("report_bug", title="Refresh does nothing", layer="frontend", severity="low",
+            call("report_bug", title="Refresh does nothing", layer="frontend", severity="low", confidence="confirmed",
                  screen="Worktrees", steps="1. Tap Refresh", expected="List reloads", actual="Nothing changes",
                  evidence="E/OpenCode: none"),
             call("finish", summary="Looked at the list."),
@@ -581,12 +584,136 @@ class FocusTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.focus.resolve("nope", "", self.data)
 
+    def test_every_feature_has_two_to_four_checks(self):
+        for feature in self.data["features"]:
+            checks = feature.get("checks", [])
+            self.assertTrue(2 <= len(checks) <= 4, feature["id"])
+            self.assertTrue(all(c.strip().endswith(".") for c in checks), feature["id"])
+
+    def test_brief_numbers_the_checks_the_agent_rules_on(self):
+        brief = self.focus.brief("restore", self.data)
+        self.assertIn("1. " + self.focus.checks("restore", self.data)[0], brief)
+        self.assertIn("judge_check", brief)
+        self.assertTrue(self.focus.checks("restore", self.data)[1].startswith("Cancelling"))
+
     def test_workflow_choices_match_the_list(self):
         text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ui-agent.yml").read_text(encoding="utf-8")
         block = re.search(r"\n      focus:\n(?:        .*\n)*?        options:\n((?:          - \S+\n)+)", text)
         self.assertIsNotNone(block, "the focus input must list its options")
         choices = [line.strip()[2:] for line in block.group(1).splitlines()]
         self.assertEqual(choices, self.focus.ids(self.data))
+
+
+class JudgeTests(unittest.TestCase):
+    """The critical-judge rules: rulings are final and need evidence, bugs need evidence, taps and stalls are bounded."""
+
+    def run_agent(self, turns, checks=(), max_steps=30, log_chunks=()):
+        out = Path(tempfile.mkdtemp())
+        device = FakeDevice(list(log_chunks))
+        model = ScriptedModel(turns)
+        result = agent.Agent(device, model, out, max_steps=max_steps, sleep=lambda _s: None,
+                             to_image=lambda png: ("image/png", png), checks=checks).run()
+        transcript = json.loads((out / "ui-agent-transcript.json").read_text())
+        return result, transcript, model, device, out
+
+    def test_rulings_need_evidence_and_are_final(self):
+        turns = [
+            call("judge_check", check=1, verdict="pass", evidence=""),              # refused: no evidence
+            call("judge_check", check=1, verdict="pass", evidence="Title reads 'Open'"),
+            call("judge_check", check=1, verdict="fail", evidence="changed my mind"),  # refused: already ruled
+            call("judge_check", check=2, verdict="not_reached", evidence=""),        # allowed without evidence
+            call("judge_check", check=3, verdict="pass", evidence="x"),              # refused: no check 3
+            call("judge_check", check=2, verdict="pass", evidence="reached it at last"),  # replaces not_reached
+            call("finish", summary="done"),
+        ]
+        result, transcript, _m, _d, _o = self.run_agent(turns, checks=["First", "Second"])
+        results = [t["result"]["result"] for t in transcript]
+        self.assertIn("needs the evidence", results[0])
+        self.assertIn("check 1 is pass", results[1])
+        self.assertIn("Already ruled", results[2])
+        self.assertIn("check 2 is not_reached", results[3])
+        self.assertIn("no check 3", results[4])
+        self.assertEqual(result["verdicts"], {1: "pass", 2: "pass"})
+
+    def test_run_without_checks_refuses_rulings(self):
+        _r, transcript, _m, _d, _o = self.run_agent([call("judge_check", check=1, verdict="pass", evidence="x"),
+                                                    call("finish", summary="ok")])
+        self.assertIn("no numbered checks", transcript[0]["result"]["result"])
+
+    def test_bug_needs_evidence_and_confidence_defaults_to_suspected(self):
+        turns = [
+            call("report_bug", title="No evidence", layer="frontend", severity="high", screen="A",
+                 steps="1. x", expected="a", actual="b", evidence=""),
+            call("report_bug", title="Cut-off label", layer="frontend", severity="medium", screen="Projects",
+                 steps="1. open", expected="full label", actual="'Allo'", evidence="text 'Allo'"),
+            call("report_bug", title="Blink?", layer="frontend", severity="low", confidence="confirmed",
+                 screen="Projects", steps="1. open", expected="steady", actual="flickers", evidence="one frame"),
+            call("finish", summary="done"),
+        ]
+        result, transcript, _m, _d, out = self.run_agent(turns, checks=["Labels are readable"])
+        self.assertIn("give the evidence", transcript[0]["result"]["result"])
+        self.assertEqual((result["bugs"], result["confirmed"]), (2, 1))
+        report = (out / "ui-agent-report.md").read_text()
+        self.assertIn("## 1. Blink?", report)            # confirmed, now the only numbered bug
+        self.assertIn("## Suspected", report)
+        self.assertIn("**Cut-off label**", report)
+        self.assertNotIn("No evidence", report)
+
+    def test_report_leads_with_one_verdict_per_check(self):
+        turns = [
+            call("judge_check", check=1, verdict="fail", evidence="'Allo' on the permission button"),
+            call("judge_check", check=2, verdict="pass", evidence="Back returned to Welcome"),
+            call("finish", summary="done"),
+        ]
+        _r, _t, _m, _d, out = self.run_agent(turns, checks=["Labels fully visible", "Back works", "Wording is clear"])
+        report = (out / "ui-agent-report.md").read_text()
+        self.assertIn("1. **FAIL.** Labels fully visible", report)
+        self.assertIn("2. **PASS.** Back works", report)
+        self.assertIn("3. **NOT JUDGED.** Wording is clear", report)
+        self.assertLess(report.index("## Checks"), report.index("No confirmed bugs"))
+
+    def test_same_control_on_an_unchanged_screen_is_refused_after_two_taps(self):
+        turns = [call("tap", index=0), call("tap", index=0), call("tap", index=0), call("finish", summary="ok")]
+        _r, transcript, _m, device, _o = self.run_agent(turns)
+        self.assertEqual(device.actions.count(("tap", 970, 150)), 2)
+        self.assertIn("tapped 2 times on this screen", transcript[2]["result"]["result"])
+
+    def test_stall_is_announced_then_the_run_stops(self):
+        turns = [call("press_back") for _ in range(20)]
+        result, transcript, model, _d, out = self.run_agent(turns, max_steps=30)
+        self.assertFalse(result["finished"])
+        self.assertEqual(result["actions"], agent.STALL_LIMIT + agent.STALL_GRACE)
+        self.assertTrue(any("No progress for 8 actions" in sent for sent in model.sent))
+        self.assertIn("Stopped without finishing", (out / "ui-agent-report.md").read_text())
+
+    def test_a_new_ruling_counts_as_progress_and_resets_the_stall(self):
+        turns = [call("press_back") for _ in range(agent.STALL_LIMIT - 1)]
+        turns.append(call("judge_check", check=1, verdict="pass", evidence="saw it"))
+        turns += [call("press_back") for _ in range(agent.STALL_LIMIT - 1)]
+        turns.append(call("finish", summary="done"))
+        result, _t, _m, _d, _o = self.run_agent(turns, checks=["Thing works"], max_steps=40)
+        self.assertTrue(result["finished"])
+
+
+class WorkflowWiringTests(unittest.TestCase):
+    """The CI wiring that makes a run readable and bounded (static: the workflow is not run here)."""
+
+    def setUp(self):
+        root = Path(__file__).resolve().parents[1]
+        self.yml = (root / ".github" / "workflows" / "ui-agent.yml").read_text(encoding="utf-8")
+        self.script = (root / "ui-agent" / "scripts" / "ci-run.sh").read_text(encoding="utf-8")
+
+    def test_verdicts_are_written_to_the_job_summary(self):
+        self.assertIn("GITHUB_STEP_SUMMARY", self.yml)
+        self.assertIn("ui-agent-out/ui-agent-report.md", self.yml)
+
+    def test_runs_on_this_branch_are_queued_not_run_in_parallel(self):
+        self.assertIn("concurrency:", self.yml)
+        self.assertIn("cancel-in-progress: false", self.yml)
+
+    def test_ci_passes_the_focus_so_the_checks_come_from_features_json(self):
+        self.assertIn('--focus "$FOCUS_ID"', self.script)
+        self.assertNotIn("focus.py\" goal", self.script)
 
 
 class _Resp:

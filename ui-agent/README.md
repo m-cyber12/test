@@ -56,9 +56,24 @@ cd ui-agent && python3 -m unittest -v test_agent
 
 - `AI_STUDIO_API_KEY` may hold several keys separated by commas. The agent tries each key on `gemini-helium`. A key that hits its limit or is refused moves the call to the next key. When every key has failed on Helium, the calls move to `gemini-4-hydrogen` and start from the first key again. The run stops with a clear message when every key has failed on both models.
 
+## How the agent judges
+
+The agent is a judge, not a tester who explores freely. For each run:
+
+- The focus has numbered **checks** in `ui-agent/features.json` (two to four per feature). The agent rules on each one
+  with `judge_check`: `pass` or `fail` (both need the text or log line it saw), or `not_reached`. A ruling is final.
+- A **bug** (`report_bug`) needs evidence (the exact text or log line) and is one a user would hit. It is `confirmed`
+  when seen twice or shown by the log, and `suspected` otherwise. Suspected bugs are listed apart and are not counted
+  as confirmed.
+- **Bounded effort.** The same control can be tapped twice on an unchanged screen; a third tap is refused. An action
+  with no new screen, ruling, bug, or error counts as no progress. After 8 such actions the agent is told to rule on
+  what it has and finish; after 4 more, the run stops.
+- The report starts with one line per check (PASS, FAIL, NOT REACHED, or NOT JUDGED), then the confirmed bugs by
+  severity, then the suspected ones. The same report is in the job summary of the run.
+
 ## One feature per run
 
-- Each run checks one feature from `features.json`. Manual runs choose it with the `focus` input. A push run takes `[focus:<id>]` from its commit message, or the default (`onboarding`).
+- Each run judges one feature from `features.json`. Manual runs choose it with the `focus` input. A push run takes `[focus:<id>]` from its commit message, or the default (`onboarding`).
 - The step limit (`max_steps`, `MAX_STEPS`) is a maximum, not a target: the agent calls `finish` when the feature is covered.
 - `ui-agent/features.json` and the `focus` choices in `ui-agent.yml` must list the same ids (a test checks this).
 

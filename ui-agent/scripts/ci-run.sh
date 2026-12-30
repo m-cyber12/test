@@ -131,11 +131,13 @@ echo "model keys in the secret: $n"
 FOCUS_ID="$(python3 "$ROOT/ui-agent/focus.py" resolve --explicit "${FOCUS:-}" --message "${COMMIT_MSG:-}")" \
   || fail "the focus is not valid (see ui-agent/features.json)"
 echo "focus: $FOCUS_ID"
-GOAL="$(python3 "$ROOT/ui-agent/focus.py" goal "$FOCUS_ID")"
+echo "$FOCUS_ID" > "$OUT/focus.txt"     # the job summary heading reads it
+# agent.py reads the focus's goal and numbered checks from features.json (--focus); this note only adds the test repo.
+NOTE=""
 if [ -n "${TEST_REPO:-}" ]; then
-  GOAL="$GOAL Test repo: $TEST_REPO. If the feature needs GitHub, open GitHub settings and use type_saved_token on the token field first; add the test repo as a project only when a screen needs one."
+  NOTE="Test repo: $TEST_REPO. If a check needs GitHub, open GitHub settings and use type_saved_token on the token field first; add the test repo as a project only when a screen needs one."
 fi
-python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --goal "$GOAL" 2>&1 | tee "$OUT/agent-run.log"
+python3 "$ROOT/ui-agent/agent.py" --out "$OUT" --max-steps "$MAX_STEPS" --serial emulator-5554 --focus "$FOCUS_ID" --goal "$NOTE" 2>&1 | tee "$OUT/agent-run.log"
 AGENT_RC=${PIPESTATUS[0]}
 
 say "6/6 done (agent exit $AGENT_RC)"

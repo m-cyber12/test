@@ -2,24 +2,72 @@
   "default": "onboarding",
   "features": [
     {"id": "onboarding", "title": "Onboarding and permissions",
-     "goal": "Focus: onboarding and permissions. Go through the first-run screens and the permission screen. Check that every button label is fully visible, the wording is clear, and each step moves on correctly. Do not grant anything beyond the app's own prompts."},
+     "goal": "Focus: onboarding and permissions. Go through the first-run screens and the permission screen. Do not grant anything beyond the app's own prompts.",
+     "checks": [
+       "Every button on the first-run screens shows its full label.",
+       "Next moves to the following screen and Back returns to the previous one.",
+       "The permission screen says what each permission is for before the system prompt appears."
+     ]},
     {"id": "chat", "title": "Chat",
-     "goal": "Focus: chat. Open a chat, send a short test message, watch the reply, use the stop control if there is one, open the chat list and the drawer, and check the bubbles and their wording."},
+     "goal": "Focus: chat. Open a chat, send a short test message, watch the reply, open the chat list and the drawer.",
+     "checks": [
+       "A short test message can be sent and a reply appears in the transcript.",
+       "The chat list or drawer opens, and the open chat is marked as current.",
+       "Bubble and notice text is complete, readable, and not cut off."
+     ]},
     {"id": "projects", "title": "Projects and local source",
-     "goal": "Focus: projects and the local source. Open the project list and the local source picker, the branch and commit lists, and the dropdowns. Check the empty, loading and error states."},
+     "goal": "Focus: projects and the local source. Open the project list, the local source picker, the branch and commit lists, and the dropdowns.",
+     "checks": [
+       "The project list shows each path and its last-opened time without cut-off or overlapping text.",
+       "The local source picker and the branch and commit dropdowns open, list their items, and close.",
+       "The empty, loading and error states each show a clear message."
+     ]},
     {"id": "remote-branches", "title": "Remote branches",
-     "goal": "Focus: remote branches. Open the Remote tab, read the branch list, open the new-branch form with its + control, and check its validation and loading state. Do not create a branch unless the test repo is connected."},
+     "goal": "Focus: remote branches. Open the Remote tab, read the branch list, open the new-branch form with its + control. Do not create a branch unless the test repo is connected.",
+     "checks": [
+       "The Remote tab lists branches of the test repo, or shows a clear empty state.",
+       "The new-branch form opens from the + control and rejects an invalid name with a message that goes away once the name is fixed.",
+       "The loading state of the branch list ends and does not stay on screen."
+     ]},
     {"id": "worktrees", "title": "Worktrees",
-     "goal": "Focus: worktrees. Open the worktree sheet and check the main row, the title, the refresh animation, the details dialog and the create form. The agent refuses remove, so only read it."},
+     "goal": "Focus: worktrees. Open the worktree sheet and check the main row, the title, the refresh control, the details dialog and the create form. The agent refuses remove, so only read it.",
+     "checks": [
+       "The main row shows the branch name, with no 'master' tag and no 'Active' pill.",
+       "Refresh gives visible feedback on each tap and the list still shows its items afterwards.",
+       "The details dialog opens and closes, and the create form shows a clear message for an empty name."
+     ]},
     {"id": "pull-requests", "title": "Pull requests",
-     "goal": "Focus: pull requests. Open the pull request sheet and check the open and closed filters, the rows and their tags, the New section, the title field (it defaults to the branch name) and a pull request's details. The agent refuses merge and close."},
+     "goal": "Focus: pull requests. Open the pull request sheet and check the open and closed filters, the rows and their tags, the New section, the title field and a pull request's details. The agent refuses merge and close.",
+     "checks": [
+       "The open and closed filters switch the list, and closed pull requests carry a red Closed tag.",
+       "The title field of the New section starts with the branch name and can be edited.",
+       "A pull request's details show the same state, base and compare branches as its row."
+     ]},
     {"id": "restore", "title": "Restore to a prompt",
-     "goal": "Focus: restore to a prompt. Open a chat with earlier prompts, find the restore control and read its confirmation text. Stop before confirming a restore."},
+     "goal": "Focus: restore to a prompt. Open a chat with earlier prompts, find the restore control and read its confirmation text. Stop before confirming a restore.",
+     "checks": [
+       "The restore control opens a confirmation whose text says what will change.",
+       "Cancelling the confirmation leaves the chat unchanged."
+     ]},
     {"id": "github-settings", "title": "GitHub settings and token",
-     "goal": "Focus: GitHub settings and token. Open the settings, the GitHub connection section, the token links and the permission text. If a token is needed, use type_saved_token on the token field. Check that the connected and disconnected states read correctly."},
+     "goal": "Focus: GitHub settings and token. Open the settings, the GitHub connection section, the token links and the permission text. If a token is needed, use type_saved_token on the token field.",
+     "checks": [
+       "The connected and disconnected states read correctly, and a disconnected account is never shown as connected.",
+       "The classic and fine-grained token links are both present and their text names the scopes they need.",
+       "The permission text matches the scopes that the token links ask for."
+     ]},
     {"id": "diagnostics", "title": "Diagnostics",
-     "goal": "Focus: diagnostics. Open the diagnostics screen and its logs. Check that the text is readable, that errors are plain sentences, and that the screen gives no pointers that do not lead anywhere."},
+     "goal": "Focus: diagnostics. Open the diagnostics screen and its logs.",
+     "checks": [
+       "The log text is readable and wraps or scrolls, with no text cut off.",
+       "Error lines are plain sentences, and the screen points nowhere that does not exist."
+     ]},
     {"id": "diff-and-commits", "title": "Commit and diff view",
-     "goal": "Focus: commits and the diff view. Open a branch's commits, expand a commit, open a file in the diff, and check the line numbers, the removed and added rows, and the multi-file list."}
+     "goal": "Focus: commits and the diff view. Open a branch's commits, expand a commit, open a file in the diff, and check the multi-file list.",
+     "checks": [
+       "The commit list shows only the commits of the selected branch.",
+       "In the diff, removed rows show the old line number and added rows show none.",
+       "The multi-file list shows each file name, with its changes beneath it."
+     ]}
   ]
 }

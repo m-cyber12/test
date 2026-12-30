@@ -72,6 +72,12 @@ MAX_BATCH = 3                # most actions the model may chain in one turn
 KEEP_STEPS = 5              # the last 5 steps are sent in full; each step is one user turn (results + new screen)
 DEEP_EVERY = 10              # every Nth step thinks harder (the first step and steps after an error do too)
 ERROR_LINE = re.compile(r"exception|error|fatal|crash|refus", re.I)
+TAP_LIMIT = 2                # taps on one control on one unchanged screen; a third is refused
+STALL_LIMIT = 8              # actions with no progress (new screen, ruling, finding or error) before the agent is told
+STALL_GRACE = 4              # more actions after that warning before the run ends on its own
+VERDICTS = ("pass", "fail", "not_reached")
+CONFIDENCE = ("confirmed", "suspected")
+SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 # Thinking level per model (Helium: MINIMAL..XHIGH; Hydrogen: low..xhigh, cannot be turned off). thinkingBudget is
 # deprecated on these models and must not be sent.
 THINKING_LEVELS = {
@@ -79,27 +85,36 @@ THINKING_LEVELS = {
     "gemini-4-hydrogen": {"routine": "low", "deep": "high"},
 }
 
-SYSTEM = """You test an Android app by using it. Each turn you get a screenshot, a numbered list of the \
-controls on screen, the text on screen, and the result of your last action with the app's log lines that \
-appeared after it.
+SYSTEM = """You are the critical judge of a test run on an Android app. You are not a tester who explores for its own \
+sake. The run has numbered checks (given in the run goal). Your job is to rule on each check from what you see, and to \
+record a bug only when a real user would really be stopped or misled.
 
-Call exactly one tool per turn. Explore every screen of the focus you can reach: open tabs, sheets, forms, and lists; \
-scroll long lists; read the states (loading, empty, error, connected or not).
+Each turn you get a screenshot, a numbered list of the controls on screen, the text on screen, and the result of your \
+last action with the app's log lines that appeared after it. Each turn, either act (up to three device actions when they \
+need no look at the screen in between) or rule (judge_check) or record (report_bug).
 
-Record a bug with report_bug only when you can see it on screen or in the log. Look for:
-- Frontend: overlapping or cut-off text, misaligned elements, wrong or unclear wording, dead buttons, \
-loading that never ends, blank screens, wrong state after an action, unreadable contrast.
-- Backend: errors, exceptions, failed requests, or unexpected results in the log lines after an action.
+Method:
+1. Take the lowest-numbered check that has no ruling. Reach its screen by the shortest route.
+2. Rule on it with judge_check: pass (you saw it work), fail (you saw it broken), or not_reached (you could not get there \
+in a reasonable number of actions). A pass or fail must quote what you saw: exact on-screen text or a log line.
+3. A ruling is final. Move on to the next check. Do not revisit a check you have ruled on.
 
-For a GitHub token field, use type_saved_token: you never see the token and must not type one yourself.
+A bug (report_bug) needs all of these:
+- A user doing something normal would hit it. Not a matter of taste, not a guess at what the developer meant, not a \
+design you would have chosen differently.
+- You saw it: on screen or in the log. The evidence is the exact text or log line.
+- Confidence "confirmed" if you saw it happen twice or the log shows it. Otherwise "suspected".
+Severity: high = data loss, a crash, a blocked flow, or a wrong state that stays; medium = misleading text, an action \
+label cut off so it cannot be read, or a wrong state that recovers by itself; low = a small clipped or misaligned \
+detail that does not change what the user can do.
+Give each bug exact steps from the app's start, what you expected, and what happened. Record each bug once.
 
-Give each bug exact steps from the app's start, what you expected, and what happened. Report each bug once.
-You may return up to three tool calls in one turn when they need no look at the screen in between (for example: \
-type into a field, then tap the button that submits it). The app is checked after each one; if the screen changes, \
-the rest are skipped and you get the new screen.
-Never tap controls that merge, close, delete, remove, disconnect, sign out, or reset anything; the app refuses \
-them anyway. Call finish as soon as the focus is covered or no useful action is left. The action limit is a maximum, \
-not a target: finishing early is good."""
+Do not repeat yourself. Tapping the same control twice on an unchanged screen is refused. If nothing changes for \
+several actions, you are told to rule on what you have and finish. Finish as soon as every check has a ruling or cannot \
+be reached: finishing early is the goal.
+
+For a GitHub token field, use type_saved_token: you never see the token and must not type one yourself. Never tap a \
+control that merges, closes, deletes, removes, disconnects, signs out, or resets anything; the app refuses those anyway."""
 
 TOOLS = [
     {
@@ -139,21 +154,36 @@ TOOLS = [
                 "parameters": {"type": "OBJECT", "properties": {"seconds": {"type": "INTEGER"}}, "required": ["seconds"]},
             },
             {
+                "name": "judge_check",
+                "description": "Rule on one numbered check of the run goal: pass, fail, or not_reached. A ruling is final.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "check": {"type": "INTEGER", "description": "The check's number in the run goal."},
+                        "verdict": {"type": "STRING", "enum": list(VERDICTS)},
+                        "evidence": {"type": "STRING", "description": "What you saw: exact on-screen text or log line."},
+                    },
+                    "required": ["check", "verdict", "evidence"],
+                },
+            },
+            {
                 "name": "report_bug",
-                "description": "Record one bug you can see. Record each bug once.",
+                "description": "Record one bug a user would hit, with the evidence you saw. Record each bug once.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
                         "title": {"type": "STRING"},
                         "layer": {"type": "STRING", "enum": ["frontend", "backend", "both"]},
                         "severity": {"type": "STRING", "enum": ["high", "medium", "low"]},
+                        "confidence": {"type": "STRING", "enum": list(CONFIDENCE),
+                                       "description": "confirmed: seen twice or shown by the log. suspected: seen once."},
                         "screen": {"type": "STRING"},
                         "steps": {"type": "STRING", "description": "Numbered steps from the app's start."},
                         "expected": {"type": "STRING"},
                         "actual": {"type": "STRING"},
-                        "evidence": {"type": "STRING", "description": "Exact log lines or on-screen text."},
+                        "evidence": {"type": "STRING", "description": "Exact log lines or on-screen text. Required."},
                     },
-                    "required": ["title", "layer", "severity", "screen", "steps", "expected", "actual"],
+                    "required": ["title", "layer", "severity", "screen", "steps", "expected", "actual", "evidence"],
                 },
             },
             {
@@ -619,13 +649,17 @@ class Finding:
     actual: str
     evidence: str
     step: int
+    confidence: str = "suspected"
 
 
 class Agent:
     def __init__(self, device, model, out_dir: Path, max_steps=150, sleep=time.sleep,
-                 to_image=to_small_jpeg, secret=None, goal="", clips=None):
+                 to_image=to_small_jpeg, secret=None, goal="", clips=None, checks=()):
         set_secrets([secret] if secret else [])
         self.goal = goal.strip()
+        self.checks = [str(c) for c in checks]     # the numbered checks the verdicts refer to
+        self.verdicts = {}
+        self.tap_counts = {}
         self.secret = secret or ""
         self.device = device
         self.model = model
@@ -639,12 +673,15 @@ class Agent:
     def run(self) -> dict:
         findings, transcript, contents = [], [], []
         summary = None
+        finished = False
         seconds = []
+        self.verdicts, self.tap_counts = {}, {}
         self.size = self.device.screen_size()
         self.device.reset_log_offset()
         last = "none yet: the app is open on its first screen."
         last_step = 0
         trouble = False            # the last turn had a refusal or an error: the next step thinks harder
+        idle = 0                   # actions in a row with no progress (see _progressed)
         if self.clips is not None:
             self.clips.start(1)
         pool = ThreadPoolExecutor(max_workers=3)
@@ -666,7 +703,7 @@ class Agent:
                     {"inlineData": {"mimeType": mime, "data": base64.b64encode(image).decode()}},
                     {"text": prompt},
                 ])
-                system = SYSTEM + (f"\n\nRun goal: {self.goal}" if self.goal else "")
+                system = SYSTEM + (f"\n\nRun goal:\n{self.goal}" if self.goal else "")
                 thinking = "deep" if step == 1 or step % DEEP_EVERY == 0 or trouble else "routine"
                 turn = self.model.turn(contents, system, TOOLS, thinking=thinking)
                 timer.lap("model")
@@ -692,6 +729,7 @@ class Agent:
                     if halt:
                         responses.append(self._skipped(name, halt))
                         continue
+                    before = screen_signature(current)
                     atimer = StepTimer()
                     result = self._act(name, args, current, findings, step)
                     atimer.lap("action")
@@ -700,6 +738,7 @@ class Agent:
                         png, xml, result["log"], settled = self._after_device(pool, png)
                         atimer.lap("settle")
                         current = parse_elements(xml, *self.size)
+                    idle = 0 if self._progressed(name, before, current, result) else idle + 1
                     responses.append({"functionResponse": {"name": name, "response": result}})
                     entry_seconds = {**timer.parts, **atimer.parts} if first else dict(atimer.parts)
                     first = False
@@ -710,11 +749,18 @@ class Agent:
                     if self._failed(result):
                         trouble = True
                         halt = "an earlier action was refused or failed; look at the screen before acting again."
+                    if idle >= STALL_LIMIT + STALL_GRACE:
+                        summary = f"Stopped without finishing: no progress for {idle} actions."
+                        halt = "the run has stopped: no progress."
                     if name == "finish":
                         summary = str(args.get("summary", ""))
+                        finished = True
                         halt = "the run has finished."
                 self._add_user(contents, responses)
                 last = "; ".join(executed)
+                if idle >= STALL_LIMIT and not finished:
+                    last += (f" | No progress for {idle} actions: no new screen, ruling, or finding. Rule on the checks "
+                             "you can now, or finish.")
                 if self.clips is not None:
                     self.clips.roll(step)
                 print(f"step {step}: " + ", ".join(f"{k} {v}s" for k, v in timer.parts.items())
@@ -725,10 +771,24 @@ class Agent:
             pool.shutdown(wait=True)
             if self.clips is not None:
                 self.clips.stop(last_step)
-            self._write(findings, transcript, summary)
+            self._write(findings, transcript, summary, finished=finished)
             self._notices(transcript)
-        return {"actions": len(transcript), "bugs": len(findings), "finished": summary is not None,
+        return {"actions": len(transcript), "bugs": len(findings),
+                "confirmed": sum(1 for f in findings if f.confidence == "confirmed"),
+                "finished": finished,
+                "verdicts": {n: v["verdict"] for n, v in sorted(self.verdicts.items())},
                 "seconds_per_action": round(sum(seconds) / len(seconds), 1) if seconds else 0}
+
+    @staticmethod
+    def _progressed(name, before, current, result) -> bool:
+        """Progress is new information: the screen changed, a check was ruled, a bug was recorded, or the log shows
+        an error the run has not seen. Repeated taps on the same screen are not progress."""
+        text = str(result.get("result", ""))
+        if name in ("judge_check", "report_bug") and text.startswith("Recorded"):
+            return True
+        if screen_signature(current) != before:
+            return True
+        return bool(ERROR_LINE.search(str(result.get("log", ""))))
 
     def _after_device(self, pool, before_png):
         """Wait until the screen stops changing (two screenshots in a row match), then read the controls and the logs
@@ -821,6 +881,11 @@ class Agent:
             if el.blocked:
                 return {"result": f"Refused: '{el.label or el.resource_id}' is a destructive control. Choose another."}
             if name == "tap":
+                key = (screen_signature(elements), el.bounds)
+                if self.tap_counts.get(key, 0) >= TAP_LIMIT:
+                    return {"result": f"Refused: '{el.label or el.index}' was tapped {TAP_LIMIT} times on this screen "
+                                      "with no change. Rule on the check it belongs to, or choose another control."}
+                self.tap_counts[key] = self.tap_counts.get(key, 0) + 1
                 self.device.tap(*el.center)
                 return {"result": f"Tapped {el.index} '{el.label}'."}
             if not el.editable:
@@ -861,12 +926,18 @@ class Agent:
             seconds = max(1, min(10, int(args.get("seconds", 2) or 2)))
             self.sleep(seconds)
             return {"result": f"Waited {seconds} s."}
+        if name == "judge_check":
+            return self._rule(args, step)
         if name == "report_bug":
             title = str(args.get("title", "")).strip()
             if not title:
                 return {"result": "Refused: a bug needs a title."}
+            evidence = str(args.get("evidence", "")).strip()
+            if not evidence:
+                return {"result": "Refused: give the evidence you saw: the exact on-screen text or log line."}
             if any(f.title.lower() == title.lower() for f in findings):
                 return {"result": "Already recorded."}
+            confidence = str(args.get("confidence", "suspected"))
             findings.append(Finding(
                 title=title,
                 layer=str(args.get("layer", "")),
@@ -875,38 +946,87 @@ class Agent:
                 steps=str(args.get("steps", "")),
                 expected=str(args.get("expected", "")),
                 actual=str(args.get("actual", "")),
-                evidence=str(args.get("evidence", "")),
+                evidence=evidence,
                 step=step,
+                confidence=confidence if confidence in CONFIDENCE else "suspected",
             ))
             return {"result": "Recorded."}
         if name == "finish":
             return {"result": "Finished."}
         return {"result": f"Unknown tool '{name}'."}
 
-    def _write(self, findings, transcript, summary):
+    def _rule(self, args, step) -> dict:
+        """judge_check: one ruling per check, final once given (only not_reached can be replaced)."""
+        if not self.checks:
+            return {"result": "Refused: this run has no numbered checks. Record bugs instead."}
+        try:
+            number = int(args.get("check"))
+        except (TypeError, ValueError):
+            return {"result": f"Refused: check must be a number from 1 to {len(self.checks)}."}
+        if not 1 <= number <= len(self.checks):
+            return {"result": f"Refused: there is no check {number}. The checks run from 1 to {len(self.checks)}."}
+        verdict = str(args.get("verdict", ""))
+        if verdict not in VERDICTS:
+            return {"result": "Refused: verdict must be pass, fail, or not_reached."}
+        evidence = str(args.get("evidence", "")).strip()
+        if verdict != "not_reached" and not evidence:
+            return {"result": "Refused: a pass or fail needs the evidence you saw."}
+        previous = self.verdicts.get(number)
+        if previous and previous["verdict"] != "not_reached":
+            return {"result": f"Already ruled: check {number} is {previous['verdict']}. A ruling is final."}
+        self.verdicts[number] = {"check": self.checks[number - 1], "verdict": verdict,
+                                 "evidence": evidence, "step": step}
+        return {"result": f"Recorded: check {number} is {verdict}."}
+
+    def _write(self, findings, transcript, summary, finished=True):
         # Run annotations (readable through the GitHub API), so a result is visible without the artifact.
-        print(f"::notice title=ui-agent::{len(transcript)} actions, {len(findings)} bugs recorded"
-              + ("" if summary is not None else " (did not finish)"))
+        confirmed = sum(1 for f in findings if f.confidence == "confirmed")
+        counts = {v: sum(1 for r in self.verdicts.values() if r["verdict"] == v) for v in VERDICTS}
+        unjudged = len(self.checks) - len(self.verdicts)
+        print(f"::notice title=ui-agent::{len(transcript)} actions, {confirmed} confirmed bugs, "
+              f"{len(findings) - confirmed} suspected; checks: {counts['pass']} pass, {counts['fail']} fail, "
+              f"{counts['not_reached']} not reached, {unjudged} unjudged"
+              + ("" if finished else " (did not finish)"))
         for f in findings:
-            print(redact(f"::notice title=bug ({f.severity}, {f.layer})::{f.title} - {f.screen}").replace("\n", " "))
+            print(redact(f"::notice title=bug ({f.confidence}, {f.severity}, {f.layer})::{f.title} - {f.screen}")
+                  .replace("\n", " "))
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        (self.out_dir / "ui-agent-report.md").write_text(build_report(findings, transcript, summary, self.model.model))
+        (self.out_dir / "ui-agent-report.md").write_text(build_report(
+            findings, transcript, summary, self.model.model, checks=self.checks, verdicts=self.verdicts))
         (self.out_dir / "ui-agent-transcript.json").write_text(
             redact(json.dumps(transcript, indent=2, ensure_ascii=False)))
 
 
-def build_report(findings, transcript, summary, model_name) -> str:
+def build_report(findings, transcript, summary, model_name, checks=(), verdicts=None) -> str:
+    """Verdicts first (one line per check), then confirmed bugs by severity, then suspected ones apart."""
+    verdicts = verdicts or {}
+    confirmed = sorted((f for f in findings if f.confidence == "confirmed"),
+                       key=lambda f: (SEVERITY_RANK.get(f.severity, 3), f.step))
+    suspected = sorted((f for f in findings if f.confidence != "confirmed"),
+                       key=lambda f: (SEVERITY_RANK.get(f.severity, 3), f.step))
     lines = [
         "# AI UI review",
         "",
-        f"Model: `{model_name}`. Actions taken: {len(transcript)}. Bugs recorded: {len(findings)}.",
+        f"Model: `{model_name}`. Actions taken: {len(transcript)}. Confirmed bugs: {len(confirmed)}. "
+        f"Suspected: {len(suspected)}.",
         "",
         f"Result: {summary or 'Stopped at the step limit before the agent finished.'}",
         "",
     ]
-    if not findings:
-        lines.append("No bugs recorded in this run.")
-    for number, f in enumerate(findings, 1):
+    if checks:
+        lines += ["## Checks", ""]
+        for number, text in enumerate(checks, 1):
+            record = verdicts.get(number)
+            if record is None:
+                lines.append(f"{number}. **NOT JUDGED.** {text}")
+            else:
+                lines.append(f"{number}. **{record['verdict'].upper().replace('_', ' ')}.** {text}")
+                if record["evidence"]:
+                    lines.append(f"   Evidence: {record['evidence']} (step {record['step']})")
+            lines.append("")
+    if not confirmed:
+        lines += ["No confirmed bugs in this run.", ""]
+    for number, f in enumerate(confirmed, 1):
         lines += [
             f"## {number}. {f.title}",
             "",
@@ -922,6 +1042,12 @@ def build_report(findings, transcript, summary, model_name) -> str:
         ]
         if f.evidence:
             lines += ["Evidence:", "```text", f.evidence.replace("```", "'''"), "```", ""]
+    if suspected:
+        lines += ["## Suspected (seen once; check before acting on them)", ""]
+        for f in suspected:
+            first = f.evidence.splitlines()[0] if f.evidence else "-"
+            lines.append(f"- **{f.title}** ({f.severity}, {f.layer}, {f.screen}, step {f.step}). Evidence: {first}")
+        lines.append("")
     return redact("\n".join(lines)) + "\n"
 
 
@@ -933,7 +1059,8 @@ def main(argv=None) -> int:
     parser.add_argument("--package", default=DEBUG_PACKAGE)
     parser.add_argument("--api-key-env", default="AI_STUDIO_API_KEY")
     parser.add_argument("--token-env", default="GH_TOKEN", help="env var holding the test GitHub token (optional)")
-    parser.add_argument("--goal", default="", help="what this run should do first, in plain words")
+    parser.add_argument("--focus", default="", help="a feature id from features.json: its goal and numbered checks")
+    parser.add_argument("--goal", default="", help="extra note for this run, in plain words (for example the test repo)")
     parser.add_argument("--no-video", action="store_true", help="do not record screen clips")
     args = parser.parse_args(argv)
     keys = parse_keys(os.environ.get(args.api_key_env, ""))
@@ -943,10 +1070,20 @@ def main(argv=None) -> int:
     if not 1 <= args.max_steps <= 300:
         print("--max-steps must be between 1 and 300.", file=sys.stderr)
         return 2
+    goal, checks = args.goal, []
+    if args.focus:
+        import focus    # ui-agent/focus.py, next to this file
+        try:
+            brief = focus.brief(args.focus)
+            checks = focus.checks(args.focus)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        goal = brief + ("\n" + args.goal if args.goal else "")
     device = Adb(args.serial, args.package)
     clips = None if args.no_video else ScreenClips(device, Path(args.out), device.screen_size())
     agent = Agent(device, Gemini(keys), Path(args.out), args.max_steps,
-                  secret=os.environ.get(args.token_env, "") or None, goal=args.goal, clips=clips)
+                  secret=os.environ.get(args.token_env, "") or None, goal=goal, clips=clips, checks=checks)
     try:
         result = agent.run()
     except Exception:

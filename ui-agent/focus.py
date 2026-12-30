@@ -32,12 +32,31 @@ def resolve(explicit: str, message: str, data: dict | None = None) -> str:
     return chosen
 
 
-def goal(focus_id: str, data: dict | None = None) -> str:
-    data = data or load()
+def _feature(focus_id: str, data: dict):
     for feature in data["features"]:
         if feature["id"] == focus_id:
-            return feature["goal"]
+            return feature
     raise ValueError(f"unknown focus '{focus_id}'")
+
+
+def goal(focus_id: str, data: dict | None = None) -> str:
+    return _feature(focus_id, data or load())["goal"]
+
+
+def checks(focus_id: str, data: dict | None = None) -> list:
+    """The numbered checks the agent must rule on (pass, fail or not reached) for this focus."""
+    return list(_feature(focus_id, data or load()).get("checks", []))
+
+
+def brief(focus_id: str, data: dict | None = None) -> str:
+    """The goal plus the numbered checks, as the agent is given them."""
+    data = data or load()
+    text = goal(focus_id, data)
+    items = checks(focus_id, data)
+    if not items:
+        return text
+    numbered = "\n".join(f"{n}. {item}" for n, item in enumerate(items, 1))
+    return f"{text}\nChecks (rule on each one with judge_check):\n{numbered}"
 
 
 def main(argv=None) -> int:
