@@ -7,21 +7,27 @@ import ai.opencode.android.github.GithubRepos
 import ai.opencode.android.projects.Project
 import ai.opencode.android.projects.ProjectGit
 import ai.opencode.android.projects.WorktreeSources
+import ai.opencode.android.ui.onboarding.WorkspaceChoice
+import ai.opencode.android.ui.onboarding.WorkspaceOnboardingScreen
 import ai.opencode.android.ui.projects.ProjectsScreen
 import ai.opencode.android.ui.projects.WorktreeDialog
 import ai.opencode.android.ui.theme.OpenCodeTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -44,10 +50,13 @@ class WorktreesAutomationTagsTest {
         }
     }
 
-    private fun platformId(tag: String) {
+    private fun platformId(tag: String, clickable: Boolean? = null, checked: Boolean? = null) {
         fun contains(node: AccessibilityNodeInfo?): Boolean {
             if (node == null) return false
-            if (node.viewIdResourceName?.substringAfterLast('/') == tag) return true
+            if (node.viewIdResourceName?.substringAfterLast('/') == tag) {
+                return (clickable == null || node.isClickable == clickable) &&
+                    (checked == null || node.isChecked == checked)
+            }
             return (0 until node.childCount).any { contains(node.getChild(it)) }
         }
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -62,6 +71,23 @@ class WorktreesAutomationTagsTest {
             info.flags = originalFlags
             automation.serviceInfo = info
         }
+    }
+
+    @Test fun workspaceDefaultIdIsTheActionableRadioRowRatherThanItsContainer() {
+        val choice = mutableStateOf("")
+        render {
+            WorkspaceOnboardingScreen(
+                folderPath = "/disposable/workspaces", visibleToFileManagers = false, message = "",
+                choice = choice.value, folderChosen = false,
+                onChoose = { choice.value = it }, onChooseWorkspace = {}, onNext = {},
+            )
+        }
+        rule.onNodeWithTag("onboarding_option_default").performScrollTo().assertHasClickAction()
+        platformId("onboarding_option_default", clickable = true, checked = false)
+        rule.onNodeWithTag("onboarding_option_default").performClick().assertIsSelected()
+        platformId("onboarding_option_default", checked = true)
+        rule.runOnIdle { org.junit.Assert.assertEquals(WorkspaceChoice.DEFAULT, choice.value) }
+        rule.onNodeWithTag("onboarding_workspace_use").performScrollTo().assertIsEnabled()
     }
 
     @Test fun projectOverflowExportsTheExactDisposableProjectFilesAction() {

@@ -48,6 +48,32 @@ class PreparationTests(TestCase):
         xml = xml.replace('enabled="false"', 'enabled="true"')
         self.assertEqual(self.tap_tag(xml), "onboarding_workspace_use")
 
+    def test_workspace_tag_must_identify_the_radio_action_not_a_nonclickable_parent(self):
+        xml = screen(("onboarding_workspace", {"clickable": "false"}),
+                     ("onboarding_option_default", {"clickable": "false"}), ("", {"selected": "false"}))
+        name, args = self.driver.decide(xml)
+        self.assertEqual((name, args["status"]), ("record_check", "blocked"))
+        self.assertIn("non-actionable", args["reason"])
+        self.assertIn("Controls:", args["reason"])
+        self.assertEqual(self.device.actions, [])
+
+    def test_preselected_android_radio_uses_checked_state_and_needs_no_repeat_tap(self):
+        xml = screen(("onboarding_workspace", {"clickable": "false"}),
+                     ("onboarding_option_default", {"clickable": "false", "checked": "true"}),
+                     ("onboarding_workspace_use", {}))
+        self.assertEqual(self.tap_tag(xml), "onboarding_workspace_use")
+        self.assertTrue(self.driver.workspace_selected)
+
+    def test_blocker_includes_bounded_redacted_observed_controls_and_text(self):
+        agent.set_secrets(["fixture-key"])
+        self.addCleanup(agent.set_secrets, [])
+        xml = screen(("unexpected_screen", {"text": "fixture-key " + "x" * 2000}))
+        _, args = self.driver.decide(xml)
+        self.assertIn("unexpected_screen", args["reason"])
+        self.assertIn("[redacted]", args["reason"])
+        self.assertNotIn("fixture-key", args["reason"])
+        self.assertLessEqual(len(args["reason"]), 1800)
+
     def test_project_name_is_exact_and_clear_first_is_used(self):
         xml = screen(("projects_screen", {"clickable": "false"}), ("project_name_input", {"class": "android.widget.EditText", "text": "old"}),
                      ("project_create", {}))

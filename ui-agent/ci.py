@@ -161,30 +161,32 @@ def previews(directory: Path, only="all"):
     for label, image in selected:
         if (only != "all" and label != only) or not image.is_file():
             continue
-        data = b""
-        commands = [["convert", str(image), "-resize", "480x854>", "-quality", "55", "jpeg:-"],
-                    ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(image), "-vf",
-                     "scale=480:854:force_original_aspect_ratio=decrease", "-frames:v", "1", "-q:v", "7",
-                     "-c:v", "mjpeg", "-f", "image2pipe", "-"]]
-        for command in commands:
-            try:
-                proc = subprocess.run(command, capture_output=True, timeout=20)
-                if not proc.returncode and proc.stdout.startswith(bytes.fromhex("ffd8")):
-                    data = proc.stdout
-                    break
-            except (OSError, subprocess.TimeoutExpired):
-                continue
-        if not data:
+        payload = ""
+        # Text-heavy onboarding screens can exceed the annotation budget at the first
+        # quality. Retry smaller previews rather than silently dropping blocker evidence.
+        for width, height, quality, qv in ((480, 854, 55, 7), (400, 712, 40, 10), (320, 570, 30, 14)):
+            commands = [["convert", str(image), "-resize", f"{width}x{height}>", "-quality", str(quality), "jpeg:-"],
+                        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(image), "-vf",
+                         f"scale={width}:{height}:force_original_aspect_ratio=decrease", "-frames:v", "1", "-q:v", str(qv),
+                         "-c:v", "mjpeg", "-f", "image2pipe", "-"]]
+            for command in commands:
+                try:
+                    proc = subprocess.run(command, capture_output=True, timeout=20)
+                    if not proc.returncode and proc.stdout.startswith(bytes.fromhex("ffd8")):
+                        candidate = base64.b64encode(proc.stdout).decode("ascii")
+                        if len(candidate) <= 30000:
+                            payload = candidate
+                        break
+                except (OSError, subprocess.TimeoutExpired):
+                    continue
+            if payload:
+                break
+        if not payload:
+            print(f"::notice title=ui-preview-{label}-unavailable::No bounded JPEG preview; inspect the original artifact.")
             continue
-        try:
-            payload = base64.b64encode(data).decode("ascii")
-            if len(payload) > 30000:
-                continue
-            chunks = [payload[i:i + 3000] for i in range(0, len(payload), 3000)]
-            for index, chunk in enumerate(chunks, 1):
-                print(f"::notice title=ui-preview-{label}-{index}-{len(chunks)}::" + chunk)
-        except (OSError, subprocess.TimeoutExpired):
-            continue
+        chunks = [payload[i:i + 3000] for i in range(0, len(payload), 3000)]
+        for index, chunk in enumerate(chunks, 1):
+            print(f"::notice title=ui-preview-{label}-{index}-{len(chunks)}::" + chunk)
 
 
 def main(argv=None):

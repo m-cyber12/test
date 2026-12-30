@@ -167,10 +167,10 @@ if [ "$SUITE" = 1 ]; then
     -e class ai.opencode.android.ui.WorktreesAutomationTagsTest \
     "$PKG.test/androidx.test.runner.AndroidJUnitRunner" > "$OUT/automation-ui-tests.log" 2>&1 || AUTOMATION_RC=$?
   cat "$OUT/automation-ui-tests.log"
-  if [ "$AUTOMATION_RC" != 0 ] || ! grep -Eq 'OK \(3 tests\)' "$OUT/automation-ui-tests.log"; then
-    fail "cross-window Android accessibility resource-id regression tests did not all pass"
+  if [ "$AUTOMATION_RC" != 0 ] || ! grep -Eq 'OK \(4 tests\)' "$OUT/automation-ui-tests.log"; then
+    fail "Android accessibility/actionable-id regression tests did not all pass"
   fi
-  echo "::notice title=automation-ui-tests::3 passed: project and repository popup ids, Worktrees dialog and source option ids in Android accessibility"
+  echo "::notice title=automation-ui-tests::4 passed: actionable workspace selection, project/repository popups, Worktrees dialog/source options and linked-row menu in Android accessibility"
 fi
 adb_device shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 

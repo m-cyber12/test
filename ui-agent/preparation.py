@@ -33,17 +33,21 @@ class PreparationDriver:
         self.inspected = False
         self.refresh_after_seed = False
         self.last_signature = ""
+        self.last_context = ""
         self.unchanged_since = clock()
 
     def blocked(self, reason):
         self.terminal = "blocked"
-        return "record_check", {"check_id": "ready", "status": "blocked", "reason": agent.redact(reason)}
+        return "record_check", {"check_id": "ready", "status": "blocked",
+                                "reason": agent.redact(reason + " " + self.last_context)[:1800]}
 
     def decide(self, xml):
         nodes = {node.get("resource-id", "").rsplit("/", 1)[-1]: node for node in ET.fromstring(xml).iter("node")
                  if node.get("resource-id")}
         elements = agent.parse_elements(xml, *self.size)
         controls = {element.short_id: element for element in elements if element.package == self.scope.device.package}
+        self.last_context = ("Controls: " + ", ".join(element.short_id or "(untagged)" for element in elements)[:500]
+                             + ". Text: " + " | ".join(agent.visible_text(xml, *self.size, limit=8))[:500])
         project = self.scope.project
 
         def tap(tag):
@@ -88,12 +92,15 @@ class PreparationDriver:
             return tap("welcome_continue")
         if "onboarding_workspace" in nodes:
             default = nodes.get("onboarding_option_default")
-            if not self.workspace_selected and default is not None and default.get("selected") == "true":
+            if (not self.workspace_selected and default is not None
+                    and (default.get("checked") == "true" or default.get("selected") == "true")):
                 self.workspace_selected = True
             if not self.workspace_selected:
                 if "onboarding_option_default" in controls:
                     self.workspace_selected = True
                     return tap("onboarding_option_default")
+                if default is not None and default.get("clickable") != "true":
+                    return self.blocked("The Default Workspace id is on a non-actionable node, not its selectable radio row.")
                 return "scroll", {"direction": "down"}
             if "onboarding_workspace_use" in controls:
                 return tap("onboarding_workspace_use")
@@ -216,7 +223,7 @@ class PreparationDriver:
                 return tap(tag)
         if "settings_screen" in nodes or self.returning_from_settings:
             return "press_back", {}
-        visible = "; ".join(agent.visible_text(xml, *self.size))[:400]
+        visible = agent.redact("; ".join(agent.visible_text(xml, *self.size)))[:400]
         return self.blocked("Unexpected preparation screen; no blind action taken. Visible text: " + visible)
 
     def turn(self, contents, system, tools, thinking="routine"):

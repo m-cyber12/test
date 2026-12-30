@@ -204,7 +204,7 @@ private fun WorkspaceOptionCard(
     val chat = ChatTheme.chat
     val primary = MaterialTheme.colorScheme.primary
     Surface(
-        modifier = Modifier.fillMaxWidth().semantics { testTag = tag },
+        modifier = Modifier.fillMaxWidth(),
         color = if (selected) primary.copy(alpha = 0.08f) else chat.toolContainer,
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) primary else chat.toolBorder),
@@ -213,7 +213,9 @@ private fun WorkspaceOptionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+                    // Export the actionable radio row, not its non-clickable Surface parent.
+                    .semantics { testTag = tag },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = selected, onClick = null)

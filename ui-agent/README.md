@@ -220,9 +220,12 @@ history is pushed, and an existing fixture filename is never overwritten. Actual
 open project's resource id must validate before a fresh reviewer starts **in Worktrees**. The driver uses
 the same observed-control, package, masked-token and disposable-project guards as exploration; unknown
 screens, missing exact repository options, backend probe failures and stuck UI fail closed with saved
-blockers. It never guesses a similarly named repository or sends a chat prompt. Three device gates
-check the actual Android accessibility resource ids across project/repository popups and Worktrees
-dialog windows (not only Compose's in-process test tree). Linked rows expose accessible Chat and
+blockers, including bounded redacted observed controls/text when navigation stalls. It never guesses
+a similarly named repository or sends a chat prompt. Four device gates check actionable workspace
+selection plus actual Android accessibility resource ids across project/repository popups and Worktrees
+dialog windows (not only Compose's in-process test tree). Small check-API screenshot previews retry
+at a lower resolution/quality when a text-heavy screen exceeds the annotation budget; original PNGs
+remain in artifacts. Linked rows expose accessible Chat and
 long-press menu actions; the tester's long_press gesture is restricted to observed linked rows in the
 exact disposable project's sheet. A context-menu Delete can only open its confirmation; UX may only
 cancel it, and functional confirmation still requires a registered run-owned folder. Preparation

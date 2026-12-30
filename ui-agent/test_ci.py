@@ -190,6 +190,21 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual([call.args[0][0] for call in run.call_args_list], ["convert", "ffmpeg"])
         self.assertTrue(output.called)
 
+    def test_oversized_preview_retries_smaller_without_losing_the_saved_blocker(self):
+        oversized = bytes.fromhex("ffd8") + b"x" * 25000
+        with mock.patch("subprocess.run", side_effect=[mock.Mock(returncode=0, stdout=oversized),
+                        mock.Mock(returncode=0, stdout=self.jpeg)]) as run, mock.patch("builtins.print") as output:
+            ci.previews(self.directory, "local")
+        self.assertEqual(run.call_count, 2)
+        self.assertIn("400x712>", run.call_args.args[0])
+        self.assertEqual(base64.b64decode(output.call_args.args[0].split("::")[-1]), self.jpeg)
+
+    def test_unavailable_preview_reports_why_instead_of_silently_disappearing(self):
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=1, stdout=b"")), \
+                mock.patch("builtins.print") as output:
+            ci.previews(self.directory, "local")
+        self.assertIn("ui-preview-local-unavailable", output.call_args.args[0])
+
     def test_finding_cannot_publish_file_outside_the_phase_evidence_folder(self):
         ci.write_json(self.evidence.parent / "ui-agent-result.json", {
             "findings": [{"files": {"screenshot": "../../../../private.png"}}]})
