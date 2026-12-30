@@ -94,8 +94,12 @@ def render(repo, run, state, annotations, stage="device"):
             for entry in phases:
                 lines += ["### " + entry["title"], "", "```json", entry.get("message", "").replace("```", "~~~"), "```", ""]
         else:
-            lines += ["No device report is available through the check API. Inspect the run's failed prerequisite/stage; "
-                      "an offline validation success is not an exploratory UI pass.", ""]
+            missing = ("No provider/calibration report is available through the check API. Inspect failed offline prerequisites or "
+                       "the provider stage; no availability or control discrimination was demonstrated."
+                       if stage == "provider" else
+                       "No device report is available through the check API. Inspect the run's failed prerequisite/stage; "
+                       "an offline validation success is not an exploratory UI pass.")
+            lines += [missing, ""]
     return agent.redact("\n".join(lines)) + "\n"
 
 

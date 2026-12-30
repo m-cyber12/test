@@ -390,6 +390,10 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn('-dns-server', block)
         self.assertNotIn('settings put', block)
 
+    def test_runner_fixture_is_isolated_from_the_real_calibration_dispatch_inputs(self):
+        with mock.patch.dict(os.environ, {"CALIBRATION_ONLY": "true", "MAX_ACTIONS": "0", "FOCUS": "worktrees-functions"}):
+            self.test_runner_preserves_failure_exit_code_and_diagnostics_without_android()
+
     def test_runner_preserves_failure_exit_code_and_diagnostics_without_android(self):
         """Run the real runner up to a scripted Gradle failure. No emulator/SDK/network is invoked."""
         with tempfile.TemporaryDirectory() as directory:
@@ -421,7 +425,7 @@ class WorkflowContractTests(unittest.TestCase):
             gradle.chmod(0o755)
             (root / "tmp").mkdir()
             env = {**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch", "SKIP_AGENT": "1", "FOCUS": "fixture",
-                   "MAX_STEPS": "20", "MAX_MINUTES": "1", "TEST_REPO": "", "RECORD_VIDEO": "false",
+                   "CALIBRATION_ONLY": "false", "MAX_ACTIONS": "20", "MAX_STEPS": "20", "MAX_MINUTES": "1", "TEST_REPO": "", "RECORD_VIDEO": "false",
                    "FAIL_ON": "none", "REQUIRE_COVERAGE": "false", "COMMIT_MSG": "", "GITHUB_ACTIONS": "false",
                    "ANDROID_HOME": str(sdk), "ANDROID_AVD_HOME": str(root / "avd"), "RUNNER_TEMP": str(root / "tmp"),
                    "UI_AGENT_OUT": str(root / "output"), "AI_STUDIO_API_KEY": "fixture-key", "GH_TOKEN": "fixture-token"}
