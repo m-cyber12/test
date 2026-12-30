@@ -93,7 +93,8 @@ class Scope:
                      if line.startswith("package:/data/app/") and line.endswith("/base.apk")), "")
         binary = self.app_shell("readlink -f files/bin/git")
         if not base or binary != base + "/lib/x86_64/libgit.so":
-            raise ValueError("Cannot verify the installed app's bundled x86_64 Git executable")
+            raise ValueError("Cannot verify the installed app's bundled x86_64 Git executable: "
+                             + agent.redact(f"APK base={base}; link target={binary}")[:600])
         return binary
 
     def locate(self):
@@ -138,10 +139,14 @@ class Scope:
         # A root/.git symlink or a parent repository does not authorize writing
         # a fixture somewhere else, regardless of the selected access context.
         for target in (path, path + "/.git"):
-            if self.workspace_shell(f"readlink -f {quote(target)}") != target:
-                raise ValueError("The disposable checkout resolves outside its exact authorized root")
-        if self.git(path, ["rev-parse", "--show-toplevel"]) != path:
-            raise ValueError("Git did not verify the exact disposable checkout root")
+            canonical = self.workspace_shell(f"readlink -f {quote(target)}")
+            if canonical != target:
+                raise ValueError("The disposable checkout resolves outside its exact authorized root: "
+                                 + agent.redact(f"expected={target}; observed={canonical}")[:700])
+        top = self.git(path, ["rev-parse", "--show-toplevel"])
+        if top != path:
+            raise ValueError("Git did not verify the exact disposable checkout root: "
+                             + agent.redact(f"expected={path}; observed={top}")[:700])
 
     def git(self, directory, arguments):
         # directory comes only from locate() or registered-list validation, never arbitrary model input.

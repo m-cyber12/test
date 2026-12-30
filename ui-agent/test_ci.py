@@ -215,6 +215,15 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(Path(run.call_args.args[0][1]), path)
         self.assertTrue(output.call_args.args[0].startswith("::notice title=ui-preview-worktrees-"))
 
+    def test_header_preview_prefers_the_latest_large_text_fixture_when_available(self):
+        folder = self.directory / "worktree-screenshots"
+        folder.mkdir()
+        for scale in ("1.0", "1.8"):
+            (folder / f"header-{scale}.png").write_bytes(b"fixture header screenshot")
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0, stdout=self.jpeg)) as run, mock.patch("builtins.print"):
+            ci.previews(self.directory, "worktrees")
+        self.assertEqual(Path(run.call_args.args[0][1]), folder / "header-1.8.png")
+
     def test_ffmpeg_fallback_handles_runner_without_imagemagick(self):
         with mock.patch("subprocess.run", side_effect=[FileNotFoundError("convert"),
                         mock.Mock(returncode=0, stdout=self.jpeg)]) as run, mock.patch("builtins.print") as output:

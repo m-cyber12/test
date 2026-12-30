@@ -295,12 +295,12 @@ internal fun WorktreesSheet(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { testTag = "worktree_title" },
+                        modifier = Modifier.fillMaxWidth().semantics { testTag = "worktree_title" },
                     )
                     Text(
                         projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono,
                         lineHeight = 18.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { testTag = "worktree_project_$projectName" },
+                        modifier = Modifier.fillMaxWidth().semantics { testTag = "worktree_project_$projectName" },
                     )
                 }
                 SheetCircleButton(Icons.Filled.Close, stringResource(R.string.worktree_close), true, "worktree_close", onClick = onClose)

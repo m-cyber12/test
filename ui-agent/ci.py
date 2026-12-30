@@ -145,8 +145,12 @@ def previews(directory: Path, only="all"):
     """Small safe evidence previews readable through the check API, not a replacement for artifacts."""
     import base64
     import subprocess
-    selected = [("permissions", directory / "permission-screenshots/settings-deny.png"),
-                ("worktrees", directory / "worktree-screenshots/header-1.0.png")]
+    # Prefer the final large-text fixture when both scales were reached; if the
+    # normal-scale assertion failed, its screenshot is still available.
+    header = directory / "worktree-screenshots/header-1.8.png"
+    if not header.is_file():
+        header = directory / "worktree-screenshots/header-1.0.png"
+    selected = [("permissions", directory / "permission-screenshots/settings-deny.png"), ("worktrees", header)]
     for kind in ("local", "github"):
         review = directory / "projects" / kind / "review"
         if not review.is_dir():
