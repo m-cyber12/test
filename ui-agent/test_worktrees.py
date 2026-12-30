@@ -431,6 +431,19 @@ class BudgetTests(unittest.TestCase):
 
 
 class SuiteRunnerTests(unittest.TestCase):
+    def test_each_reviewer_owns_only_its_project_variant_without_mutating_the_catalog(self):
+        original = suite.focus.get("worktrees-ux")
+        for kind in ("local", "github"):
+            feature = suite.review_feature("worktrees-ux", kind)
+            self.assertEqual([item["id"] for item in feature["checks"]], [item["id"] for item in original["checks"]])
+            variant = next(item for item in feature["checks"] if item["id"] == "project-variant")
+            expected = "This manual project" if kind == "local" else "This actual GitHub checkout"
+            self.assertTrue(variant["title"].startswith(expected))
+            self.assertIn("- project-variant: " + variant["title"], suite.review_goal(feature))
+        self.assertEqual(suite.focus.get("worktrees-ux"), original)
+        with self.assertRaises(ValueError):
+            suite.review_feature("worktrees-ux", "other")
+
     def test_separate_reviewers_share_the_nine_token_cursor_without_any_count_limit(self):
         keys = [f"fixture-token-{number}" for number in range(1, 10)]
         device = mock.Mock(package=agent.DEBUG_PACKAGE)

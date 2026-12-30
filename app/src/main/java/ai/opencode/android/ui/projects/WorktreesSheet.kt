@@ -87,7 +87,6 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -358,10 +357,9 @@ internal fun WorktreesSheet(
             )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            // Large type prioritizes the open form; closing it restores the full list.
-            // Reserving a list fraction here could otherwise leave ZERO height for the fields.
-            val maxFormHeight = if (LocalDensity.current.fontScale >= 1.5f) maxHeight
-                else (maxHeight - 48.dp).coerceAtLeast(0.dp)
+            // The open form takes priority at EVERY text size; collapsing New restores the list.
+            // Reserving a list row made even the collapsed Commit control clip in the GitHub variant.
+            val maxFormHeight = maxHeight
             AnimatedContent(
                 targetState = onRemote,
                 modifier = Modifier.fillMaxSize(),
@@ -772,8 +770,10 @@ internal fun ConfirmDeleteDialog(title: String, body: String, onDismiss: () -> U
 
 /** Only the fields scroll. The primary action stays outside this viewport and is never clipped by a menu. */
 @Composable
-internal fun ColumnScope.ScrollingForm(tag: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun ColumnScope.ScrollingForm(tag: String, resetKey: Any? = null, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
+    // Entering/leaving a picker is an explicit form view change, not a stale offset into other fields.
+    LaunchedEffect(resetKey) { scroll.scrollTo(0) }
     Column(
         modifier = Modifier.weight(1f, fill = false).fillMaxWidth()
             .verticalScroll(scroll).semantics { testTag = tag },
@@ -811,52 +811,68 @@ private fun ColumnScope.NewWorktreeCard(
     onCommit: (String) -> Unit,
     onCreate: () -> Unit,
 ) {
-    ScrollingForm("worktree_form_scroll") {
-        SheetFieldLabel(stringResource(R.string.worktree_branches))
-        // Source branch: master and the existing branches only (the app's own project branch is left out by the caller).
-        DropdownField(
-            iconPainter = painterResource(R.drawable.ic_call_split),
-            text = sources.firstOrNull { it.id == branch }?.label ?: stringResource(R.string.worktree_pick_branch),
-            filled = sources.any { it.id == branch },
-            enabled = !busy && !noCommits,
-            tag = "worktree_branch_pick",
-            options = sources.map { PickOption(it.id, it.label) },
-            onPick = onBranch,
-        )
-        Spacer(Modifier.height(2.dp))
-        SheetFieldLabel(stringResource(R.string.worktree_commits))
-        // "Latest" is the branch's current commit and is selected by default; the other commits follow it. The list holds
-        // only this branch's own prompt commits (the app's merges and auto-saves are not listed).
-        val latestLabel = stringResource(R.string.worktree_latest)
-        val pickedIndex = if (commit.isEmpty()) 0 else commitOptions.indexOfFirst { it.id == commit }.coerceAtLeast(0)
-        val picked = commitOptions.getOrNull(pickedIndex)
-        val pickedLatest = commit.isEmpty() || pickedIndex == 0
-        DropdownField(
-            iconPainter = painterResource(R.drawable.ic_tag),
-            text = picked?.id?.take(7).orEmpty(),
-            filled = true,
-            enabled = branch != null && !busy && !noCommits,
-            tag = "worktree_commit_pick",
-            trailing = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (pickedLatest) {
-                        GreenTag(latestLabel)
-                    } else {
-                        picked?.prompt?.let { GreenTag(stringResource(R.string.worktree_prompt_n, it)) }
+    // An open picker gets the fields viewport to itself, instead of pushing the next label
+    // half-under the footer. The outlined field/arrow still closes it; picking restores the form.
+    var choosing by remember { mutableStateOf<String?>(null) }
+    ScrollingForm("worktree_form_scroll", resetKey = choosing) {
+        if (choosing != "commit") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SheetFieldLabel(stringResource(R.string.worktree_branches))
+                if (choosing == "source") CountPill(sources.size.toString())
+            }
+            // Source branch: master and the existing branches only (the app's own project branch is left out by the caller).
+            DropdownField(
+                iconPainter = painterResource(R.drawable.ic_call_split),
+                text = sources.firstOrNull { it.id == branch }?.label ?: stringResource(R.string.worktree_pick_branch),
+                filled = sources.any { it.id == branch },
+                enabled = !busy && !noCommits,
+                tag = "worktree_branch_pick",
+                options = sources.map { PickOption(it.id, it.label) },
+                expanded = choosing == "source",
+                onExpandedChange = { choosing = if (it) "source" else null },
+                onPick = onBranch,
+            )
+        }
+        if (choosing != "source") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SheetFieldLabel(stringResource(R.string.worktree_commits))
+                if (choosing == "commit") CountPill(commitOptions.size.toString())
+            }
+            // "Latest" is the branch's current commit and is selected by default; the other commits follow it. The list holds
+            // only this branch's own prompt commits (the app's merges and auto-saves are not listed).
+            val latestLabel = stringResource(R.string.worktree_latest)
+            val pickedIndex = if (commit.isEmpty()) 0 else commitOptions.indexOfFirst { it.id == commit }.coerceAtLeast(0)
+            val picked = commitOptions.getOrNull(pickedIndex)
+            val pickedLatest = commit.isEmpty() || pickedIndex == 0
+            DropdownField(
+                iconPainter = painterResource(R.drawable.ic_tag),
+                text = picked?.id?.take(7).orEmpty(),
+                filled = true,
+                enabled = branch != null && !busy && !noCommits,
+                tag = "worktree_commit_pick",
+                trailing = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (pickedLatest) {
+                            GreenTag(latestLabel)
+                        } else {
+                            picked?.prompt?.let { GreenTag(stringResource(R.string.worktree_prompt_n, it)) }
+                        }
                     }
-                }
-            },
-            options = commitOptions.mapIndexed { index, c ->
-                PickOption(
-                    id = if (index == 0) "" else c.id,
-                    label = c.id.take(7),
-                    badge = c.prompt?.let { stringResource(R.string.worktree_prompt_n, it) },
-                    latest = if (index == 0) latestLabel else null,
-                )
-            },
-            onPick = onCommit,
-        )
-        if (extra != null && !extra.empty) {
+                },
+                options = commitOptions.mapIndexed { index, c ->
+                    PickOption(
+                        id = if (index == 0) "" else c.id,
+                        label = c.id.take(7),
+                        badge = c.prompt?.let { stringResource(R.string.worktree_prompt_n, it) },
+                        latest = if (index == 0) latestLabel else null,
+                    )
+                },
+                expanded = choosing == "commit",
+                onExpandedChange = { choosing = if (it) "commit" else null },
+                onPick = onCommit,
+            )
+        }
+        if (choosing == null && extra != null && !extra.empty) {
             ExtraFilesRow(
                 extra = extra,
                 checked = includeExtra,
@@ -1052,7 +1068,8 @@ internal fun PickRow(option: PickOption) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (option.label.isNotEmpty()) {
-            Text(option.label, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1)
+            Text(option.label, color = ChatTheme.chat.muted, fontSize = 12.sp, lineHeight = 18.sp,
+                fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         option.subject?.let {
             Text(
@@ -1194,9 +1211,17 @@ internal fun DropdownField(
     badge: String? = null,
     /** Drawn after the text, at the right: the commit field's prompt and "Latest" tags. */
     trailing: (@Composable () -> Unit)? = null,
+    /** Worktree forms coordinate exclusive pickers; other callers keep the same self-contained field. */
+    expanded: Boolean? = null,
+    onExpandedChange: (Boolean) -> Unit = {},
 ) {
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(enabled) { if (!enabled) open = false }
+    var internalOpen by remember { mutableStateOf(false) }
+    val open = expanded ?: internalOpen
+    fun setOpen(value: Boolean) {
+        internalOpen = value
+        onExpandedChange(value)
+    }
+    LaunchedEffect(enabled) { if (!enabled && open) setOpen(false) }
     // The arrow turns 180 degrees on open and back on close, with one time and curve both ways (DESIGN §5).
     val turn by animateFloatAsState(if (open) 180f else 0f, animationSpec = tween(MotionFadeMs), label = "dropdownArrow")
     Column(
@@ -1211,7 +1236,7 @@ internal fun DropdownField(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .clickable(enabled = enabled) { open = !open }
+                .clickable(enabled = enabled) { setOpen(!open) }
                 .semantics { testTag = tag }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1258,7 +1283,7 @@ internal fun DropdownField(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .clickable {
-                                    open = false
+                                    setOpen(false)
                                     onPick(option.id)
                                 }
                                 .semantics { testTag = "${tag}_option_${option.id.ifEmpty { "latest" }}" }

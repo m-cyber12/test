@@ -250,6 +250,14 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("400x712>", run.call_args.args[0])
         self.assertEqual(base64.b64decode(output.call_args.args[0].split("::")[-1]), self.jpeg)
 
+    def test_preview_leaves_room_for_complete_json_and_both_projects_in_check_annotations(self):
+        too_large_for_shared_budget = bytes.fromhex("ffd8") + b"x" * 14000  # base64 > 18000
+        with mock.patch("subprocess.run", side_effect=[mock.Mock(returncode=0, stdout=too_large_for_shared_budget),
+                        mock.Mock(returncode=0, stdout=self.jpeg)]) as run, mock.patch("builtins.print") as output:
+            ci.previews(self.directory, "local")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(base64.b64decode(output.call_args.args[0].split("::")[-1]), self.jpeg)
+
     def test_unavailable_preview_reports_why_instead_of_silently_disappearing(self):
         with mock.patch("subprocess.run", return_value=mock.Mock(returncode=1, stdout=b"")), \
                 mock.patch("builtins.print") as output:
@@ -312,6 +320,15 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("actions/cache/save@v4", cache)
         self.assertIn("steps.enginecache.outputs.cache-primary-key", cache)
         self.assertNotIn("restore-keys:", cache)
+
+    def test_coverage_and_git_evidence_publish_before_optional_image_annotations(self):
+        text = (ROOT / ".github/workflows/ui-agent.yml").read_text()
+        coverage = text.index("      - name: Publish coverage and failure summary")
+        audits = [text.index("      - name: Publish " + label + " actual-Git and runtime audit") for label in ("local", "GitHub")]
+        previews = [text.index("      - name: " + label) for label in (
+            "Publish permission evidence preview", "Publish Worktrees rendering preview", "Publish local Worktrees evidence preview", "Publish GitHub Worktrees evidence preview")]
+        self.assertLess(coverage, min(audits))
+        self.assertLess(max(audits), min(previews))
 
     def test_github_network_diagnostics_observe_fixed_hosts_without_overriding_network_security(self):
         script = (ROOT / "ui-agent/scripts/ci-run.sh").read_text()

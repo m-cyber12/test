@@ -119,11 +119,18 @@ class WorktreesUxRegressionTest {
 
     @Test fun compactLargeTextMenusScrollWithoutClippingOrHidingThePrimaryAction() {
         val github = mutableStateOf(false)
-        rule.setContent { OpenCodeTheme(textScale = 1.8f) { Fixture(github.value) } }
-        for (isGithub in listOf(false, true)) {
-            rule.runOnIdle { github.value = isGithub }
+        val scale = mutableStateOf(1f)
+        rule.setContent { OpenCodeTheme(textScale = scale.value) { Fixture(github.value) } }
+        for (fontScale in listOf(1f, 1.8f)) for (isGithub in listOf(false, true)) {
+            rule.runOnIdle { github.value = isGithub; scale.value = fontScale }
             rule.onNodeWithTag("worktree_add").performClick()
+            if (fontScale == 1f) {
+                // The real review caught the collapsed Commit field clipping even at normal text.
+                assertInside("worktree_branch_pick", "worktree_form_scroll")
+                assertInside("worktree_commit_pick", "worktree_form_scroll")
+            }
             rule.onNodeWithTag("worktree_branch_pick").performScrollTo().performClick()
+            rule.onNodeWithTag("worktree_commit_pick").assertDoesNotExist() // Explicit source-selection view, no half-field.
             rule.waitForIdle()
             shot() // Save the open/settled picker BEFORE assertions, including on failure.
             rule.onNodeWithTag("worktree_create").assertIsDisplayed()
@@ -138,8 +145,12 @@ class WorktreesUxRegressionTest {
             assertInside("worktree_branch_pick", "worktree_form_scroll")
             rule.onNodeWithText("Scroll for more options ↕").assertIsDisplayed()
             rule.onNodeWithTag("worktree_branch_pick_option_source-9").performScrollTo().performClick()
+            rule.onNodeWithTag("worktree_branch_pick").assertTextContains("branch-9")
             rule.onNodeWithTag("worktree_commit_pick").performScrollTo().performClick()
+            rule.onNodeWithTag("worktree_branch_pick").assertDoesNotExist() // Commit selection owns the viewport in turn.
             rule.onNodeWithTag("worktree_commit_pick_option_${commits.last().id}").performScrollTo().performClick()
+            rule.onNodeWithTag("worktree_branch_pick").assertExists()
+            rule.onNodeWithTag("worktree_commit_pick").assertExists()
             rule.waitForIdle()
             shot()
             assertInside("worktree_create", "worktree_new_section")
@@ -147,7 +158,7 @@ class WorktreesUxRegressionTest {
             rule.onNodeWithText("Create worktree", useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             val layout = layouts.single()
-            val metrics = ("github=$isGithub size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+            val metrics = ("github=$isGithub scale=$fontScale size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
                 "widthOverflow=${layout.didOverflowWidth} heightOverflow=${layout.didOverflowHeight} " +
                 "ellipsized=${layout.isLineEllipsized(0)} constraints=${layout.layoutInput.constraints}")
             assertFalse("Large-text CTA must grow/wrap without overflowing: $metrics", layout.hasVisualOverflow)

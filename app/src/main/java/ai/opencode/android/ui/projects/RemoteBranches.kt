@@ -424,7 +424,8 @@ internal fun ColumnScope.NewRemoteBranchCard(
     var name by remember { mutableStateOf("") }
     val chosen = source.takeIf { it.isNotEmpty() && it in branches }
     val valid = name.isNotBlank() && name.none { it.isWhitespace() }
-    ScrollingForm("remote_branch_form_scroll") {
+    var sourceExpanded by remember { mutableStateOf(false) }
+    ScrollingForm("remote_branch_form_scroll", resetKey = sourceExpanded) {
         SheetFieldLabel(stringResource(R.string.worktree_branches))
         DropdownField(
             iconPainter = painterResource(R.drawable.ic_call_split),
@@ -433,10 +434,14 @@ internal fun ColumnScope.NewRemoteBranchCard(
             enabled = !busy && branches.isNotEmpty(),
             tag = "remote_branch_source",
             options = branches.map { PickOption(it, it) },
+            expanded = sourceExpanded,
+            onExpandedChange = { sourceExpanded = it },
             onPick = { source = it },
         )
-        SheetFieldLabel(stringResource(R.string.remote_branch_name))
-        SheetTextField(value = name, onValueChange = { name = it }, enabled = !busy, tag = "remote_branch_name")
+        if (!sourceExpanded) {
+            SheetFieldLabel(stringResource(R.string.remote_branch_name))
+            SheetTextField(value = name, onValueChange = { name = it }, enabled = !busy, tag = "remote_branch_name")
+        }
     }
     CreateButton(
         text = stringResource(R.string.remote_branch_create),

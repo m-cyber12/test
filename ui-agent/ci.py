@@ -180,7 +180,7 @@ def previews(directory: Path, only="all"):
                     proc = subprocess.run(command, capture_output=True, timeout=20)
                     if not proc.returncode and proc.stdout.startswith(bytes.fromhex("ffd8")):
                         candidate = base64.b64encode(proc.stdout).decode("ascii")
-                        if len(candidate) <= 30000:
+                        if len(candidate) <= 18000:
                             payload = candidate
                         break
                 except (OSError, subprocess.TimeoutExpired):

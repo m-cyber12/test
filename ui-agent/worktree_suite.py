@@ -328,6 +328,25 @@ class Scope:
         return ""
 
 
+def review_feature(focus_id, kind):
+    if kind not in {"local", "github"}:
+        raise ValueError("unknown project variant")
+    feature = focus.get(focus_id)
+    checks = [dict(check) for check in feature["checks"]]
+    if focus_id == "worktrees-ux":
+        for check in checks:
+            if check["id"] == "project-variant":
+                check["title"] = ("This manual project stays local without GitHub Local/Remote tabs; do not wait for the separate GitHub case"
+                                  if kind == "local" else "This actual GitHub checkout has coherent Local/Remote tabs and read-only remote branch/details views")
+    return {**feature, "checks": checks}
+
+
+def review_goal(feature):
+    catalog = focus.load()
+    catalog["features"] = [feature if item["id"] == feature["id"] else item for item in catalog["features"]]
+    return focus.goal(feature["id"], catalog)
+
+
 def preparation_goal(kind, repo, fixture_history=False):
     project = "ui-agent-" + kind
     return (
@@ -447,9 +466,9 @@ def main(argv=None):
                 scope = Scope(device, kind, args.test_repo, "prepare" if phase == "prepare" else args.focus.removeprefix("worktrees-"),
                               fixture_history=fixture_history)
                 feature = ({"id": "prepare-" + kind, "title": "Project preparation", "checks": [{"id": "ready", "title": "Real checkout ready and Worktrees left open"}]}
-                           if phase == "prepare" else focus.get(args.focus))
+                           if phase == "prepare" else review_feature(args.focus, kind))
                 goal = preparation_goal(kind, args.test_repo, fixture_history) if phase == "prepare" else (
-                    focus.goal(args.focus) + f"\nYou start IN Worktrees of {scope.project}; do not redo onboarding or create another project. "
+                    review_goal(feature) + f"\nYou start IN Worktrees of {scope.project}; do not redo onboarding or create another project. "
                     + ("This is the manual/local case. " if kind == "local" else f"This is the REAL cloned GitHub case, {args.test_repo}. ")
                     + "Use inspect_worktrees for backend evidence. Do not confuse the main checkout with a removable linked worktree. "
                     "For Details/diff, inspect the MAIN row's visible actions menu and open one of its actual commit patches. "

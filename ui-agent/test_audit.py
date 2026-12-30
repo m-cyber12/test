@@ -28,7 +28,8 @@ class AuditTests(unittest.TestCase):
                           "worktrees": [{"worktree": "/fixture/main", "HEAD": "a" * 40, "status": ""}]}
         return {"step": step, "action": action, "args": {"operation": "dirty"},
                 "result": {"result": result, "log": log + "\n" + json.dumps(state)},
-                "observation": {"screenshot": f"evidence/step-{step:03d}.png"}}
+                "observation": {"screenshot": f"evidence/step-{step:03d}.png", "hierarchy": f"evidence/step-{step:03d}.xml",
+                                "screen": f"evidence/step-{step:03d}.txt"}}
 
     def test_missing_review_is_not_run_not_a_backend_pass(self):
         result = audit.report(self.directory, "local")
@@ -52,6 +53,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(result["git_observations"][1]["operation"], "dirty")
         self.assertEqual(result["git_observations"][0]["state"]["worktrees"][0]["HEAD"], "a" * 40)
         self.assertEqual(result["git_observations"][0]["files"]["screenshot"], "evidence/step-001.png")
+        self.assertEqual(result["git_observations"][0]["files"]["hierarchy"], "evidence/step-001.xml")
         self.assertIn("not an independent coverage verdict", result["notice"])
         text = json.dumps(result)
         self.assertNotIn("private-fixture-token", text)

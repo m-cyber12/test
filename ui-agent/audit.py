@@ -50,7 +50,7 @@ def report(directory: Path, project: str) -> dict:
                                      "state": state, "runtime_tail": prefix[-1000:],
                                      "files": {str(key)[:40]: str(value)[:240] for key, value in
                                                (entry["observation"].items() if isinstance(entry.get("observation"), dict) else [])
-                                               if key in {"screenshot", "tree", "log", "controls"}}})
+                                               if key in {"screenshot", "screen", "hierarchy", "tree", "log", "controls"}}})
         lines = [line for line in log.splitlines() if RUNTIME_LINE.search(line) and not line.startswith('{"project":')]
         if lines:
             runtime.append({"step": entry.get("step") if isinstance(entry.get("step"), int) else None,

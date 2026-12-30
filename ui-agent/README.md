@@ -188,7 +188,9 @@ production's `health check OK` in `files/log/runtime.log`.
 Optional `ui-agent-video` (3-day retention) contains `clips.json` and `clips/*.mp4`. Artifact names and
 clip manifest shape remain compatible with [`ai-review.yml`](../.github/workflows/ai-review.yml).
 Clips are excluded from the report artifact rather than uploaded twice. The Actions job summary includes
-coverage counts, blockers, findings and failed stages without requiring an artifact download.
+coverage counts, blockers, findings and failed stages without requiring an artifact download. Structured
+outcomes and actual-Git audits publish before optional screenshots, whose per-image annotation previews
+are bounded to 18000 base64 characters so images cannot crowd out the complete finding/check tables.
 Generated captures, logs and videos belong in ignored `ui-agent-out/`, never Git.
 
 ## Safety and privacy limits
@@ -274,11 +276,14 @@ at a lower resolution/quality when a text-heavy screen exceeds the annotation bu
 remain in artifacts. Linked rows expose accessible Chat and
 long-press menu actions, plus visible 48dp row menus. Main offers read-only Details and explicit Main/Active
 labels, never Delete. Source/commit fields scroll within the available body height with a visible scroll hint;
-Create stays pinned outside that viewport. Large text prioritizes the open form's field viewport over the
-list (close New to restore it), uses explicit line heights, and omits the CTA's redundant icon. The device
+Create stays pinned outside that viewport. At every text size the open form prioritizes its fields over the
+list (close New to restore it). Opening Source or Commit temporarily gives that picker the fields viewport;
+choosing an option or tapping its arrow restores the other fields, rather than leaving their labels half-clipped.
+The Remote branch source uses the same explicit selection view. Large text uses explicit line heights
+and omits the CTA's redundant icon. The device
 regression requires at least one complete 52dp field, not just a visible footer. Gold controls use a theme-paired foreground, independent of
 Material You. A minus collapses New so it cannot be confused with the sheet's Close X. Four additional
-device reproductions check compact/large-text forms, both-theme text/icon contrast and touch targets,
+device reproductions check compact forms at both 1x and 1.8x text (including both collapsed normal-size controls), both-theme text/icon contrast and touch targets,
 main/linked menu safety, and an actual commit patch's Back navigation/platform id. A commit patch identifies its
 subject/SHA and every named file, including a one-file commit; the device regression explicitly checks that context. The tester's long_press
 gesture is restricted to observed linked rows in the exact disposable project's sheet. Scoped permitted
@@ -289,7 +294,8 @@ is not counted as UX/function coverage. Missing prerequisites or either missing 
 the suite, rather than being presented as successful coverage.
 
 The UX suite reviews layout, controls, pickers, Details/diff, feedback and project variants; inspect
-Delete and Cancel. Details/diff cannot pass from a zero-commit or loading state: the host requires an
+Delete and Cancel. Each separate reviewer owns only its own variant: local verifies the lack of Remote tabs;
+GitHub verifies its actual clone and read-only Remote views. Neither must wait for the other's review. Details/diff cannot pass from a zero-commit or loading state: the host requires an
 observed, loaded patch marker from the actual debug app. The main row's Details exposes its full history,
 so it can supply a real patch without adding commits to the UX GitHub clone. Fix/retest UX before dispatching the functions suite. The latter additionally
 checks real create/commit-source/switch/remove behavior against bounded, fixed bundled-Git probes and
