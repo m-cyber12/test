@@ -1,4 +1,6 @@
 """Offline tests for agent.py: no emulator, no network. Run: python3 -m unittest -v test_agent"""
+import contextlib
+import io
 import json
 import re
 import unittest.mock
@@ -846,6 +848,18 @@ class CritiqueTests(unittest.TestCase):
         self.assertEqual([t["action"] for t in transcript], ["press_back"])
         report = (out / "ui-agent-report.md").read_text()
         self.assertIn("Actions taken: 1", report)
+
+    def test_annotation_titles_survive_commas_and_colons(self):
+        self.assertEqual(agent._prop("critique (medium, Projects: card)"), "critique (medium%2C Projects%3A card)")
+        turns = [call("critique", area="Projects, card", severity="medium", problem="Path: cut", evidence="x",
+                      suggestion="y"), call("finish", summary="done")]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.run_agent(turns)
+        lines = [l for l in buf.getvalue().splitlines() if l.startswith("::notice title=critique")]
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("::notice title=critique (medium%2C Projects%2C card)::"), lines[0])
+        self.assertTrue(lines[0].endswith("Path: cut"), lines[0])
 
     def test_sigterm_leaves_through_the_normal_path(self):
         with self.assertRaises(SystemExit) as caught:

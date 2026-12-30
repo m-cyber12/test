@@ -1047,11 +1047,13 @@ class Agent:
               f"{confirmed} confirmed bugs, {len(findings) - confirmed} suspected; checks: {counts['pass']} pass, "
               f"{counts['fail']} fail, {counts['not_reached']} not reached, {unjudged} unjudged"
               + ("" if finished else " (did not finish)"))
+        # GitHub reads a comma or a colon inside a title as the end of the title, so titles are escaped.
         for c in self.critiques:
-            print(redact(f"::notice title=critique ({c['severity']}, {c['area']})::{c['problem']}").replace("\n", " "))
+            title = _prop(f"critique ({c['severity']}, {c['area']})")
+            print(f"::notice title={title}::" + redact(c["problem"]).replace("\n", " "))
         for f in findings:
-            print(redact(f"::notice title=bug ({f.confidence}, {f.severity}, {f.layer})::{f.title} - {f.screen}")
-                  .replace("\n", " "))
+            title = _prop(f"bug ({f.confidence}, {f.severity}, {f.layer})")
+            print(f"::notice title={title}::" + redact(f"{f.title} - {f.screen}").replace("\n", " "))
         self._save(findings, transcript, summary)
 
     def _save(self, findings, transcript, summary):
@@ -1069,6 +1071,12 @@ def _atomic_write(path: Path, text: str) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
+
+
+def _prop(text: str) -> str:
+    """Escape a value of a workflow command property (title=...), as GitHub reads it."""
+    return (text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            .replace(":", "%3A").replace(",", "%2C"))
 
 
 def _terminate(signum, _frame):

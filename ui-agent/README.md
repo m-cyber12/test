@@ -87,6 +87,8 @@ The agent is a judge, not a tester who explores freely. For each run:
 - The report and the transcript are written after every step (through a temp file, so a half-written file is never
   left). A crash, a failed step, or a cancelled job (SIGTERM) still leaves the steps finished so far.
 - The `ui-agent-report` artifact and the job summary upload with `if: always()`, so they appear even when the run is red.
+- GitHub shows about 10 annotations per step, so the run page lists only the first few critiques and bugs. The full
+  list is in the report (the artifact and the job summary).
 
 ## One feature per run
 
