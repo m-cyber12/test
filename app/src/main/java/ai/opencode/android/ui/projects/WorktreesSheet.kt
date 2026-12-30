@@ -71,7 +71,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -320,7 +319,7 @@ internal fun WorktreesSheet(
                 ) { opened ->
                     // A minus collapses this form; only the separate Close button is an X.
                     SheetCircleButton(
-                        icon = if (opened) Icons.Filled.Remove else Icons.Filled.Add,
+                        icon = if (opened) painterResource(R.drawable.ic_worktree_collapse) else rememberVectorPainter(Icons.Filled.Add),
                         label = stringResource(if (opened) R.string.worktree_hide_form else if (onRemote) R.string.remote_branch_new else R.string.worktree_new),
                         enabled = !onRemote || remote != null,
                         tag = "worktree_add",
