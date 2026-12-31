@@ -1,5 +1,9 @@
 package ai.opencode.android.ui.projects
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import ai.opencode.android.R
 import ai.opencode.android.projects.Project
 import ai.opencode.android.ui.chat.sheetSurface
@@ -64,6 +68,8 @@ fun ProjectDetailsSheet(
     project: Project,
     sessions: List<ProjectSession>,
     now: Long,
+    /** The chat that is open now: it takes the drawer's selection style. */
+    activeSession: String = "",
     onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -134,7 +140,7 @@ fun ProjectDetailsSheet(
                     }
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 48.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item(key = "info") {
@@ -159,7 +165,7 @@ fun ProjectDetailsSheet(
                             }
                         }
                         items(items = sessions, key = { it.id }) { session ->
-                            ProjectChatLine(session = session, now = now, onOpen = { close { onOpen(session.id) } })
+                            ProjectChatLine(session = session, now = now, isSelected = session.id == activeSession, onOpen = { close { onOpen(session.id) } })
                         }
                     }
                 }
@@ -216,25 +222,31 @@ private fun InfoLine(label: String, value: String, secondary: String = "", mono:
     }
 }
 
-/** One chat of the project. A tap opens it. */
+/**
+ * One chat of the project. A tap opens it. No border: the open chat takes the drawer's selection style
+ * (the selected fill and a gold edge), as the drawer's chat rows do.
+ */
 @Composable
-private fun ProjectChatLine(session: ProjectSession, now: Long, onOpen: () -> Unit) {
+private fun ProjectChatLine(session: ProjectSession, now: Long, isSelected: Boolean, onOpen: () -> Unit) {
     val chat = ChatTheme.chat
     val title = session.title.ifEmpty { session.id }
     val updated = relativeTimeLabel(session.updatedAtMs, now)
-    val shape = RoundedCornerShape(16.dp)
+    val edge = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(chat.toolContainer)
-            .border(1.dp, chat.toolBorder, shape)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isSelected) chat.selectedContainer else Color.Transparent)
+            .drawBehind {
+                if (isSelected) drawRect(color = edge, size = Size(3.dp.toPx(), size.height))
+            }
             .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .semantics {
                 testTag = "project_details_session_${session.id}"
                 role = Role.Button
                 contentDescription = title
+                selected = isSelected
             },
     ) {
         Text(

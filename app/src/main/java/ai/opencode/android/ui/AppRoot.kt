@@ -3207,6 +3207,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 ROUTE_PROJECTS -> ProjectsScreen(
                     projects = projects,
                     activeName = projectName,
+                    activeSession = uiState.selectedSession,
                     runtimeLine = runtimeLine,
                     onCreate = { name ->
                         // v6: creating stays on the page (the new row expanded);

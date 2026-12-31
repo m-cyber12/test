@@ -1,4 +1,16 @@
 package ai.opencode.android.ui.projects
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import ai.opencode.android.ui.common.GoldCapsuleButton
 
 import ai.opencode.android.R
@@ -169,6 +181,8 @@ fun ProjectsScreen(
     onSwitchTo: (String) -> Unit = {},
     sessions: Map<String, List<ProjectSession>> = emptyMap(),
     expandedName: String = "",
+    /** The chat that is open now. It is shown selected in the project's chat list (Details). */
+    activeSession: String = "",
     onToggleExpand: (String) -> Unit = {},
     onOpenSession: (String, String) -> Unit = { _, _ -> },
     onNewSession: (String) -> Unit = {},
@@ -212,18 +226,75 @@ fun ProjectsScreen(
     var sessionRenameTarget by remember { mutableStateOf<ProjectSession?>(null) }
     var sessionRenameText by rememberSaveable { mutableStateOf("") }
     var detailsTarget by remember { mutableStateOf<Project?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var createOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     // The header's count fades out while the list is scrolled, and comes back at the top (2026-12-30, owner).
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
     val countAlpha by animateFloatAsState(targetValue = if (scrolled) 0f else 1f, animationSpec = tween(220), label = "projects_count")
+    // The title settles from 32 sp to 22 sp over the first 240 dp of scroll, as a large app bar's title does.
+    val collapse by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / 240f).coerceIn(0f, 1f)
+        }
+    }
+    // No separator. The header matches the page at the top and takes a tint only once the list scrolls.
+    val headerColor by animateColorAsState(
+        targetValue = if (scrolled) MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp) else MaterialTheme.colorScheme.background,
+        animationSpec = tween(220),
+        label = "projects_header",
+    )
+    val chat = ChatTheme.chat
+    val countText = LocalContext.current.resources.getQuantityString(R.plurals.projects_count, projects.size, projects.size)
+    val searchLabel = stringResource(R.string.projects_search)
+    val newLabel = stringResource(R.string.projects_new)
 
-    Column(modifier = modifier.fillMaxSize().semantics { testTag = "projects_screen" }) {
-        AppTopBar(
-            title = stringResource(R.string.projects_title),
-            subtitle = LocalContext.current.resources.getQuantityString(R.plurals.projects_count, projects.size, projects.size),
-            subtitleAlpha = countAlpha,
-            onBack = onBack,
-        )
+    Box(modifier = modifier.fillMaxSize().semantics { testTag = "projects_screen" }) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(headerColor)
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = chat.toolContainer,
+                    border = BorderStroke(1.dp, chat.toolBorder),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                text = stringResource(R.string.projects_title),
+                fontSize = lerp(32f, 22f, collapse).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .alpha(countAlpha)
+                    .clip(RoundedCornerShape(50))
+                    .background(chat.muted.copy(alpha = 0.16f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(text = countText, style = MaterialTheme.typography.labelSmall, color = chat.muted)
+            }
+        }
         // v9.41 (owner item 11): the "Workspace" box that led this page is
         // GONE. Everything it held was either reachable from elsewhere already
         // or now lives in the one place that owns it - Settings > Workspace,
@@ -250,9 +321,13 @@ fun ProjectsScreen(
                     .semantics { testTag = "projects_notice" },
             )
         }
-        val pageRows = remember(projects, expandedName, sessions) {
+        val shownProjects = remember(projects, query) {
+            val q = query.trim()
+            if (q.isEmpty()) projects else projects.filter { it.name.contains(q, ignoreCase = true) }
+        }
+        val pageRows = remember(shownProjects, expandedName, sessions) {
             buildList {
-                for (project in projects) {
+                for (project in shownProjects) {
                     add(PageRow.Header(project))
                     if (project.name == expandedName) {
                         val list = sessions[project.name].orEmpty()
@@ -263,30 +338,31 @@ fun ProjectsScreen(
                 }
             }
         }
+        // The search bar takes the space the New project card used to fill (2026-12-30, owner).
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text(searchLabel) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+            },
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                .semantics { testTag = "projects_search" },
+        )
         LazyColumn(
-            modifier = Modifier.fillMaxSize().semantics { testTag = "project_list" },
+            modifier = Modifier.weight(1f).fillMaxWidth().semantics { testTag = "project_list" },
             state = listState,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // UI review 2, item 8: the New project card scrolls with the list, so the projects below it stay reachable.
-            item(key = "create_project") {
-                CreateProjectCard(
-                    onCreate = onCreate,
-                    existing = projects.map { it.name },
-                    githubConnected = githubConnected,
-                    githubRepos = githubRepos,
-                    githubBusy = githubBusy,
-                    githubProgress = githubProgress,
-                    githubError = githubError,
-                    githubBranches = githubBranches,
-                    githubBranchesFor = githubBranchesFor,
-                    onLoadRepos = onLoadGithubRepos,
-                    onLoadBranches = onLoadGithubBranches,
-                    onConnectGithub = onConnectGithub,
-                    onCreateFromRepo = onCreateFromRepo,
-                )
-            }
             if (projects.isEmpty()) {
                 item(key = "projects_empty") {
                     EmptyState(
@@ -314,7 +390,6 @@ fun ProjectsScreen(
                         },
                         onDelete = { deleteTarget = row.project },
                         onExport = { onExport(row.project.name) },
-                        onFiles = { onFiles(row.project.name) },
                     )
                     is PageRow.NoSessions -> Text(
                         text = stringResource(R.string.projects_sessions_empty),
@@ -339,13 +414,48 @@ fun ProjectsScreen(
                 }
                 }
             }
-            val previous = workspaces.filterNot { it.current }
-            if (previous.isNotEmpty()) {
-                item(key = "projects_history") {
-                    HistorySection(workspaces = previous, onSwitchTo = onSwitchTo)
-                }
-            }
         }
+    }
+    // The New project FAB, bottom end. It opens the create form in a sheet.
+    FloatingActionButton(
+        onClick = { createOpen = true },
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 16.dp, bottom = 16.dp)
+            .semantics { testTag = "projects_new_fab"; contentDescription = newLabel },
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = null,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
+    }
+    }
+
+    if (createOpen) {
+        // The create form is the same card as before, in a sheet. Creating closes the sheet.
+        CreateProjectSheet(
+            existing = projects.map { it.name },
+            onCreate = { name ->
+                onCreate(name)
+                createOpen = false
+            },
+            onCreateFromRepo = { repo, name, branch ->
+                onCreateFromRepo(repo, name, branch)
+                createOpen = false
+            },
+            onDismiss = { createOpen = false },
+            githubConnected = githubConnected,
+            githubRepos = githubRepos,
+            githubBusy = githubBusy,
+            githubProgress = githubProgress,
+            githubError = githubError,
+            githubBranches = githubBranches,
+            githubBranchesFor = githubBranchesFor,
+            onLoadGithubRepos = onLoadGithubRepos,
+            onLoadGithubBranches = onLoadGithubBranches,
+            onConnectGithub = onConnectGithub,
+        )
     }
 
     renameTarget?.let { target ->
@@ -430,6 +540,7 @@ fun ProjectsScreen(
             project = target,
             sessions = sessions[target.name].orEmpty(),
             now = now,
+            activeSession = activeSession,
             onOpen = { id -> onOpenSession(target.name, id) },
             onDismiss = { detailsTarget = null },
         )
@@ -558,9 +669,6 @@ private fun CreateProjectCard(
     var pickedBranch by rememberSaveable { mutableStateOf("") }
     val pickedRepo = githubRepos.firstOrNull { it.fullName == pickedRepoName }
     val githubMode = githubConnected && fromGithub
-    // ProjectStore.sanitize is the pure name rule (no storage access), used here so
-    // the hint matches what create() will actually do with the typed name.
-    val taken = name.isNotBlank() && existing.contains(ProjectStore.sanitize(name))
     // v8 redesign, after the reference's "Start a project" card: the brand
     // glyph leads, a plain sentence says what a project IS, the input and the
     // one filled action follow. Same tags, same callback, same name rule.
@@ -600,14 +708,6 @@ private fun CreateProjectCard(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { testTag = "project_name_input" },
             )
-            if (taken) {
-                Text(
-                    text = stringResource(R.string.projects_name_taken),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = chat.attention,
-                )
-                Spacer(Modifier.height(4.dp))
-            }
             // -------- GitHub sits between the name and Create (UI review 2, item 7): the toggle, the
             // repository and the branch come before the one primary action, so the form reads top to bottom.
             Spacer(Modifier.height(12.dp))
@@ -762,11 +862,11 @@ private fun CreateProjectCard(
                 }
             }
             // The one primary action, last (UI review 2, item 7). Disabled until it can work: a name
-            // for a plain project, a picked repository for a GitHub one, and no name clash.
+            // for a plain project, and a picked repository for a GitHub one. A name already taken is allowed: create() adds a number.
             Spacer(Modifier.height(12.dp))
             GoldCapsuleButton(
                 label = stringResource(R.string.projects_create),
-                enabled = !githubBusy && !taken && (if (githubMode) pickedRepo != null else name.isNotBlank()),
+                enabled = !githubBusy && (if (githubMode) pickedRepo != null else name.isNotBlank()),
                 tag = "project_create",
                 onClick = {
                     val repo = pickedRepo
@@ -930,7 +1030,6 @@ private fun ProjectRow(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onExport: () -> Unit,
-    onFiles: () -> Unit,
     onDetails: () -> Unit,
 ) {
     val chat = ChatTheme.chat
@@ -938,7 +1037,6 @@ private fun ProjectRow(
     val menuLabel = stringResource(R.string.projects_menu, project.name)
     val detailsLabel = stringResource(R.string.projects_details)
     val renameLabel = stringResource(R.string.projects_rename)
-    val filesLabel = stringResource(R.string.projects_files)
     val exportLabel = stringResource(R.string.projects_export)
     val deleteLabel = stringResource(R.string.projects_delete)
     var menuOpen by remember { mutableStateOf(false) }
@@ -1051,15 +1149,6 @@ private fun ProjectRow(
                                 onClick = {
                                     menuOpen = false
                                     onRename()
-                                },
-                            )
-                            ChatMenuItem(
-                                text = filesLabel,
-                                icon = R.drawable.ic_chat_menu_folder,
-                                tag = "project_files_${project.name}",
-                                onClick = {
-                                    menuOpen = false
-                                    onFiles()
                                 },
                             )
                             ChatMenuItem(
@@ -1210,95 +1299,6 @@ private fun SessionRow(
 }
 
 /**
- * The folders the user has worked in before. Collapsed by default (one line),
- * expanded it is a plain list of roots with their project counts; tapping a root
- * switches to it (the server never moves anything - cf `cd`).
- */
-@Composable
-private fun HistorySection(
-    workspaces: List<KnownWorkspace>,
-    onSwitchTo: (String) -> Unit,
-) {
-    val chat = ChatTheme.chat
-    var open by rememberSaveable { mutableStateOf(false) }
-    val turn by animateFloatAsState(targetValue = if (open) 90f else 0f, animationSpec = tween(220), label = "history_turn")
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, chat.toolBorder),
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .clickable { open = !open }
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .semantics {
-                        testTag = "projects_history"
-                        role = Role.Button
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.projects_history, workspaces.size),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = chat.muted,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = chat.muted,
-                    modifier = Modifier.size(22.dp).rotate(turn).clearAndSetSemantics { },
-                )
-            }
-            if (open) {
-                HorizontalDivider(thickness = 1.dp, color = chat.toolBorder)
-                Column(Modifier.padding(12.dp)) {
-                    Text(
-                        text = stringResource(R.string.projects_history_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = chat.muted,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    workspaces.forEach { ws ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 44.dp)
-                                .clickable { onSwitchTo(ws.path) }
-                                .padding(vertical = 6.dp)
-                                .semantics {
-                                    testTag = "projects_history_root"
-                                    role = Role.Button
-                                    contentDescription = ws.path
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = ws.path,
-                                    style = MonoSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = stringResource(R.string.projects_history_project_count, ws.projectCount),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = chat.muted,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * The GitHub repository picker (UI review #13): a bottom sheet with a search field, so a long list can be narrowed.
  * It follows DESIGN.md section 1: a bottom dialog with the shared scrim, a slide-and-fade open, and a close that
  * slides down before the pick runs. Rows show the repository NAME only, as the trigger does: the owner's account
@@ -1412,6 +1412,62 @@ private fun RepoPickerSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The create form, opened by the New project FAB (2026-12-30, owner). It is the same card as before, in a sheet over a
+ * scrim. A tap on the scrim closes it; a tap on the card does not.
+ */
+@Composable
+private fun CreateProjectSheet(
+    existing: List<String>,
+    onCreate: (String) -> Unit,
+    onCreateFromRepo: (ai.opencode.android.github.GithubRepos.Repo, String, String) -> Unit,
+    onDismiss: () -> Unit,
+    githubConnected: Boolean,
+    githubRepos: List<ai.opencode.android.github.GithubRepos.Repo>,
+    githubBusy: Boolean,
+    githubProgress: String,
+    githubError: String,
+    githubBranches: List<String>,
+    githubBranchesFor: String,
+    onLoadGithubRepos: () -> Unit,
+    onLoadGithubBranches: (String) -> Unit,
+    onConnectGithub: () -> Unit,
+) {
+    SheetDialog(onDismissRequest = onDismiss) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { },
+            ) {
+                CreateProjectCard(
+                    onCreate = onCreate,
+                    existing = existing,
+                    githubConnected = githubConnected,
+                    githubRepos = githubRepos,
+                    githubBusy = githubBusy,
+                    githubProgress = githubProgress,
+                    githubError = githubError,
+                    githubBranches = githubBranches,
+                    githubBranchesFor = githubBranchesFor,
+                    onLoadRepos = onLoadGithubRepos,
+                    onLoadBranches = onLoadGithubBranches,
+                    onConnectGithub = onConnectGithub,
+                    onCreateFromRepo = onCreateFromRepo,
+                )
             }
         }
     }

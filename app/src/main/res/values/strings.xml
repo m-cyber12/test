@@ -1230,4 +1230,5 @@
         <item quantity="one">%1$d chat</item>
         <item quantity="other">%1$d chats</item>
     </plurals>
+    <string name="projects_search">Search projects</string>
 </resources>
