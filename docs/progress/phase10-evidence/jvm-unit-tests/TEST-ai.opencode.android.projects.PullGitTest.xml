@@ -1,27 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.PullGitTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-31T03:36:44" hostname="runnervmdxvd2" time="0.919">
+<testsuite name="ai.opencode.android.projects.PullGitTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-31T07:27:20" hostname="runnervmdxvd2" time="1.194">
   <properties/>
-  <testcase name="aWorktreeHeadIsItsCommit" classname="ai.opencode.android.projects.PullGitTest" time="0.026"/>
-  <testcase name="aDirtyMainCheckoutIsNotMerged" classname="ai.opencode.android.projects.PullGitTest" time="0.041"/>
-  <testcase name="aCommitIdComparesLikeABranch" classname="ai.opencode.android.projects.PullGitTest" time="0.038"/>
-  <testcase name="aMergedPullRequestIsNotBehindAfterward" classname="ai.opencode.android.projects.PullGitTest" time="0.109"/>
-  <testcase name="updateOfABranchWithNothingOfItsOwnIsAFastForward" classname="ai.opencode.android.projects.PullGitTest" time="0.052"/>
-  <testcase name="updateLeavesTheBranchAloneOnAConflict" classname="ai.opencode.android.projects.PullGitTest" time="0.049"/>
-  <testcase name="aWorktreeGetsABranchNamedAfterItsFolderAndKeepsItsWork" classname="ai.opencode.android.projects.PullGitTest" time="0.061"/>
-  <testcase name="aMergedBranchStillListsItsOwnCommits" classname="ai.opencode.android.projects.PullGitTest" time="0.047"/>
-  <testcase name="aBaseCheckedOutInAWorktreeTakesTheMerge" classname="ai.opencode.android.projects.PullGitTest" time="0.065"/>
-  <testcase name="aBranchListsOnlyItsOwnCommitsAndACommitHasItsPatch" classname="ai.opencode.android.projects.PullGitTest" time="0.036"/>
-  <testcase name="aMergeIntoTheCheckedOutMasterMakesAMergeCommit" classname="ai.opencode.android.projects.PullGitTest" time="0.055"/>
-  <testcase name="aBranchWithNothingNewIsSaidSo" classname="ai.opencode.android.projects.PullGitTest" time="0.027"/>
-  <testcase name="updateBringsTheBaseIntoABranchThatIsBehind" classname="ai.opencode.android.projects.PullGitTest" time="0.059"/>
-  <testcase name="aGitFailureIsReportedNotHiddenAsNothingNew" classname="ai.opencode.android.projects.PullGitTest" time="0.015"/>
-  <testcase name="aRemovedBranchIsSaidPlainlyNotAsGitsAmbiguousArgument" classname="ai.opencode.android.projects.PullGitTest" time="0.015"/>
-  <testcase name="aProjectWhoseMainBranchIsNotMasterCountsFromThatBranch" classname="ai.opencode.android.projects.PullGitTest" time="0.031"/>
-  <testcase name="theDiffOfOneFileShowsTheChange" classname="ai.opencode.android.projects.PullGitTest" time="0.026"/>
-  <testcase name="theMainBranchListsItsWholeHistory" classname="ai.opencode.android.projects.PullGitTest" time="0.024"/>
-  <testcase name="aConflictIsNamedAndNothingChanges" classname="ai.opencode.android.projects.PullGitTest" time="0.048"/>
-  <testcase name="aMergeIntoAnUncheckedBranchMovesOnlyThatBranch" classname="ai.opencode.android.projects.PullGitTest" time="0.056"/>
-  <testcase name="aCleanBranchShowsItsCommitsAndFiles" classname="ai.opencode.android.projects.PullGitTest" time="0.037"/>
+  <testcase name="aWorktreeHeadIsItsCommit" classname="ai.opencode.android.projects.PullGitTest" time="0.033"/>
+  <testcase name="aDirtyMainCheckoutIsNotMerged" classname="ai.opencode.android.projects.PullGitTest" time="0.056"/>
+  <testcase name="aCommitIdComparesLikeABranch" classname="ai.opencode.android.projects.PullGitTest" time="0.055"/>
+  <testcase name="aMergedPullRequestIsNotBehindAfterward" classname="ai.opencode.android.projects.PullGitTest" time="0.131"/>
+  <testcase name="updateOfABranchWithNothingOfItsOwnIsAFastForward" classname="ai.opencode.android.projects.PullGitTest" time="0.062"/>
+  <testcase name="updateLeavesTheBranchAloneOnAConflict" classname="ai.opencode.android.projects.PullGitTest" time="0.056"/>
+  <testcase name="aWorktreeGetsABranchNamedAfterItsFolderAndKeepsItsWork" classname="ai.opencode.android.projects.PullGitTest" time="0.08"/>
+  <testcase name="aMergedBranchStillListsItsOwnCommits" classname="ai.opencode.android.projects.PullGitTest" time="0.062"/>
+  <testcase name="aBaseCheckedOutInAWorktreeTakesTheMerge" classname="ai.opencode.android.projects.PullGitTest" time="0.078"/>
+  <testcase name="aBranchListsOnlyItsOwnCommitsAndACommitHasItsPatch" classname="ai.opencode.android.projects.PullGitTest" time="0.049"/>
+  <testcase name="aMergeIntoTheCheckedOutMasterMakesAMergeCommit" classname="ai.opencode.android.projects.PullGitTest" time="0.071"/>
+  <testcase name="aBranchWithNothingNewIsSaidSo" classname="ai.opencode.android.projects.PullGitTest" time="0.036"/>
+  <testcase name="updateBringsTheBaseIntoABranchThatIsBehind" classname="ai.opencode.android.projects.PullGitTest" time="0.079"/>
+  <testcase name="aGitFailureIsReportedNotHiddenAsNothingNew" classname="ai.opencode.android.projects.PullGitTest" time="0.02"/>
+  <testcase name="aRemovedBranchIsSaidPlainlyNotAsGitsAmbiguousArgument" classname="ai.opencode.android.projects.PullGitTest" time="0.02"/>
+  <testcase name="aProjectWhoseMainBranchIsNotMasterCountsFromThatBranch" classname="ai.opencode.android.projects.PullGitTest" time="0.041"/>
+  <testcase name="theDiffOfOneFileShowsTheChange" classname="ai.opencode.android.projects.PullGitTest" time="0.036"/>
+  <testcase name="theMainBranchListsItsWholeHistory" classname="ai.opencode.android.projects.PullGitTest" time="0.035"/>
+  <testcase name="aConflictIsNamedAndNothingChanges" classname="ai.opencode.android.projects.PullGitTest" time="0.067"/>
+  <testcase name="aMergeIntoAnUncheckedBranchMovesOnlyThatBranch" classname="ai.opencode.android.projects.PullGitTest" time="0.074"/>
+  <testcase name="aCleanBranchShowsItsCommitsAndFiles" classname="ai.opencode.android.projects.PullGitTest" time="0.053"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

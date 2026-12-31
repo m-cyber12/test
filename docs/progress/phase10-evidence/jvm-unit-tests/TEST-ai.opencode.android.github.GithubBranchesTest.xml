@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.github.GithubBranchesTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-31T03:36:43" hostname="runnervmdxvd2" time="0.004">
+<testsuite name="ai.opencode.android.github.GithubBranchesTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-31T07:27:19" hostname="runnervmdxvd2" time="0.004">
   <properties/>
-  <testcase name="parseLastCommitTakesTheFirstMessageLineAndTheAuthorTime" classname="ai.opencode.android.github.GithubBranchesTest" time="0.003"/>
-  <testcase name="parseDateOfGarbageIsZero" classname="ai.opencode.android.github.GithubBranchesTest" time="0.0"/>
+  <testcase name="parseLastCommitTakesTheFirstMessageLineAndTheAuthorTime" classname="ai.opencode.android.github.GithubBranchesTest" time="0.002"/>
+  <testcase name="parseDateOfGarbageIsZero" classname="ai.opencode.android.github.GithubBranchesTest" time="0.001"/>
   <testcase name="parseLastCommitOfAnEmptyHistoryIsNull" classname="ai.opencode.android.github.GithubBranchesTest" time="0.0"/>
   <testcase name="parseDefaultBranchReadsTheRepository" classname="ai.opencode.android.github.GithubBranchesTest" time="0.0"/>
   <testcase name="compareUrlKeepsTheSlashesOfBranchNames" classname="ai.opencode.android.github.GithubBranchesTest" time="0.0"/>
