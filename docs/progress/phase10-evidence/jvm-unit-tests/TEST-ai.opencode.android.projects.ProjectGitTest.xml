@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.projects.ProjectGitTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-31T18:27:23" hostname="runnervmdxvd2" time="0.426">
+<testsuite name="ai.opencode.android.projects.ProjectGitTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-31T21:00:35" hostname="runnervmdxvd2" time="0.022">
   <properties/>
-  <testcase name="theUsersFilesStayUntracked" classname="ai.opencode.android.projects.ProjectGitTest" time="0.334"/>
+  <testcase name="theUsersFilesStayUntracked" classname="ai.opencode.android.projects.ProjectGitTest" time="0.008"/>
   <testcase name="aFreshRepositoryGetsItsFirstCommitOnce" classname="ai.opencode.android.projects.ProjectGitTest" time="0.008"/>
-  <testcase name="aFolderThatIsNotARepositoryIsNotCommittedTo" classname="ai.opencode.android.projects.ProjectGitTest" time="0.0"/>
-  <testcase name="aRepositoryWithARemoteIsLeftAlone" classname="ai.opencode.android.projects.ProjectGitTest" time="0.083"/>
+  <testcase name="aFolderThatIsNotARepositoryIsNotCommittedTo" classname="ai.opencode.android.projects.ProjectGitTest" time="0.001"/>
+  <testcase name="aRepositoryWithARemoteIsLeftAlone" classname="ai.opencode.android.projects.ProjectGitTest" time="0.005"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
