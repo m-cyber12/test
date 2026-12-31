@@ -115,7 +115,7 @@ fun WelcomeScreen(
                 .fillMaxWidth()
                 .height(28.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
-        )
+        ) {}
         }
         Spacer(Modifier.height(12.dp))
         GoldCapsuleButton(
