@@ -1,4 +1,5 @@
 package ai.opencode.android.ui.settings
+import ai.opencode.android.ui.common.GoldCapsuleButton
 
 import ai.opencode.android.BuildConfig
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -624,19 +625,18 @@ private fun DiagnosticsSection(
         title = "",
         body = stringResource(R.string.settings_diagnostics_body),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(
-                onClick = onRefresh,
-                modifier = Modifier.heightIn(min = 46.dp).semantics { testTag = "diagnostics_refresh" },
-            ) {
-                Text(stringResource(R.string.diagnostics_refresh_log), textAlign = TextAlign.Center)
-            }
-            TextButton(
-                onClick = onCopy,
-                modifier = Modifier.heightIn(min = 46.dp).semantics { testTag = "diagnostics_copy" },
-            ) {
-                Text(stringResource(R.string.settings_diagnostics_copy), textAlign = TextAlign.Center)
-            }
+        // UI review 2, item 10: Copy diagnostics is the primary action (the gold capsule); Refresh log is secondary.
+        GoldCapsuleButton(
+            label = stringResource(R.string.settings_diagnostics_copy),
+            onClick = onCopy,
+            tag = "diagnostics_copy",
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onRefresh,
+            modifier = Modifier.heightIn(min = 46.dp).semantics { testTag = "diagnostics_refresh" },
+        ) {
+            Text(stringResource(R.string.diagnostics_refresh_log), textAlign = TextAlign.Center)
         }
         if (loading) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -664,6 +664,8 @@ private fun DiagnosticsSection(
             DiagnosticsBody(lines.joinToString("\n"))
         }
     }
+    // UI review 2, item 29: room below the diagnostics card, so it does not sit on the screen's bottom edge.
+    Spacer(Modifier.height(48.dp))
 }
 
 /**
@@ -683,8 +685,8 @@ private fun DiagnosticsLogBody(log: List<String>) {
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 420.dp)
-                .verticalScroll(scroll)
-                .padding(10.dp),
+                .padding(10.dp)
+                .verticalScroll(scroll),
         ) {
             Text(
                 text = if (log.isEmpty()) stringResource(R.string.settings_diagnostics_log_empty) else log.joinToString("\n"),
@@ -2849,10 +2851,16 @@ private fun PolicyButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    // UI review 2, item 4: the chosen option gets a gold tint and a gold border (DESIGN section 2).
+    val gold = ChatTheme.chat.goldBright
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = 6.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (selected) gold.copy(alpha = 0.16f) else Color.Transparent,
+        ),
+        border = BorderStroke(1.dp, if (selected) gold.copy(alpha = 0.4f) else ChatTheme.chat.toolBorder),
         modifier = modifier.heightIn(min = 44.dp).semantics { testTag = tag },
     ) {
         Text(

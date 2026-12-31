@@ -180,7 +180,7 @@ fun ModelQuickSwitch(
             .border(1.dp, chat.toolBorder, RoundedCornerShape(50))
             .clickable { sheetState.show(ModelSetupSheetState.MODEL_TAB) }
             .heightIn(min = 36.dp)
-            .padding(start = 14.dp, end = 6.dp)
+            .padding(start = 10.dp, end = 4.dp)
             .semantics {
                 testTag = "model_quick_switch"
                 role = Role.Button

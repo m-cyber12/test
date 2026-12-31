@@ -1,4 +1,5 @@
 package ai.opencode.android.ui.welcome
+import androidx.compose.ui.graphics.Brush
 import ai.opencode.android.ui.common.GoldCapsuleButton
 
 import ai.opencode.android.R
@@ -55,10 +56,10 @@ fun WelcomeScreen(
             .semantics { testTag = "welcome_screen" },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -106,6 +107,15 @@ fun WelcomeScreen(
             Spacer(Modifier.height(10.dp))
             IntroCard(index = 4, title = stringResource(R.string.welcome_card4_title), body = stringResource(R.string.welcome_card4_body))
             Spacer(Modifier.height(24.dp))
+        }
+        // UI review 2, item 2: a fade over the bottom edge, so a card cut off there reads as more content below.
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(28.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
+        )
         }
         Spacer(Modifier.height(12.dp))
         GoldCapsuleButton(

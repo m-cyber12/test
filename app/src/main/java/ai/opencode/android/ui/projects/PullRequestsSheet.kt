@@ -164,6 +164,8 @@ fun PullRequestsDialog(
     onReopen: (Int) -> Unit,
     onOpenFile: (Int, String) -> Unit,
     onOpenGithub: (String) -> Unit,
+    /** Re-reads the project's branches and, for a GitHub project, its pull requests (UI review 2, item 27). */
+    onRefresh: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     // The same slide-in as the worktree sheet. Closing slides it down first, then the dismissal runs.
@@ -332,6 +334,14 @@ private fun PullRequestsSheet(
                         )
                         Text(projectName, color = ChatTheme.chat.muted, fontSize = 12.sp, fontFamily = Mono, maxLines = 1)
                     }
+                    // Refresh re-reads the branches and the GitHub pull requests (UI review 2, item 27).
+                    SheetCircleButton(
+                        icon = Icons.Filled.Refresh,
+                        label = stringResource(R.string.worktree_refresh),
+                        enabled = !busy,
+                        tag = "pulls_refresh",
+                        onClick = onRefresh,
+                    )
                     // The New PR button sits in the header, as the worktree sheet's New worktree (+) does.
                     SheetCircleButton(
                         icon = Icons.Filled.Add,

@@ -3065,6 +3065,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                 }
                 if (pullsOpen) {
                     PullRequestsDialog(
+                        onRefresh = { loadWorktrees(projectName, refresh = true) },
                         projectName = worktreeFor,
                         localProject = worktreeLocal,
                         remoteTab = pullsRemote,

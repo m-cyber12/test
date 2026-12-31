@@ -2328,7 +2328,13 @@ private fun ChatConversationDrawer(
                                 }
                             }
                             Spacer(Modifier.width(10.dp))
-                            Column(Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.chat_project_overline),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = chat.muted,
+                                    maxLines = 1,
+                                )
                                 Text(
                                     text = projectLabel,
                                     style = MaterialTheme.typography.titleSmall,
@@ -2344,6 +2350,13 @@ private fun ChatConversationDrawer(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            // The chevron says the card opens the project list (UI review 2, item 20).
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = chat.muted,
+                                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                            )
                         }
                     }
                     }

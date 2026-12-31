@@ -856,6 +856,18 @@ private fun BranchPickerSheet(
     }
 }
 
+/**
+ * The project's folder for the row (UI review 2, item 5): the phone's storage root and the app's own data prefix are
+ * left out, and a long path keeps its end, where the project's own folder name is (DESIGN section 11, paths).
+ */
+private fun shownProjectPath(path: String): String {
+    val short = path
+        .removePrefix("/storage/emulated/0")
+        .replace(Regex("^/Android/data/[^/]+/files"), "")
+        .ifEmpty { "/" }
+    return if (short.length > 36) "\u2026" + short.takeLast(34) else short
+}
+
 @Composable
 private fun ProjectRow(
     project: Project,
@@ -922,7 +934,7 @@ private fun ProjectRow(
                     // The reference card's second line: where this project LIVES,
                     // in mono - the path was previously hidden behind an expand.
                     Text(
-                        text = project.path,
+                        text = shownProjectPath(project.path),
                         style = MonoSmall,
                         color = chat.muted,
                         maxLines = 1,
@@ -939,7 +951,11 @@ private fun ProjectRow(
                         maxLines = 1,
                     )
                 }
-                StatusPill(text = "$sessionCount", color = chat.muted)
+                // UI review 2, item 14: the count says what it counts.
+                StatusPill(
+                    text = LocalContext.current.resources.getQuantityString(R.plurals.projects_chat_count, sessionCount, sessionCount),
+                    color = chat.muted,
+                )
                 Spacer(Modifier.width(2.dp))
                 Box {
                     IconButton(
