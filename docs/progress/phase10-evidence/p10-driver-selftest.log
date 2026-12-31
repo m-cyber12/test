@@ -43,7 +43,7 @@ SELFCHECK PASS (fixtures, driver needles and gate tags agree)
   ok   model marker written for the x86_64 carry-forward
   ok   a POSIX host says so, instead of leaving the path question open
   ok   visibility script reports its own verdicts
-  ok   the agent's file exists on (fake) SHARED storage: Documents/OpenCode/p10d-065434/p10-visible.txt
+  ok   the agent's file exists on (fake) SHARED storage: Documents/OpenCode/p10d-101543/p10-visible.txt
   ok   and NOT in Android/data (the location file managers cannot browse)
   ok   the in-app file browser names the shared location
   ok   v4: the storage screen no longer shows copy-path, export or the folder choosers
@@ -58,7 +58,7 @@ SELFCHECK PASS (fixtures, driver needles and gate tags agree)
 --- scenario: the v4 first-run workspace step ---
   ok   the v4 first run passes end to end (rc=0)
   ok   the workspace step was read off the screen: a folder, one picker, one action, none of the removed controls
-  ok   one tap created project 1, the app landed on the projects page (workspace on top, row expanded), and its New-session control opened the chat - confirmed from outside the app
+  ok   one tap created project 1, the app landed on the projects page (workspace on top, row expanded), and its New-chat control opened the chat - confirmed from outside the app
   ok   the project card still creates a second project after the step
   ok   and it does NOT report the step as skipped in the flow that shows it
   ok   no FAIL line anywhere in the first-run scenario

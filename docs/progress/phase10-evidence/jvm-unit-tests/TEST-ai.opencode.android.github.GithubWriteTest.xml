@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.github.GithubWriteTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-31T07:27:19" hostname="runnervmdxvd2" time="0.001">
+<testsuite name="ai.opencode.android.github.GithubWriteTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-31T10:48:12" hostname="runnervmdxvd2" time="0.001">
   <properties/>
-  <testcase name="aCreatedPullKeepsItsNumberAndPage" classname="ai.opencode.android.github.GithubWriteTest" time="0.001"/>
+  <testcase name="aCreatedPullKeepsItsNumberAndPage" classname="ai.opencode.android.github.GithubWriteTest" time="0.0"/>
   <testcase name="aBranchBodyNamesTheFullRefAndItsCommit" classname="ai.opencode.android.github.GithubWriteTest" time="0.0"/>
   <testcase name="aRefusalGivesGitHubsOwnSentence" classname="ai.opencode.android.github.GithubWriteTest" time="0.0"/>
   <testcase name="aPullBodyCarriesTitleHeadAndBase" classname="ai.opencode.android.github.GithubWriteTest" time="0.0"/>
