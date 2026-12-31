@@ -1,7 +1,7 @@
-=== Phase 10 static checks 2026-12-31T14:44:15Z ===
+=== Phase 10 static checks 2026-12-31T17:16:36Z ===
 
 === phase 9 static checks (not weakened) ===
-=== Phase 9 static checks 2026-12-31T14:44:15Z ===
+=== Phase 9 static checks 2026-12-31T17:16:36Z ===
 OK   bash -n on 46 phase scripts
 OK   py_compile on every phase python script
 OK   node --check on every phase8/phase9 driver
@@ -16,11 +16,11 @@ NOTE phase9 workflow trigger branch is the Phase 9 session's (expected when read
 NOTE workflow check rc=1 (see above)
 
 === kotlin nested-block-comment scan (phase5 lesson) ===
-checked 345 kotlin files, 0 with block-comment anomalies
+checked 346 kotlin files, 0 with block-comment anomalies
 OK   kotlin nested-block-comment scan (phase5 lesson)
 
 === kotlin bracket/annotation balance ===
-check-kotlin-balance: 345 files, 0 findings
+check-kotlin-balance: 346 files, 0 findings
 OK   kotlin bracket/annotation balance
 
 === androidTest method names are dex-safe identifiers (D8 rule) ===
@@ -28,22 +28,22 @@ OK   androidTest method names are dex-safe identifiers (D8 rule)
 
 === ui strings + resources ===
 --- check-ui-strings (hardcoded copy + URL literals)
-check-ui-strings: 210 kotlin files, 0 hardcoded-copy findings, 0 url findings
+check-ui-strings: 211 kotlin files, 0 hardcoded-copy findings, 0 url findings
 --- strings.xml sanity: every referenced R.string.* must exist
-strings.xml: 1065 defined, 992 referenced, 0 missing, 73 unused (action_copy, action_retry, ask_permission_metadata, ask_permission_request, ask_permission_waiting, availability_detail_label, availability_provider_note, changes_created_show_all)
+strings.xml: 1066 defined, 993 referenced, 0 missing, 73 unused (action_copy, action_retry, ask_permission_metadata, ask_permission_request, ask_permission_waiting, availability_detail_label, availability_provider_note, changes_created_show_all)
 check-ui-strings.sh rc=0
 OK   ui strings + resources
 
 === ui accessibility (contentDescription / labels) ===
-check-ui-a11y: 62 files, 99 icon/image, 137 button, 37 field call sites, 0 findings
+check-ui-a11y: 63 files, 100 icon/image, 136 button, 37 field call sites, 0 findings
 OK   ui accessibility (contentDescription / labels)
 
 === ui lazy lists (no take(8), no eager forEach) ===
-check-ui-lists: 62 files, 12 using LazyColumn, 0 findings
+check-ui-lists: 63 files, 13 using LazyColumn, 0 findings
 OK   ui lazy lists (no take(8), no eager forEach)
 
 === ui purity (screens are functions of state) ===
-check-ui-purity: 62 ui files scanned, 0 findings
+check-ui-purity: 63 ui files scanned, 0 findings
 OK   ui purity (screens are functions of state)
 
 === versions.lock == RuntimeVersion.kt == build.gradle versionName (shipped == pinned) ===
@@ -69,7 +69,7 @@ SELFTEST PASS (27 checks)
 OK   apk/aab inspector self-test
 
 === app/build.gradle.kts static checks (balance, order, run-#6 fix present, identity greps) ===
-GRADLE_CHECK file=app/build.gradle.kts findings=0 notes=0 identity=[versionName=0.0.1-beta versionCode=8 applicationId=io.github.NoxiferaDev.opencode]
+GRADLE_CHECK file=app/build.gradle.kts findings=0 notes=0 identity=[versionName=0.0.1-beta versionCode=8 applicationId=<app>]
 GRADLE_CHECK PASS
 OK   app/build.gradle.kts static checks (balance, order, run-#6 fix present, identity greps)
 OK   bash -n on the phase10 scripts
@@ -105,7 +105,7 @@ PASS a visible match is not flagged (rc=0) (rc=0 out='1020 1740')
 PASS has still finds an off-screen node (a tag being present is news) (rc=0)
 PASS a device that marks everything not-shown does not blind the reader (rc=0)
 PASS attrs reports the attribute set and the hidden count (rc=0 out='nodes=4 2 node(s) marked shown=false\nbounds:4 class:4 clickable:4 content-desc:4 enabled:4 index:4 package:4 resource-id:4 shown:4 text:4')
-PASS an unreadable dump is reported, not matched (rc=3 out='UI_DUMP_UNREADABLE /tmp/tmpovvsh93t/broken.xml')
+PASS an unreadable dump is reported, not matched (rc=3 out='UI_DUMP_UNREADABLE /tmp/tmp_aook30o/broken.xml')
 p10d-ui selftest: 20 checks, 0 failed
 SELFTEST PASS
 OK   uiautomator dump reader self-test (tap targets, disabled states, diagnostics)
@@ -118,8 +118,8 @@ NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/chat/LivePreviewConsole.kt:211 Icons.Filled.KeyboardArrowRight (use AutoMirrored.Filled.KeyboardArrowRight)
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/chat/LivePreviewConsole.kt:369 Icons.Filled.ArrowBack (use AutoMirrored.Filled.ArrowBack)
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/chat/ModelSetupSheet.kt:219 Icons.Filled.List (use AutoMirrored.Filled.List)
-NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1010 Icons.Filled.KeyboardArrowRight (use AutoMirrored.Filled.KeyboardArrowRight)
-NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1145 Icons.Filled.KeyboardArrowRight (use AutoMirrored.Filled.KeyboardArrowRight)
+NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1109 Icons.Filled.KeyboardArrowRight (use AutoMirrored.Filled.KeyboardArrowRight)
+NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1251 Icons.Filled.KeyboardArrowRight (use AutoMirrored.Filled.KeyboardArrowRight)
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/projects/RemoteBranches.kt:252 Icons.Filled.KeyboardArrowRight (use AutoMirrored.Filled.KeyboardArrowRight)
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/files/FilesScreen.kt:409 Icons.Filled.KeyboardArrowRight (use AutoMirrored.Filled.KeyboardArrowRight)
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/files/FilesScreen.kt:717 Icons.Filled.ArrowBack (use AutoMirrored.Filled.ArrowBack)
@@ -127,7 +127,7 @@ NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/files/FilesScreen.kt:964 Icons.Filled.ArrowBack (use AutoMirrored.Filled.ArrowBack)
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:295 Icons.Filled.List (use AutoMirrored.Filled.List)
 NOTE deprecated in Compose 1.6 (still available): app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:520 Icons.Filled.KeyboardArrowRight (use AutoMirrored.Filled.KeyboardArrowRight)
-check-compose-icons: 210 kotlin files, 0 not-in-core, 13 deprecated references
+check-compose-icons: 211 kotlin files, 0 not-in-core, 13 deprecated references
 OK   compose icon availability (material-icons-core only)
 
 === harness/app contract (v4 fixtures, driver needles, gate tags) ===

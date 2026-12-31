@@ -1,8 +1,9 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/PullRequestsSheet.kt:343:35 Unresolved reference: onRefresh
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectDetailsSheet.kt:32:41 Unresolved reference: item
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectDetailsSheet.kt:237:17 Unresolved reference: contentDescription
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 1m 53s
+BUILD FAILED in 2m 17s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
