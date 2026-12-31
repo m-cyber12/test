@@ -1014,6 +1014,7 @@ private fun ProjectRow(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = chat.muted,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
