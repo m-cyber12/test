@@ -182,7 +182,7 @@ def transition(node_id):
         put("screen", "projects")
     elif here == "projects" and isinstance(node_id, str) and (
             node_id.startswith("projects_new_session_") or
-            node_id.startswith("projects_session_") or node_id == "New session"):
+            node_id.startswith("projects_session_") or node_id == "New chat"):
         # The page's way into a conversation: a new session lands in the chat.
         put("screen", "chat")
     elif here == "projects" and node_id in ("projects_switch_workspace", "Switch",

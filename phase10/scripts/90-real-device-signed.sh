@@ -1269,7 +1269,7 @@ PY
   WS_ROOT_OUT="${FOLDER_SHOWN:-/storage/emulated/0/Documents/OpenCode}"
   if tap_any "onboarding_workspace_use" "Use this folder as workspace"; then
     # v6: the tap lands on the projects page itself - the workspace path on top,
-    # the first project expanded with its New session control, and the chat opens
+    # the first project expanded with its New chat control, and the chat opens
     # from that surface. The outside-app filesystem check is unchanged.
     if wait_for "projects-after-workspace" "$NEEDLE_PROJECTS" "$(tmo 240)"; then
       shot "projects-after-workspace" || true
@@ -1290,7 +1290,7 @@ PY
                  esac ;;
       esac
       if [ "$PROJECT_ON_DISK" = 0 ] && [ "$WS_PATH_SHOWN" = 1 ] && [ "$ROW_OPEN" = 1 ] && \
-         tap_any "projects_new_session_1" "New session" && \
+         tap_any "projects_new_session_1" "New chat" && \
          wait_for "conversation-after-workspace" "$NEEDLE_CHAT" "$(tmo 180)"; then
         rd WORKSPACE_FIRST_PROJECT 0 "one tap created the first project and the app landed on the projects page: the workspace path is on top, project 1 is expanded ('$WS_ROOT_OUT' contains [$FIRST_PROJECT_LS] from outside the app), and its 'New session' control opened the chat"
       elif [ "$PROJECT_ON_DISK" != 0 ]; then
@@ -1406,18 +1406,18 @@ if [ "$FIRST_RUN_OK" = 1 ]; then
           # v6: creating keeps the page - the new project expanded, its New
           # session control on screen. Reaching the chat is that control's tap.
           # Text fallback for phones whose dumps carry no Compose tags: the
-          # expanded row's control reads "New session" either way.
+          # expanded row's control reads "New chat" either way.
           if wait_for "project-created-expanded" "projects_new_session_${PROJECT_NAME}|New session" "$(tmo 90)"; then
             shot "project-created-expanded" || true
-            tap_any "projects_new_session_${PROJECT_NAME}" "New session" >/dev/null 2>&1 || true
+            tap_any "projects_new_session_${PROJECT_NAME}" "New chat" >/dev/null 2>&1 || true
           else
             log "note: the expanded row's New-session control did not show for '$PROJECT_NAME'; trying the row itself"
             tap_any "project_row_${PROJECT_NAME}" "${PROJECT_NAME}" >/dev/null 2>&1 || true
-            tap_any "projects_new_session_${PROJECT_NAME}" "New session" >/dev/null 2>&1 || true
+            tap_any "projects_new_session_${PROJECT_NAME}" "New chat" >/dev/null 2>&1 || true
           fi
           if wait_for "conversation" "$NEEDLE_CHAT" "$(tmo 180)"; then
             shot "chat-ready" || true
-            rd FIRST_RUN_PROJECT 0 "project '$PROJECT_NAME' created through the page's own Create button (taps + typed text) on the signed build; the app stayed on the page with the row expanded, and its New session control opened the conversation"
+            rd FIRST_RUN_PROJECT 0 "project '$PROJECT_NAME' created through the page's own Create button (taps + typed text) on the signed build; the app stayed on the page with the row expanded, and its New chat control opened the conversation"
           else
             rd FIRST_RUN_PROJECT 1 "project created but the conversation surface was not reached via the expanded row (see DIAGNOSIS.txt)"
           fi

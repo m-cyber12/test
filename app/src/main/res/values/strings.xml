@@ -59,7 +59,7 @@
     <string name="projects_history">History (%1$d)</string>
     <string name="projects_history_hint">Other folders that hold your projects. Tap one to switch to it.</string>
     <string name="projects_history_project_count">%1$d project(s)</string>
-    <string name="projects_session_new">New session</string>
+    <string name="projects_session_new">New chat</string>
     <string name="projects_sessions_empty">No chats in this project yet.</string>
     <string name="projects_session_rename">Rename session</string>
     <string name="projects_session_delete">Delete session</string>
@@ -391,6 +391,9 @@
     <string name="projects_github_label">GitHub</string>
     <string name="projects_github_setup_body">This project works on your GitHub repository.</string>
     <string name="projects_github_connect">Connect</string>
+    <string name="projects_github_search">Search repositories</string>
+    <string name="projects_github_none_match">No repository matches.</string>
+    <string name="projects_github_close">Close</string>
     <string name="projects_github_pick">Select a repository</string>
     <string name="projects_github_loading">Loading repositories\u2026</string>
     <string name="projects_github_private">private</string>

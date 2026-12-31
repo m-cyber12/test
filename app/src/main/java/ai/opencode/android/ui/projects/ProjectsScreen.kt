@@ -71,6 +71,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import ai.opencode.android.ui.common.SheetDialog
+import ai.opencode.android.ui.common.SheetScrim
+import ai.opencode.android.ui.chat.sheetSurface
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.Close
 
 /** One session (chat) inside a project, as the server lists it. */
 data class ProjectSession(val id: String, val title: String, val updatedAtMs: Long)
@@ -638,38 +652,15 @@ private fun CreateProjectCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
-                    DropdownMenu(
-                        expanded = pickOpen,
-                        onDismissRequest = { pickOpen = false },
-                        modifier = Modifier.heightIn(max = 360.dp).semantics { testTag = "github_repo_list" },
-                    ) {
-                        for (repo in githubRepos) {
-                            DropdownMenuItem(
-                                text = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = repo.fullName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        if (repo.private) {
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                text = stringResource(R.string.projects_github_private),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = chat.muted,
-                                            )
-                                        }
-                                    }
-                                },
-                                onClick = {
-                                    pickedRepo = repo
-                                    pickOpen = false
-                                },
-                            )
-                        }
+                    if (pickOpen) {
+                        RepoPickerSheet(
+                            repos = githubRepos,
+                            onPick = { repo ->
+                                pickedRepo = repo
+                                pickOpen = false
+                            },
+                            onDismiss = { pickOpen = false },
+                        )
                     }
                 }
                 if (githubBusy && githubProgress.isNotBlank()) {
@@ -1019,3 +1010,121 @@ private fun HistorySection(
     }
 }
 
+/**
+ * The GitHub repository picker (UI review #13): a bottom sheet with a search field, so a long list can be narrowed.
+ * It follows DESIGN.md section 1: a bottom dialog with the shared scrim, a slide-and-fade open, and a close that
+ * slides down before the pick runs. Rows show the repository NAME only, as the trigger does: the owner's account
+ * name must not appear on screen (B.108, AccountRedaction.kt).
+ */
+@Composable
+private fun RepoPickerSheet(
+    repos: List<ai.opencode.android.github.GithubRepos.Repo>,
+    onPick: (ai.opencode.android.github.GithubRepos.Repo) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val chat = ChatTheme.chat
+    val shown = remember { MutableTransitionState(false) }
+    var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { shown.targetState = true }
+    fun close(then: () -> Unit) {
+        afterClose = then
+        shown.targetState = false
+    }
+    LaunchedEffect(shown.isIdle, shown.targetState) {
+        if (shown.isIdle && !shown.targetState) {
+            val action = afterClose
+            afterClose = null
+            action?.invoke()
+        }
+    }
+    val narrowed = remember(repos, query) {
+        val q = query.trim()
+        if (q.isEmpty()) repos else repos.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    SheetDialog(onDismissRequest = { close(onDismiss) }) {
+        Box(Modifier.fillMaxSize()) {
+            SheetScrim(shown)
+            AnimatedVisibility(
+                visibleState = shown,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(280)) { it / 3 } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(180)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.8f)
+                        .clip(sheetShape)
+                        .background(sheetSurface())
+                        .border(1.dp, chat.toolBorder, sheetShape)
+                        .padding(20.dp)
+                        .semantics { testTag = "github_repo_sheet" },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.projects_github_pick),
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SheetCircleButton(
+                            icon = Icons.Filled.Close,
+                            label = stringResource(R.string.projects_github_close),
+                            enabled = true,
+                            tag = "github_repo_close",
+                            onClick = { close(onDismiss) },
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text(stringResource(R.string.projects_github_search)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().semantics { testTag = "github_repo_search" },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (narrowed.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.projects_github_none_match),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = chat.muted,
+                            modifier = Modifier.semantics { testTag = "github_repo_none" },
+                        )
+                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth().semantics { testTag = "github_repo_list" },
+                    ) {
+                        items(narrowed, key = { it.fullName }) { repo ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .clickable { close { onPick(repo) } }
+                                    .semantics { testTag = "github_repo_row" },
+                            ) {
+                                Text(
+                                    text = repo.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (repo.private) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.projects_github_private),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = chat.muted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

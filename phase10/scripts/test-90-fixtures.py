@@ -110,11 +110,11 @@ def build(root):
              cls="android.widget.EditText"),
         node("project_create", text="Create New Project", bounds="[40,700][1040,800]"),
         # The active project, expanded (the create/workspace flows leave exactly
-        # this surface: the row open, sessions underneath, New session below).
+        # this surface: the row open, sessions underneath, New chat below).
         node("project_row_p10d-proj", text="p10d-proj", desc="p10d-proj",
              bounds="[40,840][1040,940]"),
         text_node("No conversations in this project yet.", "[40,960][1040,1020]"),
-        node("projects_new_session_p10d-proj", text="New session", desc="New session",
+        node("projects_new_session_p10d-proj", text="New chat", desc="New chat",
              bounds="[40,1040][400,1140]"),
     ])
 

@@ -49,8 +49,8 @@ object WorkspaceChoice {
  *    folder is the workspace.
  *  * Default Workspace: the app root, explained with its limits. Nothing is asked.
  *
- * 2026-11-20 (owner): Next is at the top, with the other onboarding actions. The setup
- * progress is not shown here; setup runs invisibly in the background.
+ * 2026-12-30 (owner, UI review #4): Next is pinned under the options, outside the scroll, as on Welcome. The
+ * setup progress is not shown here; setup runs invisibly in the background.
  */
 @Composable
 fun WorkspaceOnboardingScreen(
@@ -74,23 +74,102 @@ fun WorkspaceOnboardingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(20.dp)
             .semantics { testTag = "onboarding_workspace" },
     ) {
-        Text(
-            text = stringResource(R.string.onboarding_workspace_title),
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = stringResource(R.string.onboarding_workspace_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = chat.muted,
-        )
-        Spacer(Modifier.height(16.dp))
+        // Only the content scrolls; Next stays pinned below it.
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_workspace_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.onboarding_workspace_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = chat.muted,
+            )
+            Spacer(Modifier.height(16.dp))
 
-        // Navigation first: Next is at the top, and it stays disabled until a choice is made.
+            WorkspaceOptionCard(
+                tag = "onboarding_option_selected",
+                selected = choice == WorkspaceChoice.SELECTED,
+                title = stringResource(R.string.onboarding_option_selected_title),
+                recommended = true,
+                body = stringResource(R.string.onboarding_option_selected_body),
+                onSelect = { onChoose(WorkspaceChoice.SELECTED) },
+            ) {
+                OutlinedButton(
+                    onClick = onChooseWorkspace,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .semantics { testTag = "onboarding_workspace_grant" },
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_choose_workspace),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, textAlign = TextAlign.Center)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            WorkspaceOptionCard(
+                tag = "onboarding_option_default",
+                selected = choice == WorkspaceChoice.DEFAULT,
+                title = stringResource(R.string.onboarding_option_default_title),
+                recommended = false,
+                body = stringResource(R.string.onboarding_option_default_body),
+                onSelect = { onChoose(WorkspaceChoice.DEFAULT) },
+            ) {
+                if (!visibleToFileManagers) {
+                    Text(
+                        text = stringResource(R.string.onboarding_workspace_hidden),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = chat.muted,
+                        modifier = Modifier.semantics { testTag = "onboarding_workspace_hidden" },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.onboarding_workspace_folder),
+                style = MaterialTheme.typography.labelMedium,
+                color = chat.muted,
+            )
+            Text(
+                text = folderPath.ifEmpty { stringResource(R.string.settings_model_none) },
+                style = MonoSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { testTag = "onboarding_workspace_path" },
+            )
+            if (folderChosen) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.onboarding_selected_folder_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = chat.muted,
+                    modifier = Modifier.semantics { testTag = "onboarding_selected_folder" },
+                )
+            }
+            if (message.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = chat.attention,
+                    modifier = Modifier.semantics { testTag = "onboarding_workspace_message" },
+                )
+            }
+        }
+        // Pinned footer: Next stays on screen and stays disabled until a choice is made.
+        Spacer(Modifier.height(12.dp))
         Button(
             onClick = onNext,
             enabled = choice.isNotEmpty(),
@@ -107,79 +186,6 @@ fun WorkspaceOnboardingScreen(
                 text = stringResource(R.string.onboarding_workspace_later),
                 style = MaterialTheme.typography.bodySmall,
                 color = chat.muted,
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-
-        WorkspaceOptionCard(
-            tag = "onboarding_option_selected",
-            selected = choice == WorkspaceChoice.SELECTED,
-            title = stringResource(R.string.onboarding_option_selected_title),
-            recommended = true,
-            body = stringResource(R.string.onboarding_option_selected_body),
-            onSelect = { onChoose(WorkspaceChoice.SELECTED) },
-        ) {
-            OutlinedButton(
-                onClick = onChooseWorkspace,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .semantics { testTag = "onboarding_workspace_grant" },
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_choose_workspace),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1, textAlign = TextAlign.Center)
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        WorkspaceOptionCard(
-            tag = "onboarding_option_default",
-            selected = choice == WorkspaceChoice.DEFAULT,
-            title = stringResource(R.string.onboarding_option_default_title),
-            recommended = false,
-            body = stringResource(R.string.onboarding_option_default_body),
-            onSelect = { onChoose(WorkspaceChoice.DEFAULT) },
-        ) {
-            if (!visibleToFileManagers) {
-                Text(
-                    text = stringResource(R.string.onboarding_workspace_hidden),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = chat.muted,
-                    modifier = Modifier.semantics { testTag = "onboarding_workspace_hidden" },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.onboarding_workspace_folder),
-            style = MaterialTheme.typography.labelMedium,
-            color = chat.muted,
-        )
-        Text(
-            text = folderPath.ifEmpty { stringResource(R.string.settings_model_none) },
-            style = MonoSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.semantics { testTag = "onboarding_workspace_path" },
-        )
-        if (folderChosen) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.onboarding_selected_folder_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = chat.muted,
-                modifier = Modifier.semantics { testTag = "onboarding_selected_folder" },
-            )
-        }
-        if (message.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = chat.attention,
-                modifier = Modifier.semantics { testTag = "onboarding_workspace_message" },
             )
         }
     }
