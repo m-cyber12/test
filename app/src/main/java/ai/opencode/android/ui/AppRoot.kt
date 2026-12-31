@@ -2730,6 +2730,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
         } else {
             githubClone.ensureProjectBranch(projectDir)
         }
+        // A sent message moves its project to the top and marks it updated (owner, 2026-12-30).
+        store.markUpdated(projectName)
         // Pause during the gate took the text back: sendPrompt sees that and sends nothing.
         repository.sendPrompt(text, seq)
     }
@@ -3234,10 +3236,6 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     expandedName = expandedProject,
                     onToggleExpand = { name ->
                         expandedProject = if (expandedProject == name) "" else name
-                    },
-                    onSelect = { name ->
-                        store.select(name)
-                        projectName = name
                     },
                     onOpenSession = { name, id ->
                         store.select(name)
@@ -3959,6 +3957,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                             if (now.busy && !now.awaitingAccept && now.attachments.isEmpty() &&
                                 text.isNotBlank() && now.selectedSession.isNotEmpty()
                             ) {
+                                store.markUpdated(projectName)
                                 repository.steer(text)
                                 return@launch
                             }

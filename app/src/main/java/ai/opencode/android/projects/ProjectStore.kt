@@ -52,8 +52,13 @@ data class Project(
     val dir: File,
     val createdMs: Long,
     val lastOpenedMs: Long,
+    /** When a message was last sent in this project (0 = never). The list is sorted by it. */
+    val updatedMs: Long = 0L,
 ) {
     val path: String get() = dir.absolutePath
+
+    /** The date the list shows: the last message, or the creation when no message was ever sent. */
+    val lastUpdatedMs: Long get() = if (updatedMs > 0L) updatedMs else createdMs
 }
 
 class ProjectStore internal constructor(
@@ -97,9 +102,10 @@ class ProjectStore internal constructor(
                     dir = d,
                     createdMs = prefs.getLong(createdKey(d.name), d.lastModified()),
                     lastOpenedMs = prefs.getLong(openedKey(d.name), 0L),
+                    updatedMs = prefs.getLong(updatedKey(d.name), 0L),
                 )
             }
-            .sortedWith(compareByDescending<Project> { it.lastOpenedMs }.thenBy { it.name })
+            .sortedWith(compareByDescending<Project> { it.lastUpdatedMs }.thenBy { it.name })
     }
 
     /** The project the user last opened, or null when none exists yet. */
@@ -214,19 +220,22 @@ class ProjectStore internal constructor(
 
         val created = prefs.getLong(createdKey(name), dstDir.lastModified())
         val opened = prefs.getLong(openedKey(name), 0L)
+        val updated = prefs.getLong(updatedKey(name), 0L)
         val now = System.currentTimeMillis()
         prefs.edit()
             .remove(createdKey(name))
             .remove(openedKey(name))
+            .remove(updatedKey(name))
             .apply()
-        prefs.edit()
+        val editor = prefs.edit()
             .putLong(createdKey(finalName), created)
             .putLong(openedKey(finalName), if (opened > 0L) opened else now)
-            .apply()
+        if (updated > 0L) editor.putLong(updatedKey(finalName), updated)
+        editor.apply()
         if (prefs.getString(KEY_ACTIVE, "") == name) {
             prefs.edit().putString(KEY_ACTIVE, finalName).apply()
         }
-        return Project(name = finalName, dir = dstDir, createdMs = created, lastOpenedMs = if (opened > 0L) opened else now)
+        return Project(name = finalName, dir = dstDir, createdMs = created, lastOpenedMs = if (opened > 0L) opened else now, updatedMs = updated)
     }
 
     /** Delete a project directory and its preference history. Returns success. */
@@ -234,7 +243,7 @@ class ProjectStore internal constructor(
         val dir = File(root, name)
         if (!dir.isDirectory) return false
         ProjectIo.deleteTree(dir)
-        prefs.edit().remove(createdKey(name)).remove(openedKey(name)).apply()
+        prefs.edit().remove(createdKey(name)).remove(openedKey(name)).remove(updatedKey(name)).apply()
         if (prefs.getString(KEY_ACTIVE, "") == name) {
             prefs.edit().remove(KEY_ACTIVE).apply()
         }
@@ -256,6 +265,15 @@ class ProjectStore internal constructor(
             .putString(KEY_ACTIVE, name)
             .apply()
         return Project(name = name, dir = dir, createdMs = now, lastOpenedMs = now)
+    }
+
+    /**
+     * A message was sent in [name] (2026-12-30, owner): the project moves to the top of the list and reads "Updated"
+     * from now. Selecting or opening a project does not do this.
+     */
+    fun markUpdated(name: String) {
+        if (!File(root, name).isDirectory) return
+        prefs.edit().putLong(updatedKey(name), System.currentTimeMillis()).apply()
     }
 
     /** The absolute path of the workspace root (for the repository's session cleanup). */
@@ -351,6 +369,7 @@ class ProjectStore internal constructor(
 
     private fun createdKey(name: String) = "created:$name"
     private fun openedKey(name: String) = "opened:$name"
+    private fun updatedKey(name: String) = "updated:$name"
 
     companion object {
         /** Phase 5's single workspace; adopted rather than migrated. */

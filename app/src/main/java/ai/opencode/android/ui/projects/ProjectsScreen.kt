@@ -7,7 +7,6 @@ import ai.opencode.android.projects.ProjectStore
 import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.common.EmptyState
 import ai.opencode.android.ui.common.SectionCard
-import ai.opencode.android.ui.common.StatusPill
 import ai.opencode.android.ui.common.relativeTimeLabel
 import ai.opencode.android.ui.theme.ChatTheme
 import ai.opencode.android.ui.theme.MonoSmall
@@ -33,7 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -86,6 +84,25 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.unit.IntOffset
+import ai.opencode.android.ui.chat.ChatMenuItem
+import kotlin.math.roundToInt
 
 /** One session (chat) inside a project, as the server lists it. */
 data class ProjectSession(val id: String, val title: String, val updatedAtMs: Long)
@@ -131,7 +148,7 @@ private sealed interface PageRow {
  * the project's sessions with New/Rename/Delete actions; a collapsed History
  * section keeps previously used folders discoverable (tap switches back) so a
  * switch never looks like data loss. Project-level rename/files/export/delete
- * stay in the three-dot menu, as they were.
+ * stay in the long-press menu (2026-12-30).
  *
  * The screen stays a pure function of its parameters: every management action is
  * a callback the caller (AppRoot) wires to [ProjectStore] and the SAF transfer.
@@ -153,7 +170,6 @@ fun ProjectsScreen(
     sessions: Map<String, List<ProjectSession>> = emptyMap(),
     expandedName: String = "",
     onToggleExpand: (String) -> Unit = {},
-    onSelect: (String) -> Unit = {},
     onOpenSession: (String, String) -> Unit = { _, _ -> },
     onNewSession: (String) -> Unit = {},
     onRenameSession: (String, String) -> Unit = { _, _ -> },
@@ -195,11 +211,17 @@ fun ProjectsScreen(
     var sessionDeleteTarget by remember { mutableStateOf<ProjectSession?>(null) }
     var sessionRenameTarget by remember { mutableStateOf<ProjectSession?>(null) }
     var sessionRenameText by rememberSaveable { mutableStateOf("") }
+    var detailsTarget by remember { mutableStateOf<Project?>(null) }
+    val listState = rememberLazyListState()
+    // The header's count fades out while the list is scrolled, and comes back at the top (2026-12-30, owner).
+    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
+    val countAlpha by animateFloatAsState(targetValue = if (scrolled) 0f else 1f, animationSpec = tween(220), label = "projects_count")
 
     Column(modifier = modifier.fillMaxSize().semantics { testTag = "projects_screen" }) {
         AppTopBar(
             title = stringResource(R.string.projects_title),
             subtitle = LocalContext.current.resources.getQuantityString(R.plurals.projects_count, projects.size, projects.size),
+            subtitleAlpha = countAlpha,
             onBack = onBack,
         )
         // v9.41 (owner item 11): the "Workspace" box that led this page is
@@ -243,6 +265,7 @@ fun ProjectsScreen(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().semantics { testTag = "project_list" },
+            state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -284,7 +307,7 @@ fun ProjectsScreen(
                             ?: (sessions[row.project.name]?.size ?: 0),
                         now = now,
                         onToggle = { onToggleExpand(row.project.name) },
-                        onSelect = { onSelect(row.project.name) },
+                        onDetails = { detailsTarget = row.project },
                         onRename = {
                             renameText = row.project.name
                             renameTarget = row.project
@@ -399,6 +422,16 @@ fun ProjectsScreen(
                 onDeleteSession(target.id)
                 sessionDeleteTarget = null
             },
+        )
+    }
+
+    detailsTarget?.let { target ->
+        ProjectDetailsSheet(
+            project = target,
+            sessions = sessions[target.name].orEmpty(),
+            now = now,
+            onOpen = { id -> onOpenSession(target.name, id) },
+            onDismiss = { detailsTarget = null },
         )
     }
 
@@ -563,7 +596,6 @@ private fun CreateProjectCard(
                 onValueChange = { name = it },
                 label = { Text(stringResource(R.string.projects_name_label)) },
                 placeholder = { Text(stringResource(R.string.projects_name_placeholder)) },
-                supportingText = { Text(stringResource(R.string.projects_name_hint)) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { testTag = "project_name_input" },
@@ -635,21 +667,24 @@ private fun CreateProjectCard(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                             .semantics { testTag = "github_repo_dropdown" },
                     ) {
-                        Text(
-                            // v11 (owner, B.108): the repo NAME only - no account name on screen.
-                            // UI review 2, item 25: labelled, so a repository named "a" reads as a choice.
-                            text = pickedRepo?.let { stringResource(R.string.projects_github_selected, it.name) }
-                                ?: stringResource(
-                                    if (githubBusy && githubRepos.isEmpty()) {
-                                        R.string.projects_github_loading
-                                    } else {
-                                        R.string.projects_github_pick
-                                    },
-                                ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
+                        // The name comes in where the placeholder was: no label, no jump (owner, 2026-12-30).
+                        AnimatedContent(
+                            targetState = pickedRepo?.name ?: stringResource(
+                                if (githubBusy && githubRepos.isEmpty()) R.string.projects_github_loading else R.string.projects_github_pick,
+                            ),
+                            transitionSpec = {
+                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 3 }) togetherWith
+                                    (fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 3 })
+                            },
+                            label = "repoName",
+                        ) { shown ->
+                            Text(
+                                text = shown,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                     if (pickOpen) {
                         RepoPickerSheet(
@@ -674,15 +709,21 @@ private fun CreateProjectCard(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                             .semantics { testTag = "github_branch_dropdown" },
                     ) {
-                        Text(
-                            text = stringResource(
-                                R.string.projects_github_branch,
-                                pickedBranch.ifEmpty { pickedRepo.defaultBranch },
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
+                        AnimatedContent(
+                            targetState = pickedBranch.ifEmpty { pickedRepo.defaultBranch },
+                            transitionSpec = {
+                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 3 }) togetherWith
+                                    (fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 3 })
+                            },
+                            label = "branchName",
+                        ) { shown ->
+                            Text(
+                                text = shown,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                     if (branchOpen) {
                         BranchPickerSheet(
@@ -868,6 +909,15 @@ private fun shownProjectPath(path: String): String {
     return if (short.length > 36) "\u2026" + short.takeLast(34) else short
 }
 
+/** The width of the project menu: the worktree menu's. */
+private val ProjectMenuWidth = 150.dp
+
+/**
+ * One project row (2026-12-30, owner). A tap opens or closes its chats and never selects the project. A long press
+ * opens the project's menu at the press point, as the worktree menu does. The chat count is a tag that appears only
+ * while the project is open, with the expansion triangle inside it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProjectRow(
     project: Project,
@@ -877,16 +927,24 @@ private fun ProjectRow(
     sessionCount: Int,
     now: Long,
     onToggle: () -> Unit,
-    onSelect: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onExport: () -> Unit,
     onFiles: () -> Unit,
+    onDetails: () -> Unit,
 ) {
     val chat = ChatTheme.chat
-    val opened = relativeTimeLabel(project.lastOpenedMs, now)
+    val updated = relativeTimeLabel(project.lastUpdatedMs, now)
     val menuLabel = stringResource(R.string.projects_menu, project.name)
+    val detailsLabel = stringResource(R.string.projects_details)
+    val renameLabel = stringResource(R.string.projects_rename)
+    val filesLabel = stringResource(R.string.projects_files)
+    val exportLabel = stringResource(R.string.projects_export)
+    val deleteLabel = stringResource(R.string.projects_delete)
     var menuOpen by remember { mutableStateOf(false) }
+    var pressAt by remember { mutableStateOf(IntOffset.Zero) }
+    val interaction = remember { MutableInteractionSource() }
+    val currentToggle by rememberUpdatedState(onToggle)
     val turn by animateFloatAsState(targetValue = if (expanded) 90f else 0f, animationSpec = tween(220), label = "project_turn")
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -896,130 +954,162 @@ private fun ProjectRow(
         shadowElevation = 6.dp,
     ) {
         Column {
-            // Tapping the row expands/collapses the sessions under this project;
-            // opening to the chat is the session's job (or "+ New session").
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable {
-                        if (!expanded) onSelect()
-                        onToggle()
-                    }
-                    .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
-                    .semantics {
-                        testTag = "project_row_${project.name}"
-                        role = Role.Button
-                        contentDescription = project.name
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ProjectGlyph(active = active, github = github)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .indication(interaction, LocalIndication.current)
+                        .pointerInput(project.name) {
+                            detectTapGestures(
+                                onPress = { at ->
+                                    val press = PressInteraction.Press(at)
+                                    interaction.emit(press)
+                                    val released = tryAwaitRelease()
+                                    interaction.emit(
+                                        if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press),
+                                    )
+                                },
+                                onTap = { currentToggle() },
+                                onLongPress = { at ->
+                                    pressAt = IntOffset(at.x.roundToInt(), at.y.roundToInt())
+                                    menuOpen = true
+                                },
+                            )
+                        }
+                        .semantics {
+                            testTag = "project_row_${project.name}"
+                            role = Role.Button
+                            contentDescription = project.name
+                            onClick { currentToggle(); true }
+                            onLongClick(label = menuLabel) {
+                                menuOpen = true
+                                true
+                            }
+                        }
+                        .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProjectGlyph(active = active, github = github)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
                             text = project.name,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (active) {
-                            Spacer(Modifier.width(6.dp))
-                            StatusPill(text = stringResource(R.string.projects_current), color = chat.success)
+                        // The second line is where this project LIVES, in mono.
+                        Text(
+                            text = shownProjectPath(project.path),
+                            style = MonoSmall,
+                            color = chat.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (updated.isNotEmpty()) {
+                            Text(
+                                text = stringResource(R.string.projects_last_updated, updated),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = chat.muted,
+                                maxLines = 1,
+                            )
                         }
                     }
-                    // The reference card's second line: where this project LIVES,
-                    // in mono - the path was previously hidden behind an expand.
-                    Text(
-                        text = shownProjectPath(project.path),
-                        style = MonoSmall,
-                        color = chat.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (opened.isEmpty()) {
-                            stringResource(R.string.projects_never_opened)
-                        } else {
-                            stringResource(R.string.projects_last_opened, opened)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = chat.muted,
-                        maxLines = 1,
-                    )
-                }
-                // UI review 2, item 14: the count says what it counts.
-                StatusPill(
-                    text = LocalContext.current.resources.getQuantityString(R.plurals.projects_chat_count, sessionCount, sessionCount),
-                    color = chat.muted,
-                )
-                Spacer(Modifier.width(2.dp))
-                Box {
-                    IconButton(
-                        onClick = { menuOpen = true },
-                        modifier = Modifier.semantics {
-                            testTag = "project_menu_${project.name}"
-                            contentDescription = menuLabel
-                        },
+                    // The chat count comes in while the project is open; its triangle sits inside the tag.
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = fadeIn(tween(200)) + expandHorizontally(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkHorizontally(tween(180)),
                     ) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp).clearAndSetSemantics { },
-                        )
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.projects_rename)) },
-                            onClick = {
-                                menuOpen = false
-                                onRename()
-                            },
-                            modifier = Modifier.semantics { testTag = "project_rename_${project.name}" },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.projects_files)) },
-                            onClick = {
-                                menuOpen = false
-                                onFiles()
-                            },
-                            modifier = Modifier.semantics { testTag = "project_files_${project.name}" },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.projects_export)) },
-                            onClick = {
-                                menuOpen = false
-                                onExport()
-                            },
-                            modifier = Modifier.semantics { testTag = "project_export_${project.name}" },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.projects_delete), color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                menuOpen = false
-                                onDelete()
-                            },
-                            modifier = Modifier.semantics { testTag = "project_delete_${project.name}" },
-                        )
+                        ChatCountTag(count = sessionCount, turn = turn)
                     }
                 }
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = chat.muted,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .rotate(turn)
-                        .clearAndSetSemantics { },
-                )
+                // An empty anchor at the press point. The menu hangs from it, so it opens where the finger was.
+                Box(Modifier.offset { pressAt }.size(0.dp)) {
+                    MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(16.dp))) {
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            modifier = Modifier.width(ProjectMenuWidth).semantics { testTag = "project_menu_${project.name}" },
+                        ) {
+                            ChatMenuItem(
+                                text = detailsLabel,
+                                icon = R.drawable.ic_chat_menu_info,
+                                tag = "project_details_${project.name}",
+                                onClick = {
+                                    menuOpen = false
+                                    onDetails()
+                                },
+                            )
+                            ChatMenuItem(
+                                text = renameLabel,
+                                icon = R.drawable.ic_chat_menu_edit,
+                                tag = "project_rename_${project.name}",
+                                onClick = {
+                                    menuOpen = false
+                                    onRename()
+                                },
+                            )
+                            ChatMenuItem(
+                                text = filesLabel,
+                                icon = R.drawable.ic_chat_menu_folder,
+                                tag = "project_files_${project.name}",
+                                onClick = {
+                                    menuOpen = false
+                                    onFiles()
+                                },
+                            )
+                            ChatMenuItem(
+                                text = exportLabel,
+                                icon = R.drawable.ic_chat_menu_export,
+                                tag = "project_export_${project.name}",
+                                onClick = {
+                                    menuOpen = false
+                                    onExport()
+                                },
+                            )
+                            HorizontalDivider(color = chat.toolBorder, modifier = Modifier.padding(vertical = 4.dp))
+                            ChatMenuItem(
+                                text = deleteLabel,
+                                icon = R.drawable.ic_chat_menu_delete,
+                                tag = "project_delete_${project.name}",
+                                color = MaterialTheme.colorScheme.error,
+                                onClick = {
+                                    menuOpen = false
+                                    onDelete()
+                                },
+                            )
+                        }
+                    }
+                }
             }
-            // v8: the path moved onto the card face (the reference shows it
-            // under the name), so the expanded state adds nothing extra here -
-            // the sessions are the LazyColumn's own items right below.
         }
+    }
+}
+
+/** The chat count and the expansion triangle, as one tag (2026-12-30, owner). */
+@Composable
+private fun ChatCountTag(count: Int, turn: Float) {
+    val chat = ChatTheme.chat
+    val text = LocalContext.current.resources.getQuantityString(R.plurals.projects_chat_count, count, count)
+    Row(
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(chat.muted.copy(alpha = 0.16f))
+            .padding(start = 9.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelSmall, color = chat.muted)
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            imageVector = Icons.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = chat.muted,
+            modifier = Modifier.size(16.dp).rotate(turn).clearAndSetSemantics { },
+        )
     }
 }
 
@@ -1085,20 +1175,35 @@ private fun SessionRow(
                 )
             }
         }
-        TextButton(
+        val renameLabel = stringResource(R.string.projects_session_rename)
+        val deleteLabel = stringResource(R.string.projects_session_delete)
+        IconButton(
             onClick = onRename,
-            modifier = Modifier.heightIn(min = 36.dp).semantics { testTag = "session_rename_${session.id}" },
+            modifier = Modifier.semantics {
+                testTag = "session_rename_${session.id}"
+                contentDescription = renameLabel
+            },
         ) {
-            Text(stringResource(R.string.projects_session_rename), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+            Icon(
+                painter = painterResource(R.drawable.ic_chat_menu_edit),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
         }
-        TextButton(
+        IconButton(
             onClick = onDelete,
-            modifier = Modifier.heightIn(min = 36.dp).semantics { testTag = "session_delete_${session.id}" },
+            modifier = Modifier.semantics {
+                testTag = "session_delete_${session.id}"
+                contentDescription = deleteLabel
+            },
         ) {
-            Text(
-                stringResource(R.string.projects_session_delete),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+            Icon(
+                painter = painterResource(R.drawable.ic_chat_menu_delete),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+            )
         }
     }
 }

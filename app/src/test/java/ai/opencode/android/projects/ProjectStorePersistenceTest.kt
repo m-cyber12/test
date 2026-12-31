@@ -96,6 +96,7 @@ class ProjectStorePersistenceTest {
     fun aStaleActivePointerFallsBackToTheMostRecentlyOpenedProject() {
         val first = freshStore()
         first.create("alpha")
+        Thread.sleep(5) // beta is the newer project
         first.create("beta")
         first.select("alpha")
 
@@ -139,16 +140,44 @@ class ProjectStorePersistenceTest {
     }
 
     @Test
-    fun theMostRecentlyOpenedProjectSortsFirst() {
+    fun selectingAProjectDoesNotMoveItToTheTop() {
         val first = freshStore()
         first.create("old")
-        first.create("newer")
         Thread.sleep(5) // make the timestamps distinct
-        first.select("newer")
+        first.create("newer")
+        Thread.sleep(5)
+        first.select("old")
 
         val second = freshStore()
-        val sorted = second.projects().map { it.name }
-        assertEquals("newer must sort first after a restart", "newer", sorted.first())
+        assertEquals("opening a project must not re-sort the list", "newer", second.projects().first().name)
+    }
+
+    @Test
+    fun aSentMessageMovesItsProjectToTheTopAndSetsItsUpdateTime() {
+        val first = freshStore()
+        first.create("old")
+        Thread.sleep(5)
+        first.create("newer")
+        Thread.sleep(5)
+        first.markUpdated("old")
+
+        val second = freshStore()
+        val top = second.projects().first()
+        assertEquals("a sent message must move its project up", "old", top.name)
+        assertTrue("the update time must survive a restart", top.updatedMs > 0L)
+        assertEquals(top.updatedMs, top.lastUpdatedMs)
+    }
+
+    @Test
+    fun renameKeepsTheUpdateTime() {
+        val first = freshStore()
+        first.create("alpha")
+        first.markUpdated("alpha")
+        val stamp = first.projects().first { it.name == "alpha" }.updatedMs
+        first.rename("alpha", "gamma")
+
+        val renamed = freshStore().projects().first { it.name == "gamma" }
+        assertEquals(stamp, renamed.updatedMs)
     }
 
     // ---- minimal in-memory SharedPreferences (same contract as the lifecycle test)

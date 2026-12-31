@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,6 +79,8 @@ fun AppTopBar(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String = "",
+    /** Fades the subtitle without moving the title (the Projects count fades out while the list scrolls). */
+    subtitleAlpha: Float = 1f,
     onBack: (() -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
     titleDescription: String = "",
@@ -132,6 +135,7 @@ fun AppTopBar(
                                 text = subtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.alpha(subtitleAlpha),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

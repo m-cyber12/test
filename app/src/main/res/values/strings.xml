@@ -74,14 +74,17 @@
     <string name="projects_new_body">A local folder the coding agent works in.</string>
     <string name="projects_name_label">Project name</string>
     <string name="projects_name_placeholder">my-app</string>
-    <string name="projects_name_hint">Letters, numbers, dots, underscores and dashes.</string>
     <string name="projects_create">Create project</string>
     <string name="projects_open">Open</string>
-    <string name="projects_current">Current project</string>
     <string name="projects_folder">Folder</string>
     <string name="projects_created">Created %1$s</string>
-    <string name="projects_last_opened">Opened %1$s</string>
-    <string name="projects_never_opened">Not opened yet</string>
+    <string name="projects_last_updated">Updated %1$s</string>
+    <string name="projects_details">Details</string>
+    <string name="projects_details_folder">Folder</string>
+    <string name="projects_details_created">Created</string>
+    <string name="projects_details_updated">Last updated</string>
+    <string name="projects_details_count">Number of chats</string>
+    <string name="projects_details_chats">Chats</string>
     <string name="projects_done">Done</string>
     <string name="projects_name_taken">A project with that name already exists. A number will be added.</string>
     <string name="projects_import">Import a copy</string>
@@ -1219,8 +1222,6 @@
         <item quantity="other">%d projects</item>
     </plurals>
     <string name="projects_github_toggle_desc">Start from a GitHub repository</string>
-    <string name="projects_github_selected">Repository: %1$s</string>
-    <string name="projects_github_branch">Branch: %1$s</string>
     <string name="projects_github_branch_pick">Pick a branch</string>
     <string name="projects_github_branch_default">Default</string>
     <string name="pulls_title_hint">Leave blank to use the branch name</string>
