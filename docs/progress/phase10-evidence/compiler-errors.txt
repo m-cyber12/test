@@ -1,8 +1,8 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/WorktreesSheet.kt:33:40 Unresolved reference: asState
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:447:220 Unresolved reference: addPathNodes
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 1m 42s
+BUILD FAILED in 1m 45s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
