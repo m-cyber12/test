@@ -71,7 +71,7 @@ SELFTEST PASS (27 checks)
 OK   apk/aab inspector self-test
 
 === app/build.gradle.kts static checks (balance, order, run-#6 fix present, identity greps) ===
-GRADLE_CHECK file=app/build.gradle.kts findings=0 notes=0 identity=[versionName=0.0.1-beta versionCode=8 applicationId=<app>]
+GRADLE_CHECK file=app/build.gradle.kts findings=0 notes=0 identity=[versionName=0.0.1-beta versionCode=8 applicationId=io.github.NoxiferaDev.opencode]
 GRADLE_CHECK PASS
 OK   app/build.gradle.kts static checks (balance, order, run-#6 fix present, identity greps)
 OK   bash -n on the phase10 scripts
@@ -2573,3 +2573,4 @@ BUILD SUCCESSFUL in 2m 29s
 35 actionable tasks: 33 executed, 2 from cache
 P10-UNIT PASS: JVM tests=1034 failures=0 errors=0 skipped=9 (unit tests are NOT runtime evidence - the device gates below are)
 P10 MODE gradle-only: no payload, no emulator, no device verdicts, no artifacts in this run
+=== PHASE 10 END 2026-12-31T03:36:50Z gradle-only ok ===
