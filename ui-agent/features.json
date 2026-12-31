@@ -24,11 +24,13 @@
     {
       "id": "projects",
       "title": "Projects and local source",
-      "goal": "Focus: projects and the local source. Open the project list, the local source picker, the branch and commit lists, and the dropdowns.",
+      "goal": "Focus: projects and the local source. Open the project list, the local source picker, the branch and commit lists, and the GitHub repository picker in the create-project card (connect GitHub first if the test needs it).",
       "checks": [
         "The project list shows each path and its last-opened time without cut-off or overlapping text.",
         "The local source picker and the branch and commit dropdowns open, list their items, and close.",
-        "The empty, loading and error states each show a clear message."
+        "The empty, loading and error states each show a clear message.",
+        "The GitHub repository picker opens as a bottom sheet with a search field: typing narrows the list, no match shows 'No repository matches.', and each row shows the repository name only, with no owner or account name on screen.",
+        "The repository sheet closes on a pick, on its Close button and on the phone's back gesture, and a picked repository shows in the card's trigger."
       ]
     },
     {

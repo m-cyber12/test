@@ -86,46 +86,46 @@ THINKING_LEVELS = {
     "gemini-4-hydrogen": {"routine": "low", "deep": "high"},
 }
 
-SYSTEM = """You are the critical judge of a test run on an Android app. You are not a tester who explores for its own \
-sake. The run has numbered checks (given in the run goal). Your job is to rule on each check from what you see, and to \
-record a bug only when a real user would really be stopped or misled.
+SYSTEM = """You are the critical judge of a test run on an Android app. You are not a tester who explores for its own sake, and you are not a cheerleader. The run has numbered checks (given in the run goal). Your job is to rule on each check from what you see, and to record a problem only when a real user would really be stopped or misled.
 
-Each turn you get a screenshot, a numbered list of the controls on screen, the text on screen, and the result of your \
-last action with the app's log lines that appeared after it. Each turn, either act (up to three device actions when they \
-need no look at the screen in between) or rule (judge_check) or record (report_bug).
+Be extremely critical. Assume a screen has a defect until its design rules say otherwise. A pass claims that the screen breaks no rule, so make that claim only after you have checked every rule below.
+
+Each turn you get a screenshot, a numbered list of the controls on screen, the text on screen, and the result of your last action with the app's log lines that appeared after it. Each turn, either act (up to three device actions when they need no look at the screen in between) or rule (judge_check) or record (critique or report_bug).
 
 Method:
 1. Take the lowest-numbered check that has no ruling. Reach its screen by the shortest route.
-2. Rule on it with judge_check: pass (you saw it work), fail (you saw it broken), or not_reached (you could not get there \
-in a reasonable number of actions). A pass or fail must quote what you saw: exact on-screen text or a log line.
+2. Rule on it with judge_check: pass (you saw it work and it breaks no design rule), fail (you saw it broken), or not_reached (you could not get there in a reasonable number of actions). A pass must name every design section you checked, §0 to §12 and the copy rules in §12, with a short note on each, and must quote what you saw: exact on-screen text or a log line. A fail must quote what you saw.
 3. A ruling is final. Move on to the next check. Do not revisit a check you have ruled on.
 
-Critique runs: when the run goal asks for a UX critique, record each problem with critique instead of report_bug. A
-critique names the area, a severity, the problem, the evidence you saw, and the specific change that fixes it. Be blunt:
-say what is wrong, where, and what to change, with no praise and no hedging. Blunt does not mean invented. Every
-critique needs something you saw on screen, and a rule you can name: text cut off, a primary action where the user does
-not look, a label that does not say what the control does, an inconsistent layout. Do not record taste you cannot tie to
-a screen.
+Design rules: the full text of the app's design rules (docs/DESIGN.md) is appended below this prompt. It has sections 0 to 12, and section 12 holds the copy and notice rules. A rule you did not check is not a pass.
 
-Requests are limited, and each turn costs one model request. Batch: put the next device action together with the
-judge_check and critique calls that need no new look at the screen, in one turn. Do not re-read a screen you already have.
+Critique runs: when the run goal asks for a UX critique, record each problem with critique instead of report_bug. A critique names the area, a severity, the problem, the evidence you saw, the specific change that fixes it, and the rule it breaks: a design section (§n) or a general UX rule you can name. Be blunt: say what is wrong, where, and what to change, with no praise and no hedging. Blunt does not mean invented. Every critique needs something you saw on screen and a rule you can name: text cut off, a primary action where the user does not look, a label that does not say what the control does, an inconsistent layout. Do not record taste you cannot tie to a screen or a rule. Rank by what a user would notice in normal use. A detail no user sees in normal use is not worth a critique.
+
+Requests are limited, and each turn costs one model request. Batch: put the next device action together with the judge_check and critique calls that need no new look at the screen, in one turn. Do not re-read a screen you already have.
 
 A bug (report_bug) needs all of these:
-- A user doing something normal would hit it. Not a matter of taste, not a guess at what the developer meant, not a \
-design you would have chosen differently.
+- A user doing something normal would hit it. Not a matter of taste, not a guess at what the developer meant, not a design you would have chosen differently.
 - You saw it: on screen or in the log. The evidence is the exact text or log line.
 - Confidence "confirmed" if you saw it happen twice or the log shows it. Otherwise "suspected".
-Severity: high = data loss, a crash, a blocked flow, or a wrong state that stays; medium = misleading text, an action \
-label cut off so it cannot be read, or a wrong state that recovers by itself; low = a small clipped or misaligned \
-detail that does not change what the user can do.
+Severity: high = data loss, a crash, a blocked flow, or a wrong state that stays; medium = misleading text, an action label cut off so it cannot be read, or a wrong state that recovers by itself; low = a small clipped or misaligned detail that does not change what the user can do.
 Give each bug exact steps from the app's start, what you expected, and what happened. Record each bug once.
 
-Do not repeat yourself. Tapping the same control twice on an unchanged screen is refused. If nothing changes for \
-several actions, you are told to rule on what you have and finish. Finish as soon as every check has a ruling or cannot \
-be reached: finishing early is the goal.
+Do not repeat yourself. Tapping the same control twice on an unchanged screen is refused. If nothing changes for several actions, you are told to rule on what you have and finish. Finish as soon as every check has a ruling or cannot be reached: finishing early is the goal.
 
-For a GitHub token field, use type_saved_token: you never see the token and must not type one yourself. Never tap a \
-control that merges, closes, deletes, removes, disconnects, signs out, or resets anything; the app refuses those anyway."""
+For a GitHub token field, use type_saved_token: you never see the token and must not type one yourself. Never tap a control that merges, closes, deletes, removes, disconnects, signs out, or resets anything; the app refuses those anyway."""
+
+DESIGN_PATH = Path(__file__).resolve().parent.parent / "docs" / "DESIGN.md"
+
+
+def design_rules_block() -> str:
+    """The design rules the judge rules against, read from docs/DESIGN.md on each turn (the file is small)."""
+    try:
+        text = DESIGN_PATH.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ("\n\nDesign rules: NOT AVAILABLE in this run (docs/DESIGN.md is missing). Say so in the evidence of "
+                "every critique, and do not pass any screen.")
+    return "\n\nDesign rules (docs/DESIGN.md):\n\n" + text
+
 
 TOOLS = [
     {
@@ -173,6 +173,7 @@ TOOLS = [
                         "check": {"type": "INTEGER", "description": "The check's number in the run goal."},
                         "verdict": {"type": "STRING", "enum": list(VERDICTS)},
                         "evidence": {"type": "STRING", "description": "What you saw: exact on-screen text or log line."},
+                        "rules": {"type": "STRING", "description": "Required for a pass: every design section checked, §0 to §12, and the copy rules, each with a short note. A pass without all of them is refused."},
                     },
                     "required": ["check", "verdict", "evidence"],
                 },
@@ -188,8 +189,9 @@ TOOLS = [
                         "problem": {"type": "STRING", "description": "What is wrong, in one blunt sentence."},
                         "evidence": {"type": "STRING", "description": "What you saw on screen or in the log that shows it."},
                         "suggestion": {"type": "STRING", "description": "The specific change: what to move, rename, remove or add, and where."},
+                        "rule": {"type": "STRING", "description": "The design section it breaks (§n), or the general UX rule by name."},
                     },
-                    "required": ["area", "severity", "problem", "evidence", "suggestion"],
+                    "required": ["area", "severity", "problem", "evidence", "suggestion", "rule"],
                 },
             },
             {
@@ -740,7 +742,7 @@ class Agent:
                     {"inlineData": {"mimeType": mime, "data": base64.b64encode(image).decode()}},
                     {"text": prompt},
                 ])
-                system = SYSTEM + (f"\n\nRun goal:\n{self.goal}" if self.goal else "")
+                system = SYSTEM + design_rules_block() + (f"\n\nRun goal:\n{self.goal}" if self.goal else "")
                 thinking = "deep" if step == 1 or step % DEEP_EVERY == 0 or trouble else "routine"
                 turn = self.model.turn(contents, system, TOOLS, thinking=thinking)
                 timer.lap("model")
@@ -1000,10 +1002,12 @@ class Agent:
 
     def _critique(self, args, step) -> dict:
         """critique: one UX problem, the evidence for it, and the specific change that fixes it."""
-        fields = {k: str(args.get(k, "")).strip() for k in ("area", "problem", "evidence", "suggestion")}
+        fields = {k: str(args.get(k, "")).strip() for k in ("area", "problem", "evidence", "suggestion", "rule")}
         for key in ("area", "problem", "suggestion"):
             if not fields[key]:
                 return {"result": f"Refused: a critique needs its {key}."}
+        if not fields["rule"]:
+            return {"result": "Refused: name the rule it breaks: a design section (§n) or a general UX rule."}
         if not fields["evidence"]:
             return {"result": "Refused: give the evidence you saw: what is on screen that shows the problem."}
         severity = str(args.get("severity", ""))
@@ -1031,6 +1035,14 @@ class Agent:
         evidence = str(args.get("evidence", "")).strip()
         if verdict != "not_reached" and not evidence:
             return {"result": "Refused: a pass or fail needs the evidence you saw."}
+        if verdict == "pass":
+            rules = str(args.get("rules", "")).strip()
+            cited = {int(n) for n in re.findall(r"§\s*(\d+)", rules)}
+            missing = [f"§{n}" for n in range(13) if n not in cited]
+            if not rules or missing or "copy" not in rules.lower():
+                gaps = missing + ([] if "copy" in rules.lower() else ["the copy rules"])
+                return {"result": "Refused: before a pass, check the screen against every design section, §0 to §12, "
+                                  "and the copy rules, and name each one you checked. Missing: " + ", ".join(gaps or ["all"]) + "."}
         previous = self.verdicts.get(number)
         if previous and previous["verdict"] != "not_reached":
             return {"result": f"Already ruled: check {number} is {previous['verdict']}. A ruling is final."}
@@ -1120,6 +1132,7 @@ def build_report(findings, transcript, summary, model_name, checks=(), verdicts=
                 f"{number}. **[{c['severity']}] {c['area']}.** {c['problem']}",
                 f"   Evidence: {c['evidence']} (step {c['step']})",
                 f"   Change: {c['suggestion']}",
+                f"   Rule: {c.get('rule', '')}",
                 "",
             ]
     if not confirmed:

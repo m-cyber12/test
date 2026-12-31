@@ -90,6 +90,9 @@ def call(name, **args):
     return {"role": "model", "parts": [{"functionCall": {"name": name, "args": args}}]}
 
 
+ALL_RULES = "§0 ok, §1 ok, §2 ok, §3 ok, §4 ok, §5 ok, §6 ok, §7 ok, §8 ok, §9 ok, §10 ok, §11 ok, §12 ok, copy rules ok"
+
+
 class BatchTests(unittest.TestCase):
     """Up to three actions per turn; a changed screen or a refusal skips the rest."""
 
@@ -622,12 +625,12 @@ class JudgeTests(unittest.TestCase):
 
     def test_rulings_need_evidence_and_are_final(self):
         turns = [
-            call("judge_check", check=1, verdict="pass", evidence=""),              # refused: no evidence
-            call("judge_check", check=1, verdict="pass", evidence="Title reads 'Open'"),
+            call("judge_check", check=1, verdict="pass", rules=ALL_RULES, evidence=""),              # refused: no evidence
+            call("judge_check", check=1, verdict="pass", rules=ALL_RULES, evidence="Title reads 'Open'"),
             call("judge_check", check=1, verdict="fail", evidence="changed my mind"),  # refused: already ruled
             call("judge_check", check=2, verdict="not_reached", evidence=""),        # allowed without evidence
-            call("judge_check", check=3, verdict="pass", evidence="x"),              # refused: no check 3
-            call("judge_check", check=2, verdict="pass", evidence="reached it at last"),  # replaces not_reached
+            call("judge_check", check=3, verdict="pass", rules=ALL_RULES, evidence="x"),              # refused: no check 3
+            call("judge_check", check=2, verdict="pass", rules=ALL_RULES, evidence="reached it at last"),  # replaces not_reached
             call("finish", summary="done"),
         ]
         result, transcript, _m, _d, _o = self.run_agent(turns, checks=["First", "Second"])
@@ -640,7 +643,7 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(result["verdicts"], {1: "pass", 2: "pass"})
 
     def test_run_without_checks_refuses_rulings(self):
-        _r, transcript, _m, _d, _o = self.run_agent([call("judge_check", check=1, verdict="pass", evidence="x"),
+        _r, transcript, _m, _d, _o = self.run_agent([call("judge_check", check=1, verdict="pass", rules=ALL_RULES, evidence="x"),
                                                     call("finish", summary="ok")])
         self.assertIn("no numbered checks", transcript[0]["result"]["result"])
 
@@ -666,7 +669,7 @@ class JudgeTests(unittest.TestCase):
     def test_report_leads_with_one_verdict_per_check(self):
         turns = [
             call("judge_check", check=1, verdict="fail", evidence="'Allo' on the permission button"),
-            call("judge_check", check=2, verdict="pass", evidence="Back returned to Welcome"),
+            call("judge_check", check=2, verdict="pass", rules=ALL_RULES, evidence="Back returned to Welcome"),
             call("finish", summary="done"),
         ]
         _r, _t, _m, _d, out = self.run_agent(turns, checks=["Labels fully visible", "Back works", "Wording is clear"])
@@ -692,7 +695,7 @@ class JudgeTests(unittest.TestCase):
 
     def test_a_new_ruling_counts_as_progress_and_resets_the_stall(self):
         turns = [call("press_back") for _ in range(agent.STALL_LIMIT - 1)]
-        turns.append(call("judge_check", check=1, verdict="pass", evidence="saw it"))
+        turns.append(call("judge_check", check=1, verdict="pass", rules=ALL_RULES, evidence="saw it"))
         turns += [call("press_back") for _ in range(agent.STALL_LIMIT - 1)]
         turns.append(call("finish", summary="done"))
         result, _t, _m, _d, _o = self.run_agent(turns, checks=["Thing works"], max_steps=40)
@@ -767,13 +770,13 @@ class CritiqueTests(unittest.TestCase):
 
     def test_critique_needs_area_evidence_and_a_change(self):
         turns = [
-            call("critique", area="Projects", severity="high", problem="Path is cut", evidence="", suggestion="Wrap it"),
-            call("critique", area="Projects", severity="high", problem="Path is cut", evidence="'/…' on the card",
+            call("critique", rule="§1", area="Projects", severity="high", problem="Path is cut", evidence="", suggestion="Wrap it"),
+            call("critique", rule="§1", area="Projects", severity="high", problem="Path is cut", evidence="'/…' on the card",
                  suggestion="Show the last two folder names"),
-            call("critique", area="Projects", severity="high", problem="path is CUT", evidence="again",
+            call("critique", rule="§1", area="Projects", severity="high", problem="path is CUT", evidence="again",
                  suggestion="x"),                                   # same problem, refused as already recorded
-            call("critique", area="Permissions", severity="extreme", problem="p", evidence="e", suggestion="s"),
-            call("critique", area="", severity="low", problem="p", evidence="e", suggestion="s"),
+            call("critique", rule="§1", area="Permissions", severity="extreme", problem="p", evidence="e", suggestion="s"),
+            call("critique", rule="§1", area="", severity="low", problem="p", evidence="e", suggestion="s"),
             call("finish", summary="done"),
         ]
         result, _m, out = self.run_agent(turns)
@@ -788,9 +791,9 @@ class CritiqueTests(unittest.TestCase):
 
     def test_report_sorts_critiques_by_severity_and_names_the_change(self):
         turns = [
-            call("critique", area="Settings", severity="low", problem="Divider too thin", evidence="1 px line",
+            call("critique", rule="§1", area="Settings", severity="low", problem="Divider too thin", evidence="1 px line",
                  suggestion="Use the card border"),
-            call("critique", area="Chat", severity="high", problem="Send is hidden under the keyboard",
+            call("critique", rule="§1", area="Chat", severity="high", problem="Send is hidden under the keyboard",
                  evidence="Send at y=1900 behind the IME", suggestion="Lift the composer above the keyboard"),
             call("finish", summary="done"),
         ]
@@ -851,7 +854,7 @@ class CritiqueTests(unittest.TestCase):
 
     def test_annotation_titles_survive_commas_and_colons(self):
         self.assertEqual(agent._prop("critique (medium, Projects: card)"), "critique (medium%2C Projects%3A card)")
-        turns = [call("critique", area="Projects, card", severity="medium", problem="Path: cut", evidence="x",
+        turns = [call("critique", rule="§1", area="Projects, card", severity="medium", problem="Path: cut", evidence="x",
                       suggestion="y"), call("finish", summary="done")]
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -887,6 +890,74 @@ class _Resp:
 
     def __exit__(self, *exc):
         return False
+
+
+class ExtremelyCriticalJudgeTest(unittest.TestCase):
+    """The judge reads the design rules, passes only after a full design pass, and names the rule behind a critique."""
+
+    def run_judge(self, turns, checks=("First",)):
+        out = Path(tempfile.mkdtemp())
+        device = FakeDevice([])
+        model = ScriptedModel(turns)
+        agent.Agent(device, model, out, max_steps=30, sleep=lambda _s: None,
+                    to_image=lambda png: ("image/png", png), checks=list(checks)).run()
+        transcript = json.loads((out / "ui-agent-transcript.json").read_text())
+        return [t["result"]["result"] for t in transcript], out
+
+    def test_a_pass_must_name_every_design_section_and_the_copy_rules(self):
+        turns = [
+            call("judge_check", check=1, verdict="pass", evidence="Title reads 'Open'", rules="§0 §1 copy"),
+            call("judge_check", check=1, verdict="pass", evidence="Title reads 'Open'",
+                 rules="§0 §1 §2 §3 §4 §5 §6 §7 §8 §9 §10 §11 §12"),   # every section, but no copy rules
+            call("judge_check", check=1, verdict="pass", evidence="Title reads 'Open'", rules=ALL_RULES),
+            call("finish", summary="done"),
+        ]
+        results, _out = self.run_judge(turns)
+        self.assertIn("Missing: §2, §3, §4, §5, §6, §7, §8, §9, §10, §11, §12", results[0])
+        self.assertIn("Missing: the copy rules", results[1])
+        self.assertEqual(results[2], "Recorded: check 1 is pass.")
+
+    def test_a_fail_needs_no_design_pass(self):
+        turns = [
+            call("judge_check", check=1, verdict="fail", evidence="'Allo' on the permission button"),
+            call("finish", summary="done"),
+        ]
+        results, _out = self.run_judge(turns)
+        self.assertEqual(results[0], "Recorded: check 1 is fail.")
+
+    def test_a_critique_names_the_rule_it_breaks(self):
+        turns = [
+            call("critique", area="Projects", severity="high", problem="Path is cut", evidence="'/...' on the card",
+                 suggestion="Wrap it"),                                    # refused: no rule
+            call("critique", area="Projects", severity="high", problem="Path is cut", evidence="'/...' on the card",
+                 suggestion="Wrap it", rule="§5"),
+            call("finish", summary="done"),
+        ]
+        results, _out = self.run_judge(turns)
+        self.assertIn("name the rule it breaks", results[0])
+        self.assertEqual(results[1], "Recorded.")
+
+    def test_the_report_prints_the_rule_under_each_critique(self):
+        turns = [
+            call("critique", area="Settings", severity="low", problem="Divider too thin", evidence="1 px line",
+                 suggestion="Use 2 px", rule="§3"),
+            call("finish", summary="done"),
+        ]
+        _results, out = self.run_judge(turns)
+        report = (out / "ui-agent-report.md").read_text(encoding="utf-8")
+        self.assertIn("Rule: §3", report)
+
+    def test_the_design_rules_reach_the_judge(self):
+        block = agent.design_rules_block()
+        self.assertIn("Design rules (docs/DESIGN.md)", block)
+        self.assertIn("## 0.", block)
+        self.assertIn("## 12.", block)
+        self.assertIn("Be extremely critical", agent.SYSTEM)
+
+    def test_a_missing_design_file_is_said_out_loud(self):
+        with unittest.mock.patch.object(agent, "DESIGN_PATH", Path("/nonexistent/DESIGN.md")):
+            block = agent.design_rules_block()
+        self.assertIn("NOT AVAILABLE", block)
 
 
 if __name__ == "__main__":
