@@ -616,6 +616,7 @@
     <string name="files_storage_mode_internal">App-private storage</string>
     <string name="files_loading">Reading the folder</string>
     <string name="files_empty">This folder is empty. Ask the agent to create files in this project, and they appear here.</string>
+    <string name="files_empty_open_chat">Open chat</string>
     <string name="files_up">Up one level</string>
     <string name="files_dir_description">Folder</string>
     <string name="files_file_description">File</string>

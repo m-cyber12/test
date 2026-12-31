@@ -25,11 +25,16 @@ data class RemoteDetail(val lastCommit: RemoteCommit?, val ahead: Int, val behin
  */
 object GithubBranches {
 
+    /** GitHub's largest page; a shorter page is the last one. */
+    private const val PAGE_SIZE = 100
+    /** A safety stop: 50 pages, 5,000 branches. */
+    private const val MAX_PAGES = 50
+
     private fun root(apiBase: String): String = apiBase.trimEnd('/')
 
     fun repoUrl(apiBase: String, fullName: String): String = root(apiBase) + "/repos/" + fullName
 
-    /** The repository's branches: one page, which is GitHub's maximum. */
+    /** The repository's branches, one page of [PAGE_SIZE] at a time (see [fetch]). */
     fun listUrl(apiBase: String, fullName: String): String = repoUrl(apiBase, fullName) + "/branches?per_page=100"
 
     /** How far [headBranch] is ahead of and behind [baseBranch]. Slashes in branch names stay as they are. */
@@ -82,7 +87,14 @@ object GithubBranches {
     /** The repository's default branch and its branches. */
     fun fetch(apiBase: String, fullName: String, token: String): RemoteListing {
         val defaultBranch = parseDefaultBranch(get(repoUrl(apiBase, fullName), token))
-        return RemoteListing(defaultBranch, parseBranches(get(listUrl(apiBase, fullName), token)))
+        // Every page is read, so the branch picker lists every branch of the repository.
+        val branches = mutableListOf<RemoteBranch>()
+        for (page in 1..MAX_PAGES) {
+            val batch = parseBranches(get(listUrl(apiBase, fullName) + "&page=$page", token))
+            branches += batch
+            if (batch.size < PAGE_SIZE) break
+        }
+        return RemoteListing(defaultBranch, branches)
     }
 
     /** One branch against the default branch: its newest commit and how far it is ahead and behind. */

@@ -751,7 +751,7 @@ private fun CreateProjectCard(
 }
 
 /**
- * The branch picker of the New project card (owner, 2026-12-30: "add branch selector"). Same sheet shape as
+ * The branch picker of the New project card (owner: "add branch selector"). Same sheet shape as
  * [RepoPickerSheet]: a bottom dialog with the shared scrim, and a close that slides down before the pick runs.
  * Branch names are shown in full, in the monospace face that branch names use (DESIGN.md section 4).
  */

@@ -440,6 +440,7 @@ fun FilesScreen(
                     onOpenDir = onOpenDir,
                     onOpenFile = onOpenFile,
                     onUp = onUp,
+                    onSelectTab = onSelectTab,
                 )
             }
         }
@@ -661,6 +662,7 @@ private fun Listing(
     onOpenDir: (String) -> Unit,
     onOpenFile: (String) -> Unit,
     onUp: () -> Unit,
+    onSelectTab: ((ProjectTab) -> Unit)? = null,
 ) {
     val chat = ChatTheme.chat
     Column(Modifier.fillMaxSize()) {
@@ -729,14 +731,27 @@ private fun Listing(
             }
             if (nodes.isEmpty() && !loading) {
                 item {
-                    Text(
-                        text = stringResource(R.string.files_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = chat.muted,
+                    // UI review 2, item 26: centred, with the next step as a button where the screen can switch tabs.
+                    Column(
                         modifier = Modifier
+                            .fillMaxWidth()
                             .padding(16.dp)
                             .semantics { testTag = "files_empty" },
-                    )
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.files_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = chat.muted,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (onSelectTab != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = { onSelectTab?.invoke(ProjectTab.CHAT) }) {
+                                Text(stringResource(R.string.files_empty_open_chat))
+                            }
+                        }
+                    }
                 }
             }
             // v9.38 (owner): "design it to look like a real file manager, with
