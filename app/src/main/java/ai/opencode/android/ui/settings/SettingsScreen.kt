@@ -15,6 +15,7 @@ import ai.opencode.android.memory.MemoryState
 import ai.opencode.android.ui.common.DetailDisclosure
 import ai.opencode.android.security.ProviderKeyring
 import ai.opencode.android.ui.common.KeyValueRow
+import ai.opencode.android.ui.common.MicGlyph
 import ai.opencode.android.ui.common.RuntimeSummary
 import ai.opencode.android.ui.common.SectionCard
 import ai.opencode.android.ui.common.StatusPill
@@ -99,9 +100,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Info
@@ -435,20 +434,6 @@ internal enum class SettingsPage(val parent: SettingsPage?, val titleRes: Int) {
 }
 
 /** One row of a navigation group: an icon, a title, an optional value, and where the row goes. */
-/** Microphone glyph for the Voice row. Not in material-icons-core, so drawn here (Material "mic" path, Apache-2.0). */
-private val MicGlyph: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "Mic",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).addPath(
-        pathData = "M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z".addPathNodes(),
-        fill = SolidColor(Color.Black),
-    ).build()
-}
-
 internal class SettingsNavItem(
     val icon: ImageVector,
     val title: String,
