@@ -171,6 +171,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
 
 /**
  * The conversation screen: the app's main surface.
@@ -1241,7 +1242,11 @@ private fun StatusOrb(
     // Re-runs when the status text changes OR the user taps: expand, hold,
     // settle back. A change mid-hold restarts the effect (the old one is
     // cancelled), so the capsule simply stays open showing the new word.
+    val readyText = stringResource(R.string.chat_status_ready)
     LaunchedEffect(text, pulse) {
+        // UI review #12: Ready is the normal state. Opening it after every change crowded the model name in the top
+        // bar, so it opens only when the user taps. Every other state still opens.
+        if (pulse == 0 && text == readyText) return@LaunchedEffect
         expanded = true
         delay(2600)
         expanded = false
@@ -2443,7 +2448,7 @@ private fun ChatConversationDrawer(
                             workflowChats = workflowChats,
                             listTag = "drawer_session_list",
                             modifier = Modifier.fillMaxSize(),
-                            bottomInset = 64.dp,
+                            bottomInset = 76.dp,
                         )
                     }
                     // 2026-12-12 (owner): the two icon circles float over the list, with no background behind them.
@@ -2454,7 +2459,7 @@ private fun ChatConversationDrawer(
                         DockCircle(
                             tag = "open_providers",
                             label = stringResource(R.string.chat_open_providers),
-                            icon = Icons.Filled.Lock,
+                            painter = painterResource(R.drawable.ic_provider_key),
                             onClick = onOpenProviders,
                         )
                         DockCircle(
@@ -2597,21 +2602,42 @@ private fun DrawerSearch(query: String, onQuery: (String) -> Unit) {
 
 /** An icon-only circle for the drawer's bottom dock: a thin ring, no fill. */
 @Composable
-private fun DockCircle(tag: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun DockCircle(
+    tag: String,
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    painter: androidx.compose.ui.graphics.painter.Painter? = null,
+    onClick: () -> Unit,
+) {
     val chat = ChatTheme.chat
-    Surface(
-        onClick = onClick,
-        color = androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = chat.muted,
-        shape = CircleShape,
-        border = BorderStroke(1.dp, chat.toolBorder),
-        modifier = Modifier
-            .size(48.dp)
-            .semantics { testTag = tag; role = Role.Button; contentDescription = label },
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(22.dp).clearAndSetSemantics {})
+    // UI review #7 and #19: the dock buttons carry a visible name, so a glyph is never read alone.
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            onClick = onClick,
+            color = androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = chat.muted,
+            shape = CircleShape,
+            border = BorderStroke(1.dp, chat.toolBorder),
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { testTag = tag; role = Role.Button; contentDescription = label },
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (painter != null) {
+                    Icon(painter = painter, contentDescription = null, modifier = Modifier.size(22.dp).clearAndSetSemantics {})
+                } else if (icon != null) {
+                    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(22.dp).clearAndSetSemantics {})
+                }
+            }
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = chat.muted,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 

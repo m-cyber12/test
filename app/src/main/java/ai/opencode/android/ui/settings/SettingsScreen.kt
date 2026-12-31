@@ -116,6 +116,9 @@ import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.text.selection.SelectionContainer
 
 /**
  * Runtime status, diagnostics, model, keys, MCP servers, permission policy and
@@ -254,12 +257,12 @@ fun SettingsScreen(
                     item {
                         SettingsNavGroup(
                             listOf(
-                                SettingsNavItem(icon = Icons.Filled.Info, title = stringResource(R.string.settings_section_about), tag = "settings_nav_about", value = "", onClick = { goTo(SettingsPage.About) }),
                                 SettingsNavItem(icon = Icons.Filled.Build, title = stringResource(R.string.settings_nav_advanced), tag = "settings_nav_advanced", value = "", onClick = { goTo(SettingsPage.Advanced) }),
                                 SettingsNavItem(icon = Icons.Filled.Home, title = stringResource(R.string.settings_section_workspace), tag = "settings_nav_workspace", value = "", onClick = { goTo(SettingsPage.Workspace) }),
                                 SettingsNavItem(icon = Icons.Filled.Create, title = stringResource(R.string.settings_section_appearance), tag = "settings_nav_appearance", value = "", onClick = { goTo(SettingsPage.Appearance) }),
                                 SettingsNavItem(icon = MicGlyph, title = stringResource(R.string.settings_nav_voice), tag = "settings_nav_voice", value = "", onClick = { goTo(SettingsPage.VoiceOptions) }),
                                 SettingsNavItem(icon = Icons.Filled.PlayArrow, title = stringResource(R.string.settings_nav_runtime), tag = "settings_nav_runtime", value = "", onClick = { goTo(SettingsPage.Runtime) }),
+                                SettingsNavItem(icon = Icons.Filled.Info, title = stringResource(R.string.settings_section_about), tag = "settings_nav_about", value = "", onClick = { goTo(SettingsPage.About) }),
                             ),
                         )
                     }
@@ -615,7 +618,7 @@ private fun DiagnosticsSection(
 ) {
     val chat = ChatTheme.chat
     SectionCard(
-        title = stringResource(R.string.settings_section_diagnostics),
+        title = "",
         body = stringResource(R.string.settings_diagnostics_body),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -623,7 +626,7 @@ private fun DiagnosticsSection(
                 onClick = onRefresh,
                 modifier = Modifier.heightIn(min = 46.dp).semantics { testTag = "diagnostics_refresh" },
             ) {
-                Text(stringResource(R.string.action_retry), textAlign = TextAlign.Center)
+                Text(stringResource(R.string.diagnostics_refresh_log), textAlign = TextAlign.Center)
             }
             TextButton(
                 onClick = onCopy,
@@ -648,6 +651,7 @@ private fun DiagnosticsSection(
                 style = MaterialTheme.typography.labelSmall,
                 color = chat.muted,
             )
+            Spacer(Modifier.height(6.dp))
             DiagnosticsLogBody(log)
             Text(
                 text = stringResource(R.string.settings_diagnostics_lines, lines.size),
@@ -1814,7 +1818,7 @@ private fun ConnectorsSection(
     // flow.)
     var replacing by remember { mutableStateOf(false) }
     SectionCard(
-        title = stringResource(R.string.settings_section_connectors),
+        title = "",
         body = stringResource(R.string.settings_connectors_body),
     ) {
         ConnectorSubsection(
@@ -1822,6 +1826,61 @@ private fun ConnectorsSection(
             description = if (githubConnected) "" else stringResource(R.string.github_connector_explain),
             testTag = "connector_github",
         ) {
+            if (githubConnected && !replacing) {
+                Text(
+                    text = stringResource(R.string.github_connected),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { testTag = "github_connected_line" },
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { replacing = true },
+                        modifier = Modifier.heightIn(min = 40.dp).semantics { testTag = "github_token_replace" },
+                    ) {
+                        Text(stringResource(R.string.github_token_replace), textAlign = TextAlign.Center)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    TextButton(
+                        onClick = onRemoveGithubToken,
+                        modifier = Modifier.heightIn(min = 40.dp).semantics { testTag = "github_token_remove" },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(stringResource(R.string.github_token_remove), textAlign = TextAlign.Center)
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it; rejected = false },
+                    label = { Text(stringResource(R.string.github_token_hint)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = rejected,
+                    supportingText = if (rejected) {
+                        { Text(stringResource(R.string.github_token_invalid)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth().semantics { testTag = "github_token_field" },
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val ok = onSaveGithubToken(token)
+                        rejected = !ok
+                        if (ok) {
+                            token = ""
+                            replacing = false
+                        }
+                    },
+                    enabled = token.isNotBlank(),
+                    modifier = Modifier.heightIn(min = 46.dp).fillMaxWidth().semantics { testTag = "github_token_save" },
+                ) {
+                    Text(stringResource(R.string.github_token_save), textAlign = TextAlign.Center)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             if (!githubConnected) {
                 val tokenUrl = stringResource(R.string.github_token_url)
                 OutlinedButton(
@@ -1845,59 +1904,6 @@ private fun ConnectorsSection(
                 )
                 Spacer(Modifier.height(8.dp))
             }
-            if (githubConnected && !replacing) {
-                Text(
-                    text = stringResource(R.string.github_connected),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.semantics { testTag = "github_connected_line" },
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = { replacing = true },
-                        modifier = Modifier.heightIn(min = 40.dp).semantics { testTag = "github_token_replace" },
-                    ) {
-                        Text(stringResource(R.string.github_token_replace), textAlign = TextAlign.Center)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    TextButton(
-                        onClick = onRemoveGithubToken,
-                        modifier = Modifier.heightIn(min = 40.dp).semantics { testTag = "github_token_remove" },
-                    ) {
-                        Text(stringResource(R.string.github_token_remove), textAlign = TextAlign.Center)
-                    }
-                }
-            } else {
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it; rejected = false },
-                    label = { Text(stringResource(R.string.github_token_hint)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    isError = rejected,
-                    supportingText = if (rejected) {
-                        { Text(stringResource(R.string.github_token_invalid)) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxWidth().semantics { testTag = "github_token_field" },
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        val ok = onSaveGithubToken(token)
-                        rejected = !ok
-                        if (ok) {
-                            token = ""
-                            replacing = false
-                        }
-                    },
-                    enabled = token.isNotBlank(),
-                    modifier = Modifier.heightIn(min = 46.dp).fillMaxWidth().semantics { testTag = "github_token_save" },
-                ) {
-                    Text(stringResource(R.string.github_token_save), textAlign = TextAlign.Center)
-                }
-            }
         }
     }
 }
@@ -1918,7 +1924,6 @@ private fun ConnectorSubsection(
     Surface(
         color = chat.toolContainer,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, chat.toolBorder),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics { this.testTag = testTag },
     ) {
         Column(Modifier.padding(12.dp)) {
@@ -2566,14 +2571,21 @@ private fun WorkspaceSection(
 ) {
     val chat = ChatTheme.chat
     SectionCard(
-        title = stringResource(R.string.settings_section_workspace),
+        title = "",
         body = stringResource(R.string.settings_workspace_body),
     ) {
-        KeyValueRow(
-            label = stringResource(R.string.settings_workspace_current),
-            value = path.ifEmpty { stringResource(R.string.settings_model_none) },
-            mono = path.isNotEmpty(),
+        Text(
+            text = stringResource(R.string.settings_workspace_current),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        SelectionContainer {
+            Text(
+                text = path.ifEmpty { stringResource(R.string.settings_model_none) },
+                style = if (path.isNotEmpty()) MonoSmall else MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         if (!visibleToFileManagers) {
             Spacer(Modifier.height(4.dp))
             Text(
@@ -2647,6 +2659,12 @@ private fun WorkspaceSection(
                     maxLines = 1, textAlign = TextAlign.Center)
             }
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.settings_workspace_import_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = chat.muted,
+        )
         // The folders this app has worked in before. One line each, tap to
         // switch (server-scoped `cd`, the note above says exactly what that
         // means; nothing is deleted).

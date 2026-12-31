@@ -27,6 +27,7 @@
     <string name="action_copy">Copy</string>
     <string name="action_copy_code">Copy</string>
     <string name="action_retry">Try again</string>
+    <string name="diagnostics_refresh_log">Refresh log</string>
     <string name="action_details">Details</string>
     <string name="action_hide_details">Hide details</string>
     <string name="action_dismiss">Dismiss</string>
@@ -372,16 +373,16 @@
     <string name="github_token_url" translatable="false">https://github.com/settings/tokens/new?scopes=repo,workflow&amp;description=OpenCode+Android</string>
     <string name="settings_connectors_body">Accounts the agent can use from this device. Tokens live in the Android Keystore and never leave the phone.</string>
     <string name="connector_github_title">GitHub</string>
-    <string name="github_connector_explain">GitHub, via a personal access token. Tap the button below: the token page opens with the required scopes already ticked (if GitHub shows the scope list, select repo and workflow - together they cover clone, pull, push, pull requests, Actions and workflow files). Paste the token here; the agent reads it only as the environment value key, and only inside GitHub projects.</string>
-    <string name="github_create_token">Create token on GitHub</string>
+    <string name="github_connector_explain">A GitHub personal access token lets the agent clone, push and open pull requests. The agent gets it as an environment variable, and only in GitHub projects.</string>
+    <string name="github_create_token">Classic token on GitHub</string>
     <!-- 2026-12-24 (owner): the fine-grained page takes its permissions from the link (pull_requests, contents, workflows). -->
     <string name="github_token_url_fine" translatable="false">https://github.com/settings/personal-access-tokens/new?name=OpenCode+Android&amp;description=OpenCode+Android&amp;contents=write&amp;pull_requests=write&amp;workflows=write</string>
-    <string name="github_create_token_fine">Create fine-grained token on GitHub</string>
+    <string name="github_create_token_fine">Fine-grained token on GitHub</string>
     <string name="github_permissions_explain">Creating branches and pull requests needs write access. The classic link ticks repo, which covers both. The fine-grained link ticks Contents, Pull requests and Workflows, and you choose the repositories. A token you already have keeps its permissions, so create a new one and replace it.</string>
     <string name="github_token_hint">Paste the token</string>
     <string name="github_token_save">Connect GitHub</string>
-    <string name="github_token_remove">Disconnect GitHub</string>
-    <string name="github_connected">GitHub is connected. In GitHub projects the agent can clone and push with the env value key; other projects never see the token.</string>
+    <string name="github_token_remove">Disconnect</string>
+    <string name="github_connected">GitHub is connected. In GitHub projects the agent can clone and push with the token as an environment variable; other projects never see it.</string>
     <string name="github_token_invalid">That does not look like a token (too short or contains spaces)</string>
     <!-- v9.24: Add-ons - app-downloaded artifacts agents reuse without tokens. -->
     <!-- v9.25: Arena-style repo UX. -->
@@ -509,7 +510,7 @@
     <string name="voice_typing_selected">Voice typing listens in %1$s.</string>
     <string name="chat_new_action">New</string>
     <!-- 2026-12-01 (owner): top-level modes. -->
-    <string name="app_mode_menu_label">Mode: %1$s</string>
+    <string name="app_mode_menu_label">View: %1$s</string>
     <string name="app_mode_agent">Agent</string>
     <string name="app_mode_chat">Chat</string>
     <string name="app_mode_workflow">Workflow</string>
@@ -1043,7 +1044,7 @@
     <!-- 2026-12-12 (owner): drawer search and chat date groups. -->
     <string name="drawer_search_placeholder">Search chats</string>
     <string name="drawer_search_empty">No chats match</string>
-    <string name="drawer_mode_label">Mode</string>
+    <string name="drawer_mode_label">View</string>
     <string name="chat_group_pinned">Pinned</string>
     <string name="chat_group_recent">Recently</string>
     <string name="chat_group_yesterday">Yesterday</string>
@@ -1108,6 +1109,8 @@
     <string name="pulls_new_title">New pull request</string>
     <string name="pulls_none">No pull requests yet.</string>
     <string name="pulls_github_section">On GitHub</string>
+    <string name="changes_empty_open_chat">Open chat</string>
+    <string name="settings_workspace_import_body">Copies a project into this workspace. The original stays where it is.</string>
     <string name="pulls_github_only">This is a GitHub project. Its pull requests are read from GitHub. Tap + to create one, or pick a branch in the Remote tab.</string>
     <string name="pulls_base">Base branch</string>
     <string name="pulls_compare">Compare branch</string>
@@ -1207,4 +1210,8 @@
     <string name="remote_branch_creating">Creating branch…</string>
     <string name="remote_branch_created">Branch %1$s is on GitHub.</string>
     <string name="remote_write_failed">GitHub did not create it. %1$s</string>
+    <plurals name="projects_count">
+        <item quantity="one">%d project</item>
+        <item quantity="other">%d projects</item>
+    </plurals>
 </resources>

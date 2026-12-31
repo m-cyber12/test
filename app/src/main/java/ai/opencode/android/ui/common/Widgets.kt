@@ -178,33 +178,35 @@ fun SectionCard(
         // 14 -> 16 dp on the section card: the title now has room to breathe above
         // the first row, which is what makes a list of sections scan as sections.
         Column(Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = if (collapsible) {
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { expanded = !expanded }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = title
-                            if (headerTag.isNotEmpty()) testTag = headerTag
-                        }
-                } else {
-                    Modifier.fillMaxWidth()
-                },
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f).padding(vertical = if (collapsible) 6.dp else 0.dp),
-                )
-                if (collapsible) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp).rotate(chevronTurn).clearAndSetSemantics { },
+            if (title.isNotEmpty() || collapsible) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = if (collapsible) {
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = !expanded }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = title
+                                if (headerTag.isNotEmpty()) testTag = headerTag
+                            }
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f).padding(vertical = if (collapsible) 6.dp else 0.dp),
                     )
+                    if (collapsible) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp).rotate(chevronTurn).clearAndSetSemantics { },
+                        )
+                    }
                 }
             }
             if (body.isNotEmpty() && expanded) {
@@ -255,7 +257,7 @@ fun KeyValueRow(label: String, value: String, modifier: Modifier = Modifier, mon
 }
 
 @Composable
-fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
+fun EmptyState(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Column(
         modifier = modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -268,6 +270,10 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        if (action != null) {
+            Spacer(Modifier.height(12.dp))
+            action()
+        }
     }
 }
 

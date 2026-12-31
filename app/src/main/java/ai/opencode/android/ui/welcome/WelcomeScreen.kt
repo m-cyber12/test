@@ -50,44 +50,63 @@ fun WelcomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 24.dp)
             .semantics { testTag = "welcome_screen" },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The brand mark: a mono "</>" on a rounded gold tile. Decorative - the title is the name.
-        Box(
+        Column(
             modifier = Modifier
-                .size(56.dp)
-                .background(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.medium,
-                )
-                .clearAndSetSemantics { },
-            contentAlignment = Alignment.Center,
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // The brand mark: a mono "</>" on a rounded gold tile. Decorative - the title is the name.
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                    .clearAndSetSemantics { },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.project_glyph),
+                    style = MonoBody,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
             Text(
-                text = stringResource(R.string.project_glyph),
-                style = MonoBody,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                text = stringResource(R.string.welcome_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.welcome_tagline),
+                style = MaterialTheme.typography.titleMedium,
+                color = chat.muted,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(20.dp))
+            BetaCard()
+            Spacer(Modifier.height(20.dp))
+
+            IntroCard(index = 1, title = stringResource(R.string.welcome_card1_title), body = stringResource(R.string.welcome_card1_body))
+            Spacer(Modifier.height(10.dp))
+            IntroCard(index = 2, title = stringResource(R.string.welcome_card2_title), body = stringResource(R.string.welcome_card2_body))
+            Spacer(Modifier.height(10.dp))
+            IntroCard(index = 3, title = stringResource(R.string.welcome_card3_title), body = stringResource(R.string.welcome_card3_body))
+            Spacer(Modifier.height(10.dp))
+            IntroCard(index = 4, title = stringResource(R.string.welcome_card4_title), body = stringResource(R.string.welcome_card4_body))
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = stringResource(R.string.welcome_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.welcome_tagline),
-            style = MaterialTheme.typography.titleMedium,
-            color = chat.muted,
-        )
-        Spacer(Modifier.height(20.dp))
-        BetaCard()
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Button(
             onClick = onContinue,
             modifier = Modifier
@@ -97,16 +116,6 @@ fun WelcomeScreen(
         ) {
             Text(stringResource(R.string.onboarding_next), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
-        Spacer(Modifier.height(20.dp))
-
-        IntroCard(index = 1, title = stringResource(R.string.welcome_card1_title), body = stringResource(R.string.welcome_card1_body))
-        Spacer(Modifier.height(10.dp))
-        IntroCard(index = 2, title = stringResource(R.string.welcome_card2_title), body = stringResource(R.string.welcome_card2_body))
-        Spacer(Modifier.height(10.dp))
-        IntroCard(index = 3, title = stringResource(R.string.welcome_card3_title), body = stringResource(R.string.welcome_card3_body))
-        Spacer(Modifier.height(10.dp))
-        IntroCard(index = 4, title = stringResource(R.string.welcome_card4_title), body = stringResource(R.string.welcome_card4_body))
-        Spacer(Modifier.height(24.dp))
     }
 }
 

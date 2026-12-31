@@ -98,6 +98,8 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 
 /** 2026-12-04 (desktop parity, REV-01): what the Changes screen may ask for hunk reviews. */
 data class HunkActions(
@@ -189,7 +191,7 @@ fun ChangesScreen(
                         modifier = Modifier.semantics { testTag = "changes_timeline_settings" },
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Settings,
+                            painter = painterResource(R.drawable.ic_timeline_tune),
                             contentDescription = stringResource(R.string.changes_timeline_settings_open),
                         )
                     }
@@ -201,6 +203,15 @@ fun ChangesScreen(
                 title = stringResource(R.string.changes_empty_title),
                 body = stringResource(R.string.changes_empty_body),
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+                // UI review #21: the empty state says what to do next.
+                action = {
+                    Button(
+                        onClick = { onSelectTab(ProjectTab.CHAT) },
+                        modifier = Modifier.heightIn(min = 46.dp).semantics { testTag = "changes_empty_open_chat" },
+                    ) {
+                        Text(stringResource(R.string.changes_empty_open_chat), textAlign = TextAlign.Center)
+                    }
+                },
             )
         } else {
             // 2026-12-05 (owner: Keep and Reject on earlier diffs too): every diff offers its hunks. The later edits to the

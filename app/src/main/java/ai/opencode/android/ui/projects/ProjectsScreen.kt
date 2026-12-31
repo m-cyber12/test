@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 
 /** One session (chat) inside a project, as the server lists it. */
 data class ProjectSession(val id: String, val title: String, val updatedAtMs: Long)
@@ -179,7 +180,7 @@ fun ProjectsScreen(
     Column(modifier = modifier.fillMaxSize().semantics { testTag = "projects_screen" }) {
         AppTopBar(
             title = stringResource(R.string.projects_title),
-            subtitle = runtimeLine,
+            subtitle = LocalContext.current.resources.getQuantityString(R.plurals.projects_count, projects.size, projects.size),
             onBack = onBack,
         )
         // v9.41 (owner item 11): the "Workspace" box that led this page is
@@ -640,14 +641,14 @@ private fun CreateProjectCard(
                     DropdownMenu(
                         expanded = pickOpen,
                         onDismissRequest = { pickOpen = false },
-                        modifier = Modifier.semantics { testTag = "github_repo_list" },
+                        modifier = Modifier.heightIn(max = 360.dp).semantics { testTag = "github_repo_list" },
                     ) {
                         for (repo in githubRepos) {
                             DropdownMenuItem(
                                 text = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = repo.name,
+                                            text = repo.fullName,
                                             style = MaterialTheme.typography.bodySmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
