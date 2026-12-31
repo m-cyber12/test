@@ -371,13 +371,13 @@
          v9.24 (owner): repo + workflow - "access like Arena's": contents, PRs,
          Actions, AND pushing .github/workflows files (repo alone gets 403 there). -->
     <string name="github_token_url" translatable="false">https://github.com/settings/tokens/new?scopes=repo,workflow&amp;description=OpenCode+Android</string>
-    <string name="settings_connectors_body">Accounts the agent can use from this device. Tokens live in the Android Keystore and never leave the phone.</string>
+    <string name="settings_connectors_body">Accounts the agent can use from this device. Tokens are kept in the Android Keystore. A GitHub token is sent only to GitHub, and the agent gets it only in GitHub projects.</string>
     <string name="connector_github_title">GitHub</string>
     <string name="github_connector_explain">A GitHub personal access token lets the agent clone, push and open pull requests. The agent gets it as an environment variable, and only in GitHub projects.</string>
-    <string name="github_create_token">Classic token on GitHub</string>
+    <string name="github_create_token">Create classic token</string>
     <!-- 2026-12-24 (owner): the fine-grained page takes its permissions from the link (pull_requests, contents, workflows). -->
     <string name="github_token_url_fine" translatable="false">https://github.com/settings/personal-access-tokens/new?name=OpenCode+Android&amp;description=OpenCode+Android&amp;contents=write&amp;pull_requests=write&amp;workflows=write</string>
-    <string name="github_create_token_fine">Fine-grained token on GitHub</string>
+    <string name="github_create_token_fine">Create fine-grained token</string>
     <string name="github_permissions_explain">Creating branches and pull requests needs write access. The classic link ticks repo, which covers both. The fine-grained link ticks Contents, Pull requests and Workflows, and you choose the repositories. A token you already have keeps its permissions, so create a new one and replace it.</string>
     <string name="github_token_hint">Paste the token</string>
     <string name="github_token_save">Connect GitHub</string>
@@ -389,7 +389,7 @@
     <string name="github_api_url" translatable="false">https://api.github.com</string>
     <string name="github_web_url" translatable="false">https://github.com</string>
     <string name="projects_github_label">GitHub</string>
-    <string name="projects_github_setup_body">This project works on your GitHub repository.</string>
+    <string name="projects_github_setup_body">Start from a repository in your GitHub account.</string>
     <string name="projects_github_connect">Connect</string>
     <string name="projects_github_search">Search repositories</string>
     <string name="projects_github_none_match">No repository matches.</string>
@@ -488,8 +488,8 @@
     <string name="chat_read_aloud_pause">Pause reading aloud</string>
     <string name="read_aloud_close">Stop and close</string>
     <string name="read_aloud_preparing">Preparing the voice\u2026</string>
-    <string name="settings_nav_voice">Voice Options</string>
-    <string name="voice_title">Voice Options</string>
+    <string name="settings_nav_voice">Voice options</string>
+    <string name="voice_title">Voice options</string>
     <string name="voice_intro">Read aloud uses the voices your phone\'s speech engine provides. More voices and languages come from Android\'s text-to-speech settings.</string>
     <string name="voice_section_read">Read aloud</string>
     <string name="voice_language">Language</string>
@@ -615,7 +615,7 @@
     <string name="files_storage_mode_app_external">App folder (Android/data)</string>
     <string name="files_storage_mode_internal">App-private storage</string>
     <string name="files_loading">Reading the folder</string>
-    <string name="files_empty">This folder is empty.</string>
+    <string name="files_empty">This folder is empty. Ask the agent to create files in this project, and they appear here.</string>
     <string name="files_up">Up one level</string>
     <string name="files_dir_description">Folder</string>
     <string name="files_file_description">File</string>
@@ -661,7 +661,7 @@
     <string name="onboarding_option_recommended">Recommended</string>
     <string name="onboarding_option_selected_body">Pick one folder on this phone. An opencode folder is created inside it, and each project is a subfolder of that. File managers can open it. Needs storage permission.</string>
     <string name="onboarding_option_default_title">Default Workspace</string>
-    <string name="onboarding_option_default_body">Uses the app root: the app\u2019s own folder on this phone. Limits: file managers usually cannot open it, and uninstalling OpenCode deletes these projects.</string>
+    <string name="onboarding_option_default_body">Uses the app root: the app\u2019s own folder on this phone. Uninstalling OpenCode deletes these projects.</string>
     <string name="onboarding_pick_first">Choose one option to continue.</string>
     <string name="onboarding_selected_needs_folder">Choose a folder first, then Next.</string>
     <string name="onboarding_next">Next</string>
@@ -1114,7 +1114,7 @@
     <string name="pulls_github_section">On GitHub</string>
     <string name="changes_empty_open_chat">Open chat</string>
     <string name="settings_workspace_import_body">Copies a project into this workspace. The original stays where it is.</string>
-    <string name="pulls_github_only">This is a GitHub project. Its pull requests are read from GitHub. Tap + to create one, or pick a branch in the Remote tab.</string>
+    <string name="pulls_github_only">This is a GitHub project. Its pull requests are read from GitHub. Tap + to create one, or open Worktrees and pick a branch in its Remote tab.</string>
     <string name="pulls_base">Base branch</string>
     <string name="pulls_compare">Compare branch</string>
     <string name="pulls_title_field">Title</string>
@@ -1217,4 +1217,10 @@
         <item quantity="one">%d project</item>
         <item quantity="other">%d projects</item>
     </plurals>
+    <string name="projects_github_toggle_desc">Start from a GitHub repository</string>
+    <string name="projects_github_selected">Repository: %1$s</string>
+    <string name="projects_github_branch">Branch: %1$s</string>
+    <string name="projects_github_branch_pick">Pick a branch</string>
+    <string name="projects_github_branch_default">Default</string>
+    <string name="pulls_title_hint">Leave blank to use the branch name</string>
 </resources>

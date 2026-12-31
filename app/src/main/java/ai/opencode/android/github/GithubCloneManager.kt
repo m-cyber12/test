@@ -36,6 +36,9 @@ class GithubCloneManager(
         /** Project name being cloned / just cloned (phase tells which). */
         val project: String = "",
         val error: String = "",
+        /** Branches of [branchesFor] ("owner/name") for the branch picker; the default branch first. */
+        val branches: List<String> = emptyList(),
+        val branchesFor: String = "",
     )
 
     enum class Phase { IDLE, LISTING, CLONING, DONE, ERROR }
@@ -45,6 +48,23 @@ class GithubCloneManager(
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
+
+    /** Loads the branches of [fullName] for the branch picker. The default branch is listed first. */
+    fun listBranches(fullName: String, token: String) {
+        scope.launch {
+            try {
+                val listing = GithubBranches.fetch(apiBase, fullName, token)
+                val names = listing.branches.map { it.name }
+                    .sortedWith(compareBy<String> { it != listing.defaultBranch }.thenBy { it })
+                _state.value = _state.value.copy(branches = names, branchesFor = fullName)
+            } catch (t: Throwable) {
+                _state.value = _state.value.copy(
+                    phase = Phase.ERROR,
+                    error = ai.opencode.android.client.AccountRedaction.scrub(t.message ?: t.javaClass.simpleName),
+                )
+            }
+        }
+    }
 
     fun listRepos(token: String) {
         if (job?.isActive == true) return
@@ -151,7 +171,7 @@ class GithubCloneManager(
                         targetDir = dir,
                         token = token,
                     ) { line -> _state.value = _state.value.copy(progress = line) }
-                    GitSync.ensureProjectBranch(dir)
+                    GitSync.ensureProjectBranch(dir, meta.branch.takeIf { it.isNotEmpty() }?.let { "origin/$it" })
                     // 2026-11-23 (owner): the project branch exists on GitHub right after the first clone.
                     GitSync.publishProjectBranch(dir, token) { line ->
                         _state.value = _state.value.copy(progress = line)

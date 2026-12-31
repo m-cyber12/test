@@ -761,7 +761,7 @@ private fun NewPull(
                 onValueChange = { title = it },
                 enabled = !busy,
                 tag = "pulls_title_field",
-                placeholder = compare?.label.orEmpty(),
+                placeholder = compare?.label ?: stringResource(R.string.pulls_title_hint),
             )
         }
         item(key = "create") {

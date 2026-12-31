@@ -2663,6 +2663,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
     // ("connectors" from the Projects page's Connect button). Consumed once by
     // SettingsScreen (expand + scroll), then cleared when the page is left.
     var settingsFocus by remember { mutableStateOf<String?>(null) }
+    // The screen a Connect button opened Settings from (Projects). Back returns there (UI review 2, item 1).
+    var settingsReturnRoute by remember { mutableStateOf<String?>(null) }
     // v11 (owner, B.107): the skills Settings lists - read off the disk when the
     // page opens, and again after a save. Never touches the running agent.
     var skills by remember { mutableStateOf(emptyList<ai.opencode.android.runtime.SkillCatalog.Skill>()) }
@@ -2964,7 +2966,9 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
 
     BackHandler(enabled = route == ROUTE_ONBOARDING_PROVIDER) { route = ROUTE_WORKSPACE }
     BackHandler(enabled = route == ROUTE_WORKFLOWS || route == ROUTE_WORKERS || route == ROUTE_SESSIONS || route == ROUTE_SETTINGS || route == ROUTE_PROVIDERS || route == ROUTE_PROJECTS || route == ROUTE_FILES || route == ROUTE_CHANGES || route == ROUTE_TERMINAL) {
-        route = if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT
+        val back = if (route == ROUTE_SETTINGS) settingsReturnRoute else null
+        settingsReturnRoute = null
+        route = back ?: if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT
     }
 
     BackHandler(enabled = route == ROUTE_MOVE) { route = ROUTE_SESSIONS }
@@ -3322,6 +3326,11 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     githubProjects = githubProjects,
                     githubConnected = githubConnected,
                     githubRepos = githubCloneState.repos,
+                    githubBranches = githubCloneState.branches,
+                    githubBranchesFor = githubCloneState.branchesFor,
+                    onLoadGithubBranches = { full ->
+                        githubToken()?.let { githubClone.listBranches(full, it) }
+                    },
                     githubBusy = githubCloneState.phase == ai.opencode.android.github.GithubCloneManager.Phase.LISTING ||
                         githubCloneState.phase == ai.opencode.android.github.GithubCloneManager.Phase.CLONING,
                     githubProgress = githubCloneState.progress,
@@ -3334,9 +3343,10 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     // exact section in Settings and expand the dropdown".
                     onConnectGithub = {
                         settingsFocus = "connectors"
+                        settingsReturnRoute = ROUTE_PROJECTS
                         route = ROUTE_SETTINGS
                     },
-                    onCreateFromRepo = { repo, typedName ->
+                    onCreateFromRepo = { repo, typedName, branch ->
                         // v9.41 (owner item 3): creating is INSTANT - no clone,
                         // no wait, no "repository uploading" feel. The project
                         // row appears immediately with its GitHub mark; the
@@ -3347,7 +3357,7 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                         // 2026-12-07: a new folder gets a server restart (skipped while a session is busy).
                         runtime.restartServerIfIdle()
                         ai.opencode.android.github.GithubProjectMeta.write(
-                            context, created.name, repo.fullName,
+                            context, created.name, repo.fullName, branch,
                         )
                         projects = store.projects()
                         projectName = created.name
@@ -3777,7 +3787,8 @@ fun AppRoot(onOpenUrl: (String) -> Unit) {
                     focusSection = settingsFocus,
                     onBack = {
                         settingsFocus = null
-                        route = if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT
+                        route = settingsReturnRoute ?: if (projectName.isEmpty()) ROUTE_WELCOME else ROUTE_CHAT
+                        settingsReturnRoute = null
                     },
                 )
 

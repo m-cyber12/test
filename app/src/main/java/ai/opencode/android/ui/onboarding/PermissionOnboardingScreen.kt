@@ -1,4 +1,5 @@
 package ai.opencode.android.ui.onboarding
+import ai.opencode.android.ui.common.GoldCapsuleButton
 
 import ai.opencode.android.R
 import ai.opencode.android.ui.settings.PERMISSION_KEYS
@@ -30,8 +31,8 @@ import androidx.compose.ui.unit.dp
  *
  * 2026-11-21 (owner): the five permission rows are on this page itself, not in a collapsed
  * section. A tap shows at once and Next does not wait for it: the write to the server runs in
- * the background (the repository keeps the choice until the server has it). Next sits at the
- * top, like the other onboarding actions, and is always available - keeping "Ask" is a choice too.
+ * the background (the repository keeps the choice until the server has it). Next is pinned at the
+ * bottom, outside the scroll, and is always available - keeping "Ask" is a choice too.
  *
  * The rows are the same ones Settings shows, so the two places cannot drift apart.
  */
@@ -45,13 +46,19 @@ fun PermissionOnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     val chat = ChatTheme.chat
+    // UI review 2, item 3: Next is pinned under the scroll, as on Welcome and Workspace.
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(20.dp)
             .semantics { testTag = "onboarding_permission" },
     ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
         Text(
             text = stringResource(R.string.settings_section_permissions),
             style = MaterialTheme.typography.headlineSmall,
@@ -63,21 +70,6 @@ fun PermissionOnboardingScreen(
             color = chat.muted,
         )
         Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = onNext,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .semantics { testTag = "onboarding_permission_next" },
-        ) {
-            Text(stringResource(R.string.onboarding_next), textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.onboarding_permission_later),
-            style = MaterialTheme.typography.bodySmall,
-            color = chat.muted,
-        )
         Spacer(Modifier.height(16.dp))
 
         for (key in PERMISSION_KEYS) {
@@ -90,5 +82,18 @@ fun PermissionOnboardingScreen(
                 key = key,
             )
         }
+        }
+        Spacer(Modifier.height(12.dp))
+        GoldCapsuleButton(
+            label = stringResource(R.string.onboarding_next),
+            onClick = onNext,
+            tag = "onboarding_permission_next",
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.onboarding_permission_later),
+            style = MaterialTheme.typography.bodySmall,
+            color = chat.muted,
+        )
     }
 }

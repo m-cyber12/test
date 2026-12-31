@@ -122,6 +122,7 @@ each control it had before.
 - **Rows.** The border of a row is drawn after its ripple, so a press never covers the border. Every card uses the same 1 dp border and 20 dp corners.
 - **Paths.** A sheet shows a folder without the phone's storage root (`/storage/emulated/0`).
 - **Diffs.** A file diff shows the diff only: git's file headers, hunk headers and "no newline" notes are left out. An added line has a green row and a removed line a red row, both at 16 % alpha (2026-12-19, owner). Each row shows its line number in the old file and in the new one; a removed line has no new number, so it cannot be commented. A long line wraps onto the next row, and does not scroll sideways.
+- **Repository and branch pickers.** The GitHub repository and branch of the New project card open as bottom sheets (section 1), not as dropdown popups. The repository sheet has a name search (2026-12-30, owner-approved). The branch sheet lists the branches of the chosen repository, its default first, and marks the default. Picking nothing creates the project on the default branch.
 - **Deleting.** Removing a pull request from the phone asks first, with a card like the chat delete card. It removes the record only; branches and commits stay.
 
 ## 12. Notices (2026-12-23, owner-approved)

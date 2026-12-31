@@ -1,4 +1,5 @@
 package ai.opencode.android.ui.projects
+import ai.opencode.android.ui.common.GoldCapsuleButton
 
 import ai.opencode.android.R
 import ai.opencode.android.projects.Project
@@ -180,7 +181,11 @@ fun ProjectsScreen(
     githubError: String = "",
     onLoadGithubRepos: () -> Unit = {},
     onConnectGithub: () -> Unit = {},
-    onCreateFromRepo: (ai.opencode.android.github.GithubRepos.Repo, String) -> Unit = { _, _ -> },
+    onCreateFromRepo: (ai.opencode.android.github.GithubRepos.Repo, String, String) -> Unit = { _, _, _ -> },
+    /** The branches of the picked repository, for its branch picker (UI review 2, owner: branch selector). */
+    githubBranches: List<String> = emptyList(),
+    githubBranchesFor: String = "",
+    onLoadGithubBranches: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
@@ -204,18 +209,6 @@ fun ProjectsScreen(
         // switcher as a dedicated dropdown. The page leads with what the page
         // is for: projects. (The collapsed history row below keeps a quick
         // path back to folders this app has worked in.)
-        CreateProjectCard(
-            onCreate = onCreate,
-            existing = projects.map { it.name },
-            githubConnected = githubConnected,
-            githubRepos = githubRepos,
-            githubBusy = githubBusy,
-            githubProgress = githubProgress,
-            githubError = githubError,
-            onLoadRepos = onLoadGithubRepos,
-            onConnectGithub = onConnectGithub,
-            onCreateFromRepo = onCreateFromRepo,
-        )
         if (importError.isNotBlank()) {
             Text(
                 text = stringResource(R.string.projects_import_failed, importError),
@@ -253,6 +246,24 @@ fun ProjectsScreen(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // UI review 2, item 8: the New project card scrolls with the list, so the projects below it stay reachable.
+            item(key = "create_project") {
+                CreateProjectCard(
+                    onCreate = onCreate,
+                    existing = projects.map { it.name },
+                    githubConnected = githubConnected,
+                    githubRepos = githubRepos,
+                    githubBusy = githubBusy,
+                    githubProgress = githubProgress,
+                    githubError = githubError,
+                    githubBranches = githubBranches,
+                    githubBranchesFor = githubBranchesFor,
+                    onLoadRepos = onLoadGithubRepos,
+                    onLoadBranches = onLoadGithubBranches,
+                    onConnectGithub = onConnectGithub,
+                    onCreateFromRepo = onCreateFromRepo,
+                )
+            }
             if (projects.isEmpty()) {
                 item(key = "projects_empty") {
                     EmptyState(
@@ -495,19 +506,24 @@ private fun CreateProjectCard(
     githubBusy: Boolean = false,
     githubProgress: String = "",
     githubError: String = "",
+    githubBranches: List<String> = emptyList(),
+    githubBranchesFor: String = "",
     onLoadRepos: () -> Unit = {},
+    onLoadBranches: (String) -> Unit = {},
     onConnectGithub: () -> Unit = {},
-    onCreateFromRepo: (ai.opencode.android.github.GithubRepos.Repo, String) -> Unit = { _, _ -> },
+    onCreateFromRepo: (ai.opencode.android.github.GithubRepos.Repo, String, String) -> Unit = { _, _, _ -> },
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    // v9.26 (owner): GitHub lives in THIS card. Toggle on -> pick a repo ->
-    // Create clones it as the project (one opencode/<project> branch for all
-    // its chats). Not saveable on purpose: a fresh visit starts plain.
-    var fromGithub by remember { mutableStateOf(false) }
-    var pickOpen by remember { mutableStateOf(false) }
-    var pickedRepo by remember {
-        mutableStateOf<ai.opencode.android.github.GithubRepos.Repo?>(null)
-    }
+    // v9.26 (owner): GitHub lives in THIS card. Toggle on -> pick a repo -> Create clones it as the project
+    // (one opencode/<project> branch for all its chats). Saved, not remembered (UI review 2, item 8): the card
+    // is a list item now, and the list disposes what scrolls out of view. The toggle, the repository and the
+    // branch must survive that. The repository is kept by its full name and read back from the loaded list.
+    var fromGithub by rememberSaveable { mutableStateOf(false) }
+    var pickOpen by rememberSaveable { mutableStateOf(false) }
+    var branchOpen by rememberSaveable { mutableStateOf(false) }
+    var pickedRepoName by rememberSaveable { mutableStateOf("") }
+    var pickedBranch by rememberSaveable { mutableStateOf("") }
+    val pickedRepo = githubRepos.firstOrNull { it.fullName == pickedRepoName }
     val githubMode = githubConnected && fromGithub
     // ProjectStore.sanitize is the pure name rule (no storage access), used here so
     // the hint matches what create() will actually do with the typed name.
@@ -516,8 +532,9 @@ private fun CreateProjectCard(
     // glyph leads, a plain sentence says what a project IS, the input and the
     // one filled action follow. Same tags, same callback, same name rule.
     val chat = ChatTheme.chat
+    val toggleDesc = stringResource(R.string.projects_github_toggle_desc)
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         color = chat.toolContainer,
         shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, chat.toolBorder),
@@ -559,33 +576,8 @@ private fun CreateProjectCard(
                 )
                 Spacer(Modifier.height(4.dp))
             }
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    val repo = pickedRepo
-                    if (githubMode) {
-                        if (repo != null) {
-                            onCreateFromRepo(repo, name)
-                            name = ""
-                            pickedRepo = null
-                            pickOpen = false
-                        }
-                    } else {
-                        onCreate(name)
-                        name = ""
-                    }
-                },
-                // GitHub mode needs a picked repo; a running clone/list blocks
-                // double-submission. Plain mode is unchanged.
-                enabled = !githubBusy && (!githubMode || pickedRepo != null),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).semantics { testTag = "project_create" },
-            ) {
-                Text(stringResource(R.string.projects_create), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-            }
-            // -------- GitHub, UNDER the create button (owner's v9.26 layout):
-            // before first setup a Connect key (goes to Settings > Connectors);
-            // after it, a toggle; toggled on, a repository dropdown.
+            // -------- GitHub sits between the name and Create (UI review 2, item 7): the toggle, the
+            // repository and the branch come before the one primary action, so the form reads top to bottom.
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = chat.toolBorder)
             Spacer(Modifier.height(10.dp))
@@ -618,7 +610,10 @@ private fun CreateProjectCard(
                             fromGithub = on
                             if (on && githubRepos.isEmpty()) onLoadRepos()
                         },
-                        modifier = Modifier.semantics { testTag = "github_toggle" },
+                        modifier = Modifier.semantics {
+                            testTag = "github_toggle"
+                            contentDescription = toggleDesc
+                        },
                     )
                 } else {
                     OutlinedButton(
@@ -642,24 +637,63 @@ private fun CreateProjectCard(
                     ) {
                         Text(
                             // v11 (owner, B.108): the repo NAME only - no account name on screen.
-                            text = pickedRepo?.name ?: stringResource(
-                                if (githubBusy && githubRepos.isEmpty()) {
-                                    R.string.projects_github_loading
-                                } else {
-                                    R.string.projects_github_pick
-                                },
-                            ),
+                            // UI review 2, item 25: labelled, so a repository named "a" reads as a choice.
+                            text = pickedRepo?.let { stringResource(R.string.projects_github_selected, it.name) }
+                                ?: stringResource(
+                                    if (githubBusy && githubRepos.isEmpty()) {
+                                        R.string.projects_github_loading
+                                    } else {
+                                        R.string.projects_github_pick
+                                    },
+                                ),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                     if (pickOpen) {
                         RepoPickerSheet(
                             repos = githubRepos,
                             onPick = { repo ->
-                                pickedRepo = repo
+                                pickedRepoName = repo.fullName
+                                pickedBranch = ""
                                 pickOpen = false
                             },
                             onDismiss = { pickOpen = false },
+                        )
+                    }
+                }
+                if (pickedRepo != null) {
+                    // Branch selector: the default is used unless another branch is picked.
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            branchOpen = true
+                            if (githubBranchesFor != pickedRepo.fullName) onLoadBranches(pickedRepo.fullName)
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            .semantics { testTag = "github_branch_dropdown" },
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.projects_github_branch,
+                                pickedBranch.ifEmpty { pickedRepo.defaultBranch },
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    if (branchOpen) {
+                        BranchPickerSheet(
+                            branches = githubBranches.takeIf { githubBranchesFor == pickedRepo.fullName }.orEmpty(),
+                            defaultBranch = pickedRepo.defaultBranch,
+                            loading = githubBranchesFor != pickedRepo.fullName,
+                            onPick = { branch ->
+                                pickedBranch = branch
+                                branchOpen = false
+                            },
+                            onDismiss = { branchOpen = false },
                         )
                     }
                 }
@@ -684,6 +718,138 @@ private fun CreateProjectCard(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.semantics { testTag = "github_clone_error" },
                     )
+                }
+            }
+            // The one primary action, last (UI review 2, item 7). Disabled until it can work: a name
+            // for a plain project, a picked repository for a GitHub one, and no name clash.
+            Spacer(Modifier.height(12.dp))
+            GoldCapsuleButton(
+                label = stringResource(R.string.projects_create),
+                enabled = !githubBusy && !taken && (if (githubMode) pickedRepo != null else name.isNotBlank()),
+                tag = "project_create",
+                onClick = {
+                    val repo = pickedRepo
+                    if (githubMode) {
+                        if (repo != null) {
+                            // The default branch is passed as "" so a later change of the repository's default does not move the project.
+                            val branch = pickedBranch.takeIf { it.isNotEmpty() && it != repo.defaultBranch }.orEmpty()
+                            onCreateFromRepo(repo, name, branch)
+                            name = ""
+                            pickedRepoName = ""
+                            pickedBranch = ""
+                            pickOpen = false
+                            branchOpen = false
+                        }
+                    } else {
+                        onCreate(name)
+                        name = ""
+                    }
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The branch picker of the New project card (owner, 2026-12-30: "add branch selector"). Same sheet shape as
+ * [RepoPickerSheet]: a bottom dialog with the shared scrim, and a close that slides down before the pick runs.
+ * Branch names are shown in full, in the monospace face that branch names use (DESIGN.md section 4).
+ */
+@Composable
+private fun BranchPickerSheet(
+    branches: List<String>,
+    defaultBranch: String,
+    loading: Boolean,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val chat = ChatTheme.chat
+    val shown = remember { MutableTransitionState(false) }
+    var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
+    LaunchedEffect(Unit) { shown.targetState = true }
+    fun close(then: () -> Unit) {
+        afterClose = then
+        shown.targetState = false
+    }
+    LaunchedEffect(shown.isIdle, shown.targetState) {
+        if (shown.isIdle && !shown.targetState) {
+            val action = afterClose
+            afterClose = null
+            action?.invoke()
+        }
+    }
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    SheetDialog(onDismissRequest = { close(onDismiss) }) {
+        Box(Modifier.fillMaxSize()) {
+            SheetScrim(shown)
+            AnimatedVisibility(
+                visibleState = shown,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(280)) { it / 3 } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(180)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.6f)
+                        .clip(sheetShape)
+                        .background(sheetSurface())
+                        .border(1.dp, chat.toolBorder, sheetShape)
+                        .padding(20.dp)
+                        .semantics { testTag = "github_branch_sheet" },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.projects_github_branch_pick),
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SheetCircleButton(
+                            icon = Icons.Filled.Close,
+                            label = stringResource(R.string.projects_github_close),
+                            enabled = true,
+                            tag = "github_branch_close",
+                            onClick = { close(onDismiss) },
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (loading) {
+                        Text(
+                            text = stringResource(R.string.projects_github_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = chat.muted,
+                            modifier = Modifier.semantics { testTag = "github_branch_loading" },
+                        )
+                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth().semantics { testTag = "github_branch_list" },
+                    ) {
+                        items(branches, key = { it }) { branch ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .clickable { close { onPick(branch) } }
+                                    .semantics { testTag = "github_branch_row" },
+                            ) {
+                                Text(
+                                    text = branch,
+                                    style = MonoSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (branch == defaultBranch) {
+                                    Text(
+                                        text = stringResource(R.string.projects_github_branch_default),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = chat.muted,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

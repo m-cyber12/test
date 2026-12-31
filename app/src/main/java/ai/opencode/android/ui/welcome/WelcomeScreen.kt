@@ -1,4 +1,5 @@
 package ai.opencode.android.ui.welcome
+import ai.opencode.android.ui.common.GoldCapsuleButton
 
 import ai.opencode.android.R
 import ai.opencode.android.ui.theme.ChatTheme
@@ -36,7 +37,7 @@ import androidx.compose.ui.unit.dp
  *
  * 2026-11-20 (owner): the setup progress and its messages are gone from onboarding. Setup
  * still runs in the background, invisibly; this screen never waits for it and never reports
- * it. Next sits at the top, like the other onboarding actions, and is always available.
+ * it. Next is pinned at the bottom, outside the scroll, and is always available (owner, 2026-12-30).
  *
  * The copy must not name a terminal, a shell, a URL, a host, a port or a PC tool: the
  * first-run gate checks the first screens for that vocabulary.
@@ -107,15 +108,11 @@ fun WelcomeScreen(
             Spacer(Modifier.height(24.dp))
         }
         Spacer(Modifier.height(12.dp))
-        Button(
+        GoldCapsuleButton(
+            label = stringResource(R.string.onboarding_next),
             onClick = onContinue,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .semantics { testTag = "welcome_continue" },
-        ) {
-            Text(stringResource(R.string.onboarding_next), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-        }
+            tag = "welcome_continue",
+        )
     }
 }
 

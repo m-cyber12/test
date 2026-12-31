@@ -217,7 +217,10 @@ fun SettingsScreen(
     // category lists its pages; each page holds one section. The open page is saved across rotation.
     var pageName by rememberSaveable { mutableStateOf(SettingsPage.Root.name) }
     val page = SettingsPage.valueOf(pageName)
-    val goTo: (SettingsPage) -> Unit = { target -> pageName = target.name }
+    // UI review 2, item 1: a page opened by a jump (Projects > Connect) is top level. Back leaves Settings
+    // through onBack, which AppRoot sends to the screen that asked, instead of stepping up to Advanced.
+    var jumped by rememberSaveable { mutableStateOf(false) }
+    val goTo: (SettingsPage) -> Unit = { target -> jumped = false; pageName = target.name }
     // A navigation that names a section (the Projects page asks for "connectors") opens that page.
     LaunchedEffect(focusSection) {
         val target = when (focusSection) {
@@ -230,16 +233,16 @@ fun SettingsScreen(
             "voice" -> SettingsPage.VoiceOptions
             else -> null
         }
-        if (target != null) pageName = target.name
+        if (target != null) { pageName = target.name; jumped = true }
     }
     // Back on a page steps up one level; back on the root falls through to AppRoot, which leaves Settings.
-    BackHandler(enabled = page != SettingsPage.Root) { goTo(page.parent ?: SettingsPage.Root) }
+    BackHandler(enabled = page != SettingsPage.Root) { if (jumped) onBack() else goTo(page.parent ?: SettingsPage.Root) }
 
     Column(modifier = modifier.fillMaxSize().semantics { testTag = "settings_screen" }) {
         AppTopBar(
             title = stringResource(page.titleRes),
             subtitle = if (page == SettingsPage.Root) availabilityHeadline(availability) else "",
-            onBack = if (page == SettingsPage.Root) onBack else ({ goTo(page.parent ?: SettingsPage.Root) }),
+            onBack = if (page == SettingsPage.Root || jumped) onBack else ({ goTo(page.parent ?: SettingsPage.Root) }),
         )
         AnimatedContent(
             targetState = page,

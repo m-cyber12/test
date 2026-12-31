@@ -21,7 +21,8 @@ import org.json.JSONObject
 object GithubProjectMeta {
 
     /** The repository the project was created around: "owner/name". */
-    data class Meta(val repo: String)
+    /** [branch]: the branch the project starts from; "" means the repository's default branch. */
+    data class Meta(val repo: String, val branch: String = "")
 
     private fun fileFor(context: Context, project: String): File? {
         if (project.isEmpty()) return null
@@ -30,12 +31,12 @@ object GithubProjectMeta {
         return File(File(context.filesDir, "github-meta"), "$safe.json")
     }
 
-    fun write(context: Context, project: String, repo: String) {
+    fun write(context: Context, project: String, repo: String, branch: String = "") {
         ai.opencode.android.client.AccountRedaction.rememberRepo(repo)
         runCatching {
             val f = fileFor(context, project) ?: return
             f.parentFile?.mkdirs()
-            f.writeText(JSONObject().put("repo", repo).toString())
+            f.writeText(JSONObject().put("repo", repo).put("branch", branch).toString())
         }
     }
 
@@ -46,7 +47,8 @@ object GithubProjectMeta {
         val repo = o.optString("repo")
         // Learned here too, so an app restart scrubs the owner's name from the start.
         ai.opencode.android.client.AccountRedaction.rememberRepo(repo)
-        if (repo.isEmpty()) null else Meta(repo)
+        val branch = o.optString("branch")
+        if (repo.isEmpty()) null else Meta(repo, branch)
     }.getOrNull()
 
     fun has(context: Context, project: String): Boolean = read(context, project) != null

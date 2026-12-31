@@ -1,4 +1,5 @@
 package ai.opencode.android.ui.onboarding
+import ai.opencode.android.ui.common.GoldCapsuleButton
 
 import ai.opencode.android.R
 import ai.opencode.android.ui.common.StatusPill
@@ -170,16 +171,12 @@ fun WorkspaceOnboardingScreen(
         }
         // Pinned footer: Next stays on screen and stays disabled until a choice is made.
         Spacer(Modifier.height(12.dp))
-        Button(
+        GoldCapsuleButton(
+            label = stringResource(R.string.onboarding_next),
             onClick = onNext,
+            tag = "onboarding_workspace_use",
             enabled = choice.isNotEmpty(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .semantics { testTag = "onboarding_workspace_use" },
-        ) {
-            Text(stringResource(R.string.onboarding_next), textAlign = TextAlign.Center)
-        }
+        )
         if (choice.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text(

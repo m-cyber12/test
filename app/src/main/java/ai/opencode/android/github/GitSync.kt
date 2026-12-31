@@ -253,7 +253,7 @@ object GitSync {
      * a dirty-tree conflict aborts the checkout harmlessly (JGit throws,
      * we swallow - never destroy uncommitted work to enforce a branch).
      */
-    fun ensureProjectBranch(dir: File?) {
+    fun ensureProjectBranch(dir: File?, startPoint: String? = null) {
         if (dir == null || !File(dir, ".git").isDirectory) return
         // 2026-12-16 (owner, option A): only a repository with an origin is parked on its project branch. A local
         // project stays on its default branch (master), so its auto-saves and the branches made from it hold its files.
@@ -263,7 +263,10 @@ object GitSync {
                 val want = GitClone.projectBranch(dir.name)
                 if (git.repository.branch == want) return
                 val exists = git.repository.resolve("refs/heads/$want") != null
-                git.checkout().setName(want).setCreateBranch(!exists).call()
+                val checkout = git.checkout().setName(want).setCreateBranch(!exists)
+                // A branch the user picked starts from its remote tip; the default starts from HEAD as before.
+                if (!exists && startPoint != null) checkout.setStartPoint(startPoint)
+                checkout.call()
             }
         }
     }
