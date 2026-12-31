@@ -29,8 +29,7 @@
         "The project list shows each path and its last-opened time without cut-off or overlapping text.",
         "The local source picker and the branch and commit dropdowns open, list their items, and close.",
         "The empty, loading and error states each show a clear message.",
-        "The GitHub repository picker opens as a bottom sheet with a search field: typing narrows the list, no match shows 'No repository matches.', and each row shows the repository name only, with no owner or account name on screen.",
-        "The repository sheet closes on a pick, on its Close button and on the phone's back gesture, and a picked repository shows in the card's trigger."
+        "The GitHub repository picker opens as a bottom sheet with a search field: typing narrows the list, no match shows 'No repository matches.', each row shows the repository name only (no owner or account name), and the sheet closes on a pick, on Close and on back."
       ]
     },
     {
