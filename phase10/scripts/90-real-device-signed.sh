@@ -1292,7 +1292,7 @@ PY
       if [ "$PROJECT_ON_DISK" = 0 ] && [ "$WS_PATH_SHOWN" = 1 ] && [ "$ROW_OPEN" = 1 ] && \
          tap_any "projects_new_session_1" "New chat" && \
          wait_for "conversation-after-workspace" "$NEEDLE_CHAT" "$(tmo 180)"; then
-        rd WORKSPACE_FIRST_PROJECT 0 "one tap created the first project and the app landed on the projects page: the workspace path is on top, project 1 is expanded ('$WS_ROOT_OUT' contains [$FIRST_PROJECT_LS] from outside the app), and its 'New session' control opened the chat"
+        rd WORKSPACE_FIRST_PROJECT 0 "one tap created the first project and the app landed on the projects page: the workspace path is on top, project 1 is expanded ('$WS_ROOT_OUT' contains [$FIRST_PROJECT_LS] from outside the app), and its 'New chat' control opened the chat"
       elif [ "$PROJECT_ON_DISK" != 0 ]; then
         rd WORKSPACE_FIRST_PROJECT 1 "the projects page opened but '$WS_ROOT_OUT/1' was not found from outside the app (ls: ${FIRST_PROJECT_DIR:-<empty>}; listing: [$FIRST_PROJECT_LS])"
       else
@@ -1407,7 +1407,7 @@ if [ "$FIRST_RUN_OK" = 1 ]; then
           # session control on screen. Reaching the chat is that control's tap.
           # Text fallback for phones whose dumps carry no Compose tags: the
           # expanded row's control reads "New chat" either way.
-          if wait_for "project-created-expanded" "projects_new_session_${PROJECT_NAME}|New session" "$(tmo 90)"; then
+          if wait_for "project-created-expanded" "projects_new_session_${PROJECT_NAME}|New chat" "$(tmo 90)"; then
             shot "project-created-expanded" || true
             tap_any "projects_new_session_${PROJECT_NAME}" "New chat" >/dev/null 2>&1 || true
           else
