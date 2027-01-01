@@ -327,9 +327,6 @@ private fun ChatGroupHead(group: ChatGroup) {
     )
 }
 
-/** The chat menu: the design's narrow panel. */
-private val ChatMenuWidth = 124.dp
-
 /**
  * One chat in the list: a borderless row. The open chat has a gold bar on its left edge. A long press opens
  * the chat menu (2026-12-12, owner); the pencil marks a chat with an unsent draft and stays in its own slot,
@@ -444,8 +441,9 @@ private fun SessionRow(
                 DropdownMenu(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
-                    modifier = Modifier.width(ChatMenuWidth).semantics { testTag = "session_menu_${session.id}" },
-                    offset = DpOffset(maxWidth - ChatMenuWidth, 0.dp),
+                    // As wide as the drawer's chat list, and hung from its left edge (2026-12-31, owner).
+                    modifier = Modifier.width(maxWidth).semantics { testTag = "session_menu_${session.id}" },
+                    offset = DpOffset.Zero,
                 ) {
                     ChatMenuItem(
                         text = stringResource(if (pinned) R.string.sessions_action_unpin else R.string.sessions_action_pin),

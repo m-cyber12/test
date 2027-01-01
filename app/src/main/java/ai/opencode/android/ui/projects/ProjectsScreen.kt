@@ -1,4 +1,12 @@
 package ai.opencode.android.ui.projects
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.draw.alpha
@@ -338,29 +346,12 @@ fun ProjectsScreen(
                 }
             }
         }
-        // The search bar takes the space the New project card used to fill (2026-12-30, owner).
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            placeholder = { Text(searchLabel) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            },
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-                .semantics { testTag = "projects_search" },
-        )
+        // The search bar floats over the list: no container, only the outline, 16 dp below the header (2026-12-31, owner).
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().semantics { testTag = "project_list" },
+            modifier = Modifier.fillMaxSize().semantics { testTag = "project_list" },
             state = listState,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 88.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 76.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (projects.isEmpty()) {
@@ -372,7 +363,8 @@ fun ProjectsScreen(
                 }
             }
             items(items = pageRows, key = { it.key }) { row ->
-                Box(Modifier.fillMaxWidth().animateItemPlacement()) {
+                // No placement animation: a row that moves late (after the row above it) read as lag (2026-12-31, owner).
+                Box(Modifier.fillMaxWidth()) {
                 when (row) {
                     is PageRow.Header -> ProjectRow(
                         project = row.project,
@@ -414,6 +406,31 @@ fun ProjectsScreen(
                 }
                 }
             }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text(searchLabel) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+            },
+            shape = MaterialTheme.shapes.large,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, top = 16.dp)
+                .semantics { testTag = "projects_search" },
+        )
         }
     }
     // The New project FAB, bottom end. It opens the create form in a sheet.
@@ -703,7 +720,13 @@ private fun CreateProjectCard(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(stringResource(R.string.projects_name_label)) },
-                placeholder = { Text(stringResource(R.string.projects_name_placeholder)) },
+                placeholder = {
+                    // In GitHub mode a blank name takes the repository's name, so that name shows here, faintly.
+                    Text(
+                        text = if (githubMode && pickedRepo != null) pickedRepo.name else stringResource(R.string.projects_name_placeholder),
+                        color = chat.muted.copy(alpha = 0.55f),
+                    )
+                },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { testTag = "project_name_input" },
@@ -756,7 +779,13 @@ private fun CreateProjectCard(
                     }
                 }
             }
-            if (githubMode) {
+            // The GitHub section opens and closes with the toggle (2026-12-31, owner: animate, not snap).
+            AnimatedVisibility(
+                visible = githubMode,
+                enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+            ) {
+            Column {
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(
@@ -789,6 +818,7 @@ private fun CreateProjectCard(
                     if (pickOpen) {
                         RepoPickerSheet(
                             repos = githubRepos,
+                            selectedName = pickedRepoName,
                             onPick = { repo ->
                                 pickedRepoName = repo.fullName
                                 pickedBranch = ""
@@ -828,6 +858,7 @@ private fun CreateProjectCard(
                     if (branchOpen) {
                         BranchPickerSheet(
                             branches = githubBranches.takeIf { githubBranchesFor == pickedRepo.fullName }.orEmpty(),
+                            selectedBranch = pickedBranch.ifEmpty { pickedRepo.defaultBranch },
                             defaultBranch = pickedRepo.defaultBranch,
                             loading = githubBranchesFor != pickedRepo.fullName,
                             onPick = { branch ->
@@ -860,6 +891,7 @@ private fun CreateProjectCard(
                         modifier = Modifier.semantics { testTag = "github_clone_error" },
                     )
                 }
+            }
             }
             // The one primary action, last (UI review 2, item 7). Disabled until it can work: a name
             // for a plain project, and a picked repository for a GitHub one. A name already taken is allowed: create() adds a number.
@@ -899,6 +931,7 @@ private fun CreateProjectCard(
 @Composable
 private fun BranchPickerSheet(
     branches: List<String>,
+    selectedBranch: String = "",
     defaultBranch: String,
     loading: Boolean,
     onPick: (String) -> Unit,
@@ -966,13 +999,19 @@ private fun BranchPickerSheet(
                         modifier = Modifier.weight(1f).fillMaxWidth().semantics { testTag = "github_branch_list" },
                     ) {
                         items(branches, key = { it }) { branch ->
+                            // The chosen branch wears the chat list's selection style (2026-12-31, owner).
+                            val isSel = branch == selectedBranch
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSel) chat.selectedContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                    .drawBehind { if (isSel) drawRect(color = MaterialTheme.colorScheme.primary, size = Size(3.dp.toPx(), size.height)) }
+                                    .padding(horizontal = 12.dp)
                                     .clickable { close { onPick(branch) } }
-                                    .semantics { testTag = "github_branch_row" },
+                                    .semantics { testTag = "github_branch_row"; this.selected = isSel },
                             ) {
                                 Text(
                                     text = branch,
@@ -1307,6 +1346,7 @@ private fun SessionRow(
 @Composable
 private fun RepoPickerSheet(
     repos: List<ai.opencode.android.github.GithubRepos.Repo>,
+    selectedName: String = "",
     onPick: (ai.opencode.android.github.GithubRepos.Repo) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1385,13 +1425,19 @@ private fun RepoPickerSheet(
                         modifier = Modifier.weight(1f).fillMaxWidth().semantics { testTag = "github_repo_list" },
                     ) {
                         items(narrowed, key = { it.fullName }) { repo ->
+                            // The chosen repository wears the chat list's selection style (2026-12-31, owner).
+                            val isSel = repo.fullName == selectedName
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSel) chat.selectedContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                    .drawBehind { if (isSel) drawRect(color = MaterialTheme.colorScheme.primary, size = Size(3.dp.toPx(), size.height)) }
+                                    .padding(horizontal = 12.dp)
                                     .clickable { close { onPick(repo) } }
-                                    .semantics { testTag = "github_repo_row" },
+                                    .semantics { testTag = "github_repo_row"; this.selected = isSel },
                             ) {
                                 Text(
                                     text = repo.name,
@@ -1449,8 +1495,10 @@ private fun CreateProjectSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp)
                     .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { },
             ) {
                 CreateProjectCard(
