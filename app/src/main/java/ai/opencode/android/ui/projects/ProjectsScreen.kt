@@ -1,12 +1,26 @@
 package ai.opencode.android.ui.projects
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import kotlinx.coroutines.launch
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.draw.alpha
@@ -18,7 +32,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import ai.opencode.android.ui.common.GoldCapsuleButton
 
 import ai.opencode.android.R
@@ -240,12 +253,40 @@ fun ProjectsScreen(
     // The header's count fades out while the list is scrolled, and comes back at the top (2026-12-30, owner).
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
     val countAlpha by animateFloatAsState(targetValue = if (scrolled) 0f else 1f, animationSpec = tween(220), label = "projects_count")
-    // The title settles from 32 sp to 22 sp over the first 240 dp of scroll, as a large app bar's title does.
-    val collapse by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / 240f).coerceIn(0f, 1f)
+    // The title shrinks with the finger: the scroll amount is accumulated, clamped to 240 dp, so it never snaps (2027-01-01, owner).
+    val density = LocalDensity.current
+    val collapseMaxPx = with(density) { 240.dp.toPx() }
+    val collapse = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    // Back at the top (by a drag, a tap or a search), the title returns to full size.
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 && collapse.value > 0f) {
+            collapse.animateTo(0f, tween(180))
         }
     }
+    val collapseConnection = remember(collapseMaxPx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val next = (collapse.value - consumed.y).coerceIn(0f, collapseMaxPx)
+                if (next != collapse.value) scope.launch { collapse.snapTo(next) }
+                return Offset.Zero
+            }
+        }
+    }
+    // The header's search icon scrolls to the top, then the field takes focus and the keyboard opens.
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var focusWanted by remember { mutableStateOf(false) }
+    LaunchedEffect(focusWanted, scrolled) {
+        if (focusWanted && !scrolled) {
+            withFrameNanos { }
+            runCatching { focusRequester.requestFocus() }
+            keyboard?.show()
+            focusWanted = false
+        }
+    }
+    // A new search starts at the top of the list.
+    LaunchedEffect(query) { listState.scrollToItem(0) }
     // No separator. The header matches the page at the top and takes a tint only once the list scrolls.
     val headerColor by animateColorAsState(
         targetValue = if (scrolled) MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp) else MaterialTheme.colorScheme.background,
@@ -267,26 +308,19 @@ fun ProjectsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
-                Surface(
+                // The same circle as the details sheet's close button (40 dp, 24 dp icon), so the sizes match.
+                SheetCircleButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    label = stringResource(R.string.action_back),
+                    enabled = true,
+                    tag = "projects_back",
                     onClick = onBack,
-                    shape = CircleShape,
-                    color = chat.toolContainer,
-                    border = BorderStroke(1.dp, chat.toolBorder),
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
+                )
                 Spacer(Modifier.width(12.dp))
             }
             Text(
                 text = stringResource(R.string.projects_title),
-                fontSize = lerp(32f, 22f, collapse).sp,
+                fontSize = lerp(32f, 22f, collapse.value / collapseMaxPx).sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -301,6 +335,23 @@ fun ProjectsScreen(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(text = countText, style = MaterialTheme.typography.labelSmall, color = chat.muted)
+            }
+            Spacer(Modifier.weight(1f))
+            AnimatedVisibility(
+                visible = scrolled,
+                enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.6f),
+                exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.6f),
+            ) {
+                SheetCircleButton(
+                    icon = Icons.Filled.Search,
+                    label = searchLabel,
+                    enabled = true,
+                    tag = "projects_search_open",
+                    onClick = {
+                        focusWanted = true
+                        scope.launch { listState.animateScrollToItem(0) }
+                    },
+                )
             }
         }
         // v9.41 (owner item 11): the "Workspace" box that led this page is
@@ -347,7 +398,7 @@ fun ProjectsScreen(
             }
         }
         // The search bar floats over the list: no container, only the outline, 16 dp below the header (2026-12-31, owner).
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().nestedScroll(collapseConnection)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().semantics { testTag = "project_list" },
             state = listState,
@@ -363,8 +414,7 @@ fun ProjectsScreen(
                 }
             }
             items(items = pageRows, key = { it.key }) { row ->
-                // No placement animation: a row that moves late (after the row above it) read as lag (2026-12-31, owner).
-                Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().animateItemPlacement()) {
                 when (row) {
                     is PageRow.Header -> ProjectRow(
                         project = row.project,
@@ -407,30 +457,37 @@ fun ProjectsScreen(
                 }
             }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            placeholder = { Text(searchLabel) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            },
-            shape = MaterialTheme.shapes.large,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-            ),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, top = 16.dp)
-                .semantics { testTag = "projects_search" },
-        )
+        AnimatedVisibility(
+            visible = !scrolled,
+            modifier = Modifier.align(Alignment.TopCenter),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 2 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 2 },
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text(searchLabel) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
+                },
+                shape = MaterialTheme.shapes.large,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 16.dp)
+                    .focusRequester(focusRequester)
+                    .semantics { testTag = "projects_search" },
+            )
+        }
         }
     }
     // The New project FAB, bottom end. It opens the create form in a sheet.
@@ -997,6 +1054,7 @@ private fun BranchPickerSheet(
                     }
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth().semantics { testTag = "github_branch_list" },
+                        contentPadding = PaddingValues(bottom = 48.dp),
                     ) {
                         items(branches, key = { it }) { branch ->
                             // The chosen branch wears the chat list's selection style (2026-12-31, owner).
@@ -1406,12 +1464,26 @@ private fun RepoPickerSheet(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
+                    // The same search field as the Projects page: no container, the outline only, a leading glass.
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        label = { Text(stringResource(R.string.projects_github_search)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().semantics { testTag = "github_repo_search" },
+                        placeholder = { Text(stringResource(R.string.projects_github_search)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                modifier = Modifier.clearAndSetSemantics { },
+                            )
+                        },
+                        shape = MaterialTheme.shapes.large,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).semantics { testTag = "github_repo_search" },
                     )
                     Spacer(Modifier.height(8.dp))
                     if (narrowed.isEmpty()) {
@@ -1424,6 +1496,7 @@ private fun RepoPickerSheet(
                     }
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth().semantics { testTag = "github_repo_list" },
+                        contentPadding = PaddingValues(bottom = 48.dp),
                     ) {
                         items(narrowed, key = { it.fullName }) { repo ->
                             // The chosen repository wears the chat list's selection style (2026-12-31, owner).
@@ -1487,9 +1560,11 @@ private fun CreateProjectSheet(
     onConnectGithub: () -> Unit,
 ) {
     SheetDialog(onDismissRequest = onDismiss) {
+        // The keyboard and the navigation bar are one inset: the sheet sits above whichever is taller, and nothing is counted twice.
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.BottomCenter,
@@ -1497,10 +1572,8 @@ private fun CreateProjectSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .imePadding()
-                    .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 16.dp)
                     .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { },
             ) {
                 CreateProjectCard(
