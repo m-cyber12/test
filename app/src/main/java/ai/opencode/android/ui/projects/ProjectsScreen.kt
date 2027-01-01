@@ -1,4 +1,6 @@
 package ai.opencode.android.ui.projects
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import kotlinx.coroutines.launch
@@ -457,7 +459,8 @@ fun ProjectsScreen(
                 }
             }
         }
-        AnimatedVisibility(
+        // Qualified, so the Column's own AnimatedVisibility overload is not picked for this Box child.
+        androidx.compose.animation.AnimatedVisibility(
             visible = !scrolled,
             modifier = Modifier.align(Alignment.TopCenter),
             enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 2 },
