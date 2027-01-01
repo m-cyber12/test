@@ -1,8 +1,8 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1570:55 Unresolved reference. None of the following candidates is applicable because of receiver type mismatch: 
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:2:33 Unresolved reference: toDp
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 17s
+BUILD FAILED in 1m 41s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
