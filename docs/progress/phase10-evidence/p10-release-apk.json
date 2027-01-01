@@ -9,7 +9,7 @@
     },
     "assets": {
       "asset_list": [
-        "dexopt/baseline.prof(6495B)",
+        "dexopt/baseline.prof(6496B)",
         "dexopt/baseline.profm(326B)",
         "node26-v2.zip(45245940B)",
         "runtime-manifest.json(290642B)",
@@ -22,7 +22,7 @@
       "payload_name": "runtime-payload.tar",
       "runtime_manifest": true
     },
-    "compressed_bytes": 127771622,
+    "compressed_bytes": 127772429,
     "entry_count": 353,
     "native_libs": {
       "arm64-v8a/libc++_shared.so": 9485032,
@@ -50,7 +50,7 @@
       "arm64-v8a/libtoybox.so": 513080,
       "arm64-v8a/libwget.so": 12128
     },
-    "size_bytes": 127823957,
+    "size_bytes": 127824765,
     "top_level": {
       "AndroidManifest.xml": 1,
       "DebugProbesKt.bin": 1,
@@ -66,7 +66,7 @@
       "res": 127,
       "resources.arsc": 1
     },
-    "uncompressed_bytes": 223444492
+    "uncompressed_bytes": 223445201
   },
   "findings": [],
   "kind": "apk",

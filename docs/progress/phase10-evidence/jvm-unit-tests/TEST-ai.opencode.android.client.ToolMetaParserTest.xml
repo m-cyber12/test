@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.ToolMetaParserTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2027-01-01T11:40:05" hostname="ip-10-0-143-222" time="0.004">
+<testsuite name="ai.opencode.android.client.ToolMetaParserTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:59:05" hostname="runnervmdxvd2" time="0.002">
   <properties/>
-  <testcase name="readMetadataTruncationIsReported" classname="ai.opencode.android.client.ToolMetaParserTest" time="0.002"/>
+  <testcase name="readMetadataTruncationIsReported" classname="ai.opencode.android.client.ToolMetaParserTest" time="0.0"/>
   <testcase name="aMissingExitStaysNullInsteadOfPretendingSuccess" classname="ai.opencode.android.client.ToolMetaParserTest" time="0.0"/>
   <testcase name="editMetadataNamesEachFileByItsFileKey" classname="ai.opencode.android.client.ToolMetaParserTest" time="0.0"/>
   <testcase name="blankGarbageAndNullsNeverThrow" classname="ai.opencode.android.client.ToolMetaParserTest" time="0.001"/>
