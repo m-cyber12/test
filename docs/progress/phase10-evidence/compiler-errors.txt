@@ -1,8 +1,13 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:2:33 Unresolved reference: toDp
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:277:9 Conflicting declarations: val focusRequester: FocusRequester, val focusRequester: FocusRequester
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:278:9 Conflicting declarations: val keyboard: SoftwareKeyboardController?, val keyboard: SoftwareKeyboardController?
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:279:9 Conflicting declarations: var focusWanted: Boolean, var focusWanted: Boolean
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:291:9 Conflicting declarations: val focusRequester: FocusRequester, val focusRequester: FocusRequester
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:292:9 Conflicting declarations: val keyboard: SoftwareKeyboardController?, val keyboard: SoftwareKeyboardController?
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:293:9 Conflicting declarations: var focusWanted: Boolean, var focusWanted: Boolean
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 1m 41s
+BUILD FAILED in 1m 56s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
