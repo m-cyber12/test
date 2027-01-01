@@ -1,5 +1,4 @@
 package ai.opencode.android.ui.projects
-import androidx.compose.ui.unit.toDp
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
