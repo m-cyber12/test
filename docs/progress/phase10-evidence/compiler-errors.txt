@@ -1,9 +1,10 @@
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectDetailsSheet.kt:32:41 Unresolved reference: item
-e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectDetailsSheet.kt:237:17 Unresolved reference: contentDescription
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/common/GoldCapsuleButton.kt:11:43 Unresolved reference: matchParentSize
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1011:93 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1437:93 @Composable invocations can only happen from the context of a @Composable function
 > Task :app:compileDebugKotlin FAILED
 FAILURE: Build failed with an exception.
 * What went wrong:
-BUILD FAILED in 2m 17s
+BUILD FAILED in 2m 15s
 * What went wrong:
 Execution failed for task ':app:compileDebugKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
