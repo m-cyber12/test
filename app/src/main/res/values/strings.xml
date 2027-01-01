@@ -85,6 +85,8 @@
     <string name="projects_details_updated">Last updated</string>
     <string name="projects_details_count">Number of chats</string>
     <string name="projects_details_chats">Chats</string>
+    <string name="projects_details_swipe_chats">Swipe to chats</string>
+    <string name="projects_details_swipe_details">Swipe to details</string>
     <string name="projects_done">Done</string>
     <string name="projects_name_taken">A project with that name already exists. A number will be added.</string>
     <string name="projects_import">Import a copy</string>

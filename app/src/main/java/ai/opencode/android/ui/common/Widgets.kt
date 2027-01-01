@@ -430,7 +430,7 @@ fun relativeTimeLabel(ms: Long, now: Long = System.currentTimeMillis()): String 
 fun absoluteTimeLabel(ms: Long): String {
     if (ms <= 0L) return ""
     return remember(ms) {
-        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ms))
+        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(ms))
     }
 }
 

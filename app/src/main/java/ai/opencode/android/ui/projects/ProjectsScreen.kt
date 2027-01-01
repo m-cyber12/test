@@ -1,5 +1,9 @@
 package ai.opencode.android.ui.projects
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.navigationBars
@@ -14,7 +18,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
@@ -23,8 +26,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.draw.alpha
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -36,9 +37,7 @@ import ai.opencode.android.ui.common.GoldCapsuleButton
 import ai.opencode.android.R
 import ai.opencode.android.projects.Project
 import ai.opencode.android.projects.ProjectStore
-import ai.opencode.android.ui.common.AppTopBar
 import ai.opencode.android.ui.common.EmptyState
-import ai.opencode.android.ui.common.SectionCard
 import ai.opencode.android.ui.common.relativeTimeLabel
 import ai.opencode.android.ui.theme.ChatTheme
 import ai.opencode.android.ui.theme.MonoSmall
@@ -67,7 +66,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -287,11 +285,10 @@ fun ProjectsScreen(
     }
     // A new search starts at the top of the list.
     LaunchedEffect(query) { listState.scrollToItem(0) }
-    // No separator. The header matches the page at the top and takes a tint only once the list scrolls.
-    val headerColor by animateColorAsState(
-        targetValue = if (scrolled) ChatTheme.chat.toolBorder else MaterialTheme.colorScheme.background,
-        animationSpec = tween(220),
-        label = "projects_header",
+    // The header uses the model selector sheet's background, and fades to transparent below the back and search buttons.
+    val headerBase = sheetSurface()
+    val headerBrush = Brush.verticalGradient(
+        colorStops = arrayOf(0f to headerBase, 0.66f to headerBase, 1f to androidx.compose.ui.graphics.Color.Transparent),
     )
     val chat = ChatTheme.chat
     val shownProjects = remember(projects, query) {
@@ -308,8 +305,8 @@ fun ProjectsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(headerColor)
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                .background(headerBrush)
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
@@ -329,18 +326,21 @@ fun ProjectsScreen(
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.alignByBaseline(),
             )
             Spacer(Modifier.width(8.dp))
-            Box(
+            // The count sits on the title's baseline, not its centre (owner, 2027-01-01).
+            Text(
+                text = countText,
+                style = MaterialTheme.typography.labelSmall,
+                color = chat.muted,
                 modifier = Modifier
+                    .alignByBaseline()
                     .alpha(countAlpha)
                     .clip(RoundedCornerShape(50))
                     .background(chat.muted.copy(alpha = 0.16f))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(text = countText, style = MaterialTheme.typography.labelSmall, color = chat.muted)
-            }
+            )
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(
                 visible = scrolled,
@@ -443,6 +443,7 @@ fun ProjectsScreen(
                     is PageRow.OneSession -> SessionRow(
                         session = row.session,
                         now = now,
+                        active = row.session.id == activeSession,
                         onOpen = { onOpenSession(row.projectName, row.session.id) },
                         onRename = {
                             sessionRenameText = row.session.title
@@ -962,7 +963,7 @@ private fun CreateProjectCard(
                     }
                 },
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -1129,16 +1130,11 @@ private fun ProjectRow(
     val interaction = remember { MutableInteractionSource() }
     val currentToggle by rememberUpdatedState(onToggle)
     val turn by animateFloatAsState(targetValue = if (expanded) 90f else 0f, animationSpec = tween(220), label = "project_turn")
-    val accentGold = MaterialTheme.colorScheme.primary
     Surface(
-        modifier = Modifier.fillMaxWidth().drawWithContent {
-            drawContent()
-            // The selected row carries the hamburger chat menu's gold edge, inset from the rounded corners.
-            if (active) drawRect(color = accentGold, topLeft = Offset(0f, 12.dp.toPx()), size = Size(3.dp.toPx(), size.height - 24.dp.toPx()))
-        },
+        modifier = Modifier.fillMaxWidth(),
         color = if (active) chat.selectedContainer else chat.toolContainer,
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, chat.toolBorder),
+        border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else chat.toolBorder),
         shadowElevation = 6.dp,
     ) {
         Column {
@@ -1183,7 +1179,7 @@ private fun ProjectRow(
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = project.name,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = fixedLineStyle(MaterialTheme.typography.titleSmall, 20.sp),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1191,7 +1187,7 @@ private fun ProjectRow(
                         // The second line is where this project LIVES, in mono.
                         Text(
                             text = shownProjectPath(project.path),
-                            style = MonoSmall,
+                            style = fixedLineStyle(MonoSmall, 16.sp),
                             color = chat.muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1199,7 +1195,7 @@ private fun ProjectRow(
                         if (updated.isNotEmpty()) {
                             Text(
                                 text = stringResource(R.string.projects_last_updated, updated),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = fixedLineStyle(MaterialTheme.typography.labelSmall, 16.sp),
                                 color = chat.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1321,13 +1317,21 @@ private fun SessionRow(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    /** The chat the user is in now: it takes the chat menu's selection style (fill and gold edge). */
+    active: Boolean = false,
 ) {
     val chat = ChatTheme.chat
+    val gold = MaterialTheme.colorScheme.primary
     val title = session.title.ifEmpty { session.id }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 20.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) chat.selectedContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .drawBehind {
+                if (active) drawRect(color = gold, size = Size(3.dp.toPx(), size.height))
+            }
             .heightIn(min = 44.dp)
             .clickable(onClick = onOpen)
             .semantics {
@@ -1629,3 +1633,13 @@ private fun ProjectSearchField(
         }
     }
 }
+
+/**
+ * A text style with one fixed line height and no font padding, so a line is the same height whatever the script
+ * (the fallback font for Arabic, Persian, CJK, Hindi or Thai has taller metrics). Trim is off, so tall glyphs are not clipped.
+ */
+private fun fixedLineStyle(style: TextStyle, lineHeight: TextUnit): TextStyle = style.copy(
+    lineHeight = lineHeight,
+    lineHeightStyle = LineHeightStyle(alignment = LineHeightStyle.Alignment.Center, trim = LineHeightStyle.Trim.None),
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+)
