@@ -1,7 +1,7 @@
 package ai.opencode.android.ui.projects
+import androidx.compose.ui.unit.toDp
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import kotlinx.coroutines.launch
 import androidx.compose.animation.scaleOut
@@ -1562,12 +1562,16 @@ private fun CreateProjectSheet(
     onLoadGithubBranches: (String) -> Unit,
     onConnectGithub: () -> Unit,
 ) {
+    val insetDensity = LocalDensity.current
     SheetDialog(onDismissRequest = onDismiss) {
         // The keyboard and the navigation bar are one inset: the sheet sits above whichever is taller, and nothing is counted twice.
+        val bottomInset = with(insetDensity) {
+            maxOf(WindowInsets.ime.getBottom(insetDensity), WindowInsets.navigationBars.getBottom(insetDensity)).toDp()
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .padding(bottom = bottomInset)
                 .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.BottomCenter,
