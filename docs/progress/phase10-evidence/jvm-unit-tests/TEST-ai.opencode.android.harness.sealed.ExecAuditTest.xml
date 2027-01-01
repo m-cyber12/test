@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.harness.sealed.ExecAuditTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:59:08" hostname="runnervmdxvd2" time="0.007">
+<testsuite name="ai.opencode.android.harness.sealed.ExecAuditTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2027-01-01T20:34:38" hostname="runnervmdxvd2" time="0.009">
   <properties/>
-  <testcase name="aDanglingLinkCannotBeExecutedSoItIsIgnored" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.002"/>
-  <testcase name="aBinaryInAppDataIsNotPublishable" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.001"/>
-  <testcase name="anAbsentPrefixIsEmptyRatherThanFatal" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.001"/>
+  <testcase name="aDanglingLinkCannotBeExecutedSoItIsIgnored" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.004"/>
+  <testcase name="aBinaryInAppDataIsNotPublishable" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.002"/>
+  <testcase name="anAbsentPrefixIsEmptyRatherThanFatal" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.0"/>
   <testcase name="versionedLibraryLinksAreNotExecutables" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.0"/>
   <testcase name="packageDataIsSkipped" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.001"/>
   <testcase name="aSymlinkLoopCannotHangTheAudit" classname="ai.opencode.android.harness.sealed.ExecAuditTest" time="0.001"/>

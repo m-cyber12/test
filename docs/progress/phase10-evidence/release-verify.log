@@ -1,5 +1,5 @@
-[2027-01-01T15:05:11Z] expected identity: applicationId=io.github.NoxiferaDev.opencode versionName=0.0.1-beta versionCode=8
-[2027-01-01T15:05:11Z] === gradle :app:assembleRelease :app:bundleRelease ===
+[2027-01-01T20:41:14Z] expected identity: applicationId=<app> versionName=0.0.1-beta versionCode=8
+[2027-01-01T20:41:14Z] === gradle :app:assembleRelease :app:bundleRelease ===
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
@@ -27,16 +27,16 @@ to this project's gradle.properties.
 
 > Task :app:verifyAndStagePayload
 PAYLOAD STAGING: -PskipPayload=null SKIP_PAYLOAD=null
-PAYLOAD_SOURCE runtime-payload.tar.gz=6727508B node26-v2.zip=45245940B runtime-manifest.json=290642B
+PAYLOAD_SOURCE runtime-payload.tar.gz=6727509B node26-v2.zip=45245940B runtime-manifest.json=290642B
 Runtime payload OK: 1 complete ABI(s); staged assets + jniLibs to /home/runner/work/test/test/app/build/generated/engine/assets / /home/runner/work/test/test/app/build/generated/engine/jniLibs
-STAGED_ASSETS n=5 node26-v2.zip(45245940B), runtime-manifest.json(290642B), runtime-payload.tar.gz(6727508B), sealed-exec-arm64-v8a.txt(5116B), sealed-report.json(152B)
+STAGED_ASSETS n=5 node26-v2.zip(45245940B), runtime-manifest.json(290642B), runtime-payload.tar.gz(6727509B), sealed-exec-arm64-v8a.txt(5116B), sealed-report.json(152B)
 STAGED_JNILIBS n=24 arm64-v8a/libc++_shared.so, arm64-v8a/libchildshim.so, arm64-v8a/libcrypto.so, arm64-v8a/libcurl.so, arm64-v8a/libexecshim.so, arm64-v8a/libgit.so, arm64-v8a/libgitremotehttp.so, arm64-v8a/libjq.so, arm64-v8a/libmksh.so, arm64-v8a/libnode26.so, arm64-v8a/libnpmcli.so, arm64-v8a/libocexecprobe.so, arm64-v8a/libpython3.so, arm64-v8a/librg.so, arm64-v8a/libscp.so, arm64-v8a/libseccompshim.so, arm64-v
 
 > Task :app:preBuild
 > Task :app:preReleaseBuild
 > Task :app:generateReleaseBuildConfig
-> Task :app:generateReleaseResValues FROM-CACHE
 > Task :app:checkReleaseAarMetadata
+> Task :app:generateReleaseResValues FROM-CACHE
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
@@ -54,37 +54,35 @@ The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml 
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseResources
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:processReleaseManifestForPackage
-> Task :app:mergeReleaseNativeLibs
 > Task :app:desugarReleaseFileDependencies
+> Task :app:processReleaseManifestForPackage
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseNativeLibs
 > Task :app:mergeReleaseStartupProfile
-> Task :app:processReleaseResources
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libc++_shared.so, libchildshim.so, libcrypto.so, libcurl.so, libexecshim.so, libgit.so, libgitremotehttp.so, libjq.so, libmksh.so, libnode26.so, libnpmcli.so, libocexecprobe.so, libpython3.so, librg.so, libscp.so, libseccompshim.so, libsftp.so, libsshadd.so, libsshagent.so, libsshclient.so, libsshkeygen.so, libsshkeyscan.so, libtoybox.so, libwget.so.
 
-> Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseArtProfile
+> Task :app:processReleaseResources
 > Task :app:extractReleaseNativeSymbolTables
-> Task :app:compileReleaseKotlin
-> Task :app:mergeExtDexRelease
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets
 > Task :app:mergeReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
+> Task :app:mergeExtDexRelease
 > Task :app:compressReleaseAssets
-> Task :app:optimizeReleaseResources
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
+> Task :app:optimizeReleaseResources
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:processApplicationManifestReleaseForBundle
 > Task :app:configureReleaseDependencies
 > Task :app:parseReleaseIntegrityConfig
 > Task :app:bundleReleaseResources
-
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/ForkFiles.kt:86:21 Variable 'files' initializer is redundant
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/client/ForkFiles.kt:90:13 The value '"folder"' assigned to 'var step: String defined in ai.opencode.android.client.ForkFilesFlow.forkBefore' is never used
@@ -136,13 +134,13 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/f
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/files/FilesScreen.kt:750:59 Unnecessary safe call on a non-null receiver of type ((ProjectTab) -> Unit)?
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/files/FilesScreen.kt:831:56 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/files/FilesScreen.kt:964:52 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:193:5 Parameter 'runtimeLine' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:195:5 Parameter 'onOpen' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:200:5 Parameter 'workspaces' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:201:5 Parameter 'onSwitchTo' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:214:5 Parameter 'onFiles' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:707:5 Parameter 'existing' is never used
-w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1288:40 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:191:5 Parameter 'runtimeLine' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:193:5 Parameter 'onOpen' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:198:5 Parameter 'workspaces' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:199:5 Parameter 'onSwitchTo' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:212:5 Parameter 'onFiles' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:708:5 Parameter 'existing' is never used
+w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/ProjectsScreen.kt:1284:40 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/PullRequestsSheet.kt:487:5 Parameter 'localProject' is never used
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/projects/RemoteBranches.kt:252:40 'KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight
 w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/settings/SettingsScreen.kt:295:69 'List: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.List
@@ -164,27 +162,27 @@ w: file:///home/runner/work/test/test/app/src/main/java/ai/opencode/android/ui/t
 > Task :app:packageReleaseBundle
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
+> Task :app:lintVitalAnalyzeRelease
 > Task :app:signReleaseBundle
 > Task :app:produceReleaseBundleIdeListingFile
 > Task :app:createReleaseBundleListingFileRedirect
 > Task :app:bundleRelease
-> Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 2m 34s
+BUILD SUCCESSFUL in 3m 1s
 60 actionable tasks: 56 executed, 4 from cache
-[2027-01-01T15:07:47Z] apk=app-release-unsigned.apk (127824765 bytes)
-[2027-01-01T15:07:47Z] aab=app-release.aab (111747514 bytes)
-[2027-01-01T15:07:47Z] RELEASE_APK PASS :: MANIFEST package=io.github.NoxiferaDev.opencode versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
-[2027-01-01T15:07:47Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=353 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2027-01-01T15:07:47Z] SIZE PASS :: apkMb=121.9 capMb=230 headroomMb=108.1 native=arm64-v8a(24libs,130.9MB)
-[2027-01-01T15:07:47Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
-[2027-01-01T15:07:49Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=127832321 MiB=121.9 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2027-01-01T15:07:50Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=127832321 MiB=121.9 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
-[2027-01-01T15:07:51Z] RELEASE_AAB PASS :: CONTENTS entries=358 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
-[2027-01-01T15:07:51Z] sha256:
-2a3989e04e633455dec0b38acdc2e788a0486dad28e4d72905a73598e4608eb3  ./app-release-unsigned.apk
-65d62d101dda5605c5c11030c7b219c223644906e0928e5d6223ec7b5989dca3  ./app-release.aab
-[2027-01-01T15:07:51Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)
+[2027-01-01T20:44:16Z] apk=app-release-unsigned.apk (127837361 bytes)
+[2027-01-01T20:44:16Z] aab=app-release.aab (111753415 bytes)
+[2027-01-01T20:44:16Z] RELEASE_APK PASS :: MANIFEST package=<app> versionCode=8 versionName=0.0.1-beta minSdk=29 targetSdk=36 debuggable=False
+[2027-01-01T20:44:16Z] RELEASE_APK_DETAIL PASS :: CONTENTS entries=353 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2027-01-01T20:44:16Z] SIZE PASS :: apkMb=121.9 capMb=230 headroomMb=108.1 native=arm64-v8a(24libs,130.9MB)
+[2027-01-01T20:44:16Z] UNSIGNED PASS :: CI artifact is UNSIGNED, as required: signing is the human step on a machine that holds the key (docs/RELEASE.md); SIGNATURE scheme=none v1_files=0 v2_v3_block=False cert_id=n/a
+[2027-01-01T20:44:18Z] TESTONLY_RELEASE PASS :: installable non-debuggable universal APK bytes=127844609 MiB=121.9 signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2027-01-01T20:44:19Z] TESTONLY_ARM64 PASS :: installable arm64-only APK bytes=127844609 MiB=121.9 x86_64=absent signed=v2/v3 cert_matches_smoke=d55fe225ca569762...
+[2027-01-01T20:44:19Z] RELEASE_AAB PASS :: CONTENTS entries=358 native_abis=arm64-v8a(24 libs,130.9MB) payload=True manifest_asset=True
+[2027-01-01T20:44:19Z] sha256:
+1b51ceaf356b36c9b2ca27129656d8b67f81e22ac5f087ac3688eaa9cd0e2280  ./app-release-unsigned.apk
+db107238a6df578a94f446a0e0c27079e667476cf1fc5c27a8118d8946f278d9  ./app-release.aab
+[2027-01-01T20:44:19Z] wrote /home/runner/work/test/test/phase10/out/release/HOW-TO-SIGN-ON-PHONE.txt + sha256.txt (phone-signing rules + this build's exact bytes)

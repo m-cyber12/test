@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.client.TranscriptTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:59:05" hostname="runnervmdxvd2" time="0.003">
+<testsuite name="ai.opencode.android.client.TranscriptTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T20:34:34" hostname="runnervmdxvd2" time="0.001">
   <properties/>
-  <testcase name="toolPartLifecycleKeepsLatestStatus" classname="ai.opencode.android.client.TranscriptTest" time="0.003"/>
+  <testcase name="toolPartLifecycleKeepsLatestStatus" classname="ai.opencode.android.client.TranscriptTest" time="0.001"/>
   <testcase name="sessionDeletedDropsEverything" classname="ai.opencode.android.client.TranscriptTest" time="0.0"/>
   <testcase name="ignoresForeignAndMalformedFrames" classname="ai.opencode.android.client.TranscriptTest" time="0.0"/>
   <testcase name="partRemovedDropsThePart" classname="ai.opencode.android.client.TranscriptTest" time="0.0"/>
