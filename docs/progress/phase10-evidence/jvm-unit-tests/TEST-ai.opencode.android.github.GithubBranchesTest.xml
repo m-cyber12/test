@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="ai.opencode.android.github.GithubBranchesTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2027-01-01T04:50:04" hostname="runnervmdxvd2" time="0.007">
+<testsuite name="ai.opencode.android.github.GithubBranchesTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2027-01-01T11:40:09" hostname="ip-10-0-143-222" time="0.003">
   <properties/>
-  <testcase name="parseLastCommitTakesTheFirstMessageLineAndTheAuthorTime" classname="ai.opencode.android.github.GithubBranchesTest" time="0.004"/>
+  <testcase name="parseLastCommitTakesTheFirstMessageLineAndTheAuthorTime" classname="ai.opencode.android.github.GithubBranchesTest" time="0.002"/>
   <testcase name="parseDateOfGarbageIsZero" classname="ai.opencode.android.github.GithubBranchesTest" time="0.0"/>
   <testcase name="parseLastCommitOfAnEmptyHistoryIsNull" classname="ai.opencode.android.github.GithubBranchesTest" time="0.0"/>
   <testcase name="parseDefaultBranchReadsTheRepository" classname="ai.opencode.android.github.GithubBranchesTest" time="0.0"/>

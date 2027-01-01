@@ -1,3 +1,7 @@
-total 8
-drwxr-xr-x 2 runner runner 4096 Jan  1 10:34 .
-drwxr-xr-x 6 runner runner 4096 Jan  1 11:04 ..
+total 249696
+drwxr-xr-x 2 runner runner      4096 Jan  1 11:50 .
+drwxr-xr-x 6 runner runner      4096 Jan  1 11:50 ..
+-rw-r--r-- 1 runner runner       767 Jan  1 11:50 INSTALL-README.txt
+-rw-r--r-- 1 runner runner 127832321 Jan  1 11:50 TEST-ONLY-debugkey-app-release-arm64-v8a.apk
+-rw-r--r-- 1 runner runner 127832321 Jan  1 11:50 TEST-ONLY-debugkey-app-release-universal.apk
+-rw-r--r-- 1 runner runner       226 Jan  1 11:50 sha256.txt
