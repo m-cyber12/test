@@ -1001,6 +1001,7 @@ private fun BranchPickerSheet(
                         items(branches, key = { it }) { branch ->
                             // The chosen branch wears the chat list's selection style (2026-12-31, owner).
                             val isSel = branch == selectedBranch
+                            val gold = MaterialTheme.colorScheme.primary
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
@@ -1008,7 +1009,7 @@ private fun BranchPickerSheet(
                                     .heightIn(min = 52.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (isSel) chat.selectedContainer else androidx.compose.ui.graphics.Color.Transparent)
-                                    .drawBehind { if (isSel) drawRect(color = MaterialTheme.colorScheme.primary, size = Size(3.dp.toPx(), size.height)) }
+                                    .drawBehind { if (isSel) drawRect(color = gold, size = Size(3.dp.toPx(), size.height)) }
                                     .padding(horizontal = 12.dp)
                                     .clickable { close { onPick(branch) } }
                                     .semantics { testTag = "github_branch_row"; this.selected = isSel },
@@ -1427,6 +1428,7 @@ private fun RepoPickerSheet(
                         items(narrowed, key = { it.fullName }) { repo ->
                             // The chosen repository wears the chat list's selection style (2026-12-31, owner).
                             val isSel = repo.fullName == selectedName
+                            val gold = MaterialTheme.colorScheme.primary
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
@@ -1434,7 +1436,7 @@ private fun RepoPickerSheet(
                                     .heightIn(min = 52.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (isSel) chat.selectedContainer else androidx.compose.ui.graphics.Color.Transparent)
-                                    .drawBehind { if (isSel) drawRect(color = MaterialTheme.colorScheme.primary, size = Size(3.dp.toPx(), size.height)) }
+                                    .drawBehind { if (isSel) drawRect(color = gold, size = Size(3.dp.toPx(), size.height)) }
                                     .padding(horizontal = 12.dp)
                                     .clickable { close { onPick(repo) } }
                                     .semantics { testTag = "github_repo_row"; this.selected = isSel },
