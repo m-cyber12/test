@@ -287,20 +287,6 @@ fun ProjectsScreen(
     }
     // A new search starts at the top of the list.
     LaunchedEffect(query) { listState.scrollToItem(0) }
-    // The header's search icon scrolls to the top, then the field takes focus and the keyboard opens.
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    var focusWanted by remember { mutableStateOf(false) }
-    LaunchedEffect(focusWanted, scrolled) {
-        if (focusWanted && !scrolled) {
-            withFrameNanos { }
-            runCatching { focusRequester.requestFocus() }
-            keyboard?.show()
-            focusWanted = false
-        }
-    }
-    // A new search starts at the top of the list.
-    LaunchedEffect(query) { listState.scrollToItem(0) }
     // No separator. The header matches the page at the top and takes a tint only once the list scrolls.
     val headerColor by animateColorAsState(
         targetValue = if (scrolled) ChatTheme.chat.toolBorder else MaterialTheme.colorScheme.background,
